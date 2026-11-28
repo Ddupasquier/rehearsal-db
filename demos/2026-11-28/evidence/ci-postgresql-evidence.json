@@ -49,19 +49,8 @@
         "cleanup": "passed"
       },
       "migrationImpact": {
-        "metricCounts": [
-          "2",
-          "4",
-          "2",
-          "2",
-          "5",
-          "6",
-          "6"
-        ],
-        "currentRowCounts": [
-          "1",
-          "5"
-        ],
+        "metricCounts": ["2", "4", "2", "2", "5", "6", "6"],
+        "currentRowCounts": ["1", "5"],
         "candidateSha256": "59c86c37e5a7a153ff4f3ee22ee8940918da4e8d8f9e979389cc6e9083854744",
         "expressionIndexAndStatistics": "unknown-without-canary-output",
         "concurrentIndexDdl": "unknown-without-canary-output",

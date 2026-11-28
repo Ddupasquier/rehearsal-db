@@ -18,14 +18,14 @@ The overview presents edited highlights from actual executions. The terminal rep
 
 ## Choose a workflow
 
-| What you use | Start here | Current boundary |
-| --- | --- | --- |
-| PostgreSQL and SQL migrations | [Disposable tutorial](https://ddupasquier.github.io/rehearsal-db/tutorial/) | Local Docker runtime; use the supported environment and toolchain versions. |
-| Supabase | [Project setup](https://ddupasquier.github.io/rehearsal-db/getting-started/) | Local Supabase stack, with separately reviewed Storage and authentication configuration. |
-| SQLite | [SQLite guide](https://ddupasquier.github.io/rehearsal-db/sqlite/) | Scoped native file workflow; initially qualified on macOS arm64, Node 24.21.0, and SQLite 3.53.4. |
-| Prisma Migrate | [Native Prisma setup](https://ddupasquier.github.io/rehearsal-db/configuration/#native-prisma-migrations) | Version-pinned PostgreSQL integration; other Prisma database providers are outside this integration. |
-| Drizzle | [Native Drizzle setup](https://ddupasquier.github.io/rehearsal-db/configuration/#native-drizzle-migrations) | Version-pinned PostgreSQL integration; other Drizzle providers are outside this integration. |
-| VS Code | [Install Starter](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) | Free editor preview using the project's Core package and its database limits. |
+| What you use                  | Start here                                                                                                  | Current boundary                                                                                     |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| PostgreSQL and SQL migrations | [Disposable tutorial](https://ddupasquier.github.io/rehearsal-db/tutorial/)                                 | Local Docker runtime; use the supported environment and toolchain versions.                          |
+| Supabase                      | [Project setup](https://ddupasquier.github.io/rehearsal-db/getting-started/)                                | Local Supabase stack, with separately reviewed Storage and authentication configuration.             |
+| SQLite                        | [SQLite guide](https://ddupasquier.github.io/rehearsal-db/sqlite/)                                          | Scoped native file workflow; initially qualified on macOS arm64, Node 24.21.0, and SQLite 3.53.4.    |
+| Prisma Migrate                | [Native Prisma setup](https://ddupasquier.github.io/rehearsal-db/configuration/#native-prisma-migrations)   | Version-pinned PostgreSQL integration; other Prisma database providers are outside this integration. |
+| Drizzle                       | [Native Drizzle setup](https://ddupasquier.github.io/rehearsal-db/configuration/#native-drizzle-migrations) | Version-pinned PostgreSQL integration; other Drizzle providers are outside this integration.         |
+| VS Code                       | [Install Starter](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db)            | Free editor preview using the project's Core package and its database limits.                        |
 
 The [capability catalog](https://ddupasquier.github.io/rehearsal-db/capabilities/) owns the exact supported versions and platforms. Native Windows runtime is not supported; WSL 2 is a compatibility preview. Broader database integrations and hosted runs remain planned; see the [roadmap](https://ddupasquier.github.io/rehearsal-db/roadmap/).
 
@@ -40,11 +40,11 @@ npx rehearsal
 
 ## What the recordings establish
 
-| Execution | Observed result | Evidence |
-| --- | --- | --- |
-| PostgreSQL | The same required-column change passed on an empty table and failed with an existing NULL-bearing row. A reviewed backfill passed the real HTTP-to-database application proof and preserved the row. | [Execution details](evidence/ci-postgresql-evidence.json), [completed CI run](https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851) |
-| Supabase | SQL, Auth, Storage, failure recovery, and local HTTP readiness checks ran. Its configured proof command was synthetic, so this example does not establish application business-logic coverage. | [Execution details](evidence/ci-supabase-evidence.json), [completed CI run](https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851) |
-| SQLite | A new required column failed against three synthetic accounts. The reviewed default plus explicit reset passed real HTTP/application assertions; the original source and sanitized baseline stayed unchanged. | [Execution summary](evidence/sqlite-summary.json), [reproducible source and output](rehearsal-sqlite-demo-source.zip) |
+| Execution  | Observed result                                                                                                                                                                                               | Evidence                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL | The same required-column change passed on an empty table and failed with an existing NULL-bearing row. A reviewed backfill passed the real HTTP-to-database application proof and preserved the row.          | [Execution details](evidence/ci-postgresql-evidence.json), [completed CI run](https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851) |
+| Supabase   | SQL, Auth, Storage, failure recovery, and local HTTP readiness checks ran. Its configured proof command was synthetic, so this example does not establish application business-logic coverage.                | [Execution details](evidence/ci-supabase-evidence.json), [completed CI run](https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851)   |
+| SQLite     | A new required column failed against three synthetic accounts. The reviewed default plus explicit reset passed real HTTP/application assertions; the original source and sanitized baseline stayed unchanged. | [Execution summary](evidence/sqlite-summary.json), [reproducible source and output](rehearsal-sqlite-demo-source.zip)                               |
 
 The PostgreSQL and Supabase recordings use source-packed Core 2.3.1 from commit `27d17d58e8bc823cc4d33c762b2c10e9fc785a47`. The SQLite recording uses unmodified published Core 2.3.0 with Node 24.21.0 and SQLite 3.53.4 on Linux x64. That observed Linux run does not expand the published SQLite platform qualification. Prisma, Drizzle, and VS Code are identified as documented capabilities; this package does not contain fresh execution recordings of those interfaces.
 

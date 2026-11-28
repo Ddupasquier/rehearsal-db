@@ -12,33 +12,14 @@
       "validCandidate": "20260101000100_add_widget_description.sql",
       "invalidCandidate": "20260101000200_invalid_candidate.sql",
       "migrationFailureRecovery": {
-        "sqlStates": [
-          "42601",
-          "23502"
-        ],
+        "sqlStates": ["42601", "23502"],
         "retainedFailures": 2
       },
       "migrationImpact": {
         "status": "passed",
         "provider": "supabase",
-        "counts": [
-          "2",
-          "4",
-          "2",
-          "2",
-          "5",
-          "6",
-          "6"
-        ],
-        "editedCounts": [
-          "1",
-          "5",
-          "2",
-          "2",
-          "5",
-          "6",
-          "6"
-        ],
+        "counts": ["2", "4", "2", "2", "5", "6", "6"],
+        "editedCounts": ["1", "5", "2", "2", "5", "6", "6"],
         "rlsUnknown": true,
         "restrictedPostgresCannotSetDiskLimit": true,
         "staleConsentRefused": true,
