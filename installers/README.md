@@ -22,10 +22,11 @@ application exit, preserving their data. This is a breaking major version. Exist
 2.x, even with `--install-cli` or a `latest` declaration. Review the
 [upgrade guidance](https://ddupasquier.github.io/rehearsal-db/updating/) and choose
 explicit `keep-until-stop` where your workflow needs services to remain running.
-This checkout prepares Core 2.3.1. Install only after that exact version is published
-on npm. For setup ZIPs, use the assets attached to the matching GitHub release and
-verify its setup checksums; a source checkout or generated ZIP is not proof that
-publication has completed. The standard npm installation guide remains available.
+Core 2.3.1 is [published on npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.3.1).
+Download the separate OS setup ZIPs and `SHA256SUMS` from the
+[matching GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.3.1),
+then verify the checksums before use. The standard npm installation guide remains
+available; setup ZIPs are an optional convenience.
 
 If Node is installed but unavailable to the launcher, select the project's supported
 version through its existing version manager first. macOS/Linux helpers also accept

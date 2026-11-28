@@ -22,9 +22,13 @@ requests provide detail; a passing build or an open pull request is not a releas
 
 ## Intended improvements
 
-The current order is **reliability and bug fixes → database targets → more container
-engines → further ORM integrations**. The status below describes availability;
-priority does not mean a feature has shipped.
+The current focus is release reliability, clear onboarding and feedback from early
+users. New feature expansion is paused while developers try the existing workflows.
+Bug fixes and setup improvements continue.
+
+The longer-term technical order remains **reliability and bug fixes → database targets
+→ more container engines → further ORM integrations**. The status below describes
+availability; queued work is not a promise of active feature development or a release.
 
 | Intended outcome                                                   | Status      | What must be finished before availability                                                                                      | Follow the work                                                                                                                                     |
 | ------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
