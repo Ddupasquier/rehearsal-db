@@ -10,16 +10,20 @@ each area links to its usage guide rather than asking you to trust a feature nam
 
 | Component           | Verified published version | Get it                                                                                       | Release details                                                                        |
 | ------------------- | -------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| **Rehearsal Core**  | **2.3.0**                  | [npm](https://www.npmjs.com/package/@rehearsal-db/core)                                      | [Core 2.3.0](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.3.0)          |
-| **VS Code Starter** | **0.1.29**                 | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) | [Starter 0.1.29](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.29) |
+| **Rehearsal Core**  | **2.3.1**                  | [npm](https://www.npmjs.com/package/@rehearsal-db/core)                                      | [Core 2.3.1](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.3.1)          |
+| **VS Code Starter** | **0.1.30**                 | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) | [Starter 0.1.30](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.30) |
 
-Reviewed November 4, 2026. This snapshot is reconciled with every release. Core and
+Reviewed November 28, 2026. This snapshot is reconciled with every release. Core and
 Starter publish independently; a development version or source branch does not establish
 availability. GitHub and Marketplace are separate channels; confirm the target version
 in the channel you use. See [Releases and updates](updating.md) for installation, package origin
 and version-specific changes.
 
-Core 2.3.0 and Starter 0.1.29 include the scoped [SQLite workflow](sqlite.md).
+The scoped [SQLite workflow](sqlite.md) was introduced in Core 2.3.0 and Starter 0.1.29.
+Starter 0.1.30 refreshes documentation and support links without changing runtime behavior.
+Starter 0.1.30 is available on GitHub and Marketplace. Core 2.3.1 is
+published on npm with matching GitHub setup assets; its documentation and setup
+refresh does not change runtime behavior.
 That guide defines SQLite's separate privacy, migration and resource limits.
 
 ## Core · prepare a useful, safe copy
