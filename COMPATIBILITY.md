@@ -1,8 +1,8 @@
 # Rehearsal compatibility policy
 
-Starting with `1.0.0`, documented public contracts are backward compatible throughout
-the `1.x` line. Minor releases may add compatible capabilities; patch releases fix
-defects. An intentional breaking change requires a new major version, a changelog
+Starting with `1.0.0`, documented public contracts are backward compatible within
+each stable major release line, including `2.x`. Minor releases may add compatible
+capabilities; patch releases fix defects. An intentional breaking change requires a new major version, a changelog
 entry and a migration path.
 
 Historical `0.x` releases allowed intentional breaking changes in minor versions,
@@ -159,8 +159,9 @@ The PostgreSQL target covers timestamped SQL migrations running in a dedicated l
 `postgres` Docker image. Runtime commands reject hosted connection strings and existing
 unmanaged servers. The separately opted-in PostgreSQL preparation boundary may use a
 reviewed, short-lived source reader; this does not make a hosted database a runtime
-target. ORM-specific nested migration formats remain unsupported. Supabase Storage and
-Auth behavior apply only to the Supabase runtime.
+target. Native Prisma and Drizzle PostgreSQL histories have their own version-pinned
+contracts described in this guide; arbitrary ORM-specific formats remain unsupported.
+Supabase Storage and Auth behavior apply only to the Supabase runtime.
 
 A primary config may declare flat dependent PostgreSQL or Supabase targets. Each target
 must have its own complete config, immutable baseline, project ID, ports, environment
