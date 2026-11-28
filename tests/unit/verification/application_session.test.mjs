@@ -107,6 +107,23 @@ describe("exact installed CLI PTY application lifecycle", () => {
     },
   );
 
+  it("reports bounded connection facts without disclosing raw errors", async () => {
+    const terminal = mockTerminal();
+    fetch.mockReset().mockRejectedValue(
+      Object.assign(new Error("private diagnostic text"), {
+        cause: { code: "ECONNREFUSED" },
+      }),
+    );
+    const pending = openApplicationTerminalSession({ cwd, url });
+    const assertion = expect(pending).rejects.toThrow(
+      /last HTTP status=none; last error=ECONNREFUSED/u,
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await assertion;
+    await expect(pending).rejects.not.toThrow("private diagnostic text");
+    expect(terminal.kill).toHaveBeenCalledOnce();
+  });
+
   it("refuses immediately when the CLI exits before readiness", async () => {
     const terminal = mockTerminal({ initial: "failed\r\n", earlyExit: 6 });
     await expect(openApplicationTerminalSession({ cwd, url })).rejects.toThrow(
