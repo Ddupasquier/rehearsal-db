@@ -89,9 +89,10 @@ Confirm it. Rehearsal creates a loopback-only PostgreSQL container, restores the
 applies the candidate, and runs the fixture proof.
 
 Success ends with the fixture's project-proof message. Here, the configured proof
-checks the migrated database; it does not start a browser application. The rehearsal
-command has finished even though its database can remain running. Continue with the
-deliberate failure below, or use `rehearsal verify` to check the runtime.
+checks the migrated database; it does not start a browser application. The
+default lifecycle stops the database after the run while preserving its data. Continue
+with the deliberate failure below. To check the retained database separately, use
+`npx --no-install rehearsal start`, then `npx --no-install rehearsal verify`.
 
 ## 5. Break a migration on existing data
 
@@ -171,6 +172,7 @@ Exit the guide, then run:
 
 ```bash
 npx --no-install rehearsal status
+npx --no-install rehearsal start
 npx --no-install rehearsal verify
 npx --no-install rehearsal reset
 npx --no-install rehearsal stop
