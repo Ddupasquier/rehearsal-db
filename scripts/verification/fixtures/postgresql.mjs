@@ -782,12 +782,13 @@ const main = async () => {
     startCommand: "node app.mjs ${ports.api}",
     proofCommand: "npm run proof",
     readiness: {
-      url: "http://localhost:${ports.api}/health",
+      url: "http://127.0.0.1:${ports.api}/health",
       expectedStatus: 200,
       timeoutSeconds: 10,
     },
   },`,
         )
+        .replaceAll("http://localhost:", "http://127.0.0.1:")
         .replaceAll("5275", String(ports.api)),
     );
 
@@ -920,7 +921,7 @@ const main = async () => {
       artifact,
       projectId,
     });
-    const applicationUrl = `http://localhost:${ports.api}`;
+    const applicationUrl = `http://127.0.0.1:${ports.api}`;
     const firstOpenOutput = await openApplicationSession({
       cwd,
       url: applicationUrl,
