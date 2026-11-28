@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:05,000
+Meet Rehearsal: test database changes against existing data and migration history.
+
+2
+00:00:05,000 --> 00:00:13,000
+PostgreSQL: the same NOT NULL migration passes on an empty table and fails with an existing NULL.
+
+3
+00:00:13,000 --> 00:00:20,000
+Backfill the existing row, review the new migration digest, and run the real HTTP-to-database proof.
+
+4
+00:00:20,000 --> 00:00:29,000
+Supabase: actual fixture checks cover migration failure recovery, SQL, authentication and Storage.
+
+5
+00:00:29,000 --> 00:00:39,000
+SQLite: adding a required column passes with zero rows, then fails against the three-row baseline.
+
+6
+00:00:39,000 --> 00:00:48,000
+Add a reviewed default and reset. The application proof passes; source and baseline stay unchanged.
+
+7
+00:00:48,000 --> 00:00:55,000
+Free CLI and VS Code Starter. SQL migrations plus pinned Prisma and Drizzle integrations for PostgreSQL.
+
+8
+00:00:55,000 --> 00:01:00,000
+Try your supported workflow. Tell me where setup gets confusing.

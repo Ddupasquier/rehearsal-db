@@ -1,0 +1,136 @@
+{
+  "sourceRun": "https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851",
+  "headSha": "27d17d58e8bc823cc4d33c762b2c10e9fc785a47",
+  "kind": "postgresql",
+  "results": [
+    {
+      "status": "passed",
+      "fixture": "postgresql-project",
+      "installedPackage": "@rehearsal-db/core@2.3.1",
+      "artifactSha256": "2bb72c4d15ce088670137aafa5e60f7ef2672b5770823911c184f277c5821cf3",
+      "artifactSource": "packed",
+      "target": "postgresql",
+      "validCandidate": "20260101000100_add_widget_description.sql",
+      "invalidCandidate": "20260101000200_invalid_candidate.sql",
+      "tutorialPackageRecovery": {
+        "transition": "external-link-to-project-local-copy",
+        "linkedCliVerified": true,
+        "copiedCliVerified": true,
+        "copiedArtifactFiles": 513,
+        "exactArtifactBytes": true,
+        "immutableBaselinePreserved": true,
+        "configurationAndMigrationsPreserved": true,
+        "physicalDatabaseRowsPreserved": true,
+        "runtimeIdentityPreserved": true,
+        "privateKeyPresent": false,
+        "privateKeyPreservation": "absence-preserved",
+        "extensionResolver": "not-exercised-by-cli-fixture"
+      },
+      "dataSpecificMigration": {
+        "candidateFileSha256": "206f9e60c7dc3db070e9632e08a128d1d6c6c19f137db0312aace2b495a0ce4b",
+        "candidateSetSha256": "a71185fda3e51c6cc573084464b517e0a7046b6cea4aa6aa3186570c42d1df03",
+        "correctedCandidateSha256": "a6438fb3f702d3ef90a5191c2f7a1f1d052b9a4e57ee77ace922c547be925b6c",
+        "observations": [
+          {
+            "control": "empty",
+            "rows": 0,
+            "knownNullsBefore": 0,
+            "outcome": "passed"
+          },
+          {
+            "control": "populated",
+            "rows": 1,
+            "knownNullsBefore": 1,
+            "outcome": "migration_candidate_failure"
+          }
+        ],
+        "immutableBaselinesPreserved": true,
+        "unrelatedResourcesPreserved": true,
+        "cleanup": "passed"
+      },
+      "migrationImpact": {
+        "metricCounts": [
+          "2",
+          "4",
+          "2",
+          "2",
+          "5",
+          "6",
+          "6"
+        ],
+        "currentRowCounts": [
+          "1",
+          "5"
+        ],
+        "candidateSha256": "59c86c37e5a7a153ff4f3ee22ee8940918da4e8d8f9e979389cc6e9083854744",
+        "expressionIndexAndStatistics": "unknown-without-canary-output",
+        "concurrentIndexDdl": "unknown-without-canary-output",
+        "lockTimeout": "passed",
+        "lockLatencyMs": 2195,
+        "cancellation": "passed",
+        "backendGone": true,
+        "immutableInputsPreserved": true,
+        "runtimeIdentityPreserved": true,
+        "serverDeadlines": {
+          "statement": {
+            "reason": "statement_timeout",
+            "elapsedMilliseconds": 5193,
+            "backendGone": true,
+            "postQueryIdentity": "verified-by-transport-before-timeout"
+          },
+          "transaction": {
+            "reason": "transaction_timeout",
+            "elapsedMilliseconds": 30184,
+            "backendGone": true,
+            "postQueryIdentity": "verified-by-transport-before-timeout"
+          }
+        },
+        "deadlineLimitation": "Fixed read-only sleep probes exercised the installed private transport's real 5-second statement and 30-second server transaction deadlines. Their fixture-only 35-second signal does not change or prove the public CLI's 30-second end-to-end budget or aggregate performance.",
+        "cleanup": "passed"
+      },
+      "restoreSequenceEdges": {
+        "status": "passed",
+        "cases": 13,
+        "restoredDefaultInserts": 11,
+        "configuredRangeRefusals": 2,
+        "scope": "installed-private-restore-compiler-temporary-objects",
+        "persistentObjectsCreated": false
+      }
+    },
+    {
+      "status": "passed",
+      "fixture": "dependent-postgresql-project",
+      "installedPackage": "@rehearsal-db/core@2.3.1",
+      "artifactSha256": "2bb72c4d15ce088670137aafa5e60f7ef2672b5770823911c184f277c5821cf3",
+      "artifactSource": "packed",
+      "targets": 2,
+      "positiveAndNegativeProofs": true
+    },
+    {
+      "status": "passed",
+      "fixture": "standalone-source-to-local-postgresql",
+      "installedPackage": "@rehearsal-db/core@2.3.1",
+      "artifactSha256": "2bb72c4d15ce088670137aafa5e60f7ef2672b5770823911c184f277c5821cf3",
+      "artifactSource": "packed",
+      "sourceAccessRetired": true,
+      "externalReaderVerified": true,
+      "externalReaderMembershipVerified": true,
+      "externalMembershipRefusalVerified": true,
+      "externalProviderResourcesPreserved": true,
+      "isolatedSourceStateRootsVerified": 2,
+      "streamedRows": 10003,
+      "unrelatedTargetSchemasVerified": 2,
+      "legacyApprovedOwnerUuidRestoreVerified": true,
+      "numericIdentitySequenceVerified": true,
+      "failedAssetCleanupVerified": true,
+      "refreshAndReplaceVerified": true,
+      "rawCanaryExcluded": true,
+      "runtimePolicyVerified": true,
+      "applicationLifecycleVerified": true,
+      "httpProofs": 2,
+      "identityAssociationVerified": true,
+      "candidateApplied": "20260101000100_add_widget_description.sql",
+      "sourceFixtureCleanupVerified": true
+    }
+  ]
+}

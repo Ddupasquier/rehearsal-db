@@ -1,0 +1,126 @@
+{
+  "observedAt": "2026-11-28T19:17:40.456Z",
+  "coreVersion": "2.3.0",
+  "nodeVersion": "v24.21.0",
+  "sqliteVersion": "3.53.4",
+  "platform": "linux/x64",
+  "platformQualification": "Observed Linux execution; published SQLite qualification remains macOS arm64. This demo does not extend the support matrix.",
+  "fixture": {
+    "entirelySynthetic": true,
+    "rows": 3,
+    "requiredNewColumn": "status",
+    "privacy": "All email values replaced by redacted@example.test in the baseline"
+  },
+  "emptyDatabase": {
+    "migration": "20261128000000_require_account_status.sql",
+    "outcome": "passed",
+    "rowCount": 0
+  },
+  "populatedDatabase": {
+    "exitCode": 7,
+    "result": {
+      "schemaVersion": 1,
+      "rehearsalVersion": "2.3.0",
+      "status": "error",
+      "error": {
+        "category": "migration_verification_failure",
+        "code": "SQLITE_OPERATION_FAILED",
+        "message": "The SQLite operation refused or failed; private details were withheld.",
+        "refused": "The source, unproven files, and any necessary recovery evidence were preserved.",
+        "suggestions": [
+          "Inspect the exact SQLite runtime and retained evidence. Dirty migration state requires a reviewed reset."
+        ],
+        "diagnosticId": "b9a84bac4d9c"
+      }
+    }
+  },
+  "failureRetained": {
+    "exitCode": 7,
+    "result": {
+      "schemaVersion": 1,
+      "rehearsalVersion": "2.3.0",
+      "status": "error",
+      "error": {
+        "category": "migration_verification_failure",
+        "code": "SQLITE_RUNTIME_DIRTY",
+        "message": "The SQLite operation refused or failed; private details were withheld.",
+        "refused": "The source, unproven files, and any necessary recovery evidence were preserved.",
+        "suggestions": [
+          "Inspect the exact SQLite runtime and retained evidence. Dirty migration state requires a reviewed reset."
+        ],
+        "diagnosticId": "08dfaf430903"
+      }
+    }
+  },
+  "approval": {
+    "badDigest": "eb7dedf2efa0027f0c9cad7abae2140c121e62fe9d0f60f4b581ba300eee1a3a",
+    "fixedDigest": "d3bd46f73ceeaae909ddb7c82afff56440cd160754a244de57aeec4c037ce7ec",
+    "changed": true
+  },
+  "fix": "Give the new NOT NULL status column a reviewed default of active for existing rows.",
+  "applicationProof": {
+    "exitCode": 0,
+    "result": {
+      "schemaVersion": 1,
+      "rehearsalVersion": "2.3.0",
+      "command": "run",
+      "status": "success",
+      "startedAt": "2026-11-28T19:17:39.492Z",
+      "durationMs": 747.37,
+      "warnings": [],
+      "data": {
+        "runtime": {
+          "action": "run",
+          "target": "primary",
+          "durationMs": 314.11,
+          "output": "Local Rehearsal SQLite: owned file available\nFile availability is not a database daemon or a count of application connections.\nVerified runtime receipt: available\nActive sanitized baseline: sqlite-1795893457864-8ab52529-37dc-4478-8741-8300fe853d0d\nCandidate migrations (d3bd46f73ceeaae909ddb7c82afff56440cd160754a244de57aeec4c037ce7ec): 20261128000000_require_account_status.sql"
+        },
+        "preparations": [],
+        "dependentProofs": [],
+        "applicationProof": {
+          "command": "node proof.mjs",
+          "output": "PASS — HTTP API returns all 3 existing accounts\nPASS — All 3 existing accounts receive status=active; original names are unchanged\nPASS — NOT NULL constraint rejects a new null value\nPASS — Reviewed email replacements remain in the sandbox"
+        },
+        "applicationReadiness": {
+          "url": "http://127.0.0.1:52072/health",
+          "status": 200
+        },
+        "httpProofResults": [],
+        "lifecycle": {
+          "mode": "stop-after-run",
+          "runtimeState": "stopped",
+          "dataState": "preserved",
+          "stop": {
+            "action": "stop",
+            "target": "primary",
+            "durationMs": 57.43,
+            "output": "Local Rehearsal SQLite: stopped\nFile availability is not a database daemon or a count of application connections.\nVerified runtime receipt: available\nActive sanitized baseline: sqlite-1795893457864-8ab52529-37dc-4478-8741-8300fe853d0d\nCandidate migrations (d3bd46f73ceeaae909ddb7c82afff56440cd160754a244de57aeec4c037ce7ec): 20261128000000_require_account_status.sql"
+          }
+        }
+      }
+    }
+  },
+  "finalVerification": {
+    "schemaVersion": 1,
+    "rehearsalVersion": "2.3.0",
+    "command": "verify",
+    "status": "success",
+    "startedAt": "2026-11-28T19:17:40.352Z",
+    "durationMs": 98.37,
+    "warnings": [],
+    "data": {
+      "action": "verify",
+      "target": "primary",
+      "durationMs": 89.2,
+      "output": "Local Rehearsal SQLite: stopped\nFile availability is not a database daemon or a count of application connections.\nVerified runtime receipt: available\nActive sanitized baseline: sqlite-1795893457864-8ab52529-37dc-4478-8741-8300fe853d0d\nCandidate migrations (d3bd46f73ceeaae909ddb7c82afff56440cd160754a244de57aeec4c037ce7ec): 20261128000000_require_account_status.sql"
+    }
+  },
+  "integrity": {
+    "sourceBefore": "81e66175172f250e19874b21f7ae5d3b36eb1e098ae5f97ee6bc69adbb2079b1",
+    "sourceAfter": "81e66175172f250e19874b21f7ae5d3b36eb1e098ae5f97ee6bc69adbb2079b1",
+    "sourceUnchanged": true,
+    "baselineBefore": "368d91303ff332f483350358bdff367cab08d90541554de0a4eaa09379f7a4ad",
+    "baselineAfter": "368d91303ff332f483350358bdff367cab08d90541554de0a4eaa09379f7a4ad",
+    "baselineUnchanged": true
+  }
+}
