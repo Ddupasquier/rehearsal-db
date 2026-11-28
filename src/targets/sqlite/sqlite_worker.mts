@@ -266,8 +266,9 @@ const openDatabase = (path: string, readOnly = false): NativeDatabase => {
   );
   return db;
 };
-// SQLite authorizer action codes: only ordinary main-schema SQL, no attachment,
-// PRAGMA, transaction control, virtual tables or unrecognized operations.
+// SQLite authorizer action codes: ordinary main-schema SQL plus the exact native
+// temp-catalog operations required by ALTER TABLE. No user temp objects,
+// attachment, PRAGMA, transaction control, virtual tables or unknown operations.
 const allowedActions = new Set([
   1, 2, 7, 8, 9, 10, 11, 16, 17, 18, 19, 20, 21, 23, 26, 27, 28, 31, 33,
 ]);
@@ -277,12 +278,23 @@ const authorize = (
   second: string | null,
   database: string | null,
 ) => {
+  // SQLite 3.53.4 checks/rewrites its temp catalog while compiling a main-table
+  // rename, even with no temp objects. These are catalog columns, never temp-table
+  // rows. Defensive mode stays enabled and writable_schema stays unavailable,
+  // so user SQL cannot directly modify either schema catalog. Temp-object
+  // creation and every other non-main access remain denied below.
+  const nativeTempCatalog =
+    database === "temp" &&
+    first === "sqlite_temp_master" &&
+    ((action === 20 &&
+      ["type", "name", "sql", "tbl_name"].includes(second ?? "")) ||
+      (action === 23 && ["sql", "tbl_name"].includes(second ?? "")));
   if (
     first === JOURNAL ||
     second === JOURNAL ||
     action === 19 ||
     !allowedActions.has(action) ||
-    (database !== null && database !== "main")
+    (database !== null && database !== "main" && !nativeTempCatalog)
   )
     return 1;
   if (
