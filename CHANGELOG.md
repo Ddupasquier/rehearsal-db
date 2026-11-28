@@ -5,6 +5,23 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-11-28
+
+### Documentation
+
+- Correct default database shutdown and retained-data guidance in the README,
+  getting-started, tutorial and configuration guides.
+- Clarify compatibility and supported migration toolchains, and include the scoped
+  SQLite workflow in the documentation entry point.
+- Refresh the npm README with the reviewed installation, support and lifecycle guidance.
+
+### Maintenance
+
+- Align OS setup helpers with this release while preserving explicit installation
+  consent, major-upgrade review and Windows/WSL boundaries.
+- Match PostgreSQL fixture probes to their explicit local listener and retain bounded
+  readiness failure diagnostics without changing product behavior or test deadlines.
+
 ## [2.3.0] - 2026-11-03
 
 ### Added
@@ -1000,7 +1017,8 @@ not unattended cleanup, and container age is not proof of user inactivity.
   publication uses short-lived trusted OIDC, and every release tag must already exist on
   protected `main`.
 
-[Unreleased]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.1.0...v2.2.0

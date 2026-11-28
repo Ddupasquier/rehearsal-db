@@ -309,7 +309,7 @@ describe("OS-specific source setup helpers", () => {
         ).toThrow(/adopted or downgraded/u);
     }
     expect(planCoreInstallation({}).arguments).toContain(
-      "@rehearsal-db/core@2.0.0",
+      `@rehearsal-db/core@${CORE_VERSION}`,
     );
   });
   it("verifies the installed core without running its bin, scaffolding or any database command", async () => {
