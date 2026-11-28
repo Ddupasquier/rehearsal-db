@@ -9,7 +9,7 @@ history are where risky changes break. A migration can build successfully and st
 against the data and application behavior you actually have.
 
 Rehearsal catches those problems before deployment. It restores a reviewed, sanitized
-baseline into a disposable local PostgreSQL or Supabase environment, applies only the
+baseline into a disposable local PostgreSQL, Supabase or scoped SQLite environment, applies only the
 exact migrations you approve, and runs your application's own proof.
 
 The [CLI is free and MIT-licensed](https://www.npmjs.com/package/@rehearsal-db/core).
@@ -31,6 +31,7 @@ you want, then follow the links when a term or safety check is new.
 | I want to…                               | Go here                                                            |
 | ---------------------------------------- | ------------------------------------------------------------------ |
 | See what ships and what comes next       | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md) |
+| Rehearse an owned SQLite file            | [SQLite workflow and limits](sqlite.md)                            |
 | Set up my own project                    | [Getting started](getting-started.md)                              |
 | Use the free visual workbench in VS Code | [Install VS Code Starter](vscode.md)                               |
 | Try Rehearsal without touching my app    | [Hands-on tutorial](tutorial.md)                                   |

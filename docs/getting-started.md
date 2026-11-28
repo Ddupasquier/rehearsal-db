@@ -202,7 +202,8 @@ A successful run:
 3. verifies the local database;
 4. launches the ordinary application when readiness is configured;
 5. runs the ordinary test command and declared positive/negative HTTP proofs;
-6. stops only the application process it launched.
+6. stops the application process it launched and, by default, its database targets,
+   retaining their data.
 
 Your original baseline remains unchanged.
 
@@ -223,8 +224,9 @@ npx rehearsal open
 ```
 
 Open the local URL printed by Rehearsal. The app stays available for hands-on testing
-until you press `Ctrl+C`. Only the app stops; your local database and Storage changes are
-kept. Run `npx rehearsal open` again to continue where you left off.
+until you press `Ctrl+C`. By default, the app and database targets then stop; your local
+database and Storage changes are kept. Run `npx rehearsal open` again to restart the
+retained environment and continue where you left off.
 
 Use the guide for normal runtime tasks:
 

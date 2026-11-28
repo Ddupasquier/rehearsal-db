@@ -924,8 +924,10 @@ declared status and body assertion.
 After a successful rehearsal, `rehearsal open` uses the same `startCommand`, readiness
 check, and environment mappings for a hands-on session. It starts and verifies every
 configured database target but does not reset them. The app remains available until
-`Ctrl+C` or `Ctrl+Z`; Rehearsal then stops only its application process group. Database
-and Storage changes remain for the next `open`, `verify`, or `start` command.
+`Ctrl+C` or `Ctrl+Z`; Rehearsal stops its application process group and, by default,
+the database targets. Database and Storage changes are retained. Use `open` or `start`
+to restart the retained environment before verification. Explicit lifecycle settings
+can keep the targets running.
 
 `application.readiness` is required for `open`. Point it at a route that returns the
 configured status only when the local app is ready. Keep the URL on a loopback host.

@@ -14,7 +14,7 @@ Do not include credentials, connection strings, source rows, baseline artifacts,
 URLs, or proprietary migrations. Report security problems through private vulnerability
 reporting as described in [SECURITY.md](SECURITY.md).
 
-The supported matrix and 1.x compatibility boundary are defined in
+The supported matrix and major-version compatibility policy are defined in
 [COMPATIBILITY.md](COMPATIBILITY.md); unsupported environments are welcome as clearly
 labelled experiments but cannot be treated as verified behavior.
 
