@@ -1,0 +1,27 @@
+{
+  "videos": [
+    {
+      "file": "Rehearsal_Demo_Landscape.mp4",
+      "width": 1920,
+      "height": 1080,
+      "seconds": 60,
+      "bytes": 2395299
+    },
+    {
+      "file": "Rehearsal_Demo_Portrait.mp4",
+      "width": 1080,
+      "height": 1350,
+      "seconds": 60,
+      "bytes": 2226829
+    }
+  ],
+  "captioned": true,
+  "audio": "Original synthesized lo-fi instrumental, -23 LUFS stereo master",
+  "render": "Edited execution highlights; documented capability card is labelled separately",
+  "ci": "https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851",
+  "sqlite": "Recorded Core 2.3.0 on Linux x64; qualification remains macOS arm64 / Node 24.21.0 / SQLite 3.53.4",
+  "currentPublished": {
+    "core": "2.3.1",
+    "starter": "0.1.30"
+  }
+}

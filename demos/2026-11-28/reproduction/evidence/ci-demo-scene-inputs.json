@@ -1,0 +1,92 @@
+{
+  "title": "Rehearsal: real CI verification, November 28, 2026",
+  "sourceRun": "https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851",
+  "commit": "27d17d58e8bc823cc4d33c762b2c10e9fc785a47",
+  "executionLocation": "GitHub Actions Ubuntu 24.04; fetched existing completed execution logs",
+  "packageTested": "@rehearsal-db/core@2.3.1",
+  "packageSource": "Packed from source; not the public npm release",
+  "npmLatestObserved": "2.3.0",
+  "observedEvidence": [
+    {
+      "engine": "PostgreSQL 17",
+      "jobId": 141082100659,
+      "sql": "alter table public.widgets alter column description set not null;",
+      "sameMigrationControls": [
+        {
+          "control": "empty",
+          "rows": 0,
+          "knownNullsBefore": 0,
+          "outcome": "passed"
+        },
+        {
+          "control": "populated",
+          "rows": 1,
+          "knownNullsBefore": 1,
+          "outcome": "migration_candidate_failure"
+        }
+      ],
+      "correctionSql": "update public.widgets set description = 'Reviewed synthetic description' where description is null;\nalter table public.widgets alter column description set not null;",
+      "correctionRequiresNewDigest": true,
+      "correctedRun": "The fixture succeeded only after its corrected run passed the HTTP-and-database application proof and physical DB assertions.",
+      "applicationProofCommand": "node demo/proof.mjs 1 required",
+      "proofChecks": [
+        "HTTP status 200 from local fixture app",
+        "Exactly one public widget row preserved",
+        "Zero NULL descriptions",
+        "Reviewed backfill present",
+        "description is NOT NULL",
+        "One publication row and original fixture fields preserved"
+      ],
+      "baselinesPreserved": true,
+      "cleanup": "passed",
+      "limitation": "This is a fictional data fixture using Rehearsal SQL migrations, not a Drizzle-native run or a test of the user production app."
+    },
+    {
+      "engine": "Supabase CLI 2.117.0",
+      "jobId": 141082100916,
+      "status": "passed",
+      "migrationFailureRecovery": {
+        "sqlStates": ["42601", "23502"],
+        "retainedFailures": 2
+      },
+      "appReadiness": "A local HTTP server returned 200 before the configured proof command ran.",
+      "proofCommandScope": "Synthetic proof-command execution; command prints a fixture pass message. Separate fixture SQL checks establish database correctness.",
+      "otherVerifiedCommands": [
+        "setup",
+        "init",
+        "support",
+        "baseline prepare",
+        "baseline create",
+        "alternate config isolation",
+        "declarative local OAuth provider",
+        "schema prerequisite ordering",
+        "doctor",
+        "explain",
+        "run --dry-run",
+        "candidates",
+        "inspect baseline",
+        "inspect migrations",
+        "status",
+        "run",
+        "default run stops owned containers and preserves volumes",
+        "start resumes before independent SQL proof",
+        "bounded Supabase current-sandbox impact and refusal controls",
+        "recursive Supabase Storage inventory",
+        "guided identity connection with physical Storage transfer",
+        "verify",
+        "migrate",
+        "prompt Supabase mutation cancellation",
+        "reset",
+        "stop",
+        "start",
+        "cleanup",
+        "discard",
+        "native Supabase syntax and existing-row constraint diagnosis",
+        "persisted strict migration explanations",
+        "reviewed migration corrections and preservation"
+      ],
+      "limitation": "Do not describe this as a real application business-logic HTTP proof. Authentication, Storage and database interactions are independently exercised fixture checks."
+    }
+  ],
+  "renderingInstruction": "Present as edited highlights of actual CI verification. Do not style reconstructed excerpts as a new local terminal recording or imply npm 2.3.1 publication."
+}

@@ -4,27 +4,27 @@ Meet Rehearsal: test database changes against existing data and migration histor
 
 2
 00:00:05,000 --> 00:00:13,000
-PostgreSQL: the same NOT NULL migration passes on an empty table and fails with an existing NULL.
+PostgreSQL: the same candidate passes with an empty widgets table and fails with one NULL-bearing widget.
 
 3
 00:00:13,000 --> 00:00:20,000
-Backfill the existing row, review the new migration digest, and run the real HTTP-to-database proof.
+Reviewed backfill: one widget row retained; the fixture HTTP and database checks passed.
 
 4
 00:00:20,000 --> 00:00:29,000
-Supabase: actual fixture checks cover migration failure recovery, SQL, authentication and Storage.
+SQL, Auth data and Storage checks passed. The configured application proof command was synthetic.
 
 5
 00:00:29,000 --> 00:00:39,000
-SQLite: adding a required column passes with zero rows, then fails against the three-row baseline.
+Recorded on Linux x64. SQLite qualification: macOS arm64 / Node 24.21.0 / SQLite 3.53.4.
 
 6
 00:00:39,000 --> 00:00:48,000
-Add a reviewed default and reset. The application proof passes; source and baseline stay unchanged.
+Reviewed default + reset: app checks passed. Separate known issue: SQLite table rename/rebuild (#257).
 
 7
 00:00:48,000 --> 00:00:55,000
-Free CLI and VS Code Starter. SQL migrations plus pinned Prisma and Drizzle integrations for PostgreSQL.
+Prisma, Drizzle and VS Code are documented capabilities here; the execution examples shown use SQL migrations.
 
 8
 00:00:55,000 --> 00:01:00,000

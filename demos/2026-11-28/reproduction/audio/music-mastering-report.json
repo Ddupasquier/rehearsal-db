@@ -1,0 +1,60 @@
+{
+  "master": "/workspace/scratch/9d0e2ddc69cb/rehearsal-video-revision/audio/rehearsal_lofi_60s.wav",
+  "audition": "/workspace/scratch/9d0e2ddc69cb/rehearsal-video-revision/audio/rehearsal_lofi_audition_12s.mp3",
+  "first_pass": {
+    "input_i": "-16.91",
+    "input_tp": "-3.48",
+    "input_lra": "1.80",
+    "input_thresh": "-27.38",
+    "output_i": "-22.76",
+    "output_tp": "-9.42",
+    "output_lra": "1.50",
+    "output_thresh": "-33.14",
+    "normalization_type": "dynamic",
+    "target_offset": "-0.24"
+  },
+  "second_pass": {
+    "input_i": "-16.85",
+    "input_tp": "-3.48",
+    "input_lra": "1.70",
+    "input_thresh": "-27.24",
+    "output_i": "-22.94",
+    "output_tp": "-9.57",
+    "output_lra": "1.60",
+    "output_thresh": "-33.33",
+    "normalization_type": "linear",
+    "target_offset": "-0.06"
+  },
+  "verified_master": {
+    "integrated_lufs": "-23.00",
+    "true_peak_dbtp": "-9.57",
+    "loudness_range_lu": "1.80"
+  },
+  "probe": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "pcm_s24le",
+        "sample_rate": "48000",
+        "channels": 2,
+        "bits_per_sample": 24,
+        "time_base": "1/48000",
+        "duration_ts": 2880000
+      }
+    ],
+    "format": {
+      "duration": "60.000000"
+    }
+  },
+  "files": {
+    "rehearsal_lofi_60s.wav": {
+      "bytes": 17280102,
+      "sha256": "8e6f70ec8356918c9d8820aa74b4a1405f92b06e7bc05daafdac49be82946c63"
+    },
+    "rehearsal_lofi_audition_12s.mp3": {
+      "bytes": 289196,
+      "sha256": "3d7deb1b2e3a8f3163f5748600780ad911808840b43c8887edb71b2ae14f0d1e"
+    }
+  }
+}
