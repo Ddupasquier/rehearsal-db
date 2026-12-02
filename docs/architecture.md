@@ -307,6 +307,13 @@ against the exact target proven by `prisma_target_binding.mts`. A native migrati
 failure preserves its data volume and requires explicit recovery; the extension
 consumes the public review contract and never runs a second migration engine.
 
+Prisma 8 contract inspection and compiled replay use Core-owned Node children.
+When Core was explicitly launched with `ELECTRON_RUN_AS_NODE=1`, both child
+recipes preserve that single literal bootstrap flag. Inspection retains its fixed
+environment; replay retains the clean loopback database environment. Ambient Node
+options, project bootstrap hooks and ambient credentials remain excluded. Neither
+worker evaluates project configuration or migration-author TypeScript.
+
 The planning-only [database capability and conformance design](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/database-capabilities.md)
 owns future cross-family semantics, ownership and independent acceptance. It adds
 no supported runtime or execution backend.

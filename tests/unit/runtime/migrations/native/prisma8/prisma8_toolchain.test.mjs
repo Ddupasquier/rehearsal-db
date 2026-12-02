@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   inspectPrisma8Contract,
   inspectPrisma8Toolchain,
@@ -20,12 +20,19 @@ const bytes = Buffer.from(
     profileHash,
   }),
 );
-async function setup({ corrupt = false, hang = false } = {}) {
+async function setup({ corrupt = false, hang = false, expectedNodeMode } = {}) {
   const root = await mkdtemp(join(tmpdir(), "rehearsal-prisma8-worker-"));
   const module = join(root, "sdk.mjs");
   await writeFile(
     module,
-    `console.log('private SQL canary'); console.error('private credentials canary'); ${hang ? "await new Promise(()=>{});" : ""}
+    `
+ ${
+   expectedNodeMode === undefined
+     ? ""
+     : `if ((process.env.ELECTRON_RUN_AS_NODE === '1') !== ${expectedNodeMode}) throw Error('bootstrap mode mismatch');
+ if (['NODE_OPTIONS', 'REHEARSAL_WORKER_PRIVATE_CANARY', 'REHEARSAL_NATIVE_DATABASE_URL'].some(key => process.env[key] !== undefined)) throw Error('ambient environment leaked');`
+ }
+ console.log('private SQL canary'); console.error('private credentials canary'); ${hang ? "await new Promise(()=>{});" : ""}
  export default {contractSerializer:{hashCanonicalizationHooks:{},deserializeContract:({schemaVersion,...contract})=>contract}};
  export function createSnapshotContentVerifier(){return {assertSnapshotContentMatches(){}}}
  export function computeProfileHash(x){if(Object.keys(x.capabilities).length!==0)throw Error('wrong profile boundary');return '${corrupt ? "c".repeat(64) : profileHash}'};
@@ -66,6 +73,32 @@ describe("Prisma 8 worker boundary", () => {
       await rm(f.root, { recursive: true, force: true });
     }
   });
+  it.each([
+    ["explicit Electron Node bootstrap", "1", true],
+    ["ordinary Node", undefined, false],
+    ["unrecognized bootstrap flag", "true", false],
+  ])(
+    "preserves only %s without ambient environment",
+    async (_, flag, expectedNodeMode) => {
+      const f = await setup({ expectedNodeMode });
+      try {
+        vi.stubEnv("ELECTRON_RUN_AS_NODE", flag);
+        vi.stubEnv("NODE_OPTIONS", "--no-warnings");
+        vi.stubEnv("REHEARSAL_WORKER_PRIVATE_CANARY", "private canary");
+        vi.stubEnv("REHEARSAL_NATIVE_DATABASE_URL", "private database canary");
+        expect(
+          await inspectPrisma8Contract({
+            toolchain: f.toolchain,
+            contractBytes: bytes,
+            runtimeWorkdir: f.root,
+          }),
+        ).toEqual({ storageHash, profileHash });
+      } finally {
+        vi.unstubAllEnvs();
+        await rm(f.root, { recursive: true, force: true });
+      }
+    },
+  );
   it("refuses profile corruption with a fixed private error", async () => {
     const f = await setup({ corrupt: true });
     try {

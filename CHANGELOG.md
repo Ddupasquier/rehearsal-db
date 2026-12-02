@@ -25,6 +25,9 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Maintenance
 
+- Preserve explicit Electron Node mode for Prisma 8 inspection and migration
+  workers when Core is launched from VS Code, while excluding ambient Node
+  options and credentials.
 - Accept both the legacy array and npm 12 name-keyed `npm pack --json` receipts in
   repository verification, retaining exact package identity, filename, checksum
   and package-content checks.

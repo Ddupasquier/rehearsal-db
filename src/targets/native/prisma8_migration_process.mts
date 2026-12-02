@@ -78,7 +78,12 @@ export const deployPrisma8Migrations = async (options: {
           join(workspace, "migrations"),
           binding.storageHash,
         ),
-      environment: () => ({}),
+      // The editor invokes Core with Electron's owned Node bootstrap. Its
+      // compiled worker must retain that mode without inheriting ambient knobs.
+      environment: () =>
+        process.env.ELECTRON_RUN_AS_NODE === "1"
+          ? { ELECTRON_RUN_AS_NODE: "1" }
+          : {},
     },
   });
 };

@@ -266,7 +266,13 @@ export async function inspectPrisma8Contract({
       command: process.execPath,
       args: [toolchain.cliPath, "inspect", JSON.stringify(toolchain)],
       cwd: runtimeWorkdir,
-      env: { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT },
+      env: {
+        PATH: process.env.PATH,
+        SYSTEMROOT: process.env.SYSTEMROOT,
+        ...(process.env.ELECTRON_RUN_AS_NODE === "1"
+          ? { ELECTRON_RUN_AS_NODE: "1" }
+          : {}),
+      },
       signal: bounded,
       input: contractBytes,
       maxOutputBytes: 4096,
