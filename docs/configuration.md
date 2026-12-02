@@ -856,6 +856,46 @@ Install that exact Prisma version in the consuming project. Rehearsal does not
 install it, generate Prisma Client, execute the project's Prisma configuration or
 load its environment files. Execution requires Node 22.12+ in the 22 series, 24 or 26.
 
+**Prisma 7 SDK dependency maintenance.** Upstream `@prisma/config@7.10.1`
+pins `effect@3.20.0`, which is affected by the high-severity
+[Effect ReDoS advisory GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw).
+The advisory identifies `3.22.1` as the patched version. The security-maintenance
+candidate retains Prisma **7.10.1** with this scoped npm override; its complete
+SDK/runtime qualification is pending, not released proof:
+
+```json
+{
+  "overrides": {
+    "@prisma/config@7.10.1": {
+      "effect": "3.22.1"
+    }
+  }
+}
+```
+
+Merge that entry into the application's npm-root `package.json` overrides; keep
+other entries and the existing lockfile. With npm, update the lock without running
+install scripts:
+
+```sh
+npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+```
+
+Review the manifest and lockfile diff before applying the reviewed lock through the
+project's normal npm installation workflow, with scripts still disabled. This does
+not provision Prisma's engine: review any required engine install/rebuild script
+separately before explicitly running it. Check the resulting application dependency
+tree with `npm audit --audit-level=high` and `npm audit signatures`; do not use a
+blanket forced upgrade to replace the pinned Prisma version. Rehearsal does not
+edit the application's SDK, override, lockfile or engine installation automatically.
+
+A dependency update changes the reviewed SDK fingerprint and candidate approval
+digest: review the patched installation again before execution. Unchanged format-3
+baseline history is still checked against the exact migrations, Prisma version,
+provider and `migration_lock.toml`. A dependency-only patch does not itself require replacing
+the baseline or discarding retained data. See [why historical migrations are
+locked](baselines.md#why-historical-migrations-are-locked).
+
 Keep `migration_lock.toml` with PostgreSQL provider and the original
 `<14-digit-version>_<name>/migration.sql` files. Baseline creation takes explicit
 local records and a successful native ledger export containing `migration_name`,
