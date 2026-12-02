@@ -67,8 +67,12 @@ The [getting-started guide](https://ddupasquier.github.io/rehearsal-db/getting-s
 owns subsequent project setup and baseline/runtime safety. These helpers never
 grant database access or certify every OS, architecture or WSL editor workflow.
 
-Released Prisma projects can use [Prisma Migrate 7.10.1](../docs/configuration.md#native-prisma-migrations).
-The separate [Prisma 8 RC profile](../docs/configuration.md#native-prisma-8-migrations)
-is a Core 2.4.0 / Starter 0.1.31 candidate pending qualification and publication.
+Prisma projects can use [Prisma Migrate 7.10.1](https://ddupasquier.github.io/rehearsal-db/configuration/#native-prisma-migrations).
+The separate [Prisma 8 RC profile](https://ddupasquier.github.io/rehearsal-db/configuration/#native-prisma-8-migrations)
+requires Core 2.4.0 and the exact ORM SDK `8.0.0-rc.25` within its compiled
+PostgreSQL limits. Its optional editor workflow requires Starter 0.1.31.
+Confirm the [published capability catalog](https://ddupasquier.github.io/rehearsal-db/capabilities/)
+and matching npm, Marketplace and GitHub release availability before installing;
+these helpers do not qualify additional SDK versions, graph profiles or hosts.
 The setup helper installs Rehearsal; the application owns its pinned migration SDK.
 On Windows, database execution uses a WSL 2 Linux workspace as described above.

@@ -35,7 +35,9 @@ No CLI install is started when those combined/extension flags are refused.
 See the [shared behavior and boundaries](../README.md). Native Windows Node runtime,
 WSL 1 and Windows-mounted project folders are not promoted to database support.
 
-Core 2.4.0 includes separate Prisma Migrate 7.10.1 and Prisma 8 RC PostgreSQL
-profiles. See the [Prisma 8 setup and limits](../../docs/configuration.md#native-prisma-8-migrations);
+Prisma Migrate 7.10.1 remains supported. The separate Prisma 8 ORM `8.0.0-rc.25`
+compiled PostgreSQL profile requires Core 2.4.0; its editor workflows require Starter 0.1.31. Confirm
+availability in the [shared guide](../README.md). See the
+[Prisma 8 setup and limits](https://ddupasquier.github.io/rehearsal-db/configuration/#native-prisma-8-migrations);
 installing the Windows helper does not qualify native Windows database execution.
 Use the documented WSL 2 Linux workspace and supported SDK/Node versions.
