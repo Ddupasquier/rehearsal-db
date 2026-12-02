@@ -237,6 +237,10 @@ proposed configuration fields, but setup and configuration rendering remain the 
 owners that can prepare writes. Editor clients consume `rehearsal discover --json`;
 they do not reproduce comprehensive discovery rules.
 
+`project_discovery_migration_tool.mts` owns migration-format classification and
+directory-selection decisions, including the existing Prisma 7 and Drizzle paths
+and separate Prisma 8 metadata. The project-profile facade delegates those choices.
+
 The public contract/defaults, primitive validators, project detection, and starter
 rendering have their own focused modules. `NormalizedRehearsalConfig` is inferred from
 the normalizer, while the package's public declarations are emitted from the same
@@ -272,6 +276,14 @@ failures, fixed public error/history diagnostics, reviewed corrections and indep
 data/Storage preservation checks. It does not infer a rollback from a failed migration.
 
 ## Runtime lifecycle
+
+The separate `runtime/migrations/native/prisma8/prisma8_artifacts.mts` owner provides
+bounded, pure compiled-JSON integrity review through the advanced migrations export.
+It validates the pinned Prisma 8 migration hash, shallow operation structure and
+invariant consistency, returning only redacted counts and history hashes. It does
+not execute operations, validate contract snapshots or replace the Prisma 7 adapter
+and baseline format. Project discovery identifies conventional metadata separately
+from this artifact review; neither establishes Prisma 8 runtime qualification.
 
 Explicit native Prisma configuration selects `runtime/migrations/native/prisma/prisma_history.mts` for
 bounded raw-byte history and native-ledger validation. The toolchain owner binds
@@ -429,3 +441,26 @@ handler, focused boundary tests, and documentation—without widening policy ver
 
 Run `npm run build` after changing TypeScript source. Tests import the generated package
 code so the same JavaScript boundary consumers install is exercised locally.
+
+### Prisma 8 compiled execution
+
+The separate `native/prisma8` owner validates bounded compiled app graphs and
+exact raw receipts. Trusted pinned SDK descriptors validate snapshot storage and
+profile hashes in an owned child; project config and migration TypeScript are
+never evaluated. `prisma8_source` binds configuration-owned paths and current
+toolchain identity, while the existing native process boundary owns staging,
+loopback target proof, deadlines, cancellation, output bounds and cleanup.
+The dedicated PostgreSQL runtime owns marker/ledger verification.
+
+Format 7 stores semantic edge counts independently from compiled file receipts;
+its baseline producer and recovery prefix checks preserve original endpoint
+snapshots. Prisma Migrate 7.10.1's adapter, timestamp identities and format 3 remain
+separate. See [Prisma 8 configuration](configuration.md#native-prisma-8-migrations)
+for the exact supported protocol and current release status.
+
+Prisma 8 retains at most one process-local toolchain evidence record. Reuse
+requires fresh dependency resolution and checks of every original file and
+directory identity; drift refuses the call rather than silently replacing the
+reviewed digest. No persistent cache or held file handles survive the operation.
+Cancellation is cooperative between bounded filesystem operations; it does not
+claim to interrupt an operating-system filesystem call atomically.

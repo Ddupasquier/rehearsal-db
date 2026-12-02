@@ -78,3 +78,29 @@ it("keeps Drizzle native identities and journal order without inventing timestam
     expect(entry).not.toHaveProperty("timestamp");
   }
 });
+
+it("uses Prisma 8 graph hashes as stable ordered identities without fabricated timestamps", () => {
+  const entries = ["a", "b"].map((letter, index) => ({
+    nativeIdentity: {
+      kind: "prisma8",
+      migrationHash: letter.repeat(64),
+      to: "c".repeat(64),
+    },
+    name: index ? "a_second" : "z_first",
+    filename: index ? "app/a_second" : "app/z_first",
+    sha256: letter.repeat(64),
+    status: index ? "candidate" : "represented_by_baseline",
+  }));
+  const plan = migrationReviewEntries("primary", entries);
+  expect(plan.map((entry) => entry.filename)).toEqual([
+    "app/z_first",
+    "app/a_second",
+  ]);
+  expect(plan[0].id).toBe(
+    `primary:prisma8:${"a".repeat(64)}:${"c".repeat(64)}`,
+  );
+  expect(plan[1].dependsOn).toEqual([plan[0].id]);
+  expect(plan[1].required).toBe(true);
+  expect(plan[1]).not.toHaveProperty("timestamp");
+  expect(plan[1]).not.toHaveProperty("version");
+});

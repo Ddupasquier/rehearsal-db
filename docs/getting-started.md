@@ -56,6 +56,11 @@ own checks pass. See the [complete platform boundary](https://github.com/Ddupasq
 For SQLite, use the separate [file-backed setup](sqlite.md). The quick start below
 uses PostgreSQL or Supabase; SQLite does not require Docker or a VM.
 
+For Prisma projects, choose the separate [Prisma Migrate 7.10.1](configuration.md#native-prisma-migrations)
+or [Prisma 8 RC compiled PostgreSQL](configuration.md#native-prisma-8-migrations)
+profile. The Prisma 8 guide covers its SDK pins, graph root and hash-based baseline;
+use that workflow when your project has compiled contracts and `ops.json` history.
+
 ## 1. Check the required tools
 
 For PostgreSQL or Supabase, you need Node.js 22, 24, or 26, npm, and a running Docker-compatible engine. Node.js 24

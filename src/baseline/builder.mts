@@ -1,3 +1,5 @@
+import { readPrisma8LedgerFile } from "./producers/prisma8_ledger.mjs";
+import { createPrisma8Baseline } from "./producers/prisma8_builder.mjs";
 import { describeMigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
 import { createDrizzleBaseline } from "./producers/drizzle_builder.mjs";
 /**
@@ -128,10 +130,15 @@ export const createSyntheticBaselineFromFiles = async ({
     ledgerPath,
     "Migration ledger path",
   );
-  const [policyBytes, ledgerBytes] = await Promise.all([
+  const [policyBytes, ledgerInput] = await Promise.all([
     readFile(loaded.paths.sanitizationPolicy),
-    readFile(ledger),
+    loaded.config.postgresql?.migrationTool?.kind === "prisma8"
+      ? readPrisma8LedgerFile(ledger, loaded.projectRoot)
+      : readFile(ledger),
   ]);
+  const parsedLedger = Buffer.isBuffer(ledgerInput)
+    ? JSON.parse(ledgerInput.toString("utf8"))
+    : ledgerInput;
   const assets = assetsPath
     ? await Promise.all(
         parseAssets(
@@ -176,20 +183,22 @@ export const createSyntheticBaselineFromFiles = async ({
   }
   if (loaded.config.postgresql?.migrationTool)
     return (
-      loaded.config.postgresql.migrationTool.kind === "drizzle"
-        ? createDrizzleBaseline
-        : createPrismaBaseline
+      loaded.config.postgresql.migrationTool.kind === "prisma8"
+        ? createPrisma8Baseline
+        : loaded.config.postgresql.migrationTool.kind === "drizzle"
+          ? createDrizzleBaseline
+          : createPrismaBaseline
     )({
       loaded,
       records: readRecords(records),
-      ledger: JSON.parse(ledgerBytes.toString("utf8")),
+      ledger: parsedLedger,
       policyBytes,
       cutoff: policy.migrationCutoff,
       expectedTables,
       assets,
     });
   const sourceMigrationHistory = buildMigrationLedgerInventory(
-    JSON.parse(ledgerBytes.toString("utf8")),
+    parsedLedger,
     "Synthetic migration ledger",
   );
   const migrationCutoff = sourceMigrationHistory.at(-1);

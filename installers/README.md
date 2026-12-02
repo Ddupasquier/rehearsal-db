@@ -11,7 +11,7 @@ start Docker, a database, a container or Rehearsal; install Node/WSL/OS packages
 change security settings; create a project; or overwrite Rehearsal configuration.
 
 Use Node.js **22, 24 or 26** (24 LTS recommended). The setup target is exactly
-`@rehearsal-db/core@2.3.1`; the canonical extension is
+`@rehearsal-db/core@2.4.0`; the canonical extension is
 `rehearsal-db.rehearsal-db` (**Rehearsal DB**). A checked-in helper or generated
 bundle does not mean that npm version or a release asset is already published.
 An unavailable version stops the explicit install rather than selecting another.
@@ -22,9 +22,9 @@ application exit, preserving their data. This is a breaking major version. Exist
 2.x, even with `--install-cli` or a `latest` declaration. Review the
 [upgrade guidance](https://ddupasquier.github.io/rehearsal-db/updating/) and choose
 explicit `keep-until-stop` where your workflow needs services to remain running.
-Core 2.3.1 is [published on npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.3.1).
+Core 2.4.0 is [published on npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.4.0).
 Download the separate OS setup ZIPs and `SHA256SUMS` from the
-[matching GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.3.1),
+[matching GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.4.0),
 then verify the checksums before use. The standard npm installation guide remains
 available; setup ZIPs are an optional convenience.
 
@@ -63,3 +63,8 @@ is local until attached to a reviewed release. Compare `SHA256SUMS` before use.
 The [getting-started guide](https://ddupasquier.github.io/rehearsal-db/getting-started/)
 owns subsequent project setup and baseline/runtime safety. These helpers never
 grant database access or certify every OS, architecture or WSL editor workflow.
+
+Prisma projects can use either [Prisma Migrate 7.10.1](../docs/configuration.md#native-prisma-migrations)
+or the separate [Prisma 8 RC profile](../docs/configuration.md#native-prisma-8-migrations).
+The setup helper installs Rehearsal; the application owns its pinned migration SDK.
+On Windows, database execution uses a WSL 2 Linux workspace as described above.

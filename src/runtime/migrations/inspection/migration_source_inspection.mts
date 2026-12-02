@@ -1,4 +1,4 @@
-/** Read-only source references name reviewed input, never an attempted SDK statement. */
+/** Drizzle-only reviewed SQL navigation. Prisma 8 compiled edges are never interpreted as SQL paths. */
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { RehearsalConfigPathOptions } from "../../../project/configuration.mjs";
@@ -106,6 +106,7 @@ export const inspectMigrationSource = async (
       const old = inspection.migrations[index]!;
       return (
         !("nativeIdentity" in old) ||
+        old.nativeIdentity.kind !== "drizzle" ||
         file.idx !== old.nativeIdentity.idx ||
         file.when !== old.nativeIdentity.when ||
         file.tag !== old.nativeIdentity.tag ||

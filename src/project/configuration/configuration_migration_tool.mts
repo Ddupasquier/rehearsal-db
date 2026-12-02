@@ -11,6 +11,14 @@ export interface PrismaMigrationTool {
   readonly packageDirectory: string;
 }
 
+export interface Prisma8MigrationTool {
+  readonly kind: "prisma8";
+  readonly ormVersion: "8.0.0-rc.25";
+  readonly packageDirectory: string;
+  readonly postgresPackageDirectory: string;
+  readonly contractFile: string;
+}
+
 export interface DrizzleMigrationTool {
   readonly kind: "drizzle";
   readonly kitVersion: "0.31.11";
@@ -21,7 +29,8 @@ export interface DrizzleMigrationTool {
   readonly ormPackageDirectory: string;
   readonly driverPackageDirectory: string;
 }
-export type NativeMigrationTool = PrismaMigrationTool | DrizzleMigrationTool;
+export type NativeMigrationTool =
+  PrismaMigrationTool | Prisma8MigrationTool | DrizzleMigrationTool;
 const packagePath = (value: unknown, label: string) => {
   const path = assertRelativePath(value, label);
   if (path.length > 512 || /[\u0000-\u001f\u007f]/u.test(path))
@@ -33,6 +42,44 @@ export const normalizeMigrationTool = (
 ): NativeMigrationTool | null => {
   if (value === undefined) return null;
   const tool = assertPlainObject(value, "config.postgresql.migrationTool");
+  if (tool.kind === "prisma8") {
+    assertKnownKeys(
+      tool,
+      [
+        "kind",
+        "ormVersion",
+        "packageDirectory",
+        "postgresPackageDirectory",
+        "contractFile",
+      ],
+      "config.postgresql.migrationTool",
+    );
+    if (tool.ormVersion !== "8.0.0-rc.25")
+      throw new Error(
+        "Prisma 8 requires explicitly pinned ORM toolchain and PostgreSQL packages 8.0.0-rc.25.",
+      );
+    const contractFile = packagePath(
+      tool.contractFile,
+      "migrationTool.contractFile",
+    );
+    if (!contractFile.endsWith(".json"))
+      throw new Error(
+        "Prisma 8 requires a compiled JSON contract; executable project configuration is not loaded.",
+      );
+    return Object.freeze({
+      kind: "prisma8",
+      ormVersion: "8.0.0-rc.25",
+      packageDirectory: packagePath(
+        tool.packageDirectory,
+        "migrationTool.packageDirectory",
+      ),
+      postgresPackageDirectory: packagePath(
+        tool.postgresPackageDirectory,
+        "migrationTool.postgresPackageDirectory",
+      ),
+      contractFile,
+    });
+  }
   if (tool.kind === "drizzle") {
     assertKnownKeys(
       tool,

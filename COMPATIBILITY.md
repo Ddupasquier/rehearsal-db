@@ -103,6 +103,16 @@ Core's general platform coverage does not qualify other SDK/host combinations.
 Prisma Client, hosted preparation, other providers and physical-schema-drift
 detection are outside this slice. See the [native configuration](docs/configuration.md#native-prisma-migrations).
 
+Prisma 8 uses a separate compiled-contract and migration-graph workflow; the
+Prisma Migrate 7.10.1 adapter and format-3 history do not apply to it. Prisma 8
+integration is added in Core 2.4.0 and Starter 0.1.31, alongside the existing
+adapter. Its distinct `prisma8Migrations: 1` capability uses hash identities
+and format-7 baselines; strict older consumers must refuse unknown variants. The
+[Prisma 8 profile](docs/configuration.md#native-prisma-8-migrations) owns pinned RC
+versions, Node minimums and graph/SDK limits. The initial database qualification target is PostgreSQL 17 / Ubuntu 24.04 x64 /
+Node 24; broader platform coverage does not qualify this SDK automatically. Existing
+Prisma 7 projects do not need to upgrade or convert their adapter or history.
+
 ## Operating systems and execution location
 
 Core 1.0.1's platform boundary distinguishes the computer running VS Code from the

@@ -10,20 +10,19 @@ each area links to its usage guide rather than asking you to trust a feature nam
 
 | Component           | Verified published version | Get it                                                                                       | Release details                                                                        |
 | ------------------- | -------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| **Rehearsal Core**  | **2.3.1**                  | [npm](https://www.npmjs.com/package/@rehearsal-db/core)                                      | [Core 2.3.1](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.3.1)          |
-| **VS Code Starter** | **0.1.30**                 | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) | [Starter 0.1.30](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.30) |
+| **Rehearsal Core**  | **2.4.0**                  | [npm](https://www.npmjs.com/package/@rehearsal-db/core)                                      | [Core 2.4.0](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.4.0)          |
+| **VS Code Starter** | **0.1.31**                 | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) | [Starter 0.1.31](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.31) |
 
-Reviewed November 28, 2026. This snapshot is reconciled with every release. Core and
+Reviewed December 2, 2026. This snapshot is reconciled with every release. Core and
 Starter publish independently; a development version or source branch does not establish
 availability. GitHub and Marketplace are separate channels; confirm the target version
 in the channel you use. See [Releases and updates](updating.md) for installation, package origin
 and version-specific changes.
 
 The scoped [SQLite workflow](sqlite.md) was introduced in Core 2.3.0 and Starter 0.1.29.
-Starter 0.1.30 refreshes documentation and support links without changing runtime behavior.
-Starter 0.1.30 is available on GitHub and Marketplace. Core 2.3.1 is
-published on npm with matching GitHub setup assets; its documentation and setup
-refresh does not change runtime behavior.
+Core 2.4.0 and Starter 0.1.31 add Prisma 8 RC compiled PostgreSQL migration
+graphs alongside the retained Prisma Migrate 7.10.1 integration. Their distinct
+capability and baseline format require compatible Core and editor versions.
 That guide defines SQLite's separate privacy, migration and resource limits.
 
 ## Core · prepare a useful, safe copy
@@ -97,16 +96,17 @@ for personal and commercial development.
 
 ## Supported environments and toolchains
 
-| Area                  | Released scope                                                                                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Node.js**           | Maintained Node 22, 24 and 26 release lines                                                                                                                                                                                     |
-| **Local execution**   | macOS and Linux; Windows through the WSL 2 compatibility preview on its Linux filesystem                                                                                                                                        |
-| **Database families** | PostgreSQL, Supabase and the scoped SQLite file target; normal rehearsal commands use a local target                                                                                                                            |
-| **Native SQLite**     | Ordinary tables and reviewed SQL migrations; initially qualified on macOS arm64 / Node 24.21.0 / SQLite 3.53.4, with Code 1.143.0 for native editor review                                                                      |
-| **Native Prisma**     | Prisma Migrate 7.10.1; initially qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24                                                                                                                                        |
-| **Native Drizzle**    | Drizzle Kit 0.31.11, ORM 0.45.4 and pg 8.23.1; initially qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24                                                                                                                |
-| **Editor**            | Desktop VS Code 1.101+ with a compatible project-local Core package; see the [extension compatibility guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#core-compatibility-and-upgrades) |
-| **VM shutdown**       | Qualified macOS Apple Silicon / Colima 0.10.3 / VZ / default-profile path; other engine controls are not implied                                                                                                                |
+| Area                   | Released scope                                                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Node.js**            | Maintained Node 22, 24 and 26 release lines                                                                                                                                                                                                            |
+| **Local execution**    | macOS and Linux; Windows through the WSL 2 compatibility preview on its Linux filesystem                                                                                                                                                               |
+| **Database families**  | PostgreSQL, Supabase and the scoped SQLite file target; normal rehearsal commands use a local target                                                                                                                                                   |
+| **Native SQLite**      | Ordinary tables and reviewed SQL migrations; initially qualified on macOS arm64 / Node 24.21.0 / SQLite 3.53.4, with Code 1.143.0 for native editor review                                                                                             |
+| **Native Prisma 7**    | Prisma Migrate 7.10.1; initially qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24                                                                                                                                                               |
+| **Native Prisma 8 RC** | ORM toolchain/PostgreSQL 8.0.0-rc.25; compiled linear app graphs, hash identities and format-7 baselines. See [Prisma 8 setup and limits](configuration.md#native-prisma-8-migrations); qualification does not extend to other SDKs or graph profiles. |
+| **Native Drizzle**     | Drizzle Kit 0.31.11, ORM 0.45.4 and pg 8.23.1; initially qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24                                                                                                                                       |
+| **Editor**             | Desktop VS Code 1.101+ with a compatible project-local Core package; see the [extension compatibility guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#core-compatibility-and-upgrades)                        |
+| **VM shutdown**        | Qualified macOS Apple Silicon / Colima 0.10.3 / VZ / default-profile path; other engine controls are not implied                                                                                                                                       |
 
 SQLite uses sampled worker-RSS supervision, which permits overshoot and is not a hard
 native-memory quota. Runtime WAL, mixed targets, ORM adapters, encryption and extensions

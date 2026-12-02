@@ -960,7 +960,74 @@ reviewed public type surface. The exact current boundary is documented in
 Undocumented files under `scripts/` are package internals and are not compatibility
 contracts.
 
-### Native Drizzle migrations
+### Native Prisma 8 migrations
+
+Core 2.4.0 and Starter 0.1.31 add a separate `prisma8Migrations: 1`
+capability. Existing Prisma Migrate 7.10.1 configuration and format-3 baselines
+remain supported and are never converted automatically.
+
+Prisma 8 is currently a release candidate. The reviewed protocol is
+`@prisma/orm-toolchain@8.0.0-rc.25` and `@prisma/orm-postgres@8.0.0-rc.25`
+(the Prisma CLI wrapper has a separate version). Use the exact reviewed packages
+already installed in the application; Rehearsal never downloads a migration SDK.
+The SDK requires Node 22.18+, 24.11+, or the supported Node 26 line. The resolved
+SQL family, PostgreSQL target and framework must also be 8.0.0-rc.25;
+dependency overrides selecting another protocol are refused.
+
+Select it explicitly in a PostgreSQL config:
+
+```js
+postgresql: {
+  migrationDirectory: "migrations",
+  migrationTool: {
+    kind: "prisma8",
+    ormVersion: "8.0.0-rc.25",
+    packageDirectory: "node_modules/@prisma/orm-toolchain",
+    postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
+    contractFile: "src/prisma/contract.json",
+  },
+},
+```
+
+Keep the ordinary configured migration directory pointed at Prisma 8's
+`migrations` root, containing `app/<name>/migration.json`, `ops.json`, and
+`snapshots/<storage-hash>/contract.json`. Compile the contracts and review the
+migration with Prisma first. Rehearsal does not load `prisma.config.ts`, execute
+`migration.ts`, or translate the graph into timestamped SQL migrations.
+
+The initial executable profile accepts one connected, advancing linear PostgreSQL
+application graph from the empty origin. It refuses branches, cycles, disconnected
+history, extension spaces, invariant routes, zero-operation/data-only self edges,
+ref policy changes, and unreviewed SDK versions. SQL Insights, impact analysis,
+compiled-source navigation, hosted preparation and Supabase Storage are outside
+this profile. Unknown or unsupported input refuses before migration dispatch.
+The existing lowercase SQL identifier rules still apply to sanitized tables and
+columns; map Prisma model storage names accordingly.
+
+Create the baseline with the existing local records/ledger workflow. Local
+`baseline prepare` reviews these files and prepares the policy with the native
+hash cutoff; `baseline create` validates the complete applied graph before
+activation. Hosted-source preparation is not supported by this profile. The reviewed
+ledger JSON has a `marker` object with `space: "app"`, `core_hash`, `profile_hash`
+and `invariants: []`, plus `meta: {}` (or `null`) to confirm default database
+policies, and a `ledger` array ordered by database ledger ID. Nonempty marker
+metadata/policies are not supported in this profile. Each row
+contains `space`, `migration_name`, `migration_hash`, `origin_core_hash` and
+`destination_core_hash`. The pinned database writer's `"empty"` origin is
+normalized to `null`. The complete source graph must already be applied; the policy
+cutoff is `{kind: "prisma8", migrationHash: "<64 lowercase hex>", to: "<64 lowercase hex>"}`.
+
+The [format-7 baseline contract](baselines.md#native-prisma-8-baseline-format)
+retains one semantic receipt per graph edge and separate exact compiled-file receipts. Appending a candidate must preserve the baseline edge
+prefix and snapshots. Reset replays the baseline graph into the owned local
+PostgreSQL target before restoring sanitized records; migrate replays the entire
+reviewed pending suffix. The SDK runs in a bounded owned child against a private
+compiled copy and the proven loopback target. Credentials and provider output are
+withheld, and failure preserves the existing recovery path. A subprocess and clean
+environment do not constitute an operating-system sandbox against a malicious
+local filesystem owner.
+
+## Native Drizzle migrations
 
 Core 2.2 advertising `rehearsalContracts.drizzleMigrations: 1` adds opt-in
 PostgreSQL migrations in the pinned Drizzle format. Visual review requires Starter

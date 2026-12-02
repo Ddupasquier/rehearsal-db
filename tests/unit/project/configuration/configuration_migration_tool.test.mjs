@@ -89,3 +89,24 @@ it("requires explicit pinned Drizzle PostgreSQL packages without guessing a driv
     normalizeMigrationTool({ ...tool, config: "drizzle.config.ts" }),
   ).toThrow();
 });
+
+it("adds compiled Prisma 8 separately and preserves the exact Prisma 7 selection", () => {
+  const tool = {
+    kind: "prisma8",
+    ormVersion: "8.0.0-rc.25",
+    packageDirectory: "node_modules/@prisma/orm-toolchain",
+    postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
+    contractFile: "src/prisma/contract.json",
+  };
+  expect(normalizeMigrationTool(tool)).toEqual(tool);
+  expect(Object.isFrozen(normalizeMigrationTool(tool))).toBe(true);
+  expect(normalizeMigrationTool(selected())).toEqual(selected());
+  for (const patch of [
+    { ormVersion: "8.0.0" },
+    { contractFile: "prisma.config.ts" },
+    { contractFile: "../contract.json" },
+    { postgresPackageDirectory: "/outside" },
+    { command: "execute-project-code" },
+  ])
+    expect(() => normalizeMigrationTool({ ...tool, ...patch })).toThrow();
+});

@@ -1,8 +1,8 @@
 {
   "name": "@rehearsal-db/core",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "private": false,
-  "description": "Rehearse PostgreSQL, Supabase and SQLite migrations against isolated local data before deploy.",
+  "description": "Rehearse PostgreSQL, Supabase and SQLite migrations locally, including Prisma 7.10.1, Prisma 8 RC and Drizzle.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ddupasquier/rehearsal-db.git"
@@ -42,7 +42,8 @@
     "containerEngineDiscovery": 1,
     "containerEngineLifecycle": 1,
     "nativeMigrations": 1,
-    "drizzleMigrations": 1
+    "drizzleMigrations": 1,
+    "prisma8Migrations": 1
   },
   "exports": {
     ".": {
@@ -107,7 +108,9 @@
     "migration",
     "testing",
     "database",
-    "sqlite"
+    "sqlite",
+    "prisma",
+    "prisma8"
   ],
   "license": "MIT",
   "dependencies": {
