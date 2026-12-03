@@ -17,11 +17,11 @@ local runtimes without memorizing every command.
 - [License and support](#license-support-and-future-pro)
 - [Try the CLI first](#try-the-free-engine-first)
 
-This guide targets **Free Starter 0.1.31**. Use the
-[reviewed GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.31)
-or install **Rehearsal DB** from
+**Free Starter 0.1.31 is available from
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db)
-when its listing offers that version. GitHub and Marketplace publish independently.
+and the [official GitHub release](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.31).**
+For direct GitHub installation, download its verified GitHub VSIX and `SHA256SUMS`
+using the instructions below. GitHub and Marketplace publish independently.
 The canonical extension ID is **`rehearsal-db.rehearsal-db`**,
 published by **`rehearsal-db`**. The workbench and commands retain the **Rehearsal** brand.
 All included features are free indefinitely for personal or commercial development.
@@ -42,11 +42,13 @@ Starter snapshot, or the [public roadmap](roadmap.md) for intended and paused wo
 
 - See what Rehearsal detected, what it suggests, and what still needs your decision.
 - Review, filter, sort, and check off the exact pending migration set.
-- Review supported SQL, Prisma and Drizzle PostgreSQL histories and open exact native SQL
-  inputs; see the [supported toolchains](capabilities.md#supported-environments-and-toolchains).
+- Review supported SQL, Prisma Migrate 7.10.1 and Drizzle PostgreSQL histories and open
+  exact native SQL inputs. Prisma 8 ORM 8.0.0-rc.25 has separate compiled/hash review
+  without SQL source navigation; see the [supported toolchains](capabilities.md#supported-environments-and-toolchains).
 - Read optional static Migration Insights with core 1.2.0 and open unchanged source
   at a lexical finding. Unsupported analysis stays unknown; no warning is a safety
-  verdict or proof of valid SQL. No database is started or contacted for this analysis.
+  verdict or proof of valid SQL. This SQL analysis is unavailable for Prisma 8 compiled graphs.
+  No database is started or contacted for this analysis.
 - Inspect targets, runtime state, retained baseline generations, local ports, and app URLs.
 - Review safe configuration changes as an exact diff before writing them.
 - Launch the same public CLI operations with their exact command and confirmation intact.
@@ -110,7 +112,14 @@ real WSL core fixtures do not certify a native Remote-WSL editor walkthrough.
 ### Core compatibility and setup help
 
 Core and the extension have independent version numbers. This guide targets core
-**2.4.0** and Starter **0.1.31**. See [Updates](updating.md)
+**2.4.0** and Starter **0.1.31** for the new Prisma 8 compiled-graph workflow.
+Core 2.4.0 is published on npm and [GitHub](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.4.0);
+Starter 0.1.31 is published on Marketplace and GitHub.
+The qualified Prisma 8 native scope is PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24 /
+VS Code 1.143.0; other hosts remain unqualified. Prisma 8 requires Core 2.4.0 and its
+exact **8.0.0-rc.25** SDK profile; installing the new VSIX alone does not add that
+CLI capability to Core 2.3.1. See the
+[release snapshot](capabilities.md#published-release-snapshot) and [Updates](updating.md)
 when moving an existing installation forward.
 **Upgrading from Core 1.x?** Core 2.0 stops database targets after a run or app exit
 when lifecycle settings are omitted, preserving their data volumes. Review the

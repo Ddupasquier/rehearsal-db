@@ -859,9 +859,9 @@ load its environment files. Execution requires Node 22.12+ in the 22 series, 24 
 **Prisma 7 SDK dependency maintenance.** Upstream `@prisma/config@7.10.1`
 pins `effect@3.20.0`, which is affected by the high-severity
 [Effect ReDoS advisory GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw).
-The advisory identifies `3.22.1` as the patched version. The security-maintenance
-candidate retains Prisma **7.10.1** with this scoped npm override; its complete
-SDK/runtime qualification is pending, not released proof:
+The advisory identifies `3.22.1` as the patched version. The reviewed security-maintenance
+profile retains Prisma **7.10.1** with this scoped npm override, qualified on
+PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24:
 
 ```json
 {
@@ -1005,6 +1005,12 @@ contracts.
 Core 2.4.0 and Starter 0.1.31 add a separate `prisma8Migrations: 1`
 capability. Existing Prisma Migrate 7.10.1 configuration and format-3 baselines
 remain supported and are never converted automatically.
+
+Core 2.4.0 was published December 3, 2026. This profile's native qualification is
+**PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24**, with **VS Code 1.143.0** for
+installed Starter 0.1.31 review. This does not qualify macOS, native Windows, WSL 2
+or other SDK/host combinations for the Prisma 8 path. Consult the
+[channel-specific release snapshot](capabilities.md#published-release-snapshot).
 
 Prisma 8 is currently a release candidate. The reviewed protocol is
 `@prisma/orm-toolchain@8.0.0-rc.25` and `@prisma/orm-postgres@8.0.0-rc.25`
