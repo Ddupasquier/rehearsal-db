@@ -53,8 +53,12 @@ The CLI guide offers optional npm release checks. **Not now** makes no network r
 **Check once** checks now, and **Check and remind me daily** checks when opening the
 guide, never in the background. Use **Check for updates** to change the choice or disable
 reminders. `REHEARSAL_UPDATE_CHECK=off` suppresses checks and prompts for a session.
-JSON, CI and noninteractive commands never check, and an offline check does not block
-local work. The guide provides an update command and exits before you install it.
+From Core 2.5.0, ordinary interactive commands also make a brief release check and show newer-version
+notices with release links. Verified compatible npm installations get an exact update
+command; other installations link to manual guidance. These checks respect disabled
+reminders and skipped releases and never install anything. JSON, CI, pipes, help/version
+and shutdown commands never check. Offline checks do not block local work. Finish
+active commands before updating; the guide exits before you install.
 
 ### Moving from core 1.x to 2.0
 

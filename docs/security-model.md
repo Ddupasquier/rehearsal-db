@@ -57,16 +57,18 @@ reports local cleanup as proof that a provider-owned role was deleted.
 
 ## Optional update metadata
 
-The interactive guide offers a default-declined consent choice before any update request.
-Approved checks use only npm's fixed public HTTPS endpoints for this package's `latest`
+The interactive guide asks before making its update request. Checks use only npm's fixed public HTTPS endpoints for this package's `latest`
 and `beta` metadata, with one shared three-second deadline, a 64 KiB limit per response
 and no redirects. Stable installations check only `latest`; preview installations check
 both so they can discover promotion to a stable release.
 No project names, paths, credentials, database values or telemetry are sent. npm still
 receives an ordinary network request, including its originating network address.
 
-Daily reminders require explicit consent and run only when opening the guide. JSON,
-CI, noninteractive commands and passive inspection do not check. The owner-private
+Guide reminders require explicit consent. From Core 2.5.0, ordinary human-terminal
+commands also make
+a best-effort public release check with a 750 ms network deadline, respecting disabled
+reminders and skipped releases without writing preferences or installing anything.
+JSON, CI, pipes, help/version and shutdown commands do not check. The owner-private
 `~/.cache/rehearsal/updates-v1.json` stores only bounded preference timestamps and a skipped
 public version, never project data. Disable reminders in the guide or set
 `REHEARSAL_UPDATE_CHECK=off`; network/cache failures never block local recovery.

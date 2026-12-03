@@ -5,6 +5,13 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Show newer-version notices, release links and reviewed update commands during
+  ordinary interactive CLI commands. Respect opt-outs and skipped versions; JSON,
+  CI, pipes, help/version and shutdown remain quiet. Guide users see the update
+  command before choosing whether to defer it.
+
 ## [2.4.1] - 2026-12-03
 
 ### Documentation

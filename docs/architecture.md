@@ -81,7 +81,9 @@ typed registry and produce the same result contract:
 - `guided.mts` owns the interactive home screen and first-run questions.
 - `guided_updates.mts` owns optional update consent and reminders in that guide;
   `update_advisory.mts` bounds public release metadata, private preferences and
-  installation-origin checks. Neither participates in passive JSON inspection.
+  installation-origin checks. `updates/startup_updates.mts` presents a bounded,
+  best-effort notice for ordinary human-terminal commands. Update checks never
+  participate in passive JSON inspection.
 - `runtime_commands.mts` coordinates local runtimes and project proofs.
 - `cli/presentation/cleanup_rendering.mts` owns human cleanup previews and outcomes;
   it never performs cleanup. The existing `renderers.mts` entry retains its exports.
