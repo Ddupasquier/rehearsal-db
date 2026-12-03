@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-03
+
 ### Added
 
 - Show newer-version notices, release links and reviewed update commands during
