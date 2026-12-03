@@ -285,7 +285,18 @@ not execute operations, validate contract snapshots or replace the Prisma 7 adap
 and baseline format. Project discovery identifies conventional metadata separately
 from this artifact review; neither establishes Prisma 8 runtime qualification.
 
-Explicit native Prisma configuration selects `runtime/migrations/native/prisma/prisma_history.mts` for
+Core 2.4.0's separate executable Prisma 8 path uses `prisma8_inventory.mts` for
+compiled-file and graph receipts, `prisma8_toolchain.mts` for the exact installed
+SDK closure, and `targets/native/prisma8_migration_process.mts` for replay through
+the shared owned-process boundary. Format 7 retains semantic edge identities and
+exact snapshot/file receipts independently of Prisma 7's format 3. Core-owned
+Prisma 8 children preserve explicitly enabled Electron Node mode without inheriting
+ambient Node overrides. The worker loads the pinned SDK and compiled JSON, never
+project `prisma.config.ts` or author migration TypeScript. The
+[configuration profile](configuration.md#native-prisma-8-migrations) owns the exact
+rc.25/linear-graph limits and independently qualified native host scope.
+
+Explicit Prisma Migrate 7 configuration selects `runtime/migrations/native/prisma/prisma_history.mts` for
 bounded raw-byte history and native-ledger validation. The toolchain owner binds
 the installed execution dependencies; `native_migration_contract.mts` distinguishes
 portable baseline history from the current execution binding. Read-only active
@@ -389,7 +400,7 @@ No recipe generates or repairs source history. Format 3 remains Prisma-specific;
 format 4 records Drizzle's ordered native journal identities and raw receipt.
 The [baseline owner](baselines.md#native-drizzle-baseline-format) and
 [configuration contract](configuration.md#native-drizzle-migrations)
-explain the candidate's qualification and unsupported cases.
+explain the qualified scope and unsupported cases.
 
 ## Identity claim pipeline
 

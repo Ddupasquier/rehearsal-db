@@ -106,10 +106,10 @@ detection are outside this slice. See the [native configuration](docs/configurat
 Prisma **7.10.1** remains the retained adapter version. Its upstream
 `@prisma/config@7.10.1` pins `effect@3.20.0`, affected by the high-severity
 [Effect ReDoS advisory GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw).
-The security-maintenance candidate keeps Prisma 7.10.1 and scopes an npm override
+The reviewed security-maintenance profile keeps Prisma 7.10.1 and scopes an npm override
 to `@prisma/config@7.10.1` → `effect@3.22.1`, the advisory's patched version.
-Complete SDK/runtime qualification of this patched profile is pending; it is not
-a new released qualification claim. Follow the [application-owned SDK maintenance
+This patched SDK profile is qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24;
+other SDK/host combinations are not implied. Follow the [application-owned SDK maintenance
 steps](docs/configuration.md#native-prisma-migrations) to merge the override,
 review the scripts-disabled lock update and engine installation, and audit the
 resulting dependency tree. Rehearsal does not change that tree automatically.
@@ -120,9 +120,12 @@ integration is added in Core 2.4.0 and Starter 0.1.31, alongside the existing
 adapter. Its distinct `prisma8Migrations: 1` capability uses hash identities
 and format-7 baselines; strict older consumers must refuse unknown variants. The
 [Prisma 8 profile](docs/configuration.md#native-prisma-8-migrations) owns pinned RC
-versions, Node minimums and graph/SDK limits. The initial database qualification target is PostgreSQL 17 / Ubuntu 24.04 x64 /
-Node 24; broader platform coverage does not qualify this SDK automatically. Existing
-Prisma 7 projects do not need to upgrade or convert their adapter or history.
+versions, Node minimums and graph/SDK limits. Core 2.4.0, published December 3, 2026,
+qualifies the exact ORM **8.0.0-rc.25** profile on **PostgreSQL 17 / Ubuntu 24.04 x64 /
+Node 24**, with **VS Code 1.143.0** for installed Starter 0.1.31 review. Broader
+platform coverage does not qualify this SDK: macOS, native Windows and WSL 2
+Prisma 8 execution remain unqualified. Existing Prisma 7 projects do not need to
+upgrade or convert their adapter or history.
 
 ## Operating systems and execution location
 
