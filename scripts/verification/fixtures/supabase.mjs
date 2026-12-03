@@ -23,13 +23,13 @@ import { createCleanProcessEnvironment } from "../../../dist/src/shared/process_
 import {
   readLocalSupabaseEnvironment,
   runLocalCommand,
-} from "../../../dist/src/targets/supabase_environment.mjs";
+} from "../../../dist/src/targets/supabase/supabase_environment.mjs";
 import { removeBaselineArtifactRoot } from "../../../dist/src/baseline/artifact.mjs";
 import { findAvailableRehearsalPorts } from "../../../dist/src/project/setup.mjs";
 import {
   buildRehearsalPlan,
   inspectRehearsalMigrations,
-} from "../../../dist/src/runtime/plan.mjs";
+} from "../../../dist/src/runtime/lifecycle/plan.mjs";
 import { streamApprovedSupabaseAssets } from "../../../dist/src/source/asset_transfer.mjs";
 import {
   installCandidateArtifact,

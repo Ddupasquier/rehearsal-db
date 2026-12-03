@@ -40,8 +40,10 @@ export {
 export type {
   MigrationCutoff,
   DrizzleMigrationIdentity,
-} from "./runtime/migration_identity.mjs";
+  Prisma8MigrationIdentity,
+} from "./runtime/migrations/migration_identity.mjs";
 export type {
   NativeMigrationTool,
+  Prisma8MigrationTool,
   DrizzleMigrationTool,
-} from "./project/configuration_migration_tool.mjs";
+} from "./project/configuration/configuration_migration_tool.mjs";

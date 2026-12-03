@@ -1,12 +1,17 @@
+import { readConfiguredPrisma8Source } from "../runtime/migrations/native/prisma8_source.mjs";
+import {
+  verifyPrisma8Ledger,
+  readPrisma8LedgerFile,
+} from "./producers/prisma8_ledger.mjs";
 import {
   readDrizzleMigrationInventory,
   verifyDrizzleMigrationLedger,
-} from "../runtime/drizzle_history.mjs";
+} from "../runtime/migrations/native/drizzle/drizzle_history.mjs";
 import {
   drizzleMigrationFiles,
   type AnyMigrationFileEntry,
   type MigrationCutoff,
-} from "../runtime/migration_identity.mjs";
+} from "../runtime/migrations/migration_identity.mjs";
 /**
  * Purpose: Inspect explicit local synthetic records and migration evidence, then
  * create a fail-closed sanitization-policy draft for human review.
@@ -22,11 +27,11 @@ import {
   buildMigrationLedgerInventory,
   type MigrationLedgerEntry,
   type MigrationFileEntry,
-} from "../runtime/migration_history.mjs";
+} from "../runtime/migrations/migration_history.mjs";
 import {
   readPrismaMigrationInventory,
   verifyPrismaMigrationLedger,
-} from "../runtime/prisma_history.mjs";
+} from "../runtime/migrations/native/prisma/prisma_history.mjs";
 
 const identifierPattern = /^[a-z][a-z0-9_]{0,62}$/u;
 const storageBucketPattern = /^[a-z0-9][a-z0-9.-]{0,99}$/u;
@@ -291,7 +296,7 @@ export const inspectBaselineInputFiles = async ({
     (assetsPath || loaded.config.preparation)
   )
     throw new Error(
-      "Native Prisma baseline preparation requires reviewed local records and ledger without hosted preparation or Storage assets.",
+      "Native baseline preparation requires reviewed local records and ledger without hosted preparation or Storage assets.",
     );
   const records = resolveProjectInput(
     loaded.projectRoot,
@@ -318,15 +323,28 @@ export const inspectBaselineInputFiles = async ({
       : []),
   ]);
   let ledgerRows;
-  try {
-    ledgerRows = JSON.parse(await readFile(ledger, "utf8"));
-  } catch (error) {
-    throw new Error("Migration ledger contains invalid JSON.", {
-      cause: error,
-    });
+  if (loaded.config.postgresql?.migrationTool?.kind === "prisma8")
+    ledgerRows = await readPrisma8LedgerFile(ledger, loaded.projectRoot);
+  else {
+    try {
+      ledgerRows = JSON.parse(await readFile(ledger, "utf8"));
+    } catch (error) {
+      throw new Error("Migration ledger contains invalid JSON.", {
+        cause: error,
+      });
+    }
   }
   let migrationHistory: (MigrationLedgerEntry | AnyMigrationFileEntry)[];
-  if (loaded.config.postgresql?.migrationTool?.kind === "drizzle") {
+  if (loaded.config.postgresql?.migrationTool?.kind === "prisma8") {
+    const source = await readConfiguredPrisma8Source(loaded);
+    verifyPrisma8Ledger({
+      value: ledgerRows,
+      entries: source.entries,
+      profileHash: source.binding.profileHash,
+      complete: true,
+    });
+    migrationHistory = source.entries;
+  } else if (loaded.config.postgresql?.migrationTool?.kind === "drizzle") {
     const inventory = await readDrizzleMigrationInventory(
       pathToFileURL(`${loaded.paths.migrationDirectory}/`),
     );

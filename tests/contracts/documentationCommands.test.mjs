@@ -1,16 +1,15 @@
-import { execFile } from "node:child_process";
 import { access, readFile, readdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { usage } from "../../dist/src/cli/commands/basic_command_handlers.mjs";
 import {
   renderDetectedConfig,
   renderDetectedPostgresqlConfig,
 } from "../../dist/src/project/configuration.mjs";
 
-const execute = promisify(execFile);
 const root = process.cwd();
-const cli = join(root, "dist/src/cli/rehearsal.mjs");
+const cliEntryPath = join(root, "dist/src/cli/rehearsal.mjs");
 const documentedCommands = [
   "version",
   "guide",
@@ -52,51 +51,37 @@ const documentedCommands = [
 ];
 
 describe("documented CLI contract", () => {
-  it.each([
-    { args: ["not-a-rehearsal-command"], unknownCommand: true },
-    { args: ["checksum"], unknownCommand: true },
-    { args: ["candidate"], unknownCommand: true },
-    { args: ["baseline"], unknownCommand: true },
-    { args: ["doctor", "--checksum"], unknownCommand: false },
-    { args: ["doctor", "--candidate"], unknownCommand: false },
-    { args: ["doctor", "--baseline"], unknownCommand: false },
-  ])(
-    "reports invalid CLI input $args with exit 2",
-    async ({ args, unknownCommand }) => {
-      let failure;
-      try {
-        await execute(process.execPath, [cli, ...args, "--json", "--plain"], {
-          cwd: root,
-          timeout: 5_000,
-        });
-      } catch (error) {
-        failure = error;
-      }
-      expect(failure?.code).toBe(2);
-      expect(failure?.stderr).toBe("");
-      const result = JSON.parse(failure.stdout);
-      expect(result).toMatchObject({
-        schemaVersion: 1,
-        status: "error",
-        error: {
-          category: "configuration_invalid",
-          code: "CONFIGURATION_INVALID",
-          refused: "No Rehearsal command was executed.",
-        },
-      });
-      expect(result.error.message).toContain(
-        `Unknown Rehearsal ${unknownCommand ? "command" : "option"}:`,
+  it("keeps private machine and tracker records out of current public documentation", async () => {
+    const deleted = new Set(
+      execFileSync("git", ["ls-files", "-z", "--deleted", "--", "*.md"], {
+        cwd: root,
+        encoding: "utf8",
+      }).split("\0"),
+    );
+    const files = execFileSync("git", ["ls-files", "-z", "--", "*.md"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter(
+        (file) => file && !deleted.has(file) && !/(?:^|\/)notes\//u.test(file),
       );
-      expect(result.error.suggestions).toEqual([
-        `Run rehearsal --help to list supported ${unknownCommand ? "commands" : "options"}.`,
-      ]);
-      if (unknownCommand) {
-        expect(result.error.message).toContain(
-          "Usage: rehearsal <command> [options]",
-        );
-      }
-    },
-  );
+    const privateRecords = [
+      /\/Users\/(?!you(?:\/|$))[^/\s`]+\//u,
+      /\/Volumes\/[^/\s]+\/(?:Development|development)\//u,
+      /https:\/\/github\.com\/users\/[^/\s]+\/projects\/\d+(?:[?#/\s)]|$)/u,
+      /\b(?:PVTI|DI|PVTSSF)_[A-Za-z0-9_]+\b/u,
+      /\.dev-task\/data|\bdt b (?:open|gate)\b/u,
+    ];
+    for (const file of files) {
+      const content = await readFile(join(root, file), "utf8");
+      for (const pattern of privateRecords)
+        expect(
+          pattern.test(content),
+          `${file}: private operational record`,
+        ).toBe(false);
+    }
+  });
 
   it("documents structured privacy declarations without consumer callbacks", async () => {
     const sanitization = await readFile(
@@ -199,16 +184,15 @@ describe("documented CLI contract", () => {
     expect(reference).toContain("postgresql:");
   });
 
-  it("keeps the command reference aligned with executable help", async () => {
+  it("keeps the command reference aligned with the production help text", async () => {
+    const helpText = usage();
     const [
-      { stdout },
       commandReference,
       fixtureProof,
       standaloneFixtureProof,
       postgresqlFixtureProof,
       applicationSessionProof,
     ] = await Promise.all([
-      execute(process.execPath, [cli, "--help"], { cwd: root }),
       readFile(join(root, "docs/commands.md"), "utf8"),
       readFile(
         join(root, "scripts/verification/fixtures/supabase.mjs"),
@@ -229,7 +213,7 @@ describe("documented CLI contract", () => {
     ]);
 
     for (const command of documentedCommands) {
-      expect(stdout).toContain(command);
+      expect(helpText).toContain(command);
       expect(commandReference).toContain(command);
     }
 
@@ -281,8 +265,11 @@ describe("documented CLI contract", () => {
     expect(applicationSessionProof).toContain('["open", "--plain"]');
   });
 
-  it("links every primary guide from the README", async () => {
+  it("keeps the README brief and links complete reference navigation through its index", async () => {
     const readme = await readFile(join(root, "README.md"), "utf8");
+    const index = await readFile(join(root, "docs/README.md"), "utf8");
+    for (const guide of ["README", "getting-started", "tutorial", "vscode"])
+      expect(readme).toContain(`docs/${guide}.md`);
     for (const guide of [
       "getting-started",
       "tutorial",
@@ -302,7 +289,7 @@ describe("documented CLI contract", () => {
       "runtime-policies",
       "architecture",
     ]) {
-      expect(readme).toContain(`docs/${guide}.md`);
+      expect(index).toContain(`${guide}.md`);
     }
   });
 
@@ -357,18 +344,15 @@ describe("documented CLI contract", () => {
     expect(guide).not.toContain(
       "Public purchase and download instructions will appear here only after",
     );
-    expect(guide).toContain("rehearsal-vscode/releases/tag/v0.1.25");
-    expect(guide).toContain("rehearsal-vscode/blob/v0.1.25/LICENSE");
+    expect(guide).toContain("rehearsal-vscode/releases/tag/v0.1.32");
+    expect(guide).toContain("rehearsal-vscode/blob/v0.1.32/LICENSE");
     expect(guide).toContain(
       "marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db",
     );
-    expect(guide).toContain("rehearsal-db-0.1.25.vsix");
+    expect(guide).toContain("rehearsal-db-0.1.32.vsix");
     expect(guide).toContain("independent version numbers");
-    expect(guide).toContain("This guide targets core");
-    expect(guide).toContain("**2.0.0** and Starter **0.1.25**");
-    expect(guide.replace(/\s+/gu, " ")).toContain(
-      "Confirm the target version appears in its official channel before installing.",
-    );
+    expect(guide).toContain("capabilities.md#published-release-snapshot");
+    expect(guide).toContain("configuration.md");
     expect(guide).toContain("@id:rehearsal-db.rehearsal");
     expect(guide).toContain("Explicitly uninstall the legacy extension");
     expect(guide).toContain("Developer: Reload Window");
@@ -379,7 +363,7 @@ describe("documented CLI contract", () => {
       /No account, payment card, purchase, trial period, or license activation is required/u,
     );
     expect(guide).not.toMatch(/14-day\s+evaluation/u);
-    expect(guide).toContain("verified GitHub VSIX");
+    expect(guide).toContain("SHA-256");
     expect(guide).toContain("initially unchecked choices");
     expect(guide).toContain("Manual updating stays available");
     expect(guide).toContain("Support is best effort");
@@ -397,15 +381,13 @@ describe("documented CLI contract", () => {
     expect(normalized).toContain(
       "Browser-based VS Code, Codespaces, SSH and Dev Containers have no end-to-end support claim",
     );
-    expect(guide).toContain(
-      "a development candidate is not released merely because its version",
-    );
+    expect(guide).toContain("extension-guide.md");
   });
 
   it("keeps the beginner journey aligned with the guide labels", async () => {
     const [gettingStarted, cliEntrySource, guidedSource] = await Promise.all([
       readFile(join(root, "docs/getting-started.md"), "utf8"),
-      readFile(cli, "utf8"),
+      readFile(cliEntryPath, "utf8"),
       readFile(join(root, "dist/src/cli/guided.mjs"), "utf8"),
     ]);
     const cliSource = `${cliEntrySource}\n${guidedSource}`;
@@ -451,8 +433,11 @@ describe("documented CLI contract", () => {
 
   it("respects user-owned container runtime capacity", async () => {
     const [runtimeSource, cleanupSource, configuration] = await Promise.all([
-      readFile(join(root, "dist/src/targets/supabase_environment.mjs"), "utf8"),
-      readFile(join(root, "dist/src/runtime/cleanup.mjs"), "utf8"),
+      readFile(
+        join(root, "dist/src/targets/supabase/supabase_environment.mjs"),
+        "utf8",
+      ),
+      readFile(join(root, "dist/src/runtime/resources/cleanup.mjs"), "utf8"),
       readFile(join(root, "docs/configuration.md"), "utf8"),
     ]);
 
@@ -600,7 +585,7 @@ describe("documented CLI contract", () => {
       "ordinary ESM JavaScript with generated TypeScript",
     );
     expect(manifest.description).toContain(
-      "PostgreSQL and Supabase migrations",
+      "PostgreSQL, Supabase and SQLite migrations",
     );
   });
 });

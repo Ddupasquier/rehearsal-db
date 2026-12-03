@@ -1,30 +1,17 @@
 # Stability and release verification
 
-Stable Rehearsal core releases are available on
-[npm](https://www.npmjs.com/package/@rehearsal-db/core). This page defines the
-compatibility promise and the verification policy for releases; it is not an
-unfinished launch checklist. Stable core does not require every planned database,
-editor interface, or paid feature.
-
-The compatibility promise began with **1.0.0**. The separate
-[VS Code Starter preview](vscode.md) has its own editor acceptance and does
-not turn a core release into a completed accessibility or provider walkthrough.
+**Audience: maintainers and API consumers.** Stable Core releases are available on
+[npm](https://www.npmjs.com/package/@rehearsal-db/core). This page owns release
+verification; [compatibility](../COMPATIBILITY.md) owns the public contract policy.
+The [VS Code Starter](vscode.md) has separate editor, accessibility and provider
+acceptance. Core publication does not establish those results.
 
 ## What becomes a compatibility promise
 
-Starting with `1.0.0`, Rehearsal treats these documented surfaces as public:
-
-- CLI command names, flags, JSON result fields, and exit categories in
-  [CLI commands](commands.md);
-- `rehearsal.config.mjs` schema version 1 and the policy formats documented in
-  [Configuration](configuration.md), [Sanitization](sanitization.md), and
-  [Runtime and identity policies](runtime-policies.md);
-- package entry points and generated declarations listed in
-  [TypeScript](typescript.md);
-- supported Node.js, operating-system, Docker, Supabase, and PostgreSQL boundaries in
-  [COMPATIBILITY.md](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md);
-- non-destructive ownership, confirmation, credential, and hosted-access guarantees in
-  [Security model](security-model.md).
+The stable promise began with **1.0.0** and covers the documented CLI/JSON,
+configuration and policy formats, package exports/types, supported environments and
+ownership/credential/hosted-access guarantees. See the owning
+[compatibility policy](../COMPATIBILITY.md#public-contracts) for the complete boundary.
 
 Patch releases may fix defects and improve messages without changing those contracts.
 A future breaking contract change requires a version that clearly communicates it under
@@ -46,15 +33,14 @@ configuration:
 - a supported Node.js, Supabase, PostgreSQL, macOS, or Linux path failing its maintained
   automated gate.
 
-Cosmetic improvements, new database families, production-shaped sampling, the VS Code
-extension, desktop work, and commercial capabilities do not block the first stable
-release.
+New database families, interfaces and commercial features are not prerequisites for
+releasing the existing supported scope. Defects in a documented supported workflow
+remain subject to the blockers above.
 
 ## Promotion sequence
 
-Promotion is evidence-based, not a calendar countdown. The initial seven-day RC
-wait was replaced after owner review; passing time alone cannot make a candidate
-ready. The sequence below is policy, not a claim that its checks have passed.
+Promotion requires exact-artifact evidence. A calendar wait cannot make a candidate
+ready; the sequence below defines required checks, rather than claiming they passed.
 
 1. Freeze broad feature development on the release branch.
 2. Select one immutable candidate from the reviewed release branch. A release candidate
@@ -101,14 +87,14 @@ not cross from 1.x to 2.x.
 
 ## Upgrading from a 0.1 release candidate
 
-The first stable release preserves rc.10's database runtime and schema formats and
-corrects invalid-command diagnostics. A package upgrade
-does not require resetting a sandbox or replacing its reviewed configuration, key or
-baseline. Automatic compatible updates do not cross the 0.x-to-1.x version boundary;
-review the changelog and deliberately select the stable version:
+Automatic compatible updates do not cross major-version boundaries. Review the
+[changelog](../CHANGELOG.md) and the [2.x lifecycle migration](updating.md#moving-from-core-1x-to-20)
+before deliberately moving an old release candidate to current Core. Updating alone
+does not require resetting data, replacing a baseline or deleting keys. For the current
+release:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@1.3.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.4.1
 npx --no-install rehearsal --version
 npx --no-install rehearsal doctor
 ```

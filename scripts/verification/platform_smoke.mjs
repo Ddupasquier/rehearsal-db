@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCleanProcessEnvironment } from "../../dist/src/shared/process_environment.mjs";
+import { parseSinglePackage } from "./scenarios/npm_pack_result.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const metadata = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -55,7 +56,7 @@ assert.ok(npmCli, "The Node installation must include npm's JavaScript CLI.");
 
 const temporary = await mkdtemp(join(tmpdir(), "rehearsal-platform-"));
 try {
-  const [packed] = JSON.parse(
+  const packed = parseSinglePackage(
     succeeded([
       npmCli,
       "pack",

@@ -35,11 +35,10 @@ Existing opt-in Colima startup and owned-boot shutdown retain their narrower con
 
 ## Engine conformance status
 
-Detection and qualification are separate. The following matrix records the current
-qualification boundary, not a recommendation to install or switch engines.
-[RDB-167](https://github.com/Ddupasquier/rehearsal-db/issues/167) remains open for
-vendor/version acceptance. Generic Docker API compatibility is not a tested vendor
-version, rootless mode or complete Supabase result.
+Detection and qualification are separate. The matrix records the qualified boundary. Generic Docker API compatibility alone
+does not qualify a vendor version, rootless mode or complete Supabase result.
+See [vendor qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)
+for proposed expansion.
 
 | Engine / host                                           | Current evidence boundary                                                                                                  | Remaining qualification                                                                                                                           |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,31 +59,15 @@ or promise vendor certification.
 
 ### Proposed qualification record
 
-For future separately authorized trials, Test Lab should retain one versioned
-record per exact tuple: Core artifact SHA-256; scenario/source revision; host OS,
-kernel, CPU/virtualization and Node; vendor/product and CLI/server/API versions;
-rootless/rootful and compatibility mode; local endpoint kind and private binding
-identity; image digest/architecture; provider/service profile and fixture digest;
-actual limits; scenario results, report hashes and cleanup outcome. Keep raw local
-paths, daemon identifiers, credentials and database rows private. Public summaries
-use reviewed aliases and hashes. Unknown fields remain explicit.
+Maintainers qualifying another engine must bind the exact Core artifact, vendor/CLI/API,
+OS/CPU, local endpoint, image and service profile. Independently verify ownership,
+restore/migration success and failure, interruption, persistence and cleanup while
+preserving unrelated resources. Engine shutdown needs separate current-boot and process
+proof. Keep credentials, paths and rows out of public reports.
 
-Qualify PostgreSQL and applicable Supabase profiles independently, using the same
-public installed artifact and maintained ownership/lease guards. A trial must prove
-local endpoint binding and changed/remote/ambiguous refusal, exact container/network/
-port/volume ownership, migration success and partial failure, stop/start persistence,
-interruption/timeouts, concurrent/unrelated preservation and reviewed cleanup. Bind
-stopped-container image references as well as running ones. Inspection must never
-start the engine. Engine shutdown needs its own explicit current-boot ownership
-adapter; database-target cleanup does not grant engine ownership.
-
-Record cold download/VM boot, warm restore, steady-state workload and post-cleanup
-host memory separately. Compare matched repeated workloads and actual limits;
-container RSS, VM capacity and host pressure are different observations. Promotion
-of a matrix cell requires reviewed exact evidence, documented gaps and normal owner
-approval for any support expansion. This protocol adds no CI gate, runtime installer,
-background collector or automatic vendor selection. The independent procedure is
-owned by the [Lab runbook](https://github.com/Ddupasquier/rehearsal-test-lab/blob/main/docs/runbook.md#vendor-conformance-record-proposal).
+Measure cold download/VM boot, warm restore, workload peaks and post-cleanup host memory
+separately. Container RSS and VM capacity are different observations. Qualification
+requires reviewed evidence; this proposal adds no installer, automatic selection or CI gate.
 
 ## What starts Docker?
 
@@ -331,6 +314,38 @@ erase databases or remove shared images. Retained volumes and images still consu
 use the existing resource inventory, budget and reviewed discard/image-cleanup policies for
 those costs. No reclaimed-byte estimate is inferred from a container count.
 
+## PostgreSQL command bounds
+
+The built-in PostgreSQL driver awaits owned children, so metadata, SQL, streamed restore
+and cleanup remain responsive to operation cancellation. Each command has a finite client
+budget: metadata 10 seconds, SQL/migrations and creation/start 120 seconds, removal/stop
+45 seconds, and a complete streamed restore 15 minutes. Readiness has a separate
+60-second total budget. Client interruption gets one second for TERM, then KILL while
+the direct child is still observed alive; local pipe retirement has another one-second
+bound. If a leader exits while another process retains its pipes, closure becomes
+unconfirmed after one second. No later numeric signal is sent from that exited leader.
+
+These are client bounds, not proof that Docker or a database backend stopped. Spawn,
+output-limit, timeout and signal failures never establish resource absence. Runtime
+recovery files are removed only after successful exact resource listings confirm the
+owned container and volume are absent. Volume creation time, driver and project labels
+are captured and rechecked before removal; a same-name replacement is preserved.
+Unknown engine or cleanup state preserves recovery.
+Container-only retirement retains its unchanged ownership/digest/volume checks through
+an awaited transport; the existing synchronous public API remains compatible.
+
+Built-in psql sessions disable startup files and set a 5-second connection timeout,
+10-second lock timeout and finite statement/idle-transaction limits. A migration may
+have partially committed before failure; these bounds do not promise SQL rollback or
+sandbox arbitrary trusted migration code. Shared engine-selection guards retain their
+existing short synchronous metadata probes; they do not perform SQL or remove resources.
+Project-owned adapters retain the separately documented [synchronous callback](adapters.md).
+
+The Supabase COPY restore uses the same owned streaming transport and 15-minute client
+bound, preserving its existing SQL prefix, Auth synthesis, cache and checked suffix.
+Its other provider lifecycle commands keep their existing separate implementation.
+Neither local handle retirement nor cancellation confirms those provider resources stopped.
+
 ## Choosing PostgreSQL or Supabase
 
 Use the PostgreSQL target for migration, schema, trigger, privacy, and ordinary relational
@@ -371,16 +386,6 @@ These observations help compare profiles, not promise a machine-wide memory budg
 
 A cold-image or fresh-VM benchmark needs its own disposable, exclusive test environment.
 Do not prune shared images or restart a shared engine to manufacture a cold measurement.
-
-### Free local efficiency and planned managed execution
-
-Efficient local profiles, the complete CLI and essential lifecycle/data protections stay
-free. Choose the smallest profile that still proves the requested behavior; Rehearsal
-does not silently remove declared Auth, Storage or API dependencies to save memory.
-
-Optional managed execution is planned separately and is not available in this release.
-Choosing a local profile does not upload data or authorize a hosted operation. See the
-[product direction](roadmap.md#efficient-local-execution-and-optional-managed-runs).
 
 ### Optional measured headroom and verified reuse
 
@@ -528,7 +533,7 @@ process names or Docker activity.
 
 Recent history contains up to 20 terminal operation records in an owner-only,
 project-bound temporary cache. It may be absent after cache cleanup or an abrupt
-process exit; it is not an audit log, task tracker or Codex recovery checkpoint.
+process exit; it is not a durable audit log.
 Inspection does not start services or a background watcher. Completed stages are
 actual finished work; a combined runtime lifecycle stage does not claim separate
 restore and migration measurements.

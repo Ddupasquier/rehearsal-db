@@ -11,12 +11,10 @@ for the version you plan to install. Each component has its own release history.
 
 ## Is my environment supported?
 
-Rehearsal supports Node.js 22, 24 and 26 on macOS and Linux. On Windows, run database
-commands in a WSL 2 Linux workspace; native PowerShell and Command Prompt are not
-supported database runtimes. The WSL route remains a preview, not a claim of native
-Windows database support. See [supported environments and limitations](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
-and the [Windows setup guide](getting-started.md#windows-use-a-wsl-2-linux-workspace)
-before installing.
+Check [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
+and your [migration profile](configuration.md) before upgrading. Windows database work
+uses the [WSL 2 Linux-workspace preview](getting-started.md#windows-use-a-wsl-2-linux-workspace).
+SQLite and native ORM integrations have narrower requirements than general platform support.
 
 ## How do I update?
 
@@ -36,29 +34,31 @@ instead of installing both extension identities together.
 
 ### Project CLI package
 
-Normal interactive terminal commands show a short notice when a newer release is
-available, followed by the exact update command for a verified, compatible npm
-installation. Run it after the active command finishes. The startup registry check
-has a 750 ms network deadline; offline checks are silent. It never installs anything.
-Help, version, shutdown, JSON, CI and piped commands do not check. Disable checks with
-`REHEARSAL_UPDATE_CHECK=off` or **Disable reminders** in the guide; skipped releases
-remain hidden. The guide keeps its optional daily-check flow and now shows the update
-command directly when an update is found.
-
-Unverified installation origins, other package managers and breaking upgrades show
-these instructions instead of guessing an install command.
-
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.2.0
-release only after it appears in the official registry:
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.4.1
+release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.2.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.4.1
 npx --no-install rehearsal --version
 ```
 
 Review the package and lockfile changes before the next Rehearsal command.
+The [capability catalog](capabilities.md) records current published versions and profiles,
+including Prisma Migrate 7 and the separate Prisma 8 RC integration. Use release notes
+for version-specific changes and baseline-format compatibility before rolling back.
+
+The CLI guide offers optional npm release checks. **Not now** makes no network request;
+**Check once** checks now, and **Check and remind me daily** checks when opening the
+guide, never in the background. Use **Check for updates** to change the choice or disable
+reminders. `REHEARSAL_UPDATE_CHECK=off` suppresses checks and prompts for a session.
+From Core 2.5.0, ordinary interactive commands also make a brief release check and show newer-version
+notices with release links. Verified compatible npm installations get an exact update
+command; other installations link to manual guidance. These checks respect disabled
+reminders and skipped releases and never install anything. JSON, CI, pipes, help/version
+and shutdown commands never check. Offline checks do not block local work. Finish
+active commands before updating; the guide exits before you install.
 
 ### Moving from core 1.x to 2.0
 
@@ -101,7 +101,3 @@ Use the official [npm package](https://www.npmjs.com/package/@rehearsal-db/core)
 or linked GitHub releases. npm provenance links the CLI package to its public release
 source and build. For a direct VSIX download, follow the [SHA-256 verification steps](vscode.md#direct-github-installation).
 Origin verification does not replace reviewing a release's compatibility or safety limits.
-
-You do not need publisher credentials, GitHub deployment approvals or the maintainer
-release checklist to install or update Rehearsal. Those belong to the
-[maintainer publishing guide](releasing.md).

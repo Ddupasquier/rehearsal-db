@@ -209,36 +209,33 @@ describe("documentation site", () => {
     expect(home).not.toContain("@rehearsal-db/core@beta");
   });
 
-  it("documents the reviewed Starter delivery and its explicit update consent", async () => {
+  it("links Starter's detailed contracts while retaining essential user boundaries", async () => {
     const source = await readFile(
       join(repositoryRoot, "docs/vscode.md"),
       "utf8",
     );
-    expect(source).toContain("rehearsal-vscode/releases/tag/v0.1.25");
-    expect(source).toContain("rehearsal-vscode/blob/v0.1.25/LICENSE");
-    expect(source).toContain("core also reads bounded");
-    expect(source).toContain("No SQL is executed or uploaded");
-    expect(source).not.toContain("or project source during passive inspection");
-    expect(source).toContain(
+    const normalized = source.replace(/\s+/gu, " ");
+    for (const destination of [
+      "rehearsal-vscode/releases/tag/v0.1.32",
+      "rehearsal-vscode/blob/v0.1.32/LICENSE",
       "marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db",
-    );
-    expect(source).toContain("Private per-extension view state");
-    expect(source).toMatch(
-      /Shared VS Code user settings[\s\S]+retain your existing\s+values/u,
-    );
-    expect(source).toContain("free indefinitely");
-    expect(source).toContain(
+      "rehearsal-vscode/blob/main/docs/extension-guide.md",
+      "capabilities.md#published-release-snapshot",
+      "configuration.md",
+    ])
+      expect(source).toContain(destination);
+    expect(normalized).toContain("free indefinitely");
+    expect(normalized).toContain(
       "No account, payment card, purchase, trial period, or license activation",
     );
-    expect(source).toContain("verified GitHub VSIX");
-    expect(source).toContain(
-      '"rehearsal.automaticUpdates": { "extension": true, "cli": false }',
-    );
-    expect(source).toContain("Save preferences");
-    expect(source).toContain("machine-scoped VS Code user settings");
-    expect(source).toContain("install scripts disabled");
-    expect(source).toContain("Turn either option off to revoke");
-    expect(source).toContain("never forces a window reload");
+    expect(normalized).toContain("initially unchecked choices");
+    expect(normalized).toContain("Both are off by default");
+    expect(normalized).toContain("Manual updating stays available");
+    expect(normalized).toContain("never force a reload");
+    expect(normalized).toContain("Active work defers installation");
+    expect(normalized).toContain("Starter has no telemetry");
+    expect(normalized).toContain("Passive inspection is read-only");
+    expect(normalized).toContain("process execution requires Workspace Trust");
     expect(source).not.toContain(
       "GitHub VSIX installations do not auto-update",
     );

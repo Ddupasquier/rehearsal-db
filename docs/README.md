@@ -1,27 +1,19 @@
 # Rehearsal documentation
 
-Most migration tests start with an empty database. Production does not. Existing rows,
-relationships, authentication identities, stored files, and migration history are where
-risky changes break.
-
-Rehearsal restores a reviewed, sanitized baseline into a disposable local environment,
-applies only the exact migrations you approve, and runs your application's own proof.
-
-You do not need to read this documentation from top to bottom. Choose what you want to
-accomplish and follow that path.
+Use this repository index to find a guide or reference. For a task-based starting point,
+open the [documentation home](index.md).
 
 ## Getting started
 
-Install Rehearsal, rehearse a migration, understand the result and fix a failure.
-
-| Your goal                           | Best next page                        |
-| ----------------------------------- | ------------------------------------- |
-| Add Rehearsal to a project          | [Getting started](getting-started.md) |
-| Use the visual database workbench   | [VS Code extension](vscode.md)        |
-| Try it in a disposable project      | [Hands-on tutorial](tutorial.md)      |
-| Update an existing installation     | [Releases and updates](updating.md)   |
-| Fix a setup or runtime problem      | [Troubleshooting](troubleshooting.md) |
-| Browse the friendlier web-docs home | [Documentation home](index.md)        |
+| Your goal                           | Best next page                                                     |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| See what ships and what comes next  | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md) |
+| Add Rehearsal to a project          | [Getting started](getting-started.md)                              |
+| Use the visual database workbench   | [VS Code extension](vscode.md)                                     |
+| Try it in a disposable project      | [Hands-on tutorial](tutorial.md)                                   |
+| Update an existing installation     | [Releases and updates](updating.md)                                |
+| Fix a setup or runtime problem      | [Troubleshooting](troubleshooting.md)                              |
+| Browse the friendlier web-docs home | [Documentation home](index.md)                                     |
 
 ## User reference
 
@@ -42,6 +34,7 @@ Look up only what you need for your next decision. Start with
 - [CLI commands](commands.md)
 - [Configuration](configuration.md)
 - [Container runtime lifecycle](runtime-lifecycle.md)
+- [SQLite rehearsals](sqlite.md)
 - [TypeScript](typescript.md)
 - [Runtime and identity policies](runtime-policies.md)
 - [Database adapters](adapters.md)
@@ -50,8 +43,7 @@ Look up only what you need for your next decision. Start with
 
 ## Maintainers
 
-These pages explain developing and publishing Rehearsal itself, not using it in
-your application. Installing or updating does not require the publisher checklist.
+For people developing and publishing Rehearsal itself:
 
 - [Repository architecture](architecture.md)
 - [Building and testing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md)

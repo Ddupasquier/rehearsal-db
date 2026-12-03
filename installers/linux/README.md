@@ -1,6 +1,6 @@
 # Linux
 
-Requires Linux and an existing Node.js 22, 24 or 26 installation. Check an existing
+Requires Linux and an existing supported Node.js installation. Check an existing
 application without installing anything:
 
 ```sh
@@ -19,6 +19,5 @@ are refused. In WSL request only `--install-cli`, then install the editor compon
 from the Remote - WSL window's Extensions view; `--install` and
 `--install-extension` refuse before installing anything.
 
-The helper targets exact core 2.0.0 once published. It refuses existing 1.x
-projects rather than adopting a breaking major automatically; review the
-[shared behavior and upgrade boundaries](../README.md) before installation.
+Review the [shared requirements, target version and upgrade boundaries](../README.md)
+before installation. Existing 1.x projects require a deliberate manual upgrade.
