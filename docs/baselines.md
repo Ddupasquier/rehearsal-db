@@ -148,3 +148,23 @@ whole source journal applied at baseline creation and never regenerates history.
 Later consent binds the current whole journal and installed toolchain; baseline
 prefix comparison preserves the native semantic entries and SQL hashes. This is
 not an automatic conversion of older baseline formats or an editor-support claim.
+
+## Native Prisma 8 baseline format
+
+The [Prisma 8 integration](configuration.md#native-prisma-8-migrations)
+adds format 7 alongside Prisma Migrate 7.10.1's existing format 3. It does not
+convert an older baseline. The explicit cutoff is
+`{kind:"prisma8",migrationHash,to}`; neither hash is a timestamp.
+
+`migrations` retains one semantic receipt per migration edge, so candidate counts
+remain migration counts. `prisma8History` separately binds the ordered compiled
+edge metadata, raw manifest/operations/snapshot receipts and reviewed source
+marker/ledger. The source graph must be completely applied at baseline creation.
+All historical edge and endpoint-snapshot bytes must remain unchanged when a
+candidate is appended. The current head contract and toolchain are reviewed again
+for execution; they need not equal the historical producer's head or toolchain.
+
+Reset replays the represented graph using the pinned SDK into the proven owned
+PostgreSQL target before restoring sanitized rows. The source database is never a
+runtime target. See the configuration contract for release status, exact RC
+versions, lowercase identifier requirements and unsupported graph features.

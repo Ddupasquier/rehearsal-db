@@ -38,7 +38,7 @@ only the exact migrations you approve, and runs your application's own proof.
 | Your goal                             | Included in the free CLI                                                                                     | Explore                                                                            |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | **Start with a useful copy**          | Verified baselines, privacy transformations and representative datasets that preserve relationships          | [Baselines](docs/baselines.md)                                                     |
-| **Use your migration workflow**       | Exact SQL history and candidate review, plus version-pinned Prisma and Drizzle PostgreSQL integrations       | [Supported toolchains](docs/capabilities.md#supported-environments-and-toolchains) |
+| **Use your migration workflow**       | SQL history, Prisma Migrate 7.10.1, Prisma 8 RC compiled PostgreSQL graphs, and Drizzle                      | [Supported toolchains](docs/capabilities.md#supported-environments-and-toolchains) |
 | **Prove the application still works** | Full rehearsals, migration without reset, project-owned tests, HTTP checks and hands-on application sessions | [Hands-on tutorial](docs/tutorial.md)                                              |
 | **Exercise the whole local stack**    | PostgreSQL or Supabase, declared dependent databases, approved Storage files and local authentication        | [Configuration](docs/configuration.md)                                             |
 | **Understand the change**             | Static migration warnings, read-only impact measurements and baseline or execution-plan inspection           | [CLI reference](docs/commands.md)                                                  |
@@ -76,6 +76,10 @@ free indefinitely for personal or commercial development—no account, card, or 
 
 Work on a branch and keep a working backup of your project. Rehearsal's local safety
 boundaries do not replace version control or backups.
+Prisma Migrate **7.10.1** remains supported. Core **2.4.0** adds **Prisma 8 RC**
+compiled PostgreSQL migration graphs alongside it; see the
+[Prisma 8 profile](docs/configuration.md#native-prisma-8-migrations) for exact SDK
+versions, setup and supported limits. Each integration is selected explicitly.
 
 ## What you need
 

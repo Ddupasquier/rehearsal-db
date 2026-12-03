@@ -19,6 +19,6 @@ are refused. In WSL request only `--install-cli`, then install the editor compon
 from the Remote - WSL window's Extensions view; `--install` and
 `--install-extension` refuse before installing anything.
 
-The helper targets published Core 2.3.1. It refuses existing 1.x
+The helper targets Core 2.4.0. It refuses existing 1.x
 projects rather than adopting a breaking major automatically; review the
 [shared behavior and upgrade boundaries](../README.md) before installation.

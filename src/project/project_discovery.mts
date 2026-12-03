@@ -1,4 +1,3 @@
-import { addDrizzleMigrationDiscovery } from "./discovery/project_discovery_migration_tool.mjs";
 /**
  * Build a read-only, explainable profile from bounded project metadata.
  *
@@ -8,7 +7,7 @@ import { addDrizzleMigrationDiscovery } from "./discovery/project_discovery_migr
  */
 
 import { resolve } from "node:path";
-import { addPrismaMigrationDiscovery } from "./discovery/project_discovery_migration_tool.mjs";
+import { addMigrationToolDiscovery } from "./discovery/project_discovery_migration_tool.mjs";
 import { inspectContainerEngineOptions } from "../runtime/engines/engine_discovery.mjs";
 import type { ContainerEngineDiscovery } from "../runtime/engines/engine_discovery.mjs";
 import { discoverApplication } from "./discovery/project_discovery_application.mjs";
@@ -242,53 +241,15 @@ export const discoverProjectProfile = async ({
     );
   }
 
-  const nativePrisma = migrationDirectories.some(
-    ({ path }) => path === "prisma/migrations",
-  );
-  const nativeDrizzle =
-    (await metadataKind(root, "drizzle/meta/_journal.json")) === "file";
-  if (nativeDrizzle) addDrizzleMigrationDiscovery(facts, decisions);
-  if (nativePrisma) addPrismaMigrationDiscovery(facts, decisions);
-  if (migrationDirectories.length === 1 && !nativePrisma && !nativeDrizzle) {
-    suggestions.push(
-      suggested(
-        "database.migrationDirectory",
-        "Migration directory",
-        migrationDirectories[0]!.path,
-        "high",
-        "Review before adding this path to Rehearsal.",
-        [
-          {
-            kind: "file",
-            source: migrationDirectories[0]!.path,
-            detail: "This is the only conventional migration directory found.",
-          },
-        ],
-        hasSupabaseConfig
-          ? "supabase.migrationDirectory"
-          : "postgresql.migrationDirectory",
-      ),
-    );
-  } else if (migrationDirectories.length > 0) {
-    decisions.push(
-      decision(
-        "database.migrationDirectory",
-        "Migration directory",
-        migrationDirectories.map(({ path }) => path),
-        nativePrisma
-          ? "Which reviewed native migration-tool workflow belongs to this target?"
-          : "Which migration directory belongs to this target?",
-        nativePrisma
-          ? "Prisma native history needs explicit pinned tool configuration; do not flatten it into SQL files."
-          : "More than one conventional migration directory was found.",
-        migrationDirectories.map(({ path }) => ({
-          kind: "file",
-          source: path,
-          detail: "Project-local migration directory is present.",
-        })),
-      ),
-    );
-  }
+  await addMigrationToolDiscovery({
+    root,
+    migrationDirectories,
+    dependencies,
+    facts,
+    decisions,
+    suggestions,
+    hasSupabaseConfig,
+  });
 
   const configPaths = await discoverRootConfigPaths(root);
   if (configPaths.length > 0) {
@@ -603,7 +564,7 @@ export const discoverProjectProfile = async ({
       activePath: configPaths[0] ?? null,
       discoveredPaths: configPaths,
       fields: [
-        ...(nativePrisma
+        ...(hasDecision("postgresql.migrationTool")
           ? [field("postgresql.migrationTool", "decision_required")]
           : []),
         {

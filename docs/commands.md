@@ -488,6 +488,15 @@ never starts Docker, Colima, a database, or an application. It does not read `.e
 files, follow project-file symlinks, inspect private rows, contact a database, or execute
 project code. No configuration is written by this command.
 
+Discovery also distinguishes Prisma 8 declarations
+and conventional contract or application-space/snapshot directories from Prisma 7
+history. It reports `database.prisma8` metadata and a decision to select the
+[separate pinned Prisma 8 profile](configuration.md#native-prisma-8-migrations),
+rather than suggesting a flat SQL directory or the Prisma 7 adapter.
+Custom paths in executable Prisma configuration are not inferred. Contract JSON,
+operations, migration hashes and installed SDK compatibility are not validated by
+this metadata check. Existing Prisma Migrate 7.10.1 discovery remains available.
+
 `discover`, setup previews and `doctor` also report versioned `containerEngines`
 options for the detected host. The current verified local Docker selection is
 preserved automatically. Other installed tools and local contexts are choices,

@@ -11,7 +11,7 @@ start Docker, a database, a container or Rehearsal; install Node/WSL/OS packages
 change security settings; create a project; or overwrite Rehearsal configuration.
 
 Use Node.js **22, 24 or 26** (24 LTS recommended). The setup target is exactly
-`@rehearsal-db/core@2.3.1`; the canonical extension is
+`@rehearsal-db/core@2.4.0`; the canonical extension is
 `rehearsal-db.rehearsal-db` (**Rehearsal DB**). A checked-in helper or generated
 bundle does not mean that npm version or a release asset is already published.
 An unavailable version stops the explicit install rather than selecting another.
@@ -22,11 +22,14 @@ application exit, preserving their data. This is a breaking major version. Exist
 2.x, even with `--install-cli` or a `latest` declaration. Review the
 [upgrade guidance](https://ddupasquier.github.io/rehearsal-db/updating/) and choose
 explicit `keep-until-stop` where your workflow needs services to remain running.
-Core 2.3.1 is [published on npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.3.1).
-Download the separate OS setup ZIPs and `SHA256SUMS` from the
-[matching GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.3.1),
-then verify the checksums before use. The standard npm installation guide remains
-available; setup ZIPs are an optional convenience.
+Before installing, confirm the helper's exact target version is available on
+[npm](https://www.npmjs.com/package/@rehearsal-db/core) and that its
+[matching GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases)
+contains the OS setup ZIPs and `SHA256SUMS`. Verify those checksums before use.
+Source helpers and locally generated bundles can target a release candidate;
+they do not establish that its npm package or release assets are public.
+The standard npm installation guide remains available; setup ZIPs are an optional
+convenience.
 
 If Node is installed but unavailable to the launcher, select the project's supported
 version through its existing version manager first. macOS/Linux helpers also accept
@@ -63,3 +66,9 @@ is local until attached to a reviewed release. Compare `SHA256SUMS` before use.
 The [getting-started guide](https://ddupasquier.github.io/rehearsal-db/getting-started/)
 owns subsequent project setup and baseline/runtime safety. These helpers never
 grant database access or certify every OS, architecture or WSL editor workflow.
+
+Released Prisma projects can use [Prisma Migrate 7.10.1](../docs/configuration.md#native-prisma-migrations).
+The separate [Prisma 8 RC profile](../docs/configuration.md#native-prisma-8-migrations)
+is a Core 2.4.0 / Starter 0.1.31 candidate pending qualification and publication.
+The setup helper installs Rehearsal; the application owns its pinned migration SDK.
+On Windows, database execution uses a WSL 2 Linux workspace as described above.

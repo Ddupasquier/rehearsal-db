@@ -1,3 +1,4 @@
+import { readConfiguredPrisma8Source } from "./prisma8_source.mjs";
 import { readDrizzleMigrationInventory } from "./drizzle/drizzle_history.mjs";
 import { inspectDrizzleToolchain } from "./drizzle/drizzle_toolchain.mjs";
 import { drizzleMigrationFiles } from "../migration_identity.mjs";
@@ -18,6 +19,14 @@ export const readConfiguredMigrationSource = async (
   const tool = loaded.config.postgresql?.migrationTool;
   if (!tool)
     return { entries: await inventoryReader(directory), binding: null };
+  if (tool.kind === "prisma8") {
+    if (inventoryReader !== readMigrationFileInventory)
+      throw new Error(
+        "This optional SQL inspector is not qualified for compiled Prisma 8 operations.",
+      );
+    const source = await readConfiguredPrisma8Source(loaded);
+    return { entries: source.entries, binding: source.binding };
+  }
   if (tool.kind === "drizzle") {
     const nativeReader = (
       inventoryReader as typeof inventoryReader & {
