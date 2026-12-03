@@ -4,7 +4,7 @@ export const site = Object.freeze({
   name: "Rehearsal",
   homeTitle: "Rehearsal · Test database migrations against real data",
   description:
-    "Catch PostgreSQL and Supabase migrations that pass on empty databases but fail on real data—before deploy.",
+    "Test PostgreSQL, Supabase and SQLite migrations against reviewed local data before deployment.",
   url: "https://ddupasquier.github.io/rehearsal-db/",
   package: "https://www.npmjs.com/package/@rehearsal-db/core",
   downloadsBadge:

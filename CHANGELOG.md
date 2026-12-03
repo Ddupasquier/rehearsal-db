@@ -5,6 +5,17 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-03
+
+### Documentation
+
+- Shorten installation and everyday guides, consolidate compatibility references,
+  and remove internal planning and development records from public documentation.
+- Clarify support links, update-consent migration, Supabase fixture prerequisites
+  and the separate Prisma 7 / Prisma 8 RC support profiles.
+- Add public-document privacy regression coverage to the existing documentation checks.
+  Runtime behavior and dependencies are unchanged from 2.4.0.
+
 ## [2.4.0] - 2026-12-02
 
 ### Added

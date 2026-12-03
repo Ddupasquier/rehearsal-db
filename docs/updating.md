@@ -11,13 +11,10 @@ for the version you plan to install. Each component has its own release history.
 
 ## Is my environment supported?
 
-Rehearsal supports Node.js 22, 24 and 26 on macOS and Linux. On Windows, run database
-commands in a WSL 2 Linux workspace; native PowerShell and Command Prompt are not
-supported database runtimes. The WSL route remains a preview, not a claim of native
-Windows database support. See [supported environments and limitations](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
-and the [Windows setup guide](getting-started.md#windows-use-a-wsl-2-linux-workspace)
-before installing. SQLite has separate [exact binding and platform limits](sqlite.md#requirements);
-the general Node/platform list does not qualify it.
+Check [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
+and your [migration profile](configuration.md) before upgrading. Windows database work
+uses the [WSL 2 Linux-workspace preview](getting-started.md#windows-use-a-wsl-2-linux-workspace).
+SQLite and native ORM integrations have narrower requirements than general platform support.
 
 ## How do I update?
 
@@ -48,14 +45,16 @@ npx --no-install rehearsal --version
 ```
 
 Review the package and lockfile changes before the next Rehearsal command.
-Core 2.4.0 adds the opt-in [Prisma 8 RC compiled PostgreSQL workflow](configuration.md#native-prisma-8-migrations)
-alongside Prisma Migrate 7.10.1. Its format-7 baseline and hash identities require
-Starter 0.1.31 for visual review. Existing SQL, Prisma 7, Drizzle and SQLite
-configuration and baseline meanings remain unchanged. The [capability catalog](capabilities.md)
-records the Core and Starter release versions.
-Core 2.3.0 adds [SQLite](sqlite.md); existing PostgreSQL/Supabase configurations
-keep their meanings. SQLite format 6 requires a compatible Core installation;
-rolling back to 2.2.1 does not add support for SQLite files or configuration.
+The [capability catalog](capabilities.md) records current published versions and profiles,
+including Prisma Migrate 7 and the separate Prisma 8 RC integration. Use release notes
+for version-specific changes and baseline-format compatibility before rolling back.
+
+The CLI guide offers optional npm release checks. **Not now** makes no network request;
+**Check once** checks now, and **Check and remind me daily** checks when opening the
+guide, never in the background. Use **Check for updates** to change the choice or disable
+reminders. `REHEARSAL_UPDATE_CHECK=off` suppresses checks and prompts for a session.
+JSON, CI and noninteractive commands never check, and an offline check does not block
+local work. The guide provides an update command and exits before you install it.
 
 ### Moving from core 1.x to 2.0
 
@@ -98,7 +97,3 @@ Use the official [npm package](https://www.npmjs.com/package/@rehearsal-db/core)
 or linked GitHub releases. npm provenance links the CLI package to its public release
 source and build. For a direct VSIX download, follow the [SHA-256 verification steps](vscode.md#direct-github-installation).
 Origin verification does not replace reviewing a release's compatibility or safety limits.
-
-You do not need publisher credentials, GitHub deployment approvals or the maintainer
-release checklist to install or update Rehearsal. Those belong to the
-[maintainer publishing guide](releasing.md).

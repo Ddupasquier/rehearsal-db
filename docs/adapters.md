@@ -47,10 +47,10 @@ every adapter.
 
 ## Migration-tool histories are a separate contract
 
-Project runtime hooks do not add Prisma, Drizzle, Knex, Django or Alembic support.
-The current timestamped-SQL inventory and Rehearsal/Supabase migration ledger must
-not be presented as native compatibility with those tools. Do not flatten native
-migration directories, rewrite an applied ledger or use a schema-push shortcut to
-fit this adapter API. Versioned native history, exact review and owned-target
-execution belong to the separate core integration tracked by
-[issue #174](https://github.com/Ddupasquier/rehearsal-db/issues/174).
+Runtime hooks do not implement migration-tool support. Use the separate pinned
+[Prisma 7](configuration.md#native-prisma-migrations),
+[Prisma 8 RC](configuration.md#native-prisma-8-migrations) or
+[Drizzle](configuration.md#native-drizzle-migrations) integration for supported native
+history. Knex, Django, Alembic and arbitrary ORM histories are unsupported.
+Do not flatten directories, rewrite an applied ledger or use schema push to fit
+this hook API. Core owns native history review and owned-target execution.

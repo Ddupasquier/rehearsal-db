@@ -1,11 +1,8 @@
 # Repository architecture
 
 Rehearsal separates shipped product code, repository automation, tests, fixtures, and
-documentation so each file has one obvious home.
-
-Machine-specific suite drive placement has one local owner document, discoverable
-through `dt b open --json`. It does not change these repository boundaries or authorize
-independent migration of shared temporary coordination, fixtures or recovery evidence.
+documentation so each file has one obvious home. This guide is for contributors;
+ordinary setup and runtime use start in [Getting started](getting-started.md).
 
 The [source layout](https://github.com/Ddupasquier/rehearsal-db/blob/main/src/README.md) is the authoritative map of source folders and
 their responsibilities. This guide owns the contracts between those domains.
@@ -42,17 +39,10 @@ rehearsal-db/
   keeps its path while the privacy stages live together under `baseline/privacy/`.
 - Unit tests mirror their source domain. Cross-domain workflows belong in
   `tests/integration/`; durable public promises belong in `tests/contracts/`.
-- `tests/helpers/public_cli.mjs` bounds setup-test child output and projects only
-  fixed failure categories, exit/signal metadata and recognized setup refusal kinds.
-  It never retains raw child errors, argv, provider text or output in failure reports.
-  The setup workflow adds only one of three fixed phase labels: preview, first write
-  or repeated write. Unknown labels are refused without echoing their contents, and
-  the test-only label is never passed to the child process.
-  An unrecognized failure stays unclassified; a later green test does not establish
-  the cause of a historical failure. This test helper is not shipped product code.
-  The closed failure projection is shared with installed-consumer verification
-  through `scripts/verification/scenarios/process.mjs`. Supabase impact failures
-  add only a fixed phase and that projection; raw provider output remains withheld.
+- `tests/helpers/public_cli.mjs` and `scenarios/process.mjs` share a closed test-failure
+  projection: fixed categories, phase labels and bounded exit/signal metadata.
+  Test reports must not retain raw child errors, argv, provider output or SQL.
+  Unknown failures stay unclassified; later passing checks do not establish their cause.
 
 ## Documentation audiences
 
@@ -296,6 +286,13 @@ project `prisma.config.ts` or author migration TypeScript. The
 [configuration profile](configuration.md#native-prisma-8-migrations) owns the exact
 rc.25/linear-graph limits and independently qualified native host scope.
 
+Prisma 8 retains at most one process-local toolchain evidence record. Reuse
+requires fresh dependency resolution and checks of every original file and
+directory identity; drift refuses the call rather than silently replacing the
+reviewed digest. No persistent cache or held file handles survive the operation.
+Cancellation is cooperative between bounded filesystem operations; it does not
+claim to interrupt an operating-system filesystem call atomically.
+
 Explicit Prisma Migrate 7 configuration selects `runtime/migrations/native/prisma/prisma_history.mts` for
 bounded raw-byte history and native-ledger validation. The toolchain owner binds
 the installed execution dependencies; `native_migration_contract.mts` distinguishes
@@ -318,16 +315,12 @@ against the exact target proven by `prisma_target_binding.mts`. A native migrati
 failure preserves its data volume and requires explicit recovery; the extension
 consumes the public review contract and never runs a second migration engine.
 
-Prisma 8 contract inspection and compiled replay use Core-owned Node children.
-When Core was explicitly launched with `ELECTRON_RUN_AS_NODE=1`, both child
-recipes preserve that single literal bootstrap flag. Inspection retains its fixed
-environment; replay retains the clean loopback database environment. Ambient Node
-options, project bootstrap hooks and ambient credentials remain excluded. Neither
-worker evaluates project configuration or migration-author TypeScript.
-
-The planning-only [database capability and conformance design](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/database-capabilities.md)
-owns future cross-family semantics, ownership and independent acceptance. It adds
-no supported runtime or execution backend.
+`targets/sqlite/sqlite_inspection.mts` owns the current engine-scoped capability
+report. Engine identity, execution backend, observed availability and supported
+features remain separate: an available backend does not prove feature support or
+a successful rehearsal, and missing observations stay unknown. The
+[SQLite guide](sqlite.md) owns its binding and file-lifecycle limits; the
+[command reference](commands.md) owns `database capabilities --json` usage.
 
 `runtime/lifecycle/lifecycle_engine.mts` owns the target-neutral lifecycle contract. Both
 PostgreSQL and Supabase use it to dispatch commands, verify active baseline inputs,
@@ -404,9 +397,6 @@ explain the qualified scope and unsupported cases.
 
 ## Identity claim pipeline
 
-The [auth-platform contract proposal](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/auth-platform-contract.md) preserves this pipeline
-and separates future platform trust from application sign-in and account association.
-
 The stable `identity/claim.mts` facade exposes policy validation, deterministic planning,
 and confirmed execution while keeping those responsibilities separate in `identity/claims/`:
 
@@ -459,26 +449,3 @@ handler, focused boundary tests, and documentation—without widening policy ver
 
 Run `npm run build` after changing TypeScript source. Tests import the generated package
 code so the same JavaScript boundary consumers install is exercised locally.
-
-### Prisma 8 compiled execution
-
-The separate `native/prisma8` owner validates bounded compiled app graphs and
-exact raw receipts. Trusted pinned SDK descriptors validate snapshot storage and
-profile hashes in an owned child; project config and migration TypeScript are
-never evaluated. `prisma8_source` binds configuration-owned paths and current
-toolchain identity, while the existing native process boundary owns staging,
-loopback target proof, deadlines, cancellation, output bounds and cleanup.
-The dedicated PostgreSQL runtime owns marker/ledger verification.
-
-Format 7 stores semantic edge counts independently from compiled file receipts;
-its baseline producer and recovery prefix checks preserve original endpoint
-snapshots. Prisma Migrate 7.10.1's adapter, timestamp identities and format 3 remain
-separate. See [Prisma 8 configuration](configuration.md#native-prisma-8-migrations)
-for the exact supported protocol and current release status.
-
-Prisma 8 retains at most one process-local toolchain evidence record. Reuse
-requires fresh dependency resolution and checks of every original file and
-directory identity; drift refuses the call rather than silently replacing the
-reviewed digest. No persistent cache or held file handles survive the operation.
-Cancellation is cooperative between bounded filesystem operations; it does not
-claim to interrupt an operating-system filesystem call atomically.
