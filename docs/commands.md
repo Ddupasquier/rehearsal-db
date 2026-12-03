@@ -4,316 +4,14 @@ Run project commands from the directory containing `rehearsal.config.mjs`. Engin
 workload inspection/review commands need no project configuration. The examples
 use `npx`, so a global install is not required.
 
-## Participating local workloads
-
-Core 1.3.0 and later builds advertising `rehearsalContracts.workloadQueue: 1` support
-`npx --no-install rehearsal workloads --json`. This read-only command needs no
-project configuration or Docker. Its version-1 `data` lists lifecycle ticket IDs,
-commands, PIDs, phases (`choosing`, `queued`, `held`), owner liveness and creation
-times. It reports `capacity: "not-measured"`: this is cooperative admission, not
-a claim about spare host/VM memory. Project paths, migration SQL and credentials
-are not included. Enable participation with
-[`resources.workloadQueue`](configuration.md#resource-review-policies).
-
-A dead holder blocks new admission until explicitly reviewed. Confirm its owned
-commands and descendants have ended before running
-`npx --no-install rehearsal workloads recover --confirm-workloads=<recoveryDigest>`.
-The exact inspection digest binds only the dead held records; changed records,
-missing confirmation and live owners refuse recovery. This operation clears local
-queue metadata only. It does not stop processes/containers or alter databases.
-Waiting requests can be cancelled; expiry never steals a live holder. Read-only
-inspection does not clean stale records or create state directories.
-Explicit VM shutdown participates as `engine-stop` in this same queue. Older
-clients that do not recognize this ticket refuse admission; they must not remove it.
-
-## Engine status and reviewed VM shutdown
-
-Builds advertising `rehearsalContracts.containerEngineLifecycle: 1` provide:
-
-```bash
-npx --no-install rehearsal engine status --json
-npx --no-install rehearsal engine stop --json
-npx --no-install rehearsal engine stop --confirm-engine-stop=<consentDigest> --json
-```
-
-The first command observes the selected local Docker engine and the default
-Colima profile separately. The second previews whole-VM impact without stopping
-anything; `--write` alone does not apply it, and `--dry-run` always remains a
-preview even with confirmation. `--target` is refused because it cannot limit a
-whole-VM shutdown to one project target. Only the exact confirmation applies
-a fresh, unchanged review. These commands do not load project configuration or
-create a project operation lock. See the [VM shutdown policy](runtime-lifecycle.md#shut-down-the-vm-explicitly)
-for qualified backends, shared-workload checks and preservation boundaries.
-
-Version-1 status `data` contains `selected` (nullable context, endpoint identity,
-daemon ID and `running`, `unavailable`, `unknown` or `unsupported-host` state),
-`colimaDefault` (profile `default`, independent state, `shutdownSupported` and
-fixed `reason`), and `safety`. A failed daemon probe does not prove a VM stopped.
-Colima can remove its Docker context when it stops; a subsequent default Docker
-selection is not inferred to be Colima.
-
-Preview `data` contains `schemaVersion: 1`, `action: "engine-stop"`, `state`
-(`review-required`, `already-stopped`, `unsupported` or `blocked`), fixed `reason`,
-nullable `consentDigest`, nullable `engine` identity, nullable `impact` and
-`safety`. Available impact lists exact container IDs, names, states, restart
-counts and start/finish times, plus the running count. Unknown impact is `null`,
-not zero. Read-only observations and previews return envelope `success` and
-exit `0`; that means inspection completed, not that a VM was stopped.
-
-Apply returns structured `data` even for an unsuccessful outcome: schema version
-`1`, `status` (`stopped`, `already-stopped`, `refused`, `failed`, `cancelled` or
-`unknown`), fixed `reason`, nullable reviewed `engine`, `confirmed` flags
-`profileStopped` and `vmProcessAbsent`, nullable `selectionAfter`, and `safety`.
-Only a stopped outcome with both confirmation flags true returns envelope
-`success` and exit `0`. An already-stopped profile without a previous captured
-process binding returns `not_ready` and exit `1`; it does not fabricate a process
-exit or memory-release result. Other unconfirmed outcomes return `error` and
-exit `1`; cancellation before dispatch returns exit `130`.
-
-The closed reason codes are `ready`, `profile-stopped`, `unsupported-host`,
-`selection-unverified`, `daemon-unavailable`, `backend-unqualified`,
-`profile-unavailable`, `ownership-unverified`, `coordination-active`,
-`coordination-unavailable`, `review-changed`, `confirmation-required`,
-`cancelled-before-dispatch`, `cancelled-after-dispatch`, `shutdown-unconfirmed`,
-`shutdown-command-failed`, and `shutdown-confirmed`.
-
-The safety fields are `globalContextSwitchRequested: false`,
-`dataDeletionRequested: false`, `forceRequested: false`, and
-`enginesStarted: false`. They describe requested actions, not a promise that the
-backend leaves Docker's selected context unchanged. No raw endpoints, home paths,
-SQL, credentials or process arguments are returned. Cancellation after dispatch
-can leave shutdown in progress: an `unknown` outcome needs fresh inspection,
-not an automatic retry. Exit `0` alone is never a memory-release measurement.
-
-## Completed container retirement
-
-Builds advertising `rehearsalContracts.containerRetirement: 1` provide container-only
-retirement through `cleanup containers` and the public
-`@rehearsal-db/core/resource-lifecycle` export. PostgreSQL `stop` uses it automatically,
-with a private receipt that lets `start` reconstruct the container around its retained
-volume. Use ordinary `stop` for a resumable configured PostgreSQL runtime.
-
-For separately owned completed container helpers, supply a versioned claims file:
-
-```json
-{
-  "schemaVersion": 1,
-  "claims": [
-    {
-      "fullId": "<exact full 64-character container ID>",
-      "expectedLabels": { "com.docker.compose.project": "my-completed-test" },
-      "completedDisposable": true
-    }
-  ]
-}
-```
-
-```bash
-npx --no-install rehearsal cleanup containers --proposal=completed-containers.json --json
-npx --no-install rehearsal cleanup containers --proposal=completed-containers.json \
-  --write --confirm-cleanup=<consentDigest-from-preview> --json
-```
-
-Declare completion only after checking the owning session and preserving any required
-container writable-layer files and diagnostics. A stopped container is not proof of
-completion. The generic API preserves Docker volumes and bind-mounted files; its caller
-owns the application's reconstruction procedure. It does not create a PostgreSQL resume
-receipt for an arbitrary manually adopted container. Existing private runtime markers,
-credentials and recovery receipts must remain available.
-
-The preview pins exact IDs, labels, mounted volume identities and local daemon. Apply
-rechecks them and uses non-forced container removal without deleting volumes. Inspect
-each outcome on failure; unknown preservation is never reported as success. This does
-not remove shared images, retained databases or foreign workloads. See the
-[owning lifecycle policy](runtime-lifecycle.md#completed-container-retirement).
-
-## Verified baseline sizing
-
-Builds advertising `rehearsalContracts.baselineSizing: 1` provide
-`npx --no-install rehearsal inspect sizing --json`. This verifies the active
-immutable baseline and reports its complete sanitized row count, byte sizes and
-available representative-shape evidence. It starts no engine and writes no files.
-Missing source counts or shape evidence remain unknown; a small baseline is not
-proof of production fidelity or runtime performance. See
-[baseline sizing and COPY reuse](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing).
-
-## Synthetic managed-protocol prototype
-
-Development builds advertising `rehearsalContracts.managedPrototype: 1` expose a
-local protocol prototype. It accepts only its fixed generated 100-row synthetic
-input. It is not a hosted service, a customer-data upload path, a network sandbox
-or proof of tenant isolation, hard memory limits or service cost.
-
-```bash
-npx --no-install rehearsal managed example --json > synthetic-request.json
-npx --no-install rehearsal managed plan --proposal=synthetic-request.json --json
-npx --no-install rehearsal managed prototype --proposal=synthetic-request.json \
-  --confirm-managed=<consentSha256-from-plan> --json
-```
-
-The exact confirmation binds the input, tenant, expiry and quotas. Changed or
-expired requests require a fresh plan. The worker has bounded runtime and output;
-cancellation stops the owned worker and attempts cleanup. A cleanup failure is
-reported as quarantined, never successful cleanup. Its returned recovery request
-and confirmation may be reviewed and supplied to `managed recover --proposal=... \
---confirm-managed=... --json`. Recovery refuses changed ownership, a live worker,
-foreign files or a mismatched receipt; it never recursively removes unknown data.
-An overdue recovery deadline is reported for review, not automatically deleted.
-Keep retained paths and recovery receipts until cleanup is confirmed.
+| Find a command     | Reference                                                                                                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everyday use       | [Guide](#guided-mode) · [Setup](#setup-and-baseline) · [Run and manage](#run-and-manage-the-local-sandbox) · [Inspection](#check-and-inspect) · [Cleanup](#clean-up-disk-space)                      |
+| Data preparation   | [Source preparation](#optional-source-preparation) · [Identity association](#local-identity-association)                                                                                             |
+| Detailed review    | [Migration review](#migration-review) · [Drizzle source references](#native-drizzle-review-and-exact-source-references) · [Common options](#common-options)                                          |
+| Advanced lifecycle | [Workloads](#participating-local-workloads) · [VM shutdown](#engine-status-and-reviewed-vm-shutdown) · [Container retirement](#completed-container-retirement) · [Sizing](#verified-baseline-sizing) |
 
 ## Guided mode
-
-For editor-style review, `npx rehearsal inspect plan --json` returns a bounded,
-versioned migration history with required predecessor links, statuses, warnings, and
-the exact complete candidate digest. Filters never change the required ordered suffix;
-Rehearsal does not infer SQL safety from filenames.
-
-### Static Migration Insights
-
-In a core build advertising `rehearsalContracts.migrationInsights: 1`, run
-`npx --no-install rehearsal inspect insights --json` to inspect pending SQL without
-starting an engine, connecting to a database, running application commands or changing
-files. This additive contract, introduced in core 1.2.0, does not change
-`inspect plan` version 1. Older releases without the capability do not provide it.
-
-The normal version-1 command envelope contains `data.schemaVersion: 1`, the exact
-complete `candidateSha256`, candidate count, aggregate verdict and per-target entries.
-Each entry binds its version, filename, SHA-256 and nullable safe workspace-relative
-path to fixed findings. Findings expose only a rule, severity, one-based line and
-UTF-16 column, fixed summary and suggestion—never SQL snippets, object names or row
-values. Locations identify the static construct, not the origin of a later provider
-error. Refresh after editing; editor navigation must recheck the source hash.
-
-Rules flag table/column removal, truncation, UPDATE/DELETE without an outer WHERE,
-NOT NULL requirements, new constraints and recognized CASCADE clauses. Comments,
-strings, quoted identifiers and routine bodies are not reinterpreted as executable
-statements. CTE mutations are considered separately from the outer statement.
-
-Verdicts are `static_warnings`, `no_detected_warning`, and `unknown`.
-**No detected warning does not mean safe, syntactically valid or database-verified.**
-Coverage describes recognized lexical rules only. Unsupported statements, malformed
-lexical input, runtime-dependent plain-string escaping and bounded/truncated analysis
-remain unknown. A file can retain a warning while its overall coverage is unknown.
-This is not a full PostgreSQL parser or a predictor of row loss, constraint compliance,
-locks, rollback, permissions, production performance or external effects. Use the
-ordinary reviewed rehearsal and application proof for actual behavior.
-
-Input is limited to 10,000 SQL files across targets, 10,000 directory entries per
-migration directory (including non-SQL entries), 1,000 pending candidates, 2 MiB per
-file and 16 MiB total. Lexical analysis is bounded to 20,000 tokens and depth
-128 per file; findings are bounded to 1,000 per file and 5,000 total. Symlinks, escaping
-paths, unsafe filenames, invalid UTF-8 and changed input refuse inspection. Exceeded
-lexical/finding bounds produce incomplete coverage rather than a safety verdict.
-The CLI and these essential safety warnings remain free.
-
-### Current-sandbox data impact
-
-A build advertising `rehearsalContracts.migrationImpact: 1` adds two free,
-optional commands, introduced in core 1.2.0. Check the installed capability rather
-than assuming an older release provides them. It does not change migration-plan v1,
-static Insights, failure diagnosis, or the gates for `run` and `migrate`.
-
-```bash
-npx --no-install rehearsal inspect impact --target=primary --json
-npx --no-install rehearsal measure impact --target=primary \
-  --confirm-candidates=<whole-plan-sha256-from-the-preview> --json
-```
-
-Both commands require an explicit configured target name, even for `primary`.
-`inspect impact` reads the reviewed project inputs only: it does not contact a
-database, start an engine, run SQL, apply migrations, or change files. Its preview
-binds planned aggregate kinds to the exact whole-project candidate digest, selected
-target, baseline generation, and each candidate filename and hash. In a multi-target
-project, confirmation still uses the **whole-plan** digest, not the selected target's
-digest. Editing any target's pending migrations requires a fresh preview.
-
-`measure impact` requires that exact confirmation and an already-running, verified,
-ownership-proven disposable local sandbox. It refuses an unavailable, stale or
-unmanaged runtime rather than starting, repairing or resetting it. The existing
-project-operation lock prevents a concurrent Rehearsal mutation; operation lock files
-and bounded local activity history may be written. A bounded read-only catalog
-preflight retains eligible relation identities. The counts then use one
-`REPEATABLE READ READ ONLY` transaction, which is rolled back after the counts.
-Neither command executes pending migrations or application commands.
-Measurements use the selected local sandbox's administrative connection, not the
-application's role. They inspect stored data, not application permissions; RLS-enabled
-or otherwise unsupported objects remain unknown. No application grants are changed.
-
-Before the count snapshot, Rehearsal locks eligible measured relations in a fixed
-order with `SHARE ROW EXCLUSIVE`. These locks temporarily block writers and
-index/statistics/schema changes on that disposable sandbox; ordinary readers can
-continue. They use the same 1-second lock wait and remaining total budget. Name
-lookup also holds a bounded `SHARE` lock on the selected database's namespace
-catalog to prevent concurrent schema renames; this temporarily blocks schema
-catalog changes across that database and requires sufficient local privileges.
-A relation name swapped to a view between preflight and locking may transiently lock that view's
-dependencies inside the selected sandbox, but the retained-identity/type check
-refuses its counts without executing the view query. This is not atomic name
-resolution or protection against a compromised PostgreSQL server/catalog.
-See PostgreSQL's [locking behavior](https://www.postgresql.org/docs/17/sql-lock.html).
-
-The narrow recognizer supports simple, schema-qualified, unquoted SQL forms for:
-
-| Recognized change                                               | Aggregate on the current sandbox                        |
-| --------------------------------------------------------------- | ------------------------------------------------------- |
-| Drop a table, truncate one table, or delete without a predicate | Row count                                               |
-| Drop one column                                                 | Rows whose current column is not NULL                   |
-| Set one column NOT NULL                                         | Rows whose current column is NULL                       |
-| Add a simple UNIQUE constraint                                  | Rows in non-NULL duplicate groups, not only excess rows |
-| Add a simple FOREIGN KEY with MATCH SIMPLE semantics            | Non-NULL referencing rows with no match                 |
-
-Measurements require PostgreSQL 17 or newer with server-side transaction deadlines,
-ordinary non-inherited, non-partitioned heap tables without RLS, and supported built-in
-column/operator semantics. Older or unsupported server semantics remain unknown;
-Rehearsal never upgrades a database to obtain counts. Quoted identifiers, CHECK constraints,
-UPDATE, predicates, CASCADE, expressions, routines, custom types/operators and other
-unsupported forms remain unknown. The recognizer is not a PostgreSQL parser. A table
-created or a column changed by an earlier pending migration is **not** simulated: all
-counts describe the same current snapshot before any pending migration. Row counts
-do not measure cascade, trigger or external effects, prove constraint validity, or
-predict production locking, performance, data loss or safety.
-
-The version-1 result includes the exact candidate/target bindings, `mode`
-(`preview` or `measurement`), `measurementStatus`, nullable snapshot time and runtime
-identity hash, per-file coverage/unknown reasons, and fixed operation/metric kinds
-with lexical locations. Public counts are decimal **strings**, including `"0"`;
-`null` means unavailable, never zero. No SQL, database object names or row contents
-are returned. `planned` preview status may contain unsupported input and is not
-measurement evidence. Measurement status is `measured`, `partial`, `unknown`, or
-`not_required`. Partial or unknown measurement returns envelope `status: "not_ready"`
-and exit `1`, retaining only the available evidence; neither a successful envelope
-nor zero counts is a safety verdict.
-
-The same bounded migration-input rules as static Insights apply. A review plans at
-most 100 aggregates. Measurement uses a 1-second lock timeout, 5-second statement
-timeout, 30-second total budget, 128 KiB output limit and 256 KiB generated-script
-limit. The server transaction budget is reduced after runtime identity checks and
-catalog preflight; it is never increased to compensate for a slow check.
-Lock/statement/budget failures remain unknown instead of returning guessed counts.
-Client cancellation is not by itself proof of immediate server-backend termination;
-server-side deadlines additionally bound owned query/transaction lifetime.
-Package-owned cancellation supports the ordinary cancellation signals,
-releases the project lock and returns exit `130`; it does not reset or discard data.
-Older editor versions may refuse the new `measure impact` operation kind in current
-activity or retained history. This source command does not itself update the editor;
-use the CLI until a compatible editor consumer is released.
-Continue to use the normal reviewed rehearsal and application proof for actual
-migration behavior.
-
-`npx rehearsal configuration --json` identifies the exact active config, its source
-fingerprint, validated field metadata, and saved named profiles. To validate an edit
-without writing it, use `npx rehearsal configuration review --proposal=review.json --json`.
-The input is a project-local JSON object with `schemaVersion: 1`, the current
-`sourceSha256`, and `changes: [{ path: "runtime.displayName", value: "Feature branch" }]`.
-Only the listed structured fields are accepted. Core validates the complete proposed
-configuration and refuses stale fingerprints; it does not execute proposed commands or
-write the configuration. The editor shows the exact source diff and asks before saving.
-
-`npx rehearsal stop-stale --json` previews long-running, ownership-proven environments.
-Configure `resources.staleAfterSeconds` first. Review active application sessions,
-then repeat with `--confirm-stop=FULL_DIGEST` to stop precisely those environments.
-Container start/stop times do not prove inactivity. This command retains all database
-and Storage contents, volumes, images, baselines, and the shared engine.
 
 ```bash
 npx rehearsal
@@ -348,6 +46,61 @@ files remain unchanged, while missing safe ignore entries may be appended. On up
 prints the installed release's template for comparison. `init --write` never replaces an
 existing config.
 
+## Run and manage the local sandbox
+
+| Command                                               | What it does                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------- |
+| `npx rehearsal run --confirm-candidates=<sha256>`     | Reset, apply exact candidates, launch the app, and run its proofs.  |
+| `npx rehearsal open`                                  | Start, verify, and keep the configured application open.            |
+| `npx rehearsal migrate --confirm-candidates=<sha256>` | Apply the exact candidates without resetting existing runtime data. |
+| `npx rehearsal start`                                 | Start an existing verified runtime.                                 |
+| `npx rehearsal verify`                                | Verify the current runtime and receipt.                             |
+| `npx rehearsal reset`                                 | Discard runtime edits and restore the baseline.                     |
+| `npx rehearsal stop`                                  | Stop the runtime but keep its local state.                          |
+| `npx rehearsal discard`                               | Remove this project's disposable runtime and volume.                |
+| `npx rehearsal cleanup`                               | Preview conservative cleanup without removing anything.             |
+
+### SQLite commands in Core 2.3.0
+
+These additions require Core 2.3.0; Core 2.2.1 does not include them. Confirm
+[publication](capabilities.md) in your installation channel.
+`rehearsal database capabilities --json` reports engine-scoped capability and
+availability separately. SQLite `reset` and `discard` require the exact
+`--confirm-candidates` digest even with no pending migration. `stop` preserves the
+file and retires only Rehearsal's connection export. Interrupted migrations retain
+a dirty receipt; unknown worker closure refuses automatic recovery. Follow the
+[SQLite guide](sqlite.md#failure-recovery) rather than container recovery steps.
+
+When `containerRuntime.stopOwnedColimaWhenIdle` is enabled, `stop` and `discard` also
+evaluate the owner-only engine receipt after all configured targets stop. Colima is
+stopped only when Rehearsal started that exact VM boot and Docker has zero running
+containers. Otherwise the command preserves the shared engine and prints the reason.
+
+In a terminal, the guide displays candidate filenames and asks for confirmation. In a
+script, copy the digest from `candidates` into `--confirm-candidates`. Adding, removing,
+reordering, or editing a migration changes that digest.
+
+`open` does not reset the runtime or apply migrations. It starts and verifies every
+configured database target, runs dependent preparation commands, and launches
+`application.startCommand` with the declared local environment mappings. It waits for
+`application.readiness`, then stays attached until `Ctrl+C` or `Ctrl+Z`. On exit it stops
+only the application process group it launched, then applies `lifecycle.open`. The
+default `stop-on-application-exit` stops them
+with database and Storage changes preserved. Likewise, `lifecycle.run` can remain
+explicit `keep-until-stop`, but defaults to `stop-after-run` for bounded work. Explicit
+`discard-after-run` and `discard-on-application-exit` instead remove the owned disposable
+runtime and its data volumes automatically, including after a subsequent proof failure or
+interruption. Protected targets refuse these destructive modes. JSON reports the selected
+mode, final state and whether runtime data was preserved or removed. See
+[the lifecycle contract](runtime-lifecycle.md#what-remains-after-a-command).
+While the ready application or copied-account sign-in session is attached, terminal
+`Ctrl+C` and `Ctrl+Z` are handled as control bytes rather than suspending npm wrappers.
+Rehearsal restores the prior terminal mode after retiring its owned application; it
+never resumes or signals an invoking shell, npm ancestor, or unrelated job.
+Once the ready application is attached, its handled `Ctrl+C`, `Ctrl+Z`, `SIGINT`, or
+`SIGTSTP` closes the session with exit `0` as before; it does not also cancel an outer
+preparation owner. Nested input ownership dispatches a control byte only once.
+
 ## Optional source preparation
 
 These commands are separate from ordinary rehearsals. Configure `preparation` only after
@@ -378,7 +131,7 @@ old generations. If replacement or runtime verification fails, Rehearsal reactiv
 previous baseline and restores the previous runtime. Source-access retirement remains a
 separate approval.
 
-In short: `refresh` gets a new source copy; `reset` restores the copy you already have;
+`refresh` gets a new source copy; `reset` restores the copy you already have;
 `run` tests pending migrations against that copy.
 
 ## Local identity association
@@ -459,6 +212,23 @@ cutoff. It never reads or returns database row values, credentials, source URLs,
 environment-file contents. Listing generations does not activate, restore, remove, or
 start anything.
 
+### Configuration and stale-environment review
+
+`npx rehearsal configuration --json` identifies the exact active config, its source
+fingerprint, validated field metadata, and saved named profiles. To validate an edit
+without writing it, use `npx rehearsal configuration review --proposal=review.json --json`.
+The input is a project-local JSON object with `schemaVersion: 1`, the current
+`sourceSha256`, and `changes: [{ path: "runtime.displayName", value: "Feature branch" }]`.
+Only the listed structured fields are accepted. Core validates the complete proposed
+configuration and refuses stale fingerprints; it does not execute proposed commands or
+write the configuration. The editor shows the exact source diff and asks before saving.
+
+`npx rehearsal stop-stale --json` previews long-running, ownership-proven environments.
+Configure `resources.staleAfterSeconds` first. Review active application sessions,
+then repeat with `--confirm-stop=FULL_DIGEST` to stop precisely those environments.
+Container start/stop times do not prove inactivity. This command retains all database
+and Storage contents, volumes, images, baselines, and the shared engine.
+
 ### Smart project discovery
 
 ```bash
@@ -514,7 +284,7 @@ not-ready results use this versioned envelope:
 ```json
 {
   "schemaVersion": 1,
-  "rehearsalVersion": "0.1.0",
+  "rehearsalVersion": "2.4.0",
   "command": "doctor",
   "status": "success",
   "startedAt": "2026-10-09T12:00:00.000Z",
@@ -714,61 +484,6 @@ Other mutations retain their existing terminal workflow. Explicit `engine stop`
 has its own structured cancellation/outcome contract above, so a compatible editor
 can execute that specifically approved JSON action without parsing terminal output.
 
-## Run and manage the local sandbox
-
-| Command                                               | What it does                                                        |
-| ----------------------------------------------------- | ------------------------------------------------------------------- |
-| `npx rehearsal run --confirm-candidates=<sha256>`     | Reset, apply exact candidates, launch the app, and run its proofs.  |
-| `npx rehearsal open`                                  | Start, verify, and keep the configured application open.            |
-| `npx rehearsal migrate --confirm-candidates=<sha256>` | Apply the exact candidates without resetting existing runtime data. |
-| `npx rehearsal start`                                 | Start an existing verified runtime.                                 |
-| `npx rehearsal verify`                                | Verify the current runtime and receipt.                             |
-| `npx rehearsal reset`                                 | Discard runtime edits and restore the baseline.                     |
-| `npx rehearsal stop`                                  | Stop the runtime but keep its local state.                          |
-| `npx rehearsal discard`                               | Remove this project's disposable runtime and volume.                |
-| `npx rehearsal cleanup`                               | Preview conservative cleanup without removing anything.             |
-
-### SQLite commands in Core 2.3.0
-
-These additions require Core 2.3.0; Core 2.2.1 does not include them. Confirm
-[publication](capabilities.md) in your installation channel.
-`rehearsal database capabilities --json` reports engine-scoped capability and
-availability separately. SQLite `reset` and `discard` require the exact
-`--confirm-candidates` digest even with no pending migration. `stop` preserves the
-file and retires only Rehearsal's connection export. Interrupted migrations retain
-a dirty receipt; unknown worker closure refuses automatic recovery. Follow the
-[SQLite guide](sqlite.md#failure-recovery) rather than container recovery steps.
-
-When `containerRuntime.stopOwnedColimaWhenIdle` is enabled, `stop` and `discard` also
-evaluate the owner-only engine receipt after all configured targets stop. Colima is
-stopped only when Rehearsal started that exact VM boot and Docker has zero running
-containers. Otherwise the command preserves the shared engine and prints the reason.
-
-In a terminal, the guide displays candidate filenames and asks for confirmation. In a
-script, copy the digest from `candidates` into `--confirm-candidates`. Adding, removing,
-reordering, or editing a migration changes that digest.
-
-`open` does not reset the runtime or apply migrations. It starts and verifies every
-configured database target, runs dependent preparation commands, and launches
-`application.startCommand` with the declared local environment mappings. It waits for
-`application.readiness`, then stays attached until `Ctrl+C` or `Ctrl+Z`. On exit it stops
-only the application process group it launched, then applies `lifecycle.open`. The
-default `stop-on-application-exit` stops them
-with database and Storage changes preserved. Likewise, `lifecycle.run` can remain
-explicit `keep-until-stop`, but defaults to `stop-after-run` for bounded work. Explicit
-`discard-after-run` and `discard-on-application-exit` instead remove the owned disposable
-runtime and its data volumes automatically, including after a subsequent proof failure or
-interruption. Protected targets refuse these destructive modes. JSON reports the selected
-mode, final state and whether runtime data was preserved or removed. See
-[the lifecycle contract](runtime-lifecycle.md#what-remains-after-a-command).
-While the ready application or copied-account sign-in session is attached, terminal
-`Ctrl+C` and `Ctrl+Z` are handled as control bytes rather than suspending npm wrappers.
-Rehearsal restores the prior terminal mode after retiring its owned application; it
-never resumes or signals an invoking shell, npm ancestor, or unrelated job.
-Once the ready application is attached, its handled `Ctrl+C`, `Ctrl+Z`, `SIGINT`, or
-`SIGTSTP` closes the session with exit `0` as before; it does not also cancel an outer
-preparation owner. Nested input ownership dispatches a control byte only once.
-
 ## Clean up disk space
 
 For a selected set of image IDs, use `cleanup --images-only --image-id=sha256:FULL_ID`.
@@ -845,7 +560,146 @@ When the selected config declares `dependentTargets`, the ordinary `doctor`, `ex
 and `cleanup` commands cover the complete runtime stack. Candidate and cleanup changes
 use one combined digest, so automation approves the exact cross-target set.
 
-### Native Drizzle review and exact source references
+## Migration review
+
+For editor-style review, `npx rehearsal inspect plan --json` returns a bounded,
+versioned migration history with required predecessor links, statuses, warnings, and
+the exact complete candidate digest. Filters never change the required ordered suffix;
+Rehearsal does not infer SQL safety from filenames.
+
+### Static Migration Insights
+
+In a core build advertising `rehearsalContracts.migrationInsights: 1`, run
+`npx --no-install rehearsal inspect insights --json` to inspect pending SQL without
+starting an engine, connecting to a database, running application commands or changing
+files. This additive contract, introduced in core 1.2.0, does not change
+`inspect plan` version 1. Older releases without the capability do not provide it.
+
+The normal version-1 command envelope contains `data.schemaVersion: 1`, the exact
+complete `candidateSha256`, candidate count, aggregate verdict and per-target entries.
+Each entry binds its version, filename, SHA-256 and nullable safe workspace-relative
+path to fixed findings. Findings expose only a rule, severity, one-based line and
+UTF-16 column, fixed summary and suggestion—never SQL snippets, object names or row
+values. Locations identify the static construct, not the origin of a later provider
+error. Refresh after editing; editor navigation must recheck the source hash.
+
+Rules flag table/column removal, truncation, UPDATE/DELETE without an outer WHERE,
+NOT NULL requirements, new constraints and recognized CASCADE clauses. Comments,
+strings, quoted identifiers and routine bodies are not reinterpreted as executable
+statements. CTE mutations are considered separately from the outer statement.
+
+Verdicts are `static_warnings`, `no_detected_warning`, and `unknown`.
+**No detected warning does not mean safe, syntactically valid or database-verified.**
+Coverage describes recognized lexical rules only. Unsupported statements, malformed
+lexical input, runtime-dependent plain-string escaping and bounded/truncated analysis
+remain unknown. A file can retain a warning while its overall coverage is unknown.
+This is not a full PostgreSQL parser or a predictor of row loss, constraint compliance,
+locks, rollback, permissions, production performance or external effects. Use the
+ordinary reviewed rehearsal and application proof for actual behavior.
+
+Input is limited to 10,000 SQL files across targets, 10,000 directory entries per
+migration directory (including non-SQL entries), 1,000 pending candidates, 2 MiB per
+file and 16 MiB total. Lexical analysis is bounded to 20,000 tokens and depth
+128 per file; findings are bounded to 1,000 per file and 5,000 total. Symlinks, escaping
+paths, unsafe filenames, invalid UTF-8 and changed input refuse inspection. Exceeded
+lexical/finding bounds produce incomplete coverage rather than a safety verdict.
+The CLI and these essential safety warnings remain free.
+
+### Current-sandbox data impact
+
+A build advertising `rehearsalContracts.migrationImpact: 1` adds two free,
+optional commands, introduced in core 1.2.0. Check the installed capability rather
+than assuming an older release provides them. It does not change migration-plan v1,
+static Insights, failure diagnosis, or the gates for `run` and `migrate`.
+
+```bash
+npx --no-install rehearsal inspect impact --target=primary --json
+npx --no-install rehearsal measure impact --target=primary \
+  --confirm-candidates=<whole-plan-sha256-from-the-preview> --json
+```
+
+Both commands require an explicit configured target name, even for `primary`.
+`inspect impact` reads the reviewed project inputs only: it does not contact a
+database, start an engine, run SQL, apply migrations, or change files. Its preview
+binds planned aggregate kinds to the exact whole-project candidate digest, selected
+target, baseline generation, and each candidate filename and hash. In a multi-target
+project, confirmation still uses the **whole-plan** digest, not the selected target's
+digest. Editing any target's pending migrations requires a fresh preview.
+
+`measure impact` requires that exact confirmation and an already-running, verified,
+ownership-proven disposable local sandbox. It refuses an unavailable, stale or
+unmanaged runtime rather than starting, repairing or resetting it. The existing
+project-operation lock prevents a concurrent Rehearsal mutation; operation lock files
+and bounded local activity history may be written. A bounded read-only catalog
+preflight retains eligible relation identities. The counts then use one
+`REPEATABLE READ READ ONLY` transaction, which is rolled back after the counts.
+Neither command executes pending migrations or application commands.
+Measurements use the selected local sandbox's administrative connection, not the
+application's role. They inspect stored data, not application permissions; RLS-enabled
+or otherwise unsupported objects remain unknown. No application grants are changed.
+
+Before the count snapshot, Rehearsal locks eligible measured relations in a fixed
+order with `SHARE ROW EXCLUSIVE`. These locks temporarily block writers and
+index/statistics/schema changes on that disposable sandbox; ordinary readers can
+continue. They use the same 1-second lock wait and remaining total budget. Name
+lookup also holds a bounded `SHARE` lock on the selected database's namespace
+catalog to prevent concurrent schema renames; this temporarily blocks schema
+catalog changes across that database and requires sufficient local privileges.
+A relation name swapped to a view between preflight and locking may transiently lock that view's
+dependencies inside the selected sandbox, but the retained-identity/type check
+refuses its counts without executing the view query. This is not atomic name
+resolution or protection against a compromised PostgreSQL server/catalog.
+See PostgreSQL's [locking behavior](https://www.postgresql.org/docs/17/sql-lock.html).
+
+The narrow recognizer supports simple, schema-qualified, unquoted SQL forms for:
+
+| Recognized change                                               | Aggregate on the current sandbox                        |
+| --------------------------------------------------------------- | ------------------------------------------------------- |
+| Drop a table, truncate one table, or delete without a predicate | Row count                                               |
+| Drop one column                                                 | Rows whose current column is not NULL                   |
+| Set one column NOT NULL                                         | Rows whose current column is NULL                       |
+| Add a simple UNIQUE constraint                                  | Rows in non-NULL duplicate groups, not only excess rows |
+| Add a simple FOREIGN KEY with MATCH SIMPLE semantics            | Non-NULL referencing rows with no match                 |
+
+Measurements require PostgreSQL 17 or newer with server-side transaction deadlines,
+ordinary non-inherited, non-partitioned heap tables without RLS, and supported built-in
+column/operator semantics. Older or unsupported server semantics remain unknown;
+Rehearsal never upgrades a database to obtain counts. Quoted identifiers, CHECK constraints,
+UPDATE, predicates, CASCADE, expressions, routines, custom types/operators and other
+unsupported forms remain unknown. The recognizer is not a PostgreSQL parser. A table
+created or a column changed by an earlier pending migration is **not** simulated: all
+counts describe the same current snapshot before any pending migration. Row counts
+do not measure cascade, trigger or external effects, prove constraint validity, or
+predict production locking, performance, data loss or safety.
+
+The version-1 result includes the exact candidate/target bindings, `mode`
+(`preview` or `measurement`), `measurementStatus`, nullable snapshot time and runtime
+identity hash, per-file coverage/unknown reasons, and fixed operation/metric kinds
+with lexical locations. Public counts are decimal **strings**, including `"0"`;
+`null` means unavailable, never zero. No SQL, database object names or row contents
+are returned. `planned` preview status may contain unsupported input and is not
+measurement evidence. Measurement status is `measured`, `partial`, `unknown`, or
+`not_required`. Partial or unknown measurement returns envelope `status: "not_ready"`
+and exit `1`, retaining only the available evidence; neither a successful envelope
+nor zero counts is a safety verdict.
+
+The same bounded migration-input rules as static Insights apply. A review plans at
+most 100 aggregates. Measurement uses a 1-second lock timeout, 5-second statement
+timeout, 30-second total budget, 128 KiB output limit and 256 KiB generated-script
+limit. The server transaction budget is reduced after runtime identity checks and
+catalog preflight; it is never increased to compensate for a slow check.
+Lock/statement/budget failures remain unknown instead of returning guessed counts.
+Client cancellation is not by itself proof of immediate server-backend termination;
+server-side deadlines additionally bound owned query/transaction lifetime.
+Package-owned cancellation supports the ordinary cancellation signals,
+releases the project lock and returns exit `130`; it does not reset or discard data.
+Older editor versions may refuse the new `measure impact` operation kind in current
+activity or retained history. This source command does not itself update the editor;
+use the CLI or update to a compatible editor.
+Continue to use the normal reviewed rehearsal and application proof for actual
+migration behavior.
+
+## Native Drizzle review and exact source references
 
 Core 2.2 builds advertising `rehearsalContracts.drizzleMigrations: 1`
 use explicit `{kind:"drizzle",idx,when,tag}` identities in `inspect migrations`,
@@ -911,3 +765,160 @@ This is a static warning capability, not SQL validity, physical schema drift,
 provider conformance or permission to execute a source. The native runtime and
 installed SDK qualification boundary remains in the
 [configuration owner](configuration.md#native-drizzle-migrations).
+
+## Participating local workloads
+
+Core 1.3.0 and later builds advertising `rehearsalContracts.workloadQueue: 1` support
+`npx --no-install rehearsal workloads --json`. This read-only command needs no
+project configuration or Docker. Its version-1 `data` lists lifecycle ticket IDs,
+commands, PIDs, phases (`choosing`, `queued`, `held`), owner liveness and creation
+times. It reports `capacity: "not-measured"`: this is cooperative admission, not
+a claim about spare host/VM memory. Project paths, migration SQL and credentials
+are not included. Enable participation with
+[`resources.workloadQueue`](configuration.md#resource-review-policies).
+
+A dead holder blocks new admission until explicitly reviewed. Confirm its owned
+commands and descendants have ended before running
+`npx --no-install rehearsal workloads recover --confirm-workloads=<recoveryDigest>`.
+The exact inspection digest binds only the dead held records; changed records,
+missing confirmation and live owners refuse recovery. This operation clears local
+queue metadata only. It does not stop processes/containers or alter databases.
+Waiting requests can be cancelled; expiry never steals a live holder. Read-only
+inspection does not clean stale records or create state directories.
+Explicit VM shutdown participates as `engine-stop` in this same queue. Older
+clients that do not recognize this ticket refuse admission; they must not remove it.
+
+## Engine status and reviewed VM shutdown
+
+Builds advertising `rehearsalContracts.containerEngineLifecycle: 1` provide:
+
+```bash
+npx --no-install rehearsal engine status --json
+npx --no-install rehearsal engine stop --json
+npx --no-install rehearsal engine stop --confirm-engine-stop=<consentDigest> --json
+```
+
+The first command observes the selected local Docker engine and the default
+Colima profile separately. The second previews whole-VM impact without stopping
+anything; `--write` alone does not apply it, and `--dry-run` always remains a
+preview even with confirmation. `--target` is refused because it cannot limit a
+whole-VM shutdown to one project target. Only the exact confirmation applies
+a fresh, unchanged review. These commands do not load project configuration or
+create a project operation lock. See the [VM shutdown policy](runtime-lifecycle.md#shut-down-the-vm-explicitly)
+for qualified backends, shared-workload checks and preservation boundaries.
+
+Version-1 status `data` contains `selected` (nullable context, endpoint identity,
+daemon ID and `running`, `unavailable`, `unknown` or `unsupported-host` state),
+`colimaDefault` (profile `default`, independent state, `shutdownSupported` and
+fixed `reason`), and `safety`. A failed daemon probe does not prove a VM stopped.
+Colima can remove its Docker context when it stops; a subsequent default Docker
+selection is not inferred to be Colima.
+
+Preview `data` contains `schemaVersion: 1`, `action: "engine-stop"`, `state`
+(`review-required`, `already-stopped`, `unsupported` or `blocked`), fixed `reason`,
+nullable `consentDigest`, nullable `engine` identity, nullable `impact` and
+`safety`. Available impact lists exact container IDs, names, states, restart
+counts and start/finish times, plus the running count. Unknown impact is `null`,
+not zero. Read-only observations and previews return envelope `success` and
+exit `0`; that means inspection completed, not that a VM was stopped.
+
+Apply returns structured `data` even for an unsuccessful outcome: schema version
+`1`, `status` (`stopped`, `already-stopped`, `refused`, `failed`, `cancelled` or
+`unknown`), fixed `reason`, nullable reviewed `engine`, `confirmed` flags
+`profileStopped` and `vmProcessAbsent`, nullable `selectionAfter`, and `safety`.
+Only a stopped outcome with both confirmation flags true returns envelope
+`success` and exit `0`. An already-stopped profile without a previous captured
+process binding returns `not_ready` and exit `1`; it does not fabricate a process
+exit or memory-release result. Other unconfirmed outcomes return `error` and
+exit `1`; cancellation before dispatch returns exit `130`.
+
+The closed reason codes are `ready`, `profile-stopped`, `unsupported-host`,
+`selection-unverified`, `daemon-unavailable`, `backend-unqualified`,
+`profile-unavailable`, `ownership-unverified`, `coordination-active`,
+`coordination-unavailable`, `review-changed`, `confirmation-required`,
+`cancelled-before-dispatch`, `cancelled-after-dispatch`, `shutdown-unconfirmed`,
+`shutdown-command-failed`, and `shutdown-confirmed`.
+
+The safety fields are `globalContextSwitchRequested: false`,
+`dataDeletionRequested: false`, `forceRequested: false`, and
+`enginesStarted: false`. They describe requested actions, not a promise that the
+backend leaves Docker's selected context unchanged. No raw endpoints, home paths,
+SQL, credentials or process arguments are returned. Cancellation after dispatch
+can leave shutdown in progress: an `unknown` outcome needs fresh inspection,
+not an automatic retry. Exit `0` alone is never a memory-release measurement.
+
+## Completed container retirement
+
+Builds advertising `rehearsalContracts.containerRetirement: 1` provide container-only
+retirement through `cleanup containers` and the public
+`@rehearsal-db/core/resource-lifecycle` export. PostgreSQL `stop` uses it automatically,
+with a private receipt that lets `start` reconstruct the container around its retained
+volume. Use ordinary `stop` for a resumable configured PostgreSQL runtime.
+
+For separately owned completed container helpers, supply a versioned claims file:
+
+```json
+{
+  "schemaVersion": 1,
+  "claims": [
+    {
+      "fullId": "<exact full 64-character container ID>",
+      "expectedLabels": { "com.docker.compose.project": "my-completed-test" },
+      "completedDisposable": true
+    }
+  ]
+}
+```
+
+```bash
+npx --no-install rehearsal cleanup containers --proposal=completed-containers.json --json
+npx --no-install rehearsal cleanup containers --proposal=completed-containers.json \
+  --write --confirm-cleanup=<consentDigest-from-preview> --json
+```
+
+Declare completion only after checking the owning session and preserving any required
+container writable-layer files and diagnostics. A stopped container is not proof of
+completion. The generic API preserves Docker volumes and bind-mounted files; its caller
+owns the application's reconstruction procedure. It does not create a PostgreSQL resume
+receipt for an arbitrary manually adopted container. Existing private runtime markers,
+credentials and recovery receipts must remain available.
+
+The preview pins exact IDs, labels, mounted volume identities and local daemon. Apply
+rechecks them and uses non-forced container removal without deleting volumes. Inspect
+each outcome on failure; unknown preservation is never reported as success. This does
+not remove shared images, retained databases or foreign workloads. See the
+[owning lifecycle policy](runtime-lifecycle.md#completed-container-retirement).
+
+## Verified baseline sizing
+
+Builds advertising `rehearsalContracts.baselineSizing: 1` provide
+`npx --no-install rehearsal inspect sizing --json`. This verifies the active
+immutable baseline and reports its complete sanitized row count, byte sizes and
+available representative-shape evidence. It starts no engine and writes no files.
+Missing source counts or shape evidence remain unknown; a small baseline is not
+proof of production fidelity or runtime performance. See
+[baseline sizing and COPY reuse](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing).
+
+## Synthetic managed-protocol prototype
+
+Development builds advertising `rehearsalContracts.managedPrototype: 1` expose a
+local protocol prototype. It accepts only its fixed generated 100-row synthetic
+input. It is not a hosted service, a customer-data upload path, a network sandbox
+or proof of tenant isolation, hard memory limits or service cost.
+
+```bash
+npx --no-install rehearsal managed example --json > synthetic-request.json
+npx --no-install rehearsal managed plan --proposal=synthetic-request.json --json
+npx --no-install rehearsal managed prototype --proposal=synthetic-request.json \
+  --confirm-managed=<consentSha256-from-plan> --json
+```
+
+The exact confirmation binds the input, tenant, expiry and quotas. Changed or
+expired requests require a fresh plan. The worker has bounded runtime and output;
+cancellation stops the owned worker and attempts cleanup. A cleanup failure is
+reported as quarantined, never successful cleanup. Its returned recovery request
+and confirmation may be reviewed and supplied to `managed recover --proposal=... \
+--confirm-managed=... --json`. Recovery refuses changed ownership, a live worker,
+foreign files or a mismatched receipt; it never recursively removes unknown data.
+An overdue recovery deadline is reported for review, not automatically deleted.
+Keep retained paths and recovery receipts until cleanup is confirmed.

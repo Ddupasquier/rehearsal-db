@@ -3,9 +3,7 @@
 The **[shipped-capability catalog](capabilities.md)** describes what you can install and
 use today. This page describes intended outcomes and their current availability.
 
-The complete MIT CLI and all features included in free VS Code Starter stay free.
-Core and Starter publish independently; consult [Releases and updates](updating.md)
-for actual availability and compatibility.
+The MIT CLI and all included free Starter features stay free.
 
 ## Read the status, not a promise
 
@@ -22,51 +20,35 @@ requests provide detail; a passing build or an open pull request is not a releas
 
 ## Intended improvements
 
-The current focus is release reliability, clear onboarding and feedback from early
-users. Core 2.4.0, published December 3, 2026, and Starter 0.1.31 on Marketplace and GitHub
-include the qualified bounded Prisma 8 RC workflow alongside Prisma Migrate 7.10.1.
-See the [released profiles](capabilities.md#supported-environments-and-toolchains)
-and [channel availability](capabilities.md#published-release-snapshot).
-Other new feature expansion is paused while developers try the existing workflows.
-Bug fixes and setup improvements continue.
+The current focus is reliable onboarding and feedback from early users. Prisma Migrate 7
+and the separate Prisma 8 RC profile are [released capabilities](capabilities.md).
+New feature expansion is paused while developers try existing workflows; bug fixes and
+setup improvements continue.
 
-The longer-term technical order remains **reliability and bug fixes → database targets
-→ more container engines → further ORM integrations**. The status below describes
-availability; queued work is not a promise of active feature development or a release.
+Longer-term priorities are reliability, database targets, broader container support,
+then further ORM integrations. The statuses below describe availability, not a schedule.
 
-| Intended outcome                                                   | Status      | What must be finished before availability                                                                                      | Follow the work                                                                                                                                     |
-| ------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **See an update reminder in ordinary CLI commands**                | **Queued**  | Complete the concise terminal notice while preserving silent JSON/CI output, compatibility checks and update opt-outs          | [CLI update notice](https://github.com/Ddupasquier/rehearsal-db/pull/230)                                                                           |
-| **Keep useful editor review when runtime readiness is missing**    | **Queued**  | Finish capability-driven Core/editor behavior and exact installed-pair offline acceptance                                      | [Core capabilities](https://github.com/Ddupasquier/rehearsal-db/pull/221), [editor review](https://github.com/Ddupasquier/rehearsal-vscode/pull/29) |
-| **Rehearse MongoDB projects**                                      | **Planned** | Establish document-native baseline, restore, migration and safety contracts, then verify the driver independently              | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                                                   |
-| **Use more local container engines**                               | **Planned** | Qualify discovery, lifecycle, cleanup and resource behavior across supported operating systems                                 | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                                                   |
-| **Support Knex's native JavaScript migration workflow safely**     | **Paused**  | Resolve isolated execution and recovery verification; complete independent exact-package qualification before claiming support | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                             |
-| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | Define and verify framework versions, dependencies, applied history and isolated execution independently                       | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                             |
-| **Run demanding rehearsals away from your laptop**                 | **Planned** | Establish upload consent, tenant isolation, credential boundaries, retention, cleanup and bounded spending                     | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                                                 |
-| **Offer optional Pro editor workflows**                            | **Planned** | Define the additional workflows, licensing, pricing and supported entitlement behavior before a paid launch                    | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md)                            |
+| Intended outcome                                                   | Status      | Follow the work                                                                                                                                     |
+| ------------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **See an update reminder in ordinary CLI commands**                | **Queued**  | [CLI update notice](https://github.com/Ddupasquier/rehearsal-db/pull/230)                                                                           |
+| **Keep useful editor review when runtime readiness is missing**    | **Queued**  | [Core capabilities](https://github.com/Ddupasquier/rehearsal-db/pull/221), [editor review](https://github.com/Ddupasquier/rehearsal-vscode/pull/29) |
+| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                                                   |
+| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                                                   |
+| **Support Knex's native JavaScript migration workflow safely**     | **Paused**  | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                             |
+| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                             |
+| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                                                 |
+| **Offer optional Pro editor workflows**                            | **Planned** | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md)                            |
 
-Quality, compatibility and usability improvements continue within the supported local
-journey. They do not imply that the integrations or services above are available.
-[Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
-owns the supported environments; [Troubleshooting](troubleshooting.md) covers known
-setup and runtime problems.
+Use [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
+for supported environments and [Troubleshooting](troubleshooting.md) for known problems.
 
 ## Efficient local execution and optional managed runs
 
-Efficient local profiles, data-preserving lifecycle controls, essential safety and the
-complete CLI stay free. Resource improvements must preserve the services and
-representative data needed for the chosen scenario. See [choosing a local
-profile](runtime-lifecycle.md#choosing-postgresql-or-supabase).
-
-Optional managed execution is the paid-service direction: demanding rehearsals without
-a local database stack. It is not currently available. Its design must establish explicit
-upload consent, isolated execution, credential and retention boundaries, verifiable
-cleanup and bounded costs before a hosted launch. Sanitization does not automatically
-authorize uploading a baseline. Pricing and commercial terms remain separate decisions.
-
-The shipped synthetic-only [managed-protocol prototype](commands.md#synthetic-managed-protocol-prototype)
-is a limited development interface, not that hosted service. Experimental upstream native
-runtimes are likewise not supported Rehearsal replacements merely because they omit Docker.
+Local resource controls and essential safety remain part of the free workflow.
+Optional remote execution is a planned direction, not an available hosted service.
+The included [synthetic-only local prototype](commands.md#synthetic-managed-protocol-prototype)
+does not authorize customer-data uploads. A future service needs its own explicit
+consent, isolation, retention and spending boundaries.
 
 ## Database and engine qualification
 
@@ -89,10 +71,6 @@ proof boundaries remain in force as future integrations are added.
 
 ## Follow releases and shape the direction
 
-Use [Releases and updates](updating.md) for changes, installation, compatibility and
-package origin. New availability is reflected in the [capability catalog](capabilities.md)
-after publication is verified; each component retains its own release history.
-
-For a concrete missing workflow, [open a feature request](https://github.com/Ddupasquier/rehearsal-db/issues)
-describing the outcome you need. Maintainer publishing and qualification details belong
-to the [release verification policy](stability.md), not the getting-started journey.
+Use [Releases and updates](updating.md) to install or check changes. For a missing
+workflow, [open a feature request](https://github.com/Ddupasquier/rehearsal-db/issues)
+describing the outcome you need.

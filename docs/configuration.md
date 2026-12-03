@@ -1,34 +1,27 @@
 # Configuration reference
 
-An ordinary npm application install creates this file in the application root when the
-root can be identified safely:
+An ordinary `npm install --save-dev @rehearsal-db/core` creates
+`rehearsal.config.mjs` when the application root is unambiguous. The hook detects
+project metadata and local ports, creates dedicated runtime files, and appends missing
+Rehearsal ignore entries. Existing config and ignore content are preserved.
 
-```bash
-npm install --save-dev @rehearsal-db/core
-```
+With scripts disabled, pnpm/Yarn, or an ambiguous workspace, run `npx rehearsal` inside
+the application for previewed setup. Review every `CHECK` line, especially the proof
+command. Keep secrets out of config. Unknown fields and unsupported versions are errors.
 
-The install hook detects the database type, project name, migration folder,
-package-manager commands, and free local ports. It also creates the dedicated local
-runtime config and appends the two Rehearsal local-artifact entries to `.gitignore`.
-Existing configs and existing ignore content are never rewritten.
+The `.mjs` file works in CommonJS and ESM projects. `// @ts-check` and the public
+[TypeScript declarations](typescript.md) provide editor checking without renaming it to `.ts`.
 
-When lifecycle scripts are disabled or the application root is not provable, run
-`npx rehearsal` inside the application. The guide provides the same setup with a preview
-and confirmation. Automatic root generation is tested with npm. pnpm and Yarn users
-should use this guided fallback because their lifecycle and workspace layouts vary.
+| Find a setting              | Reference                                                                                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files and inputs            | [Paths](#paths) · [Source preparation](#optional-source-preparation)                                                                                                                         |
+| Runtime and resources       | [Container lifecycle](#container-runtime-and-cleanup) · [Resource policies](#resource-review-policies) · [Dependent databases](#dependent-databases)                                         |
+| Database and migration tool | [PostgreSQL](#database-runtime) · [SQLite](#sqlite-in-core-230) · [Prisma 7](#native-prisma-migrations) · [Prisma 8 RC](#native-prisma-8-migrations) · [Drizzle](#native-drizzle-migrations) |
+| Application                 | [Authentication](#supabase-authentication) · [Proof and sessions](#application-proof-and-hands-on-sessions)                                                                                  |
+| Safety and integration      | [Safety](#safety-fields) · [Ports and identity](#ports-and-project-identity) · [Library entry points](#advanced-library-entry-points)                                                        |
 
-Review lines marked `CHECK`, especially the application proof command. Optional settings
-are present as commented examples, and secrets never belong in this file. Rehearsal will
-not overwrite an existing config.
-
-Use this page when changing the generated file. The schema is strict: misspelled fields,
-unknown fields, and unsupported versions are errors. The `.mjs` extension works in both
-CommonJS and ESM projects.
-
-The generated file also receives editor and compiler checking through the package's
-public TypeScript declarations. See [TypeScript](typescript.md) for the supported type
-surface and checked examples. Keep the runnable configuration as `.mjs`; a project does
-not need to rename it to `.ts`.
+The generated Supabase configuration illustrates the shared sections; PostgreSQL,
+SQLite and native migration-tool differences follow below.
 
 ```ts
 // @ts-check
@@ -147,7 +140,8 @@ export default defineRehearsalConfig({
 
 All paths resolve inside the consuming project. The artifact directory must be named
 `.rehearsal`; this is an intentional deletion guard. `runtimeWorkdir` must be its
-`runtime` child, and the generated application environment file must remain inside it.
+`runtime` child. The generated application environment file must remain inside the
+artifact directory, such as `.rehearsal/runtime.env`.
 
 Rehearsal never overwrites this config. Do not move it merely to inspect a newer template.
 After upgrading, run `npx rehearsal init` to print the current release's generated
@@ -304,14 +298,8 @@ with ad hoc CLI flags. Declare what the proof uses through
 or disabled required service refuses before startup. Profile selection does not change
 data retention, shared-engine ownership, or supported-platform boundaries.
 
-Compare resource measurements only for the same exact package, fixture, engine, and
-hardware. Test Lab's fresh-container startup measurement includes provisioning, health
-checks, and baseline restoration on an already-running engine; record whether images
-were cached. It does not measure VM boot or uncached-image downloads. Owned-container CPU/memory
-samples are not host/VM memory reservations or an application-load soak test. Keep these
-limits with the results rather than comparing mixed-version samples as an optimization.
-Do not prune shared images or restart another project's engine to obtain a benchmark.
-See [resource inspection](runtime-lifecycle.md#diagnosing-unexpected-activity).
+Use [resource measurement guidance](runtime-lifecycle.md#reading-resource-measurements)
+when comparing profiles. Container samples do not establish a host/VM memory budget.
 
 After each Supabase start, Rehearsal changes only the exact target's containers to
 Docker's `no` restart policy. Its database and Storage volumes remain intact,
@@ -654,9 +642,6 @@ published or can be found.
 
 ## Supabase authentication
 
-Future platform/OIDC boundaries are a [design proposal](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/auth-platform-contract.md),
-not additional supported configuration.
-
 Rehearsal can configure a Google or GitHub OAuth connection in its disposable local
 Supabase runtime. Declare the provider and the names of its credential variables:
 
@@ -921,6 +906,154 @@ Core's general platform checks do not qualify the Prisma SDK on other hosts.
 Complete dependency fingerprinting can be slow on large installations or external
 filesystems; no cached approval replaces fresh review.
 
+### Native Prisma 8 migrations
+
+Core 2.4.0 and Starter 0.1.31 add a separate `prisma8Migrations: 1`
+capability. Existing Prisma Migrate 7.10.1 configuration and format-3 baselines
+remain supported and are never converted automatically.
+
+Core 2.4.0 was published December 3, 2026. This profile's native qualification is
+**PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24**, with **VS Code 1.143.0** for
+installed Starter 0.1.31 review. This does not qualify macOS, native Windows, WSL 2
+or other SDK/host combinations for the Prisma 8 path. Consult the
+[channel-specific release snapshot](capabilities.md#published-release-snapshot).
+
+Prisma 8 is currently a release candidate. The reviewed protocol is
+`@prisma/orm-toolchain@8.0.0-rc.25` and `@prisma/orm-postgres@8.0.0-rc.25`
+(the Prisma CLI wrapper has a separate version). Use the exact reviewed packages
+already installed in the application; Rehearsal never downloads a migration SDK.
+The SDK requires Node 22.18+, 24.11+, or the supported Node 26 line. The resolved
+SQL family, PostgreSQL target and framework must also be 8.0.0-rc.25;
+dependency overrides selecting another protocol are refused.
+
+Select it explicitly in a PostgreSQL config:
+
+```js
+postgresql: {
+  migrationDirectory: "migrations",
+  migrationTool: {
+    kind: "prisma8",
+    ormVersion: "8.0.0-rc.25",
+    packageDirectory: "node_modules/@prisma/orm-toolchain",
+    postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
+    contractFile: "src/prisma/contract.json",
+  },
+},
+```
+
+Keep the ordinary configured migration directory pointed at Prisma 8's
+`migrations` root, containing `app/<name>/migration.json`, `ops.json`, and
+`snapshots/<storage-hash>/contract.json`. Compile the contracts and review the
+migration with Prisma first. Rehearsal does not load `prisma.config.ts`, execute
+`migration.ts`, or translate the graph into timestamped SQL migrations.
+
+The initial executable profile accepts one connected, advancing linear PostgreSQL
+application graph from the empty origin. It refuses branches, cycles, disconnected
+history, extension spaces, invariant routes, zero-operation/data-only self edges,
+ref policy changes, and unreviewed SDK versions. SQL Insights, impact analysis,
+compiled-source navigation, hosted preparation and Supabase Storage are outside
+this profile. Unknown or unsupported input refuses before migration dispatch.
+The existing lowercase SQL identifier rules still apply to sanitized tables and
+columns; map Prisma model storage names accordingly.
+
+Create the baseline with the existing local records/ledger workflow. Local
+`baseline prepare` reviews these files and prepares the policy with the native
+hash cutoff; `baseline create` validates the complete applied graph before
+activation. Hosted-source preparation is not supported by this profile. The reviewed
+ledger JSON has a `marker` object with `space: "app"`, `core_hash`, `profile_hash`
+and `invariants: []`, plus `meta: {}` (or `null`) to confirm default database
+policies, and a `ledger` array ordered by database ledger ID. Nonempty marker
+metadata/policies are not supported in this profile. Each row
+contains `space`, `migration_name`, `migration_hash`, `origin_core_hash` and
+`destination_core_hash`. The pinned database writer's `"empty"` origin is
+normalized to `null`. The complete source graph must already be applied; the policy
+cutoff is `{kind: "prisma8", migrationHash: "<64 lowercase hex>", to: "<64 lowercase hex>"}`.
+
+The [format-7 baseline contract](baselines.md#native-prisma-8-baseline-format)
+retains one semantic receipt per graph edge and separate exact compiled-file receipts. Appending a candidate must preserve the baseline edge
+prefix and snapshots. Reset replays the baseline graph into the owned local
+PostgreSQL target before restoring sanitized records; migrate replays the entire
+reviewed pending suffix. The SDK runs in a bounded owned child against a private
+compiled copy and the proven loopback target. Credentials and provider output are
+withheld, and failure preserves the existing recovery path. A subprocess and clean
+environment do not constitute an operating-system sandbox against a malicious
+local filesystem owner.
+
+### Native Drizzle migrations
+
+Core 2.2 advertising `rehearsalContracts.drizzleMigrations: 1` adds opt-in
+PostgreSQL migrations in the pinned Drizzle format. Visual review requires Starter
+0.1.27 or later with explicit format 4 support. Prisma's `nativeMigrations: 1`
+and flat SQL histories keep their existing contracts.
+
+```ts
+postgresql: {
+  migrationDirectory: "drizzle",
+  migrationTool: {
+    kind: "drizzle",
+    kitVersion: "0.31.11",
+    ormVersion: "0.45.4",
+    driver: "pg",
+    driverVersion: "8.23.1",
+    packageDirectory: "node_modules/drizzle-kit",
+    ormPackageDirectory: "node_modules/drizzle-orm",
+    driverPackageDirectory: "node_modules/pg",
+  },
+},
+```
+
+Select exact installed project-local packages yourself. Rehearsal neither installs
+nor downloads the SDK, evaluates `drizzle.config.*`/schema files, generates
+migrations, nor runs `push`. Only Kit `migrate` with Core-generated closed CJS
+configuration targets an ownership-proven loopback PostgreSQL sandbox. The fixed
+ledger is `drizzle.__drizzle_migrations`; other schemas, tables, drivers, providers,
+Kit/ORM versions and release candidates are unsupported. Initially, Kit-resolvable
+`postgres`, `@vercel/postgres` and `@neondatabase/serverless` are refused so a failed
+`pg` import cannot silently select an alternate client. Kit's directly resolved
+`esbuild` must be a stable 0.25.x release at patch 4 or later and joins the full
+fingerprint; the isolated qualification fixture selects 0.25.12. This is not a
+conformance claim for every patch. The pinned Kit lock can also contain unused
+legacy esbuild 0.18.20 through `@esbuild-kit/core-utils`/`esm-loader`; the reviewed
+migrate path uses embedded tsx and the direct patched esbuild transform API, not
+those legacy loaders or esbuild's HTTP serve API. This narrow boundary does not
+certify other SDK commands, Studio, application servers or a clean security audit.
+
+Baseline creation uses explicit reviewed local records plus a native JSON ledger
+export with exactly `id`, `hash` and `created_at`. Every journal entry must already
+be applied before baseline creation: pending entries are refused before record
+streaming or artifact creation. Review the policy's native cutoff explicitly:
+
+```json
+{ "kind": "drizzle", "idx": 1, "when": 1720000001000, "tag": "a_index" }
+```
+
+Format 4 preserves the exact raw `meta/_journal.json` and SQL bytes, journal order,
+entry fields and source ledger IDs. Source serial-ID gaps are valid provenance;
+replay identity is the ordered SQL hash and native millisecond timestamp. SQL
+filename lexical order and Prisma timestamp-file versions are not substituted.
+Later candidate journals may append entries only while preserving the complete
+baseline semantic prefix and SQL hashes. Journal formatting changes require fresh
+candidate consent even when that prefix remains the same. No source history is
+truncated, synthesized or rewritten. Generator-only snapshot metadata is bounded
+and checked as regular files; it is not consumed by the selected migrate path.
+History is limited to 10,000 entries, 8 MiB per file and 64 MiB total, including
+journal and snapshot metadata sizes. The installed dependency closure is bounded
+to 256 packages, 16,384 files and 384 MiB total; four readers share a 64 MiB
+inflight buffer budget including growth sentinels.
+
+The full resolved runtime dependency closure, including Kit's actual selected ORM
+and `pg` packages, is fingerprinted before and after execution. Regular canonical
+project-local paths are required; symlinked, escaping or ambiguous installations
+are refused. Fingerprinting detects observed identity/content/timestamp drift; it
+is not a filesystem sandbox or an atomic snapshot against a malicious local owner.
+The existing 120-second native execution/verification bound, cancellation, output
+redaction and retained-volume recovery apply. A failed native migration preserves
+the volume and blocks automatic resume until reviewed explicit reset. Hosted
+source preparation, Storage, live impact measurement, statement-failure attribution, Client generation and
+automatic history repair are outside this integration. Initial SDK qualification
+targets PostgreSQL 17 on Ubuntu 24.04 x64 / Node 24; general Core platform checks do
+not qualify other SDK/host combinations.
+
 ## Application proof and hands-on sessions
 
 Application `startCommand`, `proofCommand` and dependent `prepareCommand` values are
@@ -999,151 +1132,3 @@ reviewed public type surface. The exact current boundary is documented in
 
 Undocumented files under `scripts/` are package internals and are not compatibility
 contracts.
-
-### Native Prisma 8 migrations
-
-Core 2.4.0 and Starter 0.1.31 add a separate `prisma8Migrations: 1`
-capability. Existing Prisma Migrate 7.10.1 configuration and format-3 baselines
-remain supported and are never converted automatically.
-
-Core 2.4.0 was published December 3, 2026. This profile's native qualification is
-**PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24**, with **VS Code 1.143.0** for
-installed Starter 0.1.31 review. This does not qualify macOS, native Windows, WSL 2
-or other SDK/host combinations for the Prisma 8 path. Consult the
-[channel-specific release snapshot](capabilities.md#published-release-snapshot).
-
-Prisma 8 is currently a release candidate. The reviewed protocol is
-`@prisma/orm-toolchain@8.0.0-rc.25` and `@prisma/orm-postgres@8.0.0-rc.25`
-(the Prisma CLI wrapper has a separate version). Use the exact reviewed packages
-already installed in the application; Rehearsal never downloads a migration SDK.
-The SDK requires Node 22.18+, 24.11+, or the supported Node 26 line. The resolved
-SQL family, PostgreSQL target and framework must also be 8.0.0-rc.25;
-dependency overrides selecting another protocol are refused.
-
-Select it explicitly in a PostgreSQL config:
-
-```js
-postgresql: {
-  migrationDirectory: "migrations",
-  migrationTool: {
-    kind: "prisma8",
-    ormVersion: "8.0.0-rc.25",
-    packageDirectory: "node_modules/@prisma/orm-toolchain",
-    postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
-    contractFile: "src/prisma/contract.json",
-  },
-},
-```
-
-Keep the ordinary configured migration directory pointed at Prisma 8's
-`migrations` root, containing `app/<name>/migration.json`, `ops.json`, and
-`snapshots/<storage-hash>/contract.json`. Compile the contracts and review the
-migration with Prisma first. Rehearsal does not load `prisma.config.ts`, execute
-`migration.ts`, or translate the graph into timestamped SQL migrations.
-
-The initial executable profile accepts one connected, advancing linear PostgreSQL
-application graph from the empty origin. It refuses branches, cycles, disconnected
-history, extension spaces, invariant routes, zero-operation/data-only self edges,
-ref policy changes, and unreviewed SDK versions. SQL Insights, impact analysis,
-compiled-source navigation, hosted preparation and Supabase Storage are outside
-this profile. Unknown or unsupported input refuses before migration dispatch.
-The existing lowercase SQL identifier rules still apply to sanitized tables and
-columns; map Prisma model storage names accordingly.
-
-Create the baseline with the existing local records/ledger workflow. Local
-`baseline prepare` reviews these files and prepares the policy with the native
-hash cutoff; `baseline create` validates the complete applied graph before
-activation. Hosted-source preparation is not supported by this profile. The reviewed
-ledger JSON has a `marker` object with `space: "app"`, `core_hash`, `profile_hash`
-and `invariants: []`, plus `meta: {}` (or `null`) to confirm default database
-policies, and a `ledger` array ordered by database ledger ID. Nonempty marker
-metadata/policies are not supported in this profile. Each row
-contains `space`, `migration_name`, `migration_hash`, `origin_core_hash` and
-`destination_core_hash`. The pinned database writer's `"empty"` origin is
-normalized to `null`. The complete source graph must already be applied; the policy
-cutoff is `{kind: "prisma8", migrationHash: "<64 lowercase hex>", to: "<64 lowercase hex>"}`.
-
-The [format-7 baseline contract](baselines.md#native-prisma-8-baseline-format)
-retains one semantic receipt per graph edge and separate exact compiled-file receipts. Appending a candidate must preserve the baseline edge
-prefix and snapshots. Reset replays the baseline graph into the owned local
-PostgreSQL target before restoring sanitized records; migrate replays the entire
-reviewed pending suffix. The SDK runs in a bounded owned child against a private
-compiled copy and the proven loopback target. Credentials and provider output are
-withheld, and failure preserves the existing recovery path. A subprocess and clean
-environment do not constitute an operating-system sandbox against a malicious
-local filesystem owner.
-
-## Native Drizzle migrations
-
-Core 2.2 advertising `rehearsalContracts.drizzleMigrations: 1` adds opt-in
-PostgreSQL migrations in the pinned Drizzle format. Visual review requires Starter
-0.1.27 or later with explicit format 4 support. Prisma's `nativeMigrations: 1`
-and flat SQL histories keep their existing contracts.
-
-```ts
-postgresql: {
-  migrationDirectory: "drizzle",
-  migrationTool: {
-    kind: "drizzle",
-    kitVersion: "0.31.11",
-    ormVersion: "0.45.4",
-    driver: "pg",
-    driverVersion: "8.23.1",
-    packageDirectory: "node_modules/drizzle-kit",
-    ormPackageDirectory: "node_modules/drizzle-orm",
-    driverPackageDirectory: "node_modules/pg",
-  },
-},
-```
-
-Select exact installed project-local packages yourself. Rehearsal neither installs
-nor downloads the SDK, evaluates `drizzle.config.*`/schema files, generates
-migrations, nor runs `push`. Only Kit `migrate` with Core-generated closed CJS
-configuration targets an ownership-proven loopback PostgreSQL sandbox. The fixed
-ledger is `drizzle.__drizzle_migrations`; other schemas, tables, drivers, providers,
-Kit/ORM versions and release candidates are unsupported. Initially, Kit-resolvable
-`postgres`, `@vercel/postgres` and `@neondatabase/serverless` are refused so a failed
-`pg` import cannot silently select an alternate client. Kit's directly resolved
-`esbuild` must be a stable 0.25.x release at patch 4 or later and joins the full
-fingerprint; the isolated qualification fixture selects 0.25.12. This is not a
-conformance claim for every patch. The pinned Kit lock can also contain unused
-legacy esbuild 0.18.20 through `@esbuild-kit/core-utils`/`esm-loader`; the reviewed
-migrate path uses embedded tsx and the direct patched esbuild transform API, not
-those legacy loaders or esbuild's HTTP serve API. This narrow boundary does not
-certify other SDK commands, Studio, application servers or a clean security audit.
-
-Baseline creation uses explicit reviewed local records plus a native JSON ledger
-export with exactly `id`, `hash` and `created_at`. Every journal entry must already
-be applied before baseline creation: pending entries are refused before record
-streaming or artifact creation. Review the policy's native cutoff explicitly:
-
-```json
-{ "kind": "drizzle", "idx": 1, "when": 1720000001000, "tag": "a_index" }
-```
-
-Format 4 preserves the exact raw `meta/_journal.json` and SQL bytes, journal order,
-entry fields and source ledger IDs. Source serial-ID gaps are valid provenance;
-replay identity is the ordered SQL hash and native millisecond timestamp. SQL
-filename lexical order and Prisma timestamp-file versions are not substituted.
-Later candidate journals may append entries only while preserving the complete
-baseline semantic prefix and SQL hashes. Journal formatting changes require fresh
-candidate consent even when that prefix remains the same. No source history is
-truncated, synthesized or rewritten. Generator-only snapshot metadata is bounded
-and checked as regular files; it is not consumed by the selected migrate path.
-History is limited to 10,000 entries, 8 MiB per file and 64 MiB total, including
-journal and snapshot metadata sizes. The installed dependency closure is bounded
-to 256 packages, 16,384 files and 384 MiB total; four readers share a 64 MiB
-inflight buffer budget including growth sentinels.
-
-The full resolved runtime dependency closure, including Kit's actual selected ORM
-and `pg` packages, is fingerprinted before and after execution. Regular canonical
-project-local paths are required; symlinked, escaping or ambiguous installations
-are refused. Fingerprinting detects observed identity/content/timestamp drift; it
-is not a filesystem sandbox or an atomic snapshot against a malicious local owner.
-The existing 120-second native execution/verification bound, cancellation, output
-redaction and retained-volume recovery apply. A failed native migration preserves
-the volume and blocks automatic resume until reviewed explicit reset. Hosted
-source preparation, Storage, live impact measurement, statement-failure attribution, Client generation and
-automatic history repair are outside this integration. Initial SDK qualification
-targets PostgreSQL 17 on Ubuntu 24.04 x64 / Node 24; general Core platform checks do
-not qualify other SDK/host combinations.

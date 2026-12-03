@@ -1,10 +1,18 @@
 # Baselines
 
-A baseline is the locked starting point for every rehearsal. It combines safe rows with
-the exact historical migrations that created their schema. Resetting the runtime always
-returns to this point.
+A baseline is the immutable starting point for a rehearsal: reviewed data, schema and
+migration-history evidence. Reset restores this starting point; runtime edits do not
+change the baseline.
 
 ## Required inputs
+
+The records and SQL-ledger examples below cover timestamped PostgreSQL/Supabase history.
+Native tools retain their own ledger and identity formats; do not flatten or convert them:
+[Prisma 7](configuration.md#native-prisma-migrations),
+[Prisma 8 RC](configuration.md#native-prisma-8-migrations) and
+[Drizzle](configuration.md#native-drizzle-migrations).
+[SQLite](sqlite.md#migration-history) instead uses a reviewed local database and
+owner-declared current-file checksums, rather than reconstructed historical SQL bytes.
 
 ### Records
 

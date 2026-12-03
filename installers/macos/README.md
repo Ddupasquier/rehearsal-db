@@ -1,6 +1,6 @@
 # macOS
 
-Requires macOS and an existing Node.js 22, 24 or 26 installation. Open Terminal in this
+Requires macOS and an existing supported Node.js installation. Open Terminal in this
 folder. Check your existing application without installing anything:
 
 ```sh
@@ -13,6 +13,5 @@ After saving work, explicitly request installation with
 file executable; invoking it from Terminal keeps results visible. This helper does
 not bypass Gatekeeper, install a container engine or change OS security settings.
 
-The helper targets Core 2.4.0. It refuses existing 1.x
-projects rather than adopting a breaking major automatically; review the
-[shared behavior and upgrade boundaries](../README.md) before installation.
+Review the [shared requirements, target version and upgrade boundaries](../README.md)
+before installation. Existing 1.x projects require a deliberate manual upgrade.

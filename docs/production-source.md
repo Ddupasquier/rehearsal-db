@@ -3,8 +3,16 @@
 Start with synthetic data. Use this workflow only when the source owner has approved the
 exact tables, columns, owner scope, assets, and privacy policy.
 
-Ordinary Rehearsal commands remain local-only. Source preparation is separate and cannot
-be triggered by `run`, `reset`, `migrate`, `verify`, or application launch.
+This source-reader workflow covers PostgreSQL/Supabase SQL history. It is separate
+from ordinary local rehearsals and cannot be triggered by `run`, `reset`, `migrate`,
+`verify` or application launch. Prisma/Drizzle native histories and SQLite use their
+own preparation contracts.
+
+| Prepare         | Review                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Setup           | [Config paths](#1-add-the-config-paths) · [Source boundary](#2-declare-the-source-boundary)                                    |
+| Data protection | [Privacy policy](#3-use-executable-privacy-policy-version-2) · [Limits](#limits)                                               |
+| Operation       | [Preview, refresh and retire](#4-preview-apply-refresh-and-retire) · [Optional sampling](#optional-smaller-measured-baselines) |
 
 ## 1. Add the config paths
 

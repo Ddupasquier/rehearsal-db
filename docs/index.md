@@ -2,31 +2,15 @@
 
 ## Why an empty database is not enough
 
-Most migration tests start with an empty database. Production does not.
+Rehearsal restores a reviewed, sanitized baseline into a disposable local database,
+applies the migrations you approve and runs your application's proof. Existing rows
+and relationships expose problems that an empty-database test can miss.
 
-Existing rows, relationships, authentication identities, stored files, and migration
-history are where risky changes break. A migration can build successfully and still fail
-against the data and application behavior you actually have.
-
-Rehearsal catches those problems before deployment. It restores a reviewed, sanitized
-baseline into a disposable local PostgreSQL, Supabase or scoped SQLite environment, applies only the
-exact migrations you approve, and runs your application's own proof.
-
-The [CLI is free and MIT-licensed](https://www.npmjs.com/package/@rehearsal-db/core).
-Prefer clicks to commands? [Install the free VS Code Starter preview](vscode.md).
-All features included in its Starter-licensed releases are free indefinitely, with no
-account, payment card, or trial period.
-
-| Empty-database tests miss…                        | Rehearsal exercises…                                      |
-| ------------------------------------------------- | --------------------------------------------------------- |
-| old rows and edge cases                           | a reviewed, production-shaped baseline                    |
-| relationships between data, identities, and files | database, Auth, and Storage in one local sandbox          |
-| whether the product still behaves correctly       | your automated proof and hands-on application walkthrough |
+Use the free [MIT CLI](https://www.npmjs.com/package/@rehearsal-db/core) or
+[VS Code Starter](vscode.md), free indefinitely for personal and commercial development
+without an account, card or trial.
 
 ## Pick the path that fits today
-
-You do not need to read everything before your first rehearsal. Start with the outcome
-you want, then follow the links when a term or safety check is new.
 
 | I want to…                               | Go here                                                            |
 | ---------------------------------------- | ------------------------------------------------------------------ |
@@ -44,10 +28,6 @@ you want, then follow the links when a term or safety check is new.
 
 ## The short version
 
-Rehearsal restores an approved local baseline, applies only the migration files you
-reviewed, and runs the application checks your project owns. The normal workflow stays
-on your computer and does not deploy anything.
-
 1. **Prepare** a safe baseline.
 2. **Review** the exact candidate migrations.
 3. **Run** them in a disposable local database.
@@ -56,17 +36,15 @@ on your computer and does not deploy anything.
 
 ## Safety is part of the workflow
 
-Rehearsal does not ask you to trust one giant switch. Baseline checksums, local-only
-networking, exact confirmation digests, project-owned proofs, and narrowly owned cleanup
-each protect a different boundary.
-
-Start with synthetic data when you can. If a project needs a production-shaped copy,
-read [Production-shaped preparation](production-source.md) before providing any source
-access.
+Normal rehearsals stay local and deploy nothing. Checksums, exact approval digests and
+owned cleanup protect separate boundaries; your proof determines which behavior is tested.
+Start with synthetic data. Read [Production-shaped preparation](production-source.md)
+before granting any source access.
 
 ## Still unsure where to begin?
 
-Run the interactive guide from the project you want to test:
+If your project already has Core installed, open its interactive guide below.
+Otherwise, begin with [installation](getting-started.md).
 
 ```bash
 npx rehearsal

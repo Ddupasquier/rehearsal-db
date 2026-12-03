@@ -1,9 +1,9 @@
 # Support
 
-Use GitHub Issues for reproducible defects and setup problems that include a synthetic
-reproduction. Include operating system, architecture, Node version, Supabase CLI version,
-Docker engine, the failing command, safe diagnostics, and the smallest reproduction.
-Search existing reports before opening a new issue.
+Use [GitHub Issues](https://github.com/Ddupasquier/rehearsal-db/issues) for defects
+and setup problems. Search existing reports first, then include a small synthetic
+reproduction, failing command, operating system, CPU, Node version and relevant
+Supabase CLI or Docker engine versions.
 
 Run `npx rehearsal support` or choose **Get help** in the guide to collect the environment
 and readiness portion without assembling it by hand. The report intentionally excludes
