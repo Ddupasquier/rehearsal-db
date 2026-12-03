@@ -89,21 +89,21 @@ or a reviewed published package instead of bypassing containment checks.
 ### Direct GitHub installation
 
 Open the [Starter releases](https://github.com/Ddupasquier/rehearsal-vscode/releases)
-and select [Starter 0.1.31](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.31).
+and select [Starter 0.1.32](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.32).
 
-1. Download `rehearsal-db-0.1.31.vsix` and `SHA256SUMS` from **Assets**.
+1. Download `rehearsal-db-0.1.32.vsix` and `SHA256SUMS` from **Assets**.
 2. Calculate the file's SHA-256:
 
    **macOS**
 
    ```sh
-   shasum -a 256 /path/to/rehearsal-db-0.1.31.vsix
+   shasum -a 256 /path/to/rehearsal-db-0.1.32.vsix
    ```
 
    **Linux**
 
    ```sh
-   sha256sum /path/to/rehearsal-db-0.1.31.vsix
+   sha256sum /path/to/rehearsal-db-0.1.32.vsix
    ```
 
 3. Compare it with that release's `SHA256SUMS`. **Stop if they differ.**
@@ -178,7 +178,7 @@ credentials, connection strings, private migrations or baseline files.
 ## License and support
 
 Included Starter features are free indefinitely for personal or commercial development
-under the [Starter license](https://github.com/Ddupasquier/rehearsal-vscode/blob/v0.1.31/LICENSE).
+under the [Starter license](https://github.com/Ddupasquier/rehearsal-vscode/blob/v0.1.32/LICENSE).
 No account, payment card, purchase, trial period, or license activation is required.
 Core is separately [MIT-licensed](https://github.com/Ddupasquier/rehearsal-db/blob/main/LICENSE).
 
