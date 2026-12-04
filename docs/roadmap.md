@@ -30,7 +30,6 @@ then further ORM integrations. The statuses below describe availability, not a s
 
 | Intended outcome                                                   | Status      | Follow the work                                                                                                                                     |
 | ------------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **See an update reminder in ordinary CLI commands**                | **Queued**  | [CLI update notice](https://github.com/Ddupasquier/rehearsal-db/pull/230)                                                                           |
 | **Keep useful editor review when runtime readiness is missing**    | **Queued**  | [Core capabilities](https://github.com/Ddupasquier/rehearsal-db/pull/221), [editor review](https://github.com/Ddupasquier/rehearsal-vscode/pull/29) |
 | **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                                                   |
 | **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                                                   |
