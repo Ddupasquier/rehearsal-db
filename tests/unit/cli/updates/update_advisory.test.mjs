@@ -730,6 +730,7 @@ describe("terminal startup update notice", () => {
       { flags: { version: true } },
       { command: "version" },
       { command: "help" },
+      { command: "inspect capabilities" },
       { command: "engine stop" },
       { command: "stop" },
       { command: "stop-stale" },

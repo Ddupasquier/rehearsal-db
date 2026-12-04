@@ -31,7 +31,7 @@ export async function notifyStartupUpdate({
   fetchImplementation?: typeof fetch;
   write?: (text: string) => void;
 }): Promise<void> {
-  // Help/version remain deterministic; urgent shutdown must never wait on npm.
+  // Help/version and offline metadata stay network-free; shutdown must not wait on npm.
   // The guide owns its existing explicit consent and reminder flow.
   if (
     guided ||
@@ -42,7 +42,14 @@ export async function notifyStartupUpdate({
     environment.CI ||
     environment.CODEX_CI ||
     environment.REHEARSAL_UPDATE_CHECK === "off" ||
-    ["help", "version", "engine stop", "stop", "stop-stale"].includes(command)
+    [
+      "help",
+      "version",
+      "inspect capabilities",
+      "engine stop",
+      "stop",
+      "stop-stale",
+    ].includes(command)
   )
     return;
   try {

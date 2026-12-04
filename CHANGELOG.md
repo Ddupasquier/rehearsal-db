@@ -5,6 +5,16 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-04
+
+### Added
+
+- Add `rehearsal inspect capabilities` for selected PostgreSQL/Supabase command
+  requirements and optional recorded receipt inspection, without executing project
+  configuration, probing engines, checking for updates or writing files.
+  Recorded receipts do not establish current inputs or live database state;
+  existing baseline formats, runtime requirements and SQLite capabilities are unchanged.
+
 ## [2.5.0] - 2026-12-03
 
 ### Added

@@ -25,6 +25,7 @@ Commands:
   doctor                     Check whether Rehearsal is safe and ready
   database capabilities      Inspect engine-scoped capabilities without starting infrastructure
   discover                   Inspect project metadata and explain setup suggestions
+  inspect capabilities [--receipt=] Inspect command requirements and recorded receipt provenance
   configuration              Inspect the exact active config and editable field metadata
   configuration review --proposal= Validate a fingerprint-bound proposal without writing
   support                    Print a safe, copy-ready support report

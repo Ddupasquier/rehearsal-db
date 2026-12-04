@@ -229,6 +229,42 @@ then repeat with `--confirm-stop=FULL_DIGEST` to stop precisely those environmen
 Container start/stop times do not prove inactivity. This command retains all database
 and Storage contents, volumes, images, baselines, and the shared engine.
 
+### Command capabilities and recorded receipts
+
+Core 2.6+ builds advertising `rehearsalContracts.commandCapabilities: 1` provide
+the following query. Check [published availability](capabilities.md#published-release-snapshot)
+before updating; a development build is not an npm release.
+
+```bash
+npx --no-install rehearsal inspect capabilities --json
+npx --no-install rehearsal inspect capabilities --receipt=.rehearsal/runtime/candidate-receipt.json --json
+```
+
+This query needs no project configuration or database tools. It makes no update
+request, executes no project code, starts no child process and writes nothing.
+Backend requirements, supported scope and observed availability are separate;
+runtime availability stays unknown. Success means inspection completed, never
+that a rehearsal passed. Only output options and `--receipt` are accepted.
+
+The selected catalog's configuration-dependent rows apply to PostgreSQL and
+Supabase, including offline plan and Insights inspection. Supabase CLI is needed
+only for Supabase. SQLite uses the separate
+[`database capabilities` contract](sqlite.md#requirements); this catalog does not
+describe or qualify its embedded-file backend.
+
+`--receipt` selects a project-relative, private regular file on a qualified POSIX
+filesystem. Reads are confined and bounded to 2 MiB and 10,000 candidates; links,
+unsafe files and unsupported layouts are refused. The current parser accepts only
+the legacy PostgreSQL/Supabase SQL receipt layout. Other formats do not gain
+support through this query.
+
+Observed receipts report validated recorded target, baseline identity, digest and
+count only. Freshness, current-input matches and live state remain unknown; the
+legacy receipt has no timestamp. Missing or refused observations expose no path,
+filenames, SQL or credentials. Use supported live commands to verify a database.
+Native Windows metadata availability does not qualify private receipt filesystems
+or database execution.
+
 ### Smart project discovery
 
 ```bash

@@ -44,6 +44,17 @@ rehearsal-db/
   Test reports must not retain raw child errors, argv, provider output or SQL.
   Unknown failures stay unclassified; later passing checks do not establish their cause.
 
+## Command capability inspection
+
+`project/command_capabilities.mts` owns the bounded command-requirement projection;
+`project/receipt_provenance.mts` owns explicit recorded-receipt parsing and stable,
+private, confined POSIX reads. The thin capability CLI handler consumes these
+owners through a separate advertised version-1 contract. It does not load project
+configuration, probe tools/engines, select a backend or replace live readiness.
+Receipt observations never establish current input matches, time or live state.
+Held ancestry and before/after file identity checks detect observed drift; they
+are not atomic openat resolution or a sandbox against privileged concurrent work.
+
 ## Documentation audiences
 
 Site navigation separates Getting started, User reference and Maintainers. Installation,
