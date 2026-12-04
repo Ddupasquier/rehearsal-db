@@ -1,8 +1,8 @@
 {
   "name": "@rehearsal-db/core",
-  "version": "2.3.0-dev.1",
+  "version": "2.5.0",
   "private": false,
-  "description": "Catch PostgreSQL and Supabase migrations that pass on empty databases but fail on real data\u2014before deploy.",
+  "description": "Rehearse PostgreSQL, Supabase and SQLite migrations locally, including Prisma 7.10.1, Prisma 8 RC and Drizzle.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ddupasquier/rehearsal-db.git"
@@ -23,6 +23,8 @@
     "rehearsal": "dist/src/cli/rehearsal.mjs"
   },
   "rehearsalContracts": {
+    "databaseCapabilities": 1,
+    "sqliteTarget": 1,
     "projectDiscovery": 1,
     "resourceInventory": 1,
     "resourceManager": 1,
@@ -39,6 +41,9 @@
     "containerRetirement": 1,
     "containerEngineDiscovery": 1,
     "containerEngineLifecycle": 1,
+    "nativeMigrations": 1,
+    "drizzleMigrations": 1,
+    "prisma8Migrations": 1,
     "commandCapabilities": 1
   },
   "exports": {
@@ -80,7 +85,8 @@
     "test": "npm run build && vitest run",
     "test:unit": "npm run build && vitest run tests/unit",
     "test:integration": "npm run build && vitest run tests/integration tests/contracts",
-    "test:docs": "npm run build && vitest run tests/contracts/documentationCommands.test.mjs",
+    "test:docs": "npm run build && vitest run tests/contracts/documentationCommands.test.mjs tests/contracts/documentationSite.test.mjs tests/contracts/typescriptDocumentation.test.mjs",
+    "docs:check": "npm run test:docs && npm run docs:build && prettier --check \"*.md\" \"docs/**/*.md\"",
     "test:fixture": "npm run build && node scripts/verification/run_scenario.mjs supabase",
     "test:fixture:postgresql": "npm run build && node scripts/verification/run_scenario.mjs postgresql",
     "test:fixture:dependent": "npm run build && node scripts/verification/run_scenario.mjs dependent-target",
@@ -102,7 +108,10 @@
     "supabase",
     "migration",
     "testing",
-    "database"
+    "database",
+    "sqlite",
+    "prisma",
+    "prisma8"
   ],
   "license": "MIT",
   "dependencies": {

@@ -1,12 +1,153 @@
 # Changelog
 
-## Unreleased — 2.3.0-dev.1
-
-- Inspect operation-specific offline/native/container requirements through an additive, advertised capability contract without configuration execution, engine probes or project writes.
-- Inspect explicit private POSIX runtime receipts as recorded provenance; current input matches, timestamps and live database state remain unknown. Existing command schemas and Windows live-runtime refusals are preserved.
-
 All notable Rehearsal package changes are documented here. The format follows Keep
 a Changelog, and published versions follow Semantic Versioning.
+
+## [Unreleased]
+
+### Added
+
+- Inspect selected command requirements and explicit recorded receipt provenance
+  without executing project configuration, probing engines or writing files.
+  Recorded receipts do not establish current inputs or live database state.
+
+## [2.5.0] - 2026-12-03
+
+### Added
+
+- Show newer-version notices, release links and reviewed update commands during
+  ordinary interactive CLI commands. Respect opt-outs and skipped versions; JSON,
+  CI, pipes, help/version and shutdown remain quiet. Guide users see the update
+  command before choosing whether to defer it.
+
+## [2.4.1] - 2026-12-03
+
+### Documentation
+
+- Shorten installation and everyday guides, consolidate compatibility references,
+  and remove internal planning and development records from public documentation.
+- Clarify support links, update-consent migration, Supabase fixture prerequisites
+  and the separate Prisma 7 / Prisma 8 RC support profiles.
+- Add public-document privacy regression coverage to the existing documentation checks.
+  Runtime behavior and dependencies are unchanged from 2.4.0.
+
+## [2.4.0] - 2026-12-02
+
+### Added
+
+- Recognize conventional Prisma 8 contract and migration-graph metadata during
+  read-only project discovery, without importing project configuration or executing
+  migration TypeScript. Keep Prisma 8 histories out of flat-SQL setup suggestions.
+  Prisma Migrate 7.10.1 remains supported.
+- Add a separate, opt-in Prisma 8 compiled PostgreSQL app-graph execution path,
+  hash identities and format-7 baselines, with pinned SDK validation, owned replay
+  and exact baseline-prefix checks. See the
+  [configuration contract](docs/configuration.md#native-prisma-8-migrations) for
+  the supported profile and exclusions.
+- Add a bounded, read-only Prisma 8 compiled migration integrity inspector through
+  the advanced `@rehearsal-db/core/migrations` API. It checks the pinned upstream
+  migration-hash format and returns redacted operation counts; it does not execute
+  SQL, validate snapshots or establish migration safety.
+
+### Maintenance
+
+- Preserve explicit Electron Node mode for Prisma 8 inspection and migration
+  workers when Core is launched from VS Code, while excluding ambient Node
+  options and credentials.
+- Accept both the legacy array and npm 12 name-keyed `npm pack --json` receipts in
+  repository verification, retaining exact package identity, filename, checksum
+  and package-content checks.
+
+## [2.3.1] - 2026-11-28
+
+### Documentation
+
+- Correct default database shutdown and retained-data guidance in the README,
+  getting-started, tutorial and configuration guides.
+- Clarify compatibility and supported migration toolchains, and include the scoped
+  SQLite workflow in the documentation entry point.
+- Refresh the npm README with the reviewed installation, support and lifecycle guidance.
+
+### Maintenance
+
+- Align OS setup helpers with this release while preserving explicit installation
+  consent, major-upgrade review and Windows/WSL boundaries.
+- Match PostgreSQL fixture probes to their explicit local listener and retain bounded
+  readiness failure diagnostics without changing product behavior or test deadlines.
+
+## [2.3.0] - 2026-11-03
+
+### Added
+
+- An isolated native SQLite target: consistent source snapshots,
+  fresh sanitized baselines, reviewed SQL migrations and owned-file lifecycle controls.
+  Negotiated target capabilities, baseline format 6 and embedded-file status schema 2
+  keep existing PostgreSQL/Supabase contracts separate. See [SQLite](docs/sqlite.md)
+  for the qualified runtime, file/WAL limits, sampled-memory supervision and recovery boundary.
+
+## [2.2.1] - 2026-11-03
+
+### Fixed
+
+- Preserve split UTF-8 output and exact raw-byte limits in owned processes.
+- Keep empty quoted application arguments and reject an empty executable without
+  promoting another token; application sessions and proof commands share one parser.
+- Bound built-in PostgreSQL metadata, SQL and cleanup while keeping cancellation
+  responsive. Existing custom adapters retain their synchronous SQL callback.
+- Stream PostgreSQL and Supabase restores through bounded owned transport, preserving
+  SQL deadlines and recovery when process or backend cleanup is unconfirmed.
+- Refuse changed resource identities and retain recovery after failed Docker probes;
+  keep explicitly configured engine auto-start available after baseline validation.
+
+### Documentation
+
+- Publish a complete released-capability catalog for Core and VS Code Starter,
+  linked from both READMEs, with a separate roadmap for work not yet released.
+- Make current READMEs, guides, roadmap statuses and release notes required
+  deliverables of every release, including verification of the published pages.
+
+## [2.2.0] - 2026-10-30
+
+### Added
+
+- Opt-in Drizzle Kit 0.31.11 / ORM 0.45.4 / pg 8.23.1 PostgreSQL migrations,
+  with explicit native identities and byte-exact journal baseline format 4.
+  Whole-journal baseline checks, native-prefix consent and bounded private execution
+  preserve existing SQL/Prisma contracts. Initial SDK qualification targets
+  PostgreSQL 17 on Ubuntu 24.04 x64 / Node 24; other combinations remain unqualified.
+
+## [2.1.0] - 2026-10-30
+
+### Added
+
+- Opt-in pinned Prisma Migrate 7.10.1 history for PostgreSQL, preserving native
+  migration paths, raw checksums and successful ledger entries in baseline format 3.
+  Reviewed execution uses a private configuration and the installed local toolchain;
+  native failures, cancellation and timeouts retain the data volume for explicit
+  recovery. Existing SQL histories and baseline formats 1/2 keep their behavior.
+
+### Fixed
+
+- Advance owned SERIAL and identity sequences beyond restored integer IDs, preserving
+  their configured direction, bounds and empty-table start. Explicit IDs before the
+  generation range use the configured start; IDs beyond the advancing range refuse
+  restoration. Non-sequence and generated columns
+  are not treated as auto-incrementing values.
+
+## [2.0.1] - 2026-10-28
+
+### Fixed
+
+- Keep the reviewed Docker context during repeated manager operations, including
+  Supabase stop, even when the ambient default selects another context. Endpoint,
+  TLS, explicit-selector and client-configuration checks remain in force.
+- Automatic owned-Colima shutdown now confirms that the qualified profile is
+  stopped and its captured VM has exited before retiring the startup receipt.
+  An unavailable Docker daemon alone no longer counts as a stopped VM.
+- Give graceful shutdown its own bounded command and pipe-close handling, while
+  keeping metadata probes bounded separately. If Colima reports a command error
+  but independent observations confirm the VM is off, show that warning explicitly.
+  Unconfirmed outcomes preserve ownership receipts and data for recovery.
 
 ## [2.0.0] - 2026-10-25
 
@@ -929,7 +1070,14 @@ not unattended cleanup, and container age is not proof of user inactivity.
   publication uses short-lived trusted OIDC, and every release tag must already exist on
   protected `main`.
 
-[Unreleased]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.3.0...v2.3.1
+[2.3.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.2.1...v2.3.0
+[2.2.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.2.0...v2.2.1
+[2.2.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.0.1...v2.1.0
+[2.0.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.0.2...v1.1.0

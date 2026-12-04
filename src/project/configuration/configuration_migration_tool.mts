@@ -1,0 +1,152 @@
+/** Explicit, version-qualified native migration tool selection; never executes project config. */
+import {
+  assertKnownKeys,
+  assertPlainObject,
+  assertRelativePath,
+} from "./configuration_validation.mjs";
+
+export interface PrismaMigrationTool {
+  readonly kind: "prisma";
+  readonly version: "7.10.1";
+  readonly packageDirectory: string;
+}
+
+export interface Prisma8MigrationTool {
+  readonly kind: "prisma8";
+  readonly ormVersion: "8.0.0-rc.25";
+  readonly packageDirectory: string;
+  readonly postgresPackageDirectory: string;
+  readonly contractFile: string;
+}
+
+export interface DrizzleMigrationTool {
+  readonly kind: "drizzle";
+  readonly kitVersion: "0.31.11";
+  readonly ormVersion: "0.45.4";
+  readonly driver: "pg";
+  readonly driverVersion: "8.23.1";
+  readonly packageDirectory: string;
+  readonly ormPackageDirectory: string;
+  readonly driverPackageDirectory: string;
+}
+export type NativeMigrationTool =
+  PrismaMigrationTool | Prisma8MigrationTool | DrizzleMigrationTool;
+const packagePath = (value: unknown, label: string) => {
+  const path = assertRelativePath(value, label);
+  if (path.length > 512 || /[\u0000-\u001f\u007f]/u.test(path))
+    throw new Error("Native migration package path is unsafe.");
+  return path;
+};
+export const normalizeMigrationTool = (
+  value: unknown,
+): NativeMigrationTool | null => {
+  if (value === undefined) return null;
+  const tool = assertPlainObject(value, "config.postgresql.migrationTool");
+  if (tool.kind === "prisma8") {
+    assertKnownKeys(
+      tool,
+      [
+        "kind",
+        "ormVersion",
+        "packageDirectory",
+        "postgresPackageDirectory",
+        "contractFile",
+      ],
+      "config.postgresql.migrationTool",
+    );
+    if (tool.ormVersion !== "8.0.0-rc.25")
+      throw new Error(
+        "Prisma 8 requires explicitly pinned ORM toolchain and PostgreSQL packages 8.0.0-rc.25.",
+      );
+    const contractFile = packagePath(
+      tool.contractFile,
+      "migrationTool.contractFile",
+    );
+    if (!contractFile.endsWith(".json"))
+      throw new Error(
+        "Prisma 8 requires a compiled JSON contract; executable project configuration is not loaded.",
+      );
+    return Object.freeze({
+      kind: "prisma8",
+      ormVersion: "8.0.0-rc.25",
+      packageDirectory: packagePath(
+        tool.packageDirectory,
+        "migrationTool.packageDirectory",
+      ),
+      postgresPackageDirectory: packagePath(
+        tool.postgresPackageDirectory,
+        "migrationTool.postgresPackageDirectory",
+      ),
+      contractFile,
+    });
+  }
+  if (tool.kind === "drizzle") {
+    assertKnownKeys(
+      tool,
+      [
+        "kind",
+        "kitVersion",
+        "ormVersion",
+        "driver",
+        "driverVersion",
+        "packageDirectory",
+        "ormPackageDirectory",
+        "driverPackageDirectory",
+      ],
+      "config.postgresql.migrationTool",
+    );
+    if (
+      tool.kitVersion !== "0.31.11" ||
+      tool.ormVersion !== "0.45.4" ||
+      tool.driver !== "pg" ||
+      tool.driverVersion !== "8.23.1"
+    )
+      throw new Error(
+        "Drizzle requires explicitly pinned Kit 0.31.11, ORM 0.45.4 and pg 8.23.1 / PostgreSQL.",
+      );
+    return Object.freeze({
+      kind: "drizzle",
+      kitVersion: "0.31.11",
+      ormVersion: "0.45.4",
+      driver: "pg",
+      driverVersion: "8.23.1",
+      packageDirectory: packagePath(
+        tool.packageDirectory,
+        "migrationTool.packageDirectory",
+      ),
+      ormPackageDirectory: packagePath(
+        tool.ormPackageDirectory,
+        "migrationTool.ormPackageDirectory",
+      ),
+      driverPackageDirectory: packagePath(
+        tool.driverPackageDirectory,
+        "migrationTool.driverPackageDirectory",
+      ),
+    });
+  }
+  assertKnownKeys(
+    tool,
+    ["kind", "version", "packageDirectory"],
+    "config.postgresql.migrationTool",
+  );
+  if (tool.kind !== "prisma" || tool.version !== "7.10.1")
+    throw new Error(
+      "Native migration support requires explicitly selected Prisma Migrate 7.10.1 / PostgreSQL.",
+    );
+  const packageDirectory = assertRelativePath(
+    tool.packageDirectory,
+    "config.postgresql.migrationTool.packageDirectory",
+  );
+  if (
+    packageDirectory.length > 512 ||
+    /[\u0000-\u001f\u007f]/u.test(packageDirectory)
+  )
+    throw new Error(
+      "Native migration package directory must be a bounded path without control characters.",
+    );
+  return Object.freeze({
+    kind: "prisma",
+    version: "7.10.1",
+    packageDirectory,
+  });
+};

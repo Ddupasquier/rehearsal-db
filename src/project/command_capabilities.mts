@@ -85,7 +85,7 @@ export const inspectCommandCapabilities = async (
       : !host.supported
         ? "qualification_missing"
         : "observation_missing",
-    requirements,
+    requirements: ["postgresql-or-supabase-target", ...requirements],
   });
   const operations: CommandCapability[] = [
     offline(
@@ -101,6 +101,7 @@ export const inspectCommandCapabilities = async (
     offline(
       ["init"],
       [
+        "postgresql-or-supabase-target",
         "supported-node",
         "qualified-project-filesystem",
         "reviewed-project-configuration-if-present",
@@ -109,6 +110,7 @@ export const inspectCommandCapabilities = async (
     offline(
       ["setup"],
       [
+        "postgresql-or-supabase-target",
         "supported-node",
         "qualified-project-filesystem",
         "reviewed-project-configuration-if-present",
@@ -119,6 +121,7 @@ export const inspectCommandCapabilities = async (
     offline(
       ["configuration", "configuration review"],
       [
+        "postgresql-or-supabase-target",
         "supported-node",
         "qualified-project-filesystem",
         "reviewed-project-configuration",
@@ -137,6 +140,7 @@ export const inspectCommandCapabilities = async (
         "inspect sizing",
       ],
       [
+        "postgresql-or-supabase-target",
         "supported-node",
         "qualified-project-filesystem",
         "reviewed-project-configuration",

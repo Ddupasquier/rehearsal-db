@@ -6,6 +6,7 @@ Describe the user-visible or safety outcome.
 
 - [ ] Configuration, baseline, CLI, JSON, verification, and exit-code contracts were reviewed.
 - [ ] Any intentional break has a changelog entry and migration path.
+- [ ] Public documentation is current, concise and audience-appropriate; internal/private material stays out, and necessary safety, privacy and license information remains.
 
 ## Verification
 

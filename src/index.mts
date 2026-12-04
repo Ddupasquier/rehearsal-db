@@ -37,3 +37,13 @@ export {
   validateSanitizationCoverage,
   validateRuntimeSanitizationPolicy,
 } from "./baseline/sanitization_policy.mjs";
+export type {
+  MigrationCutoff,
+  DrizzleMigrationIdentity,
+  Prisma8MigrationIdentity,
+} from "./runtime/migrations/migration_identity.mjs";
+export type {
+  NativeMigrationTool,
+  Prisma8MigrationTool,
+  DrizzleMigrationTool,
+} from "./project/configuration/configuration_migration_tool.mjs";

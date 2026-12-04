@@ -27,6 +27,15 @@ An adapter may export:
 Each hook must return the documented status shape expected by the engine. It receives a
 local SQL executor; it should not open another connection or perform network access.
 
+For PostgreSQL, `runSql(sql)` continues to return a string synchronously. Only this
+legacy adapter callback uses the synchronous compatibility lane: each psql invocation
+has a 120-second client timeout with a hard kill, bounded output, and the same server
+statement/lock limits as built-in SQL. Its callback cannot process event-loop
+cancellation while blocked; cancellation is checked before and after it. Arbitrary
+JavaScript inside a project-owned hook has no execution sandbox or whole-hook deadline.
+Prefer the asynchronous package-owned declarative paths for normal runtime work.
+Transport failure preserves uncertainty and never becomes an empty successful result.
+
 Use an adapter only when the documented declarative formats clearly reject a required
 local behavior. Extracting production data, embedding credentials, contacting hosted
 services, weakening local-only checks, or reimplementing container lifecycle is never an
@@ -38,10 +47,10 @@ every adapter.
 
 ## Migration-tool histories are a separate contract
 
-Project runtime hooks do not add Prisma, Drizzle, Knex, Django or Alembic support.
-The current timestamped-SQL inventory and Rehearsal/Supabase migration ledger must
-not be presented as native compatibility with those tools. Do not flatten native
-migration directories, rewrite an applied ledger or use a schema-push shortcut to
-fit this adapter API. Versioned native history, exact review and owned-target
-execution belong to the separate core integration tracked by
-[issue #174](https://github.com/Ddupasquier/rehearsal-db/issues/174).
+Runtime hooks do not implement migration-tool support. Use the separate pinned
+[Prisma 7](configuration.md#native-prisma-migrations),
+[Prisma 8 RC](configuration.md#native-prisma-8-migrations) or
+[Drizzle](configuration.md#native-drizzle-migrations) integration for supported native
+history. Knex, Django, Alembic and arbitrary ORM histories are unsupported.
+Do not flatten directories, rewrite an applied ledger or use schema push to fit
+this hook API. Core owns native history review and owned-target execution.

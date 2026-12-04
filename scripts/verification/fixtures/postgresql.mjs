@@ -45,6 +45,7 @@ import {
 } from "../scenarios/process.mjs";
 import { createCleanProcessEnvironment } from "../../../dist/src/shared/process_environment.mjs";
 import { provePostgresqlMigrationImpact } from "./postgresql_impact.mjs";
+import { provePostgresqlRestoreSequences } from "./postgresql_sequences.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const fixtureSource = join(repositoryRoot, "tests/fixtures/postgresql-project");
@@ -781,12 +782,13 @@ const main = async () => {
     startCommand: "node app.mjs ${ports.api}",
     proofCommand: "npm run proof",
     readiness: {
-      url: "http://localhost:${ports.api}/health",
+      url: "http://127.0.0.1:${ports.api}/health",
       expectedStatus: 200,
       timeoutSeconds: 10,
     },
   },`,
         )
+        .replaceAll("http://localhost:", "http://127.0.0.1:")
         .replaceAll("5275", String(ports.api)),
     );
 
@@ -919,7 +921,7 @@ const main = async () => {
       artifact,
       projectId,
     });
-    const applicationUrl = `http://localhost:${ports.api}`;
+    const applicationUrl = `http://127.0.0.1:${ports.api}`;
     const firstOpenOutput = await openApplicationSession({
       cwd,
       url: applicationUrl,
@@ -1159,6 +1161,10 @@ const main = async () => {
     ]) {
       executeCliOrThrow({ cwd, label, args });
     }
+    const restoreSequenceEdges = await provePostgresqlRestoreSequences({
+      cwd,
+      projectId,
+    });
     const migrationImpact = await provePostgresqlMigrationImpact({
       cwd,
       projectId,
@@ -1411,6 +1417,7 @@ const main = async () => {
           tutorialPackageRecovery,
           dataSpecificMigration,
           migrationImpact,
+          restoreSequenceEdges,
         },
         null,
         2,

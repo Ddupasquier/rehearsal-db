@@ -553,11 +553,13 @@ async function gateTestFixture(stubborn = false) {
     docker,
     [
       `#!${process.execPath}`,
-      `import {writeFileSync} from "node:fs";`,
-      `writeFileSync(${JSON.stringify(marker)},String(process.pid));`,
+      `import {writeFileSync,renameSync} from "node:fs";`,
       stubborn
         ? `process.on("SIGTERM",()=>{});setInterval(()=>{},1000);`
         : `process.stdin.resume();process.stdin.on("end",()=>{});`,
+      // A published PID means the child has installed its termination behavior.
+      `writeFileSync(${JSON.stringify(marker + ".new")},String(process.pid)+"\\n",{flag:"wx"});`,
+      `renameSync(${JSON.stringify(marker + ".new")},${JSON.stringify(marker)});`,
       "",
     ].join("\n"),
     { mode: 0o700 },
@@ -583,15 +585,26 @@ async function gateTestFixture(stubborn = false) {
   };
   return { root, marker, docker, gate, launch };
 }
-async function waitGateMarker(path) {
-  const deadline = Date.now() + 2000;
-  while (Date.now() < deadline) {
+async function waitGateMarker(
+  path,
+  { read = readFile, wait = pause, now = Date.now } = {},
+) {
+  const deadline = now() + 2000;
+  while (now() < deadline) {
     try {
-      return await readFile(path, "utf8");
+      const content = await read(path, "utf8"),
+        pid = Number(content);
+      // The newline is the completion marker; partial digits are not readiness.
+      if (
+        Number.isSafeInteger(pid) &&
+        pid > 1 &&
+        content === String(pid) + "\n"
+      )
+        return content;
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    await pause(10);
+    await wait(10);
   }
   throw new Error("Synthetic forwarded child did not become ready.");
 }
@@ -655,6 +668,43 @@ describe("atomic impact gate signal publication", () => {
 });
 
 describe("fixture-only public impact SQL gate", () => {
+  it("does not accept empty, partial or malformed PID markers as child readiness", async () => {
+    const invalid = [
+      "",
+      "0\n",
+      "1\n",
+      "12",
+      "-2\n",
+      "0012\n",
+      "NaN\n",
+      "1.2\n",
+      "9007199254740992\n",
+    ];
+    let clock = 0,
+      reads = 0;
+    const ready = String(process.pid) + "\n";
+    expect(
+      await waitGateMarker("synthetic-pid-marker", {
+        read: async () => invalid[reads++] ?? ready,
+        now: () => clock,
+        wait: async (milliseconds) => {
+          clock += milliseconds;
+        },
+      }),
+    ).toBe(ready);
+    expect(reads).toBe(invalid.length + 1);
+    expect(clock).toBe(invalid.length * 10);
+    await expect(
+      waitGateMarker("synthetic-pid-marker", {
+        read: async () => "0\n",
+        now: () => clock,
+        wait: async (milliseconds) => {
+          clock += milliseconds;
+        },
+      }),
+    ).rejects.toThrow("did not become ready");
+    expect(clock).toBe(invalid.length * 10 + 2000);
+  });
   it("permits only exact pinned metadata and the one sanitized owned SQL command", () => {
     expect(classifyImpactGateCommand(gateInfoArgs, gateBinding)).toBe(
       "metadata",

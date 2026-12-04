@@ -19,6 +19,9 @@ export interface RehearsalCliFlags {
   ledgerPath: string | undefined;
   assetsPath: string | undefined;
   target: string | undefined;
+  nativeIdentity: string | undefined;
+  sourceSha256: string | undefined;
+  candidateSha256: string | undefined;
   includeRuntime: boolean;
   includeImages: boolean;
   imageIds: string[] | undefined;
@@ -43,9 +46,40 @@ export interface ParsedArguments {
   positionals: string[];
 }
 
+const capabilityOptionsError = (message: string) =>
+  new RehearsalError({
+    category: "configuration_invalid",
+    code: "CONFIGURATION_INVALID",
+    message,
+    refused: "No Rehearsal command was executed.",
+    suggestions: ["Run rehearsal --help to list supported options."],
+  });
+
 export const parseArguments = (
   arguments_: readonly string[],
 ): ParsedArguments => {
+  if (
+    arguments_.filter((argument) => !argument.startsWith("-")).join(" ") ===
+      "inspect capabilities" &&
+    arguments_.some(
+      (argument) =>
+        argument.startsWith("-") &&
+        ![
+          "--json",
+          "--plain",
+          "--verbose",
+          "--debug",
+          "--help",
+          "-h",
+          "--version",
+          "-V",
+        ].includes(argument) &&
+        !argument.startsWith("--receipt="),
+    )
+  )
+    throw capabilityOptionsError(
+      "Capabilities inspection accepts only output options and an explicit receipt selection.",
+    );
   const flags: RehearsalCliFlags = {
     json: false,
     help: false,
@@ -61,6 +95,9 @@ export const parseArguments = (
     ledgerPath: undefined,
     assetsPath: undefined,
     target: undefined,
+    nativeIdentity: undefined,
+    sourceSha256: undefined,
+    candidateSha256: undefined,
     includeRuntime: false,
     includeImages: false,
     imageIds: undefined,
@@ -92,7 +129,9 @@ export const parseArguments = (
     else if (argument === "--plain") flags.plain = true;
     else if (argument.startsWith("--receipt=")) {
       if (flags.receiptPath !== undefined)
-        throw new Error("Receipt observation option must be provided once.");
+        throw capabilityOptionsError(
+          "Receipt observation option must be provided once.",
+        );
       flags.receiptPath = argument.slice("--receipt=".length);
     } else if (argument.startsWith("--config="))
       flags.configPath = argument.slice("--config=".length);
@@ -134,6 +173,12 @@ export const parseArguments = (
       flags.ledgerPath = argument.slice("--ledger=".length);
     else if (argument.startsWith("--assets="))
       flags.assetsPath = argument.slice("--assets=".length);
+    else if (argument.startsWith("--native-identity="))
+      flags.nativeIdentity = argument.slice("--native-identity=".length);
+    else if (argument.startsWith("--source-sha256="))
+      flags.sourceSha256 = argument.slice("--source-sha256=".length);
+    else if (argument.startsWith("--candidate-sha256="))
+      flags.candidateSha256 = argument.slice("--candidate-sha256=".length);
     else if (argument.startsWith("--target="))
       flags.target = argument.slice("--target=".length);
     else if (argument === "--include-runtime") flags.includeRuntime = true;
@@ -157,29 +202,8 @@ export const parseArguments = (
     flags.receiptPath !== undefined &&
     positionals.join(" ") !== "inspect capabilities"
   )
-    throw new Error(
+    throw capabilityOptionsError(
       "Receipt observation is available only through inspect capabilities.",
-    );
-  if (
-    positionals.join(" ") === "inspect capabilities" &&
-    arguments_.some(
-      (argument) =>
-        argument.startsWith("-") &&
-        ![
-          "--json",
-          "--plain",
-          "--verbose",
-          "--debug",
-          "--help",
-          "-h",
-          "--version",
-          "-V",
-        ].includes(argument) &&
-        !argument.startsWith("--receipt="),
-    )
-  )
-    throw new Error(
-      "Capabilities inspection accepts only output options and an explicit receipt selection.",
     );
   return { flags, positionals };
 };
@@ -194,6 +218,9 @@ export const resetGuidedFlags = (flags: RehearsalCliFlags): void => {
     ledgerPath: undefined,
     assetsPath: undefined,
     target: undefined,
+    nativeIdentity: undefined,
+    sourceSha256: undefined,
+    candidateSha256: undefined,
     includeRuntime: false,
     includeImages: false,
     imageIds: undefined,

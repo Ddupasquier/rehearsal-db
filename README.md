@@ -14,6 +14,8 @@
 </p>
 
 <p align="center">
+  <a href="https://ddupasquier.github.io/rehearsal-db/capabilities/">Shipped features</a> ·
+  <a href="https://ddupasquier.github.io/rehearsal-db/roadmap/">Roadmap</a> ·
   <a href="https://ddupasquier.github.io/rehearsal-db/">Read the documentation</a> ·
   <a href="https://www.npmjs.com/package/@rehearsal-db/core">View on npm</a> ·
   <a href="https://ddupasquier.github.io/rehearsal-db/vscode/">Free VS Code Starter</a> ·
@@ -21,59 +23,41 @@
   <a href="https://github.com/Ddupasquier/rehearsal-db/issues">Report a problem</a>
 </p>
 
-Most migration tests start with an empty database. Production does not.
+Most migration tests start with an empty database. Production does not. Existing rows,
+relationships, identities and migration history are where risky changes break.
 
-Existing rows, relationships, authentication identities, stored files, and migration
-history are where risky changes break. A migration can build successfully and still fail
-against the data and application behavior you actually have.
+**Rehearsal tests database changes against a useful local copy.** It restores a reviewed,
+sanitized baseline into a disposable PostgreSQL, Supabase or SQLite sandbox, applies the
+exact migrations you approve, and runs your application's own proof.
 
-**Rehearsal catches those problems before deployment.** It restores a reviewed,
-sanitized baseline into a disposable local PostgreSQL or Supabase environment, applies
-only the exact migrations you approve, and runs your application's own proof.
+## Ready to use today
 
-| An empty database cannot prove…                      | Rehearsal lets you verify…                                   |
-| ---------------------------------------------------- | ------------------------------------------------------------ |
-| old rows still satisfy new constraints               | the migration against a reviewed, production-shaped copy     |
-| relationships, identities, and stored files survive  | database, Auth, and Storage behavior in one local sandbox    |
-| the application still works after the schema changes | your own tests and hands-on flows before anything is shipped |
+- Prepare verified baselines with privacy transformations and representative datasets.
+- Review SQL, **Prisma Migrate 7** or **Prisma 8 RC** migrations, or Drizzle PostgreSQL
+  histories. Prisma 8 uses a separate compiled-graph workflow; see its
+  [supported profile and limits](docs/configuration.md#native-prisma-8-migrations).
+- Run your application tests, HTTP checks and hands-on sandbox sessions.
+- Inspect migration risks, runtime resources and recovery evidence.
+- Use the CLI or a [free VS Code workbench](docs/vscode.md).
 
-Projects with a separate publication or read-model database can declare it as a
-dependent target. Rehearsal then manages the complete isolated runtime stack.
-
-Normal rehearsal commands never connect to a hosted database. An optional, separately
-approved preparation workflow can create a short-lived read-only export surface, stream
-it through a reviewed privacy policy, and retire the access again. It is never part of
-`run`, `reset`, `migrate`, or application launch. Rehearsal is not a backup system or a
-production deployment tool.
-
-The CLI is free and MIT-licensed, with stable releases on
-[npm](https://www.npmjs.com/package/@rehearsal-db/core). This guide targets **1.3.0**;
-install only a version actually published there. Prefer a visual workflow?
-[Install the free VS Code Starter preview](docs/vscode.md). Its included features are
-free indefinitely for personal or commercial development—no account, card, or trial.
-
-Work on a branch and keep a working backup of your project. Rehearsal's local safety
-boundaries do not replace version control or backups.
+The [capability catalog](docs/capabilities.md) records released versions, available
+features and toolchain support. The CLI is free and [MIT-licensed](LICENSE); included
+Starter features are free indefinitely for personal or commercial development, with no
+account, card or trial.
 
 ## What you need
 
-- Node.js 22, 24, or 26 and npm (Node.js 24 LTS recommended)
-- Docker Desktop, Colima, or another Docker-compatible engine
-- timestamped `.sql` migration files
-- a project test command that can prove the migrated application works
-- Supabase CLI 2.117.0 for a Supabase project, or the local
-  `postgres:17-alpine` image for a PostgreSQL project
+For PostgreSQL or Supabase:
 
-No database experience is required to follow the guide, but you should understand what
-your migration is intended to change.
+- Node.js 22, 24 or 26 and npm; Node.js 24 LTS is recommended.
+- A running Docker-compatible engine.
+- Migration files and a project test command that checks the affected behavior.
+- Supabase CLI for a Supabase project, or the local `postgres:17-alpine` image for
+  PostgreSQL. See [setup requirements](docs/getting-started.md#1-check-the-required-tools).
+
+[SQLite has separate native requirements](docs/sqlite.md#requirements) and needs no Docker.
 
 ## Quick start
-
-Prefer OS-specific files? Use the [Windows / WSL 2](installers/windows/README.md),
-[macOS](installers/macos/README.md) or [Linux](installers/linux/README.md) setup folder.
-These readable helpers accept existing Node.js 22, 24 or 26 and check prerequisites by
-default; installation is an explicit option. They do not install OS tools or start a
-database. See [their exact behavior and release availability](installers/README.md).
 
 From your project directory:
 
@@ -82,145 +66,65 @@ npm install --save-dev @rehearsal-db/core
 npx rehearsal
 ```
 
-For an ordinary npm application install, Rehearsal safely creates a commented
-`rehearsal.config.mjs` in the project root, adds only its local-artifact entries to
-`.gitignore`, and prepares the isolated local runtime configuration. It detects the
-project name, database target, migration paths, commands, and free ports. Review lines
-marked `CHECK`, then open the guide. Existing files are never overwritten. If a supported
-root or nested config already exists, Rehearsal reports that active path and does not
-create a competing file; see [Configuration](docs/configuration.md#workspaces-and-custom-paths).
+An ordinary npm install creates a commented `rehearsal.config.mjs` and local runtime
+files when the application root is unambiguous. Review its `CHECK` markers, migration
+paths, application commands and ports. Existing configurations are never overwritten.
+If setup was skipped, choose **Set the stage** in the guide.
 
-If install scripts are disabled or the workspace root is ambiguous, installation makes
-no guess. Run `npx rehearsal` inside the application and choose **Set the stage** for the
-same previewed setup.
-
-For PostgreSQL, download the reviewed local image once before running the guide:
-
-```bash
-docker pull postgres:17-alpine
-```
-
-Rehearsal itself never downloads a database image during a rehearsal.
-
-For local Google or GitHub sign-in, the generated config includes a commented
-`supabase.authentication` example. It names an ignored owner-only credential file;
-Rehearsal generates the provider block and local callback inside the disposable runtime.
-See [Supabase authentication](docs/configuration.md#supabase-authentication).
-
-## Three terms you will see
-
-- **Baseline:** a locked, safe starting copy of your schema and test data.
-- **Candidate migration:** a new migration that is not part of the baseline yet.
-- **Runtime:** the disposable local database where the rehearsal happens.
-
-The baseline may contain synthetic data or properly sanitized production-shaped data.
-Start with synthetic data. Real source preparation is opt-in and requires separate
-source-owner approval; see [Standalone workflow](docs/standalone-workflow.md).
+Continue with [Getting started](docs/getting-started.md), or try the
+[synthetic hands-on tutorial](docs/tutorial.md) first. Optional readable setup helpers
+are available for [Windows / WSL 2](installers/windows/README.md),
+[macOS](installers/macos/README.md) and [Linux](installers/linux/README.md).
+They check prerequisites by default; installation requires an explicit option.
 
 ## The normal workflow
 
-1. Run `npx rehearsal`.
-2. Review the generated local-only configuration, or let the guide create it when the
-   install hook safely skipped it.
-3. Review the sanitization policy and create the baseline.
-4. Review the exact candidate migration list.
-5. Run the rehearsal and your application proof.
-6. Choose **Open the sandbox app** for hands-on testing, then verify, reset, stop, or
-   discard the runtime.
+Start with synthetic data. The guide walks you through configuration, a sanitized
+baseline, approval of candidate migrations and your application proof. Source data
+needs separate owner approval; see the [production data boundary](docs/production-source.md).
 
-`npx rehearsal open` starts and verifies the existing local runtime, keeps the configured
-app available until you press `Ctrl+C`, and preserves database and Storage changes for
-the next session. Set `lifecycle.open` to `stop-on-application-exit` when you also want
-its database targets stopped afterward; `lifecycle.run: "stop-after-run"` gives automated
-checks the same bounded, non-destructive behavior.
-
-For an approved production-shaped copy, the optional sequence is `source plan`, `source
-apply`, `refresh`, and `source retire`. `refresh` verifies the replacement before it
-resets the local runtime or removes an old copy. Every source-side or identity change has
-its own exact confirmation digest.
-
-When local disk space gets tight, choose **Clean up disk space** in the guide. Rehearsal
-previews old baseline generations first and keeps runtime or shared-image removal
-explicit.
-
-Run `npx rehearsal environments` for a read-only view of this project's owned runtimes,
-container state, current owned-container CPU and memory, Docker resource totals, and
-measurable Colima disk capacity. Rehearsal
-warns before the disk becomes critical and refuses expensive startup without configured
-headroom. PostgreSQL uses one container for SQL-only proofs; Supabase's default
-`application` profile keeps application services while omitting development-only extras.
-Optional idle shutdown can stop only a Colima boot Rehearsal proves it started, and only
-after every container on the shared engine is already stopped.
-
-Press `Ctrl+Z` at any guided prompt to exit the whole session. Choose **Get help**, or run
-`npx rehearsal support`, to create a privacy-safe diagnostic report.
+Opening the sandbox keeps the app available until `Ctrl+C`. **Stop** retains local
+edits; **Reset** replaces them with the baseline; **Discard** removes the project's
+disposable runtime and volume. See [runtime lifecycle](docs/runtime-lifecycle.md)
+before using destructive actions.
 
 ## What Rehearsal protects
 
-- The database listens only on your computer.
-- Hosted database credentials are removed from child processes.
-- The approved baseline and migration history are checksum-verified.
-- A changed migration produces a new approval digest.
+- Normal rehearsal commands use local targets and reject hosted database URLs.
+- Hosted credentials are removed from child processes.
+- Baselines and migration history are checksum-verified; changed inputs require new approval.
 - Failed migrations cannot leave a runtime marked as trusted.
-- Runtime cleanup targets only resources carrying the exact Rehearsal labels.
+- Cleanup is limited to resources with the exact Rehearsal ownership labels.
 
-Rehearsal does not prove that a migration is correct for every user workflow. Your
-project's proof command should test the behavior that matters, not only whether a page
-loads.
+Rehearsal is not a backup system or a production deployment tool. Work on a branch and
+keep a project backup. A successful rehearsal only proves the behavior your tests and
+checks exercise; it does not cover every user workflow.
 
 ## Supported today
 
-| Environment                                      | Support                      |
-| ------------------------------------------------ | ---------------------------- |
-| Supabase CLI projects                            | Supported                    |
-| Ordinary PostgreSQL in local Docker              | Supported                    |
-| macOS and Linux                                  | Supported                    |
-| Windows via WSL 2 on its Linux filesystem        | Compatibility preview        |
-| Native Windows runtime                           | Not yet supported; use WSL 2 |
-| Hosted database URLs                             | Intentionally rejected       |
-| Optional read-only PostgreSQL source preparation | Explicit opt-in beta         |
-| MySQL, MongoDB, and other database families      | Not yet supported            |
+| Environment                                  | Support                                             |
+| -------------------------------------------- | --------------------------------------------------- |
+| PostgreSQL, Supabase and scoped SQLite files | Supported; see each target's limits                 |
+| macOS and Linux                              | Supported                                           |
+| Windows via WSL 2 on its Linux filesystem    | Compatibility preview                               |
+| Native Windows database runtime              | Use WSL 2                                           |
+| Hosted database URLs                         | Intentionally rejected by normal rehearsal commands |
+| MySQL, MongoDB and other database families   | Not yet supported                                   |
 
-See [COMPATIBILITY.md](COMPATIBILITY.md) for the exact support contract.
-Native Windows metadata commands are not database-runtime support. For Windows, follow
-the [WSL 2 setup path](docs/getting-started.md#windows-use-a-wsl-2-linux-workspace):
-Linux Node, project files and Docker must live in the Linux execution environment.
-Core 1.0.1 and editor 0.1.21 add explicit platform guidance/refusal; older immutable
-releases retain their original behavior. Mobile, browser-only and unlisted systems are
-not implied by desktop or Linux compatibility.
+[COMPATIBILITY.md](COMPATIBILITY.md) owns the exact host and toolchain contract. General
+platform support does not qualify every native integration. Follow the
+[WSL 2 setup path](docs/getting-started.md#windows-use-a-wsl-2-linux-workspace)
+for Windows projects.
 
-## Documentation
+## Next steps
 
-Start here:
+- [Set up your project](docs/getting-started.md)
+- [Try a disposable tutorial](docs/tutorial.md)
+- [Use VS Code Starter](docs/vscode.md)
 
-- [Documentation home](docs/index.md) — choose the shortest path for your goal
-- [Getting started](docs/getting-started.md) — set up your own project
-- [VS Code extension](docs/vscode.md) — use the project-aware visual workbench
-- [Safe hands-on tutorial](docs/tutorial.md) — try the full flow in a disposable project
-- [Troubleshooting](docs/troubleshooting.md) — fix common setup problems
-- [Updates](docs/updating.md) — update the CLI or extension without resetting data
-- [Next steps](docs/roadmap.md) — see the current product sequence
-
-Reference:
-
-- [CLI commands](docs/commands.md)
-- [Configuration](docs/configuration.md)
-- [Container runtime lifecycle](docs/runtime-lifecycle.md) — keep Docker and Supabase use on demand
-- [TypeScript types](docs/typescript.md)
-- [Baselines](docs/baselines.md)
-- [Sanitization](docs/sanitization.md)
-- [Security model](docs/security-model.md)
-- [Project adapters](docs/adapters.md)
-- [Production data boundary](docs/production-source.md)
-- [Standalone workflow and security gates](docs/standalone-workflow.md)
-- [Runtime and local identity policies](docs/runtime-policies.md)
-- [Glossary](docs/glossary.md)
-- [Stability and the first stable release](docs/stability.md)
-
-For maintainers developing and publishing Rehearsal:
-
-- [Repository architecture](docs/architecture.md)
-- [Maintainer release process](docs/releasing.md)
+The [documentation index](docs/README.md) links the command, configuration, safety and
+troubleshooting references. See [Updates](docs/updating.md) before changing versions,
+and the [roadmap](docs/roadmap.md) for intended work.
 
 ## Getting support
 
@@ -237,20 +141,4 @@ problems belong in the private process described in [SECURITY.md](SECURITY.md).
 
 ## For contributors
 
-Use a supported Node.js release (22, 24, or 26), run `npm ci`, then run:
-
-```bash
-npm run check
-npm run test:fixture:standalone
-npm run test:fixture:postgresql
-npm run test:fixture
-```
-
-The fixture commands install the packed package into clean synthetic projects. They do
-not connect to hosted services. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full rules.
-
-Preview the styled documentation site locally with:
-
-```bash
-npm run docs:preview
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, checks and documentation preview.

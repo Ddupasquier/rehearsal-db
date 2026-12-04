@@ -9,7 +9,7 @@ Report suspected vulnerabilities through the
 in this repository. A GitHub account is required. Do not open a
 public issue containing an exploit, secret, hosted target, or source record.
 
-Security updates target the latest released 1.x version. Update to the latest 1.x
+Security updates target the latest stable release. Update to the latest stable
 release to receive fixes; older release candidates are not a maintained security line.
 Reports concerning current `main` and prereleases are also welcome. A security fix may
 tighten validation or refuse an unsafe workflow; it must not silently reinterpret
@@ -18,6 +18,7 @@ existing data or claim that a refused operation succeeded.
 The threat boundary and remaining responsibilities live in
 [docs/security-model.md](docs/security-model.md). Every
 release candidate must pass secret-pattern checks, dependency and package-content
-audits, the installed Linux fixture, and private-reporting verification. The current
-platform evidence covers protected Ubuntu x64 CI and a direct Bookworm arm64 Colima run;
-the exact publishable artifact must repeat its required release checks.
+audits, installed-consumer fixtures and private-reporting verification. The
+[release runbook](docs/releasing.md) owns exact-artifact gates;
+[compatibility](COMPATIBILITY.md) defines supported scope. Historical platform runs
+do not qualify a different artifact or integration.

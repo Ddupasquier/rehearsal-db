@@ -1,24 +1,15 @@
 # Repository architecture
 
 Rehearsal separates shipped product code, repository automation, tests, fixtures, and
-documentation so each file has one obvious home.
+documentation so each file has one obvious home. This guide is for contributors;
+ordinary setup and runtime use start in [Getting started](getting-started.md).
 
-Machine-specific suite drive placement has one local owner document, discoverable
-through `dt b open --json`. It does not change these repository boundaries or authorize
-independent migration of shared temporary coordination, fixtures or recovery evidence.
+The [source layout](https://github.com/Ddupasquier/rehearsal-db/blob/main/src/README.md) is the authoritative map of source folders and
+their responsibilities. This guide owns the contracts between those domains.
 
 ```text
 rehearsal-db/
-├── src/                    TypeScript product source
-│   ├── application/       application lifecycle and HTTP proofs
-│   ├── baseline/          sanitized baseline creation and validation
-│   ├── cli/               the `rehearsal` executable
-│   ├── identity/          local account and Storage association
-│   ├── project/           configuration, setup, and support
-│   ├── runtime/           plans and disposable-runtime lifecycle
-│   ├── shared/            small target-neutral utilities
-│   ├── source/            approved source access and refresh
-│   └── targets/           PostgreSQL and Supabase adapters
+├── src/                    TypeScript product source; folder map in src/README.md
 ├── scripts/
 │   ├── build/             clean TypeScript compilation helpers
 │   ├── install/           TypeScript install-hook source
@@ -41,13 +32,17 @@ rehearsal-db/
 - Database-specific lifecycle behavior belongs in `src/targets/`.
 - `scripts/verification/` is never included in the npm package.
 - Public consumers use only the paths declared in `package.json#exports`.
+- Existing public `runtime/migration_history`, `container_retirement`,
+  `service_environment` and `managed_prototype` module paths remain small export
+  facades. Their implementations live in the domain folders above; private imports
+  use those owners directly. The public `baseline/privacy_engine` facade likewise
+  keeps its path while the privacy stages live together under `baseline/privacy/`.
 - Unit tests mirror their source domain. Cross-domain workflows belong in
   `tests/integration/`; durable public promises belong in `tests/contracts/`.
-- `tests/helpers/public_cli.mjs` bounds setup-test child output and projects only
-  fixed failure categories, exit/signal metadata and recognized setup refusal kinds.
-  It never retains raw child errors, argv, provider text or output in failure reports.
-  An unrecognized failure stays unclassified; a later green test does not establish
-  the cause of a historical failure. This test helper is not shipped product code.
+- `tests/helpers/public_cli.mjs` and `scenarios/process.mjs` share a closed test-failure
+  projection: fixed categories, phase labels and bounded exit/signal metadata.
+  Test reports must not retain raw child errors, argv, provider output or SQL.
+  Unknown failures stay unclassified; later passing checks do not establish their cause.
 
 ## Command capability inspection
 
@@ -66,6 +61,13 @@ Site navigation separates Getting started, User reference and Maintainers. Insta
 rehearsal, results and failure recovery belong in the first journey; configuration,
 supported environments, troubleshooting and data safety belong in reference. Keep
 deletion, production-access and unsupported-behavior warnings visible to users.
+
+`docs/capabilities.md` owns the released Core and Starter capability catalog and their
+independently verified release snapshots. READMEs provide short outcome summaries and
+link to that catalog. `docs/roadmap.md` owns intended and paused directions; linked
+subject guides retain their technical contracts. Review these summaries and owners
+with every release. A development manifest or passing candidate check does not establish
+publication or promote an intention to a released capability.
 
 `docs/updating.md` answers release changes, compatibility, updating, breaking changes
 and origin verification with links to deeper owners. Build, test and publishing details
@@ -90,8 +92,14 @@ typed registry and produce the same result contract:
 - `guided.mts` owns the interactive home screen and first-run questions.
 - `guided_updates.mts` owns optional update consent and reminders in that guide;
   `update_advisory.mts` bounds public release metadata, private preferences and
-  installation-origin checks. Neither participates in passive JSON inspection.
+  installation-origin checks. `updates/startup_updates.mts` presents a bounded,
+  best-effort notice for ordinary human-terminal commands. Update checks never
+  participate in passive JSON inspection.
 - `runtime_commands.mts` coordinates local runtimes and project proofs.
+- `cli/presentation/cleanup_rendering.mts` owns human cleanup previews and outcomes;
+  it never performs cleanup. The existing `renderers.mts` entry retains its exports.
+- `cli/presentation/failure_output.mts` owns CLI failure normalization and human/JSON
+  formatting. The executable retains output-stream selection and the process exit code.
 - `runtime_readiness_rendering.mts` presents shared engine choices and doctor readiness.
   `engine_discovery.mts` owns bounded host/engine observations; `local_docker_context.mts`
   owns explicit selection and local endpoint binding. Support reports reuse those
@@ -101,12 +109,12 @@ typed registry and produce the same result contract:
   cleanup. `runtime_workload_admission.mts` applies optional lifecycle admission before
   that work; application proofs and interactive sessions are deliberately outside it.
 - `workload_command_handlers.mts` exposes local queue inspection and exact dead-holder
-  metadata recovery without a project lock or Docker. `runtime/workload_queue.mts`
+  metadata recovery without a project lock or Docker. `runtime/resources/workload_queue.mts`
   owns cooperative lifecycle admission; its store owns bounded private atomic tickets,
   and its location helper binds the local user, boot and PID namespace independently
   of per-command temporary directories. No background scheduler is installed.
 - `engine_command_handlers.mts` exposes configuration-independent engine status and
-  reviewed VM shutdown. `runtime/engine_lifecycle.mts` owns the closed result,
+  reviewed VM shutdown. `runtime/engines/engine_lifecycle.mts` owns the closed result,
   shared-workload review and coordination; `engine_colima_backend.mts` owns the
   qualified profile, disk, boot and process proofs. Explicit shutdown uses the
   shared `engine-stop` workload ticket instead of creating a project lock. Its
@@ -124,13 +132,13 @@ typed registry and produce the same result contract:
 Command handlers receive an explicit context containing parsed flags, selected config,
 guided state, and session-local caches. They return a rendered, text, or silent result;
 only the shared output boundary creates JSON envelopes or writes final human output.
-`runtime/migration_failure.mts` owns bounded provider-envelope SQLSTATE recognition,
+`runtime/migrations/migration_failure.mts` owns bounded provider-envelope SQLSTATE recognition,
 fixed classification/remediation and closed safe diagnostic validation. Target drivers
 never forward SQL or provider error details. The manager summary reconstructs that
 fixed diagnostic across the child-process boundary; CLI JSON and private operation
 history expose the same projection. Activity adds a separate `recentFailures` list,
 leaving existing strict progress/recent receipt shapes unchanged for old clients.
-The optional `source` projection is owned by `runtime/migration_failure_source.mts`.
+The optional `source` projection is owned by `runtime/migrations/migration_failure_source.mts`.
 For individually dispatched PostgreSQL files, it identifies the attempted execution
 input by its reviewed filename, exact SHA-256 and baseline/candidate kind. The driver
 hashes the bytes it loads before dispatch; changed reviewed bytes refuse execution.
@@ -139,13 +147,18 @@ baseline inputs keep that path null. This is not attribution of the failing SQL'
 origin: included scripts, functions and triggers can fail elsewhere. SQL line and column
 remain null. Supabase batch execution currently supplies no file attribution, and
 ambiguous or unavailable evidence is not inferred from candidate count or provider text.
-`cli/failure_output.mts` preserves the outer category and cleanup warning when a
+`cli/presentation/failure_output.mts` preserves the outer category and cleanup warning when a
 stack failure wraps the original migration error. It projects only a validated fixed
 diagnosis from at most four original-error wrappers, never cleanup siblings or causes.
 Session caches never appear in the public parsed-flags type.
-Owned child output has a byte boundary. If a process floods it, Rehearsal sends TERM
-and forcibly reaps only that owned process group after one second; a child ignoring
-TERM cannot leave the operation hanging indefinitely.
+Owned child output is decoded as UTF-8 independently for stdout and stderr, preserving
+characters split across pipe chunks. Byte counts and per-stream limits use the original
+bytes; an incomplete trailing sequence becomes a replacement character when the process
+closes. If a process floods its byte boundary, Rehearsal sends TERM and forcibly reaps
+only that owned process group after one second; a child ignoring TERM cannot leave the
+operation hanging indefinitely.
+Application sessions retain no diagnostic text; each stream reports total observed raw
+bytes, saturated at `Number.MAX_SAFE_INTEGER`.
 
 Repository contracts keep the process entry point at 300 lines or fewer and every
 handler-family module at 350 lines or fewer. A new command belongs in the narrowest
@@ -153,7 +166,7 @@ existing family, or in a new focused family when it represents a genuinely separ
 responsibility.
 
 Static Migration Insights has a separate additive contract from migration-plan v1 and
-post-failure SQLSTATE diagnosis. `runtime/migration_insights_input.mts` owns bounded
+post-failure SQLSTATE diagnosis. `runtime/migrations/inspection/migration_insights_input.mts` owns bounded
 regular-file reads and private exact-input text; the existing inventory, baseline-prefix
 and topology owners still calculate the candidate digest. Repeated shared-directory
 inputs must keep the same raw hash; findings retrieve text only by its expected hash.
@@ -167,7 +180,7 @@ coverage/unknown states. The editor consumes that contract; it must not reimplem
 analysis or infer runtime measurements from static warnings.
 
 Migration impact is a separate optional contract, not a new rehearsal gate.
-`runtime/migration_impact_plan.mts` recognizes only bounded simple SQL forms and retains
+`runtime/migrations/impact/migration_impact_plan.mts` recognizes only bounded simple SQL forms and retains
 private relation/column specifications; it does not execute migrations or claim SQL
 validity. `migration_impact_queries.mts` validates those specifications and generates
 fixed, identifier-quoted aggregate queries. `migration_impact_catalog.mts` owns the
@@ -211,7 +224,7 @@ is a prerequisite for ordinary `run` or `migrate`, and both remain free CLI feat
 ## Configuration pipeline
 
 The stable `project/configuration.mts` facade keeps existing imports compatible while
-configuration work moves through explicit phases:
+configuration work moves through explicit phases under `project/configuration/`:
 
 1. `configuration_discovery.mts` selects one supported project-owned config path.
 2. `configuration_schema.mts` validates the raw object shape and rejects unknown keys.
@@ -221,11 +234,15 @@ configuration work moves through explicit phases:
 
 The `project_discovery.mts` facade orchestrates the separate read-only Project Profile.
 Its versioned contract, bounded metadata access, and application inference live in
-focused `project_discovery_*` modules. They never import project modules and classify
+focused modules under `project/discovery/`. They never import project modules and classify
 output as detected, suggested, or requiring a human decision. Discovery may report
 proposed configuration fields, but setup and configuration rendering remain the only
 owners that can prepare writes. Editor clients consume `rehearsal discover --json`;
 they do not reproduce comprehensive discovery rules.
+
+`project_discovery_migration_tool.mts` owns migration-format classification and
+directory-selection decisions, including the existing Prisma 7 and Drizzle paths
+and separate Prisma 8 metadata. The project-profile facade delegates those choices.
 
 The public contract/defaults, primitive validators, project detection, and starter
 rendering have their own focused modules. `NormalizedRehearsalConfig` is inferred from
@@ -263,7 +280,62 @@ data/Storage preservation checks. It does not infer a rollback from a failed mig
 
 ## Runtime lifecycle
 
-`runtime/lifecycle_engine.mts` owns the target-neutral lifecycle contract. Both
+The separate `runtime/migrations/native/prisma8/prisma8_artifacts.mts` owner provides
+bounded, pure compiled-JSON integrity review through the advanced migrations export.
+It validates the pinned Prisma 8 migration hash, shallow operation structure and
+invariant consistency, returning only redacted counts and history hashes. It does
+not execute operations, validate contract snapshots or replace the Prisma 7 adapter
+and baseline format. Project discovery identifies conventional metadata separately
+from this artifact review; neither establishes Prisma 8 runtime qualification.
+
+Core 2.4.0's separate executable Prisma 8 path uses `prisma8_inventory.mts` for
+compiled-file and graph receipts, `prisma8_toolchain.mts` for the exact installed
+SDK closure, and `targets/native/prisma8_migration_process.mts` for replay through
+the shared owned-process boundary. Format 7 retains semantic edge identities and
+exact snapshot/file receipts independently of Prisma 7's format 3. Core-owned
+Prisma 8 children preserve explicitly enabled Electron Node mode without inheriting
+ambient Node overrides. The worker loads the pinned SDK and compiled JSON, never
+project `prisma.config.ts` or author migration TypeScript. The
+[configuration profile](configuration.md#native-prisma-8-migrations) owns the exact
+rc.25/linear-graph limits and independently qualified native host scope.
+
+Prisma 8 retains at most one process-local toolchain evidence record. Reuse
+requires fresh dependency resolution and checks of every original file and
+directory identity; drift refuses the call rather than silently replacing the
+reviewed digest. No persistent cache or held file handles survive the operation.
+Cancellation is cooperative between bounded filesystem operations; it does not
+claim to interrupt an operating-system filesystem call atomically.
+
+Explicit Prisma Migrate 7 configuration selects `runtime/migrations/native/prisma/prisma_history.mts` for
+bounded raw-byte history and native-ledger validation. The toolchain owner binds
+the installed execution dependencies; `native_migration_contract.mts` distinguishes
+portable baseline history from the current execution binding. Read-only active
+baseline/resume checks validate fresh native inventory against the portable baseline
+prefix and lock without hashing executable dependencies or creating a candidate digest.
+Candidate review still binds the full current toolchain. A single plan inspection reuses
+its exact per-target inventory, and deploy hashes the complete toolchain, then rechecks fresh source/private-copy
+and generated-config bytes immediately before dispatch, and hashes again after execution;
+no persistent hash cache or reduced dependency closure is used. Late native dispatch
+and completion assert the active pointer and an unchanged regular manifest (at most
+8 MiB) against the already fully verified baseline; this metadata assertion does not
+rehash or newly verify row payloads and is not applied to SQL formats 1/2. Prepared
+native schema/config bytes are checked again after execution. Same-owner mutation
+races are not an atomic-openat or filesystem-sandbox guarantee. Baseline format 3
+preserves native paths and lock bytes; existing SQL formats remain unchanged.
+`targets/postgresql/postgresql_migrations.mts` owns SQL/native dispatch, while
+`prisma_migration_process.mts` owns only private-config, bounded native execution
+against the exact target proven by `prisma_target_binding.mts`. A native migration
+failure preserves its data volume and requires explicit recovery; the extension
+consumes the public review contract and never runs a second migration engine.
+
+`targets/sqlite/sqlite_inspection.mts` owns the current engine-scoped capability
+report. Engine identity, execution backend, observed availability and supported
+features remain separate: an available backend does not prove feature support or
+a successful rehearsal, and missing observations stay unknown. The
+[SQLite guide](sqlite.md) owns its binding and file-lifecycle limits; the
+[command reference](commands.md) owns `database capabilities --json` usage.
+
+`runtime/lifecycle/lifecycle_engine.mts` owns the target-neutral lifecycle contract. Both
 PostgreSQL and Supabase use it to dispatch commands, verify active baseline inputs,
 calculate and confirm the exact migration set, write target-bound receipts, validate
 runtime markers, and attempt owned failure cleanup without hiding the original error.
@@ -275,6 +347,40 @@ resources and implement only the behavior that genuinely differs: Docker Postgre
 containers and SQL setup on one side; Supabase CLI, Auth, Storage, and generated config
 on the other. An ordinary `stop` never enters rollback or discard, so later `start`
 preserves the sandbox database and Storage contents.
+
+### SQLite boundary in Core 2.3.0
+
+[SQLite in Core 2.3.0](sqlite.md) uses the same lifecycle dispatch without
+Docker admission. `targets/sqlite/sqlite_manager.mts` owns private runtime receipts
+and exact file transitions; `sqlite_files.mts` owns canonical identity guards.
+`baseline/producers/sqlite_baseline.mts` creates separate format-6 generations.
+`sqlite_worker_process.mts` supervises bounded private jobs, and `sqlite_worker.mts`
+alone executes native SQL, typed sanitization and journal verification.
+
+Before migration, the manager exclusively preclaims the DELETE journal and records
+its identity in a dirty receipt. Only confirmed worker closure permits guarded
+recovery of that original journal; a replacement or unconfirmed worker never gains
+cleanup authority. Fixed transport failures preserve cleanup uncertainty through
+inspection and CLI boundaries. Worker memory uses supervised sampled RSS, not a
+hard native-memory or OS quota; the guide owns the exact limits. SQLite has its
+own runtime qualification and does not inherit PostgreSQL/Supabase platform support.
+The [capability catalog](capabilities.md) records verified release availability.
+
+Within `targets/postgresql/`, `postgresql_resume_protocol.mts` owns retained-container
+contracts, binding checks and reconstruction sequencing through an injected adapter.
+`postgresql_container_resume.mts` owns private recovery receipts and real Docker
+lifecycle probes, reusing those checks and retaining its existing exports. The protocol
+keeps cancellation, deadlines and startup-ownership capture with reconstruction;
+the adapter remains responsible for its actual engine and filesystem observations.
+`postgresql_process.mts` owns finite asynchronous command/SQL budgets and the bounded
+synchronous custom-adapter callback; `postgresql_resources.mts` requires successful
+exact listings before recovery deletion. Built-in ledgers and native target guards
+await that transport. Container retirement shares one validation/command sequence
+between its existing synchronous public API and the driver's asynchronous variant.
+`runtime/recovery/restore_process.mts` shares bounded COPY transport between PostgreSQL
+and Supabase while each driver retains its provider-specific SQL/cache input.
+The shared owned-process runner streams restore input with backpressure; interrupted
+or exited-leader pipe uncertainty is bounded locally and never proves backend cleanup.
 
 CLI command completion and database lifecycle are separate. A successful `run` can finish
 and release its project lock while the configured keep-until-stop database remains
@@ -288,10 +394,24 @@ Repository contracts keep each target driver at 900 lines or fewer and the share
 lifecycle engine at 300 lines or fewer. A new database target must use this lifecycle
 boundary rather than copying an existing driver's orchestration.
 
+## Native migration producers
+
+Explicit configuration selects native producers; metadata discovery never imports
+project migration configuration, schema or environment files. Prisma and the
+separate Drizzle integration share `runtime/migrations/native/native_toolchain*` for complete bounded
+resolved package fingerprints and `targets/native/native_migration_process.mts` for the
+private process/cancellation/target/source/baseline boundary. Producer recipes own
+their exact file inventory, generated closed configuration and actual CLI argv.
+No recipe generates or repairs source history. Format 3 remains Prisma-specific;
+format 4 records Drizzle's ordered native journal identities and raw receipt.
+The [baseline owner](baselines.md#native-drizzle-baseline-format) and
+[configuration contract](configuration.md#native-drizzle-migrations)
+explain the qualified scope and unsupported cases.
+
 ## Identity claim pipeline
 
 The stable `identity/claim.mts` facade exposes policy validation, deterministic planning,
-and confirmed execution while keeping those responsibilities separate:
+and confirmed execution while keeping those responsibilities separate in `identity/claims/`:
 
 1. `claim_contract.mts` defines the normalized policy, plan, database, and receipt types.
 2. `claim_policy.mts` validates and normalizes the reviewed declaration.

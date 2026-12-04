@@ -23,7 +23,7 @@ An explicit `DOCKER_CONTEXT` takes precedence over `DOCKER_HOST` and the default
 context. A scoped `DOCKER_CONFIG` directory is preserved. A direct local host must
 map uniquely to a real named context; ambiguous, unmapped, remote and TLS selections
 refuse without fallback. Local runtime children receive the reviewed context and
-endpoint identity rather than following later ambient context changes. Existing
+endpoint identity rather than following later ambient context changes. Repeated manager helpers reuse and recheck that reviewed context, including during data-preserving Supabase stop. Existing
 daemon/receipt checks remain in force at resource mutation boundaries.
 
 When the chosen engine is unavailable, select or start it explicitly and rerun
@@ -32,6 +32,42 @@ retained volumes and ownership receipts belong to their original engine. Switchi
 requires a separately reviewed data migration. Capacity admission is a separate
 check and refuses unavailable metrics; discovery is not a memory reservation.
 Existing opt-in Colima startup and owned-boot shutdown retain their narrower contract.
+
+## Engine conformance status
+
+Detection and qualification are separate. The matrix records the qualified boundary. Generic Docker API compatibility alone
+does not qualify a vendor version, rootless mode or complete Supabase result.
+See [vendor qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)
+for proposed expansion.
+
+| Engine / host                                           | Current evidence boundary                                                                                                  | Remaining qualification                                                                                                                           |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colima 0.10.3 / macOS Apple Silicon, VZ                 | Tested explicit shutdown backend under its documented ownership/process/disk requirements                                  | Other Colima versions, architectures and backends need their own exact observations; shutdown proof alone does not qualify every database/profile |
+| Docker Engine / Linux                                   | Portable Docker-compatible runtime path; existing Linux fixture evidence applies only to its recorded artifacts and daemon | Publish an exact vendor/OS/CPU/CLI/API/rootless tuple before claiming broader vendor conformance                                                  |
+| Docker Desktop / macOS or Windows-hosted engine         | Experimental vendor qualification; context detection is not an installed-vendor pass                                       | Matched database/service, persistence, refusal, cleanup and resource evidence; native Windows execution retains its current refusal               |
+| Podman Docker compatibility / Linux or local VM         | Experimental; a Docker-compatible endpoint does not establish API/lifecycle parity                                         | Exact compatibility-service/CLI/API/rootless tuple, volume/network/ownership and database evidence                                                |
+| Rancher Desktop / supported local hosts                 | Experimental vendor qualification                                                                                          | Exact Docker-compatible mode and local endpoint, versions, architecture, data-preservation and service evidence                                   |
+| OrbStack / macOS                                        | Optional, experimental vendor qualification; no product default or qualified shutdown adapter                              | Separately approved exact-version fixture and exclusive-engine resource comparison                                                                |
+| Remote/TLS/ambiguous contexts; unsupported native hosts | Unsupported for the current local runtime boundary                                                                         | No automatic fallback, remote probing or adoption of unowned resources                                                                            |
+
+Here **tested** means only the explicitly named operation and evidence tuple;
+**experimental** means qualification is incomplete, not permission to bypass a
+refusal; **unavailable** describes an absent/stopped tool or missing evidence on a
+particular machine; **unsupported** is an enforced product boundary. A missing
+measurement is unavailable, never zero. These labels do not change runtime behavior
+or promise vendor certification.
+
+### Proposed qualification record
+
+Maintainers qualifying another engine must bind the exact Core artifact, vendor/CLI/API,
+OS/CPU, local endpoint, image and service profile. Independently verify ownership,
+restore/migration success and failure, interruption, persistence and cleanup while
+preserving unrelated resources. Engine shutdown needs separate current-boot and process
+proof. Keep credentials, paths and rows out of public reports.
+
+Measure cold download/VM boot, warm restore, workload peaks and post-cleanup host memory
+separately. Container RSS and VM capacity are different observations. Qualification
+requires reviewed evidence; this proposal adds no installer, automatic selection or CI gate.
 
 ## What starts Docker?
 
@@ -91,6 +127,28 @@ engine before running `colima stop`. Otherwise it preserves Colima and explains 
 Repeated stop is safe, manually started engines have no receipt, and restarting Colima
 invalidates the previous boot receipt. This policy never applies to Docker Desktop,
 Podman, Rancher Desktop, or an unknown engine.
+
+Automatic shutdown now uses the same qualified process/disk observation backend as
+explicit review: macOS Apple Silicon, Colima 0.10.3, the default VZ profile. Other
+hosts/backends preserve the engine when that proof is unavailable. Metadata commands
+retain their 10-second limits; only the exact graceful `colima stop` receives a
+60-second command budget, a one-second owned-CLI cancellation grace and a one-second
+bounded pipe/handle retirement, followed by a 10-second post-state observation window.
+A leader exit and closed output pipes are tracked separately. An escaped pipe holder
+does not extend the command indefinitely or authorize signalling a known-exited PID;
+unconfirmed command closure is retained as a warning/diagnostic, not orderly success.
+Closed diagnostics distinguish leader exit, pipe closure and local handle retirement.
+This does not change Colima/VZ's own deadlines or force a VM to exit.
+
+A successful command alone is insufficient. Rehearsal confirms the stopped profile,
+absence of the same captured VM process, unchanged backing disks and no remaining
+disk holders before reporting the VM off or retiring an unchanged ownership receipt.
+If those facts confirm VM-off despite a nonzero, signal or timed-out stop command,
+automatic shutdown reports stopped **with a command warning**, retaining closed
+status/signal/error-code/elapsed diagnostics; orderly provider shutdown is not claimed.
+Unconfirmed observations retain the receipt and report unknown. An unavailable Docker
+daemon alone never proves the VM stopped. The explicit reviewed shutdown command
+keeps its separate strict result contract.
 
 When the active Docker context is Colima, Rehearsal checks its Docker filesystem before
 starting a target. It warns at the configured percentage and refuses below the configured
@@ -256,6 +314,38 @@ erase databases or remove shared images. Retained volumes and images still consu
 use the existing resource inventory, budget and reviewed discard/image-cleanup policies for
 those costs. No reclaimed-byte estimate is inferred from a container count.
 
+## PostgreSQL command bounds
+
+The built-in PostgreSQL driver awaits owned children, so metadata, SQL, streamed restore
+and cleanup remain responsive to operation cancellation. Each command has a finite client
+budget: metadata 10 seconds, SQL/migrations and creation/start 120 seconds, removal/stop
+45 seconds, and a complete streamed restore 15 minutes. Readiness has a separate
+60-second total budget. Client interruption gets one second for TERM, then KILL while
+the direct child is still observed alive; local pipe retirement has another one-second
+bound. If a leader exits while another process retains its pipes, closure becomes
+unconfirmed after one second. No later numeric signal is sent from that exited leader.
+
+These are client bounds, not proof that Docker or a database backend stopped. Spawn,
+output-limit, timeout and signal failures never establish resource absence. Runtime
+recovery files are removed only after successful exact resource listings confirm the
+owned container and volume are absent. Volume creation time, driver and project labels
+are captured and rechecked before removal; a same-name replacement is preserved.
+Unknown engine or cleanup state preserves recovery.
+Container-only retirement retains its unchanged ownership/digest/volume checks through
+an awaited transport; the existing synchronous public API remains compatible.
+
+Built-in psql sessions disable startup files and set a 5-second connection timeout,
+10-second lock timeout and finite statement/idle-transaction limits. A migration may
+have partially committed before failure; these bounds do not promise SQL rollback or
+sandbox arbitrary trusted migration code. Shared engine-selection guards retain their
+existing short synchronous metadata probes; they do not perform SQL or remove resources.
+Project-owned adapters retain the separately documented [synchronous callback](adapters.md).
+
+The Supabase COPY restore uses the same owned streaming transport and 15-minute client
+bound, preserving its existing SQL prefix, Auth synthesis, cache and checked suffix.
+Its other provider lifecycle commands keep their existing separate implementation.
+Neither local handle retirement nor cancellation confirms those provider resources stopped.
+
 ## Choosing PostgreSQL or Supabase
 
 Use the PostgreSQL target for migration, schema, trigger, privacy, and ordinary relational
@@ -296,16 +386,6 @@ These observations help compare profiles, not promise a machine-wide memory budg
 
 A cold-image or fresh-VM benchmark needs its own disposable, exclusive test environment.
 Do not prune shared images or restart a shared engine to manufacture a cold measurement.
-
-### Free local efficiency and planned managed execution
-
-Efficient local profiles, the complete CLI and essential lifecycle/data protections stay
-free. Choose the smallest profile that still proves the requested behavior; Rehearsal
-does not silently remove declared Auth, Storage or API dependencies to save memory.
-
-Optional managed execution is planned separately and is not available in this release.
-Choosing a local profile does not upload data or authorize a hosted operation. See the
-[product direction](roadmap.md#efficient-local-execution-and-optional-managed-runs).
 
 ### Optional measured headroom and verified reuse
 
@@ -453,7 +533,7 @@ process names or Docker activity.
 
 Recent history contains up to 20 terminal operation records in an owner-only,
 project-bound temporary cache. It may be absent after cache cleanup or an abrupt
-process exit; it is not an audit log, task tracker or Codex recovery checkpoint.
+process exit; it is not a durable audit log.
 Inspection does not start services or a background watcher. Completed stages are
 actual finished work; a combined runtime lifecycle stage does not claim separate
 restore and migration measurements.

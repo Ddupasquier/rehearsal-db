@@ -4,7 +4,7 @@ export const site = Object.freeze({
   name: "Rehearsal",
   homeTitle: "Rehearsal · Test database migrations against real data",
   description:
-    "Catch PostgreSQL and Supabase migrations that pass on empty databases but fail on real data—before deploy.",
+    "Test PostgreSQL, Supabase and SQLite migrations against reviewed local data before deployment.",
   url: "https://ddupasquier.github.io/rehearsal-db/",
   package: "https://www.npmjs.com/package/@rehearsal-db/core",
   downloadsBadge:
@@ -17,7 +17,7 @@ export const groups = Object.freeze([
   {
     label: "Getting started",
     eyebrow: "First steps",
-    pages: ["", "getting-started", "vscode", "tutorial"],
+    pages: ["", "capabilities", "getting-started", "vscode", "tutorial"],
   },
   {
     label: "User reference",
@@ -28,6 +28,7 @@ export const groups = Object.freeze([
       "commands",
       "configuration",
       "runtime-lifecycle",
+      "sqlite",
       "baselines",
       "sanitization",
       "production-source",
@@ -55,6 +56,14 @@ export const pages = Object.freeze([
     shortTitle: "Overview",
     description:
       "See why empty-database tests miss risky migration failures and rehearse the real change locally.",
+  },
+  {
+    slug: "capabilities",
+    source: "capabilities.md",
+    title: "Shipped capabilities",
+    shortTitle: "Capabilities",
+    description:
+      "Explore released Core and VS Code Starter features, supported toolchains and the guides to use them.",
   },
   {
     slug: "getting-started",
@@ -136,6 +145,14 @@ export const pages = Object.freeze([
     title: "Configuration",
     description:
       "All supported rehearsal.config.mjs settings, grouped by purpose.",
+  },
+  {
+    slug: "sqlite",
+    source: "sqlite.md",
+    title: "SQLite rehearsals",
+    shortTitle: "SQLite",
+    description:
+      "Configure file-backed SQLite rehearsals and review the qualified runtime, privacy and recovery limits.",
   },
   {
     slug: "typescript",

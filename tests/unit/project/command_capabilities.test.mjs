@@ -40,6 +40,27 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 describe("operation requirements are distinct from observations", () => {
+  it("keeps command names unique and scopes configured operations separately from SQLite", async () => {
+    const report = await inspectCommandCapabilities({
+      projectRoot: root,
+      hostOptions: { platform: "darwin" },
+      nodeVersion: "24.0.0",
+    });
+    const commands = report.operations.flatMap((row) => row.commands);
+    expect(new Set(commands).size).toBe(commands.length);
+    for (const row of report.operations.filter(
+      (row) =>
+        row.backend === "container" ||
+        row.requirements.includes("reviewed-project-configuration") ||
+        row.requirements.includes("reviewed-project-configuration-if-present"),
+    ))
+      expect(row.requirements).toContain("postgresql-or-supabase-target");
+    for (const command of ["inspect plan", "inspect insights"])
+      expect(
+        report.operations.find((row) => row.commands.includes(command))
+          .requirements,
+      ).toContain("postgresql-or-supabase-target");
+  });
   it("reports offline requirements without loading executable config or inferring a running service", async () => {
     await writeFile(
       join(root, "rehearsal.config.mjs"),

@@ -7,18 +7,35 @@ import { createCleanProcessEnvironment } from "../../../dist/src/shared/process_
 
 const waitForReady = async ({ childExited, output, url }) => {
   const deadline = Date.now() + 30_000;
+  let attempts = 0;
+  let lastStatus = null;
+  let lastError = "none";
   while (Date.now() < deadline) {
     if (childExited?.()) break;
     try {
+      attempts += 1;
       const response = await fetch(url, { signal: AbortSignal.timeout(500) });
+      lastStatus = response.status;
+      lastError = "none";
       if (response.status === 200 && output().includes("SANDBOX READY")) return;
-    } catch {
-      // The runtime and application are still starting.
+    } catch (error) {
+      const code = error?.cause?.code ?? error?.code;
+      lastError = [
+        "ECONNREFUSED",
+        "ECONNRESET",
+        "ENOTFOUND",
+        "EAI_AGAIN",
+        "ETIMEDOUT",
+      ].includes(code)
+        ? code
+        : error?.name === "TimeoutError"
+          ? "timeout"
+          : "unknown";
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(
-    `Persistent application did not become ready: ${output() || "no output"}`,
+    `Persistent application did not become ready: ${output() || "no output"}; attempts=${attempts}; last HTTP status=${lastStatus ?? "none"}; last error=${lastError}`,
   );
 };
 

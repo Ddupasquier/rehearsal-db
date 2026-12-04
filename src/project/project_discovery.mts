@@ -7,9 +7,10 @@
  */
 
 import { resolve } from "node:path";
-import { inspectContainerEngineOptions } from "../runtime/engine_discovery.mjs";
-import type { ContainerEngineDiscovery } from "../runtime/engine_discovery.mjs";
-import { discoverApplication } from "./project_discovery_application.mjs";
+import { addMigrationToolDiscovery } from "./discovery/project_discovery_migration_tool.mjs";
+import { inspectContainerEngineOptions } from "../runtime/engines/engine_discovery.mjs";
+import type { ContainerEngineDiscovery } from "../runtime/engines/engine_discovery.mjs";
+import { discoverApplication } from "./discovery/project_discovery_application.mjs";
 import type {
   ContainerEngineProbe,
   DecisionDiscoveryItem,
@@ -18,7 +19,7 @@ import type {
   PackageManifest,
   ProjectDiscoveryResult,
   SuggestedDiscoveryItem,
-} from "./project_discovery_contract.mjs";
+} from "./discovery/project_discovery_contract.mjs";
 import {
   PROJECT_DISCOVERY_SCHEMA_VERSION,
   decision,
@@ -26,7 +27,7 @@ import {
   isRecord,
   recordStrings,
   suggested,
-} from "./project_discovery_contract.mjs";
+} from "./discovery/project_discovery_contract.mjs";
 import {
   discoverRootConfigPaths,
   localConfigHints,
@@ -34,9 +35,9 @@ import {
   normalizedProjectName,
   probeContainerEngineWithoutStarting,
   readBoundedProjectFile,
-} from "./project_discovery_metadata.mjs";
+} from "./discovery/project_discovery_metadata.mjs";
 
-export { PROJECT_DISCOVERY_SCHEMA_VERSION } from "./project_discovery_contract.mjs";
+export { PROJECT_DISCOVERY_SCHEMA_VERSION } from "./discovery/project_discovery_contract.mjs";
 export type {
   ContainerEngineProbe,
   DecisionDiscoveryItem,
@@ -47,8 +48,8 @@ export type {
   DiscoveryValue,
   ProjectDiscoveryResult,
   SuggestedDiscoveryItem,
-} from "./project_discovery_contract.mjs";
-export { probeContainerEngineWithoutStarting } from "./project_discovery_metadata.mjs";
+} from "./discovery/project_discovery_contract.mjs";
+export { probeContainerEngineWithoutStarting } from "./discovery/project_discovery_metadata.mjs";
 
 export const discoverProjectProfile = async ({
   projectRoot = process.cwd(),
@@ -95,6 +96,7 @@ export const discoverProjectProfile = async ({
         "db/migrations",
         "migrations",
         "prisma/migrations",
+        "drizzle",
       ].map(async (path) => ({
         path,
         exists: (await metadataKind(root, path)) === "directory",
@@ -239,42 +241,15 @@ export const discoverProjectProfile = async ({
     );
   }
 
-  if (migrationDirectories.length === 1) {
-    suggestions.push(
-      suggested(
-        "database.migrationDirectory",
-        "Migration directory",
-        migrationDirectories[0]!.path,
-        "high",
-        "Review before adding this path to Rehearsal.",
-        [
-          {
-            kind: "file",
-            source: migrationDirectories[0]!.path,
-            detail: "This is the only conventional migration directory found.",
-          },
-        ],
-        hasSupabaseConfig
-          ? "supabase.migrationDirectory"
-          : "postgresql.migrationDirectory",
-      ),
-    );
-  } else if (migrationDirectories.length > 1) {
-    decisions.push(
-      decision(
-        "database.migrationDirectory",
-        "Migration directory",
-        migrationDirectories.map(({ path }) => path),
-        "Which migration directory belongs to this target?",
-        "More than one conventional migration directory was found.",
-        migrationDirectories.map(({ path }) => ({
-          kind: "file",
-          source: path,
-          detail: "Project-local migration directory is present.",
-        })),
-      ),
-    );
-  }
+  await addMigrationToolDiscovery({
+    root,
+    migrationDirectories,
+    dependencies,
+    facts,
+    decisions,
+    suggestions,
+    hasSupabaseConfig,
+  });
 
   const configPaths = await discoverRootConfigPaths(root);
   if (configPaths.length > 0) {
@@ -589,6 +564,9 @@ export const discoverProjectProfile = async ({
       activePath: configPaths[0] ?? null,
       discoveredPaths: configPaths,
       fields: [
+        ...(hasDecision("postgresql.migrationTool")
+          ? [field("postgresql.migrationTool", "decision_required")]
+          : []),
         {
           path: "configuration.path",
           status:

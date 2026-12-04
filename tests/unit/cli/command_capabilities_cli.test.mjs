@@ -22,7 +22,17 @@ beforeAll(async () => {
   );
   await writeFile(
     preload,
-    `import cp from 'node:child_process';import net from 'node:net';import {syncBuiltinESMExports} from 'node:module';Object.defineProperty(process,'platform',{value:'win32'});for(const name of ['spawn','spawnSync','exec','execSync','execFile','execFileSync'])cp[name]=()=>{throw Error('PRIVATE_CHILD_STARTED')};net.connect=net.createConnection=()=>{throw Error('PRIVATE_SOCKET_STARTED')};syncBuiltinESMExports();`,
+    `import cp from 'node:child_process';
+import net from 'node:net';
+import {appendFileSync} from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+for(const stream of [process.stdin,process.stdout,process.stderr]) Object.defineProperty(stream,'isTTY',{value:true});
+Object.defineProperty(process,'platform',{value:'win32'});
+const denied=(name)=>()=>{appendFileSync(${JSON.stringify(join(root, "denied-calls.jsonl"))},name+'\\n',{mode:0o600});throw Error('PRIVATE_OPERATION_STARTED')};
+for(const name of ['spawn','spawnSync','exec','execSync','execFile','execFileSync']) cp[name]=denied('child');
+net.connect=net.createConnection=denied('socket');
+globalThis.fetch=denied('fetch');
+syncBuiltinESMExports();`,
   );
 });
 afterAll(async () => {
@@ -36,7 +46,14 @@ const invoke = (args) =>
       cwd: root,
       encoding: "utf8",
       timeout: 15000,
-      env: createCleanProcessEnvironment(),
+      env: createCleanProcessEnvironment({
+        overrides: {
+          CI: "",
+          CODEX_CI: "",
+          REHEARSAL_UPDATE_CHECK: "on",
+          REHEARSAL_UPDATE_STATE_DIR: join(root, "cache"),
+        },
+      }),
     },
   );
 describe("additive capabilities CLI boundary", () => {
@@ -59,12 +76,14 @@ describe("additive capabilities CLI boundary", () => {
     );
     expect(await readdir(root)).toEqual(before);
   });
-  it("explains the operation requirements in human output without claiming live readiness", () => {
+  it("keeps human terminal metadata network-free and explains requirements without claiming live readiness", async () => {
+    const before = await readdir(root);
     const result = invoke(["inspect", "capabilities"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Requires: supported node");
     expect(result.stdout).toContain("supabase cli only for supabase");
     expect(result.stdout).toContain("Runtime availability was not observed");
+    expect(await readdir(root)).toEqual(before);
   });
   it("reports unsupported Windows receipt proof without opening the supplied path", () => {
     const result = invoke([
@@ -80,17 +99,25 @@ describe("additive capabilities CLI boundary", () => {
     });
     expect(result.stdout + result.stderr).not.toContain("PRIVATE");
   });
-  it.each([
-    ["inspect", "capabilities", "--config=PRIVATE"],
-    ["inspect", "capabilities", "--write"],
-    ["inspect", "capabilities", "--confirm-engine-stop=PRIVATE"],
-    ["inspect", "capabilities", "--receipt=x", "--receipt=y"],
-    ["run", "--receipt=PRIVATE"],
-  ])(
+  it.each(
+    [
+      ["inspect", "capabilities", "--config=PRIVATE"],
+      ["inspect", "capabilities", "--write"],
+      ["inspect", "capabilities", "--confirm-engine-stop=PRIVATE"],
+      ["inspect", "capabilities", "--unknown=PRIVATE"],
+      ["--unknown=PRIVATE", "inspect", "capabilities"],
+      ["inspect", "capabilities", "--receipt=x", "--receipt=y"],
+      ["run", "--receipt=PRIVATE"],
+    ].map((args) => [args]),
+  )(
     "rejects inappropriate options without echoing private input %#",
     (args) => {
       const result = invoke([...args, "--json"]);
-      expect(result.status).not.toBe(0);
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stdout).error).toMatchObject({
+        category: "configuration_invalid",
+        code: "CONFIGURATION_INVALID",
+      });
       expect(result.stdout + result.stderr).not.toContain("PRIVATE");
     },
   );
