@@ -94,7 +94,7 @@ does not require resetting data, replacing a baseline or deleting keys. For the 
 release:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.5.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.6.0
 npx --no-install rehearsal --version
 npx --no-install rehearsal doctor
 ```
