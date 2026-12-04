@@ -7,12 +7,13 @@ The MIT CLI and all included free Starter features stay free.
 
 ## Read the status, not a promise
 
-| Status       | What it means                                                                                   |
-| ------------ | ----------------------------------------------------------------------------------------------- |
-| **Queued**   | A defined enhancement has implementation work or a draft ready to continue; it is not released. |
-| **Planned**  | A product direction or integration is intended, with design or verification still ahead.        |
-| **Paused**   | Work is preserved but is not in active delivery.                                                |
-| **Research** | Feasibility and a support contract must be established before a product commitment.             |
+| Status        | What it means                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| **Queued**    | A defined enhancement has implementation work or a draft ready to continue; it is not released. |
+| **Candidate** | Implemented and undergoing release verification; it is not yet a published release.             |
+| **Planned**   | A product direction or integration is intended, with design or verification still ahead.        |
+| **Paused**    | Work is preserved but is not in active delivery.                                                |
+| **Research**  | Feasibility and a support contract must be established before a product commitment.             |
 
 These are availability labels, not delivery dates. Release notes and the capability
 catalog are updated when a feature actually ships. The linked discussions and pull
@@ -22,21 +23,21 @@ requests provide detail; a passing build or an open pull request is not a releas
 
 The current focus is reliable onboarding and feedback from early users. Prisma Migrate 7
 and the separate Prisma 8 RC profile are [released capabilities](capabilities.md).
-New feature expansion is paused while developers try existing workflows; bug fixes and
-setup improvements continue.
+The offline-review update below is being qualified. Other new feature expansion is
+paused while developers try existing workflows; bug fixes and setup improvements continue.
 
 Longer-term priorities are reliability, database targets, broader container support,
 then further ORM integrations. The statuses below describe availability, not a schedule.
 
-| Intended outcome                                                   | Status      | Follow the work                                                                                                                                     |
-| ------------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Keep useful editor review when runtime readiness is missing**    | **Queued**  | [Core capabilities](https://github.com/Ddupasquier/rehearsal-db/pull/221), [editor review](https://github.com/Ddupasquier/rehearsal-vscode/pull/29) |
-| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                                                   |
-| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                                                   |
-| **Support Knex's native JavaScript migration workflow safely**     | **Paused**  | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                             |
-| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                             |
-| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                                                 |
-| **Offer optional Pro editor workflows**                            | **Planned** | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md)                            |
+| Intended outcome                                                   | Status        | Follow the work                                                                                                                                         |
+| ------------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Keep useful editor review when runtime readiness is missing**    | **Candidate** | [Core 2.6 capabilities](https://github.com/Ddupasquier/rehearsal-db/pull/221), [editor review](https://github.com/Ddupasquier/rehearsal-vscode/pull/29) |
+| **Rehearse MongoDB projects**                                      | **Planned**   | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                                                       |
+| **Use more local container engines**                               | **Planned**   | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                                                       |
+| **Support Knex's native JavaScript migration workflow safely**     | **Paused**    | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                                 |
+| **Understand Django, Alembic and Rails / Active Record histories** | **Planned**   | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                                                 |
+| **Run demanding rehearsals away from your laptop**                 | **Planned**   | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                                                     |
+| **Offer optional Pro editor workflows**                            | **Planned**   | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md)                                |
 
 Use [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
 for supported environments and [Troubleshooting](troubleshooting.md) for known problems.

@@ -231,7 +231,9 @@ and Storage contents, volumes, images, baselines, and the shared engine.
 
 ### Command capabilities and recorded receipts
 
-Builds advertising `rehearsalContracts.commandCapabilities: 1` provide:
+Core 2.6+ builds advertising `rehearsalContracts.commandCapabilities: 1` provide
+the following query. Check [published availability](capabilities.md#published-release-snapshot)
+before updating; a development build is not an npm release.
 
 ```bash
 npx --no-install rehearsal inspect capabilities --json

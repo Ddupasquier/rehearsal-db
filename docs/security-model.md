@@ -68,7 +68,8 @@ Guide reminders require explicit consent. From Core 2.5.0, ordinary human-termin
 commands also make
 a best-effort public release check with a 750 ms network deadline, respecting disabled
 reminders and skipped releases without writing preferences or installing anything.
-JSON, CI, pipes, help/version and shutdown commands do not check. The owner-private
+JSON, CI, pipes, help/version and shutdown commands do not check. The Core 2.6
+capability query is also network-free. The owner-private
 `~/.cache/rehearsal/updates-v1.json` stores only bounded preference timestamps and a skipped
 public version, never project data. Disable reminders in the guide or set
 `REHEARSAL_UPDATE_CHECK=off`; network/cache failures never block local recovery.

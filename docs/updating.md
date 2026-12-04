@@ -9,6 +9,13 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.6.0 candidate
+
+The 2.6.0 candidate adds [command requirements and recorded receipt inspection](commands.md#command-capabilities-and-recorded-receipts)
+without needing a running engine. It changes no existing configuration or baseline
+format and grants no additional runtime or platform support. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ## Is my environment supported?
 
 Check [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
@@ -57,7 +64,8 @@ From Core 2.5.0, ordinary interactive commands also make a brief release check a
 notices with release links. Verified compatible npm installations get an exact update
 command; other installations link to manual guidance. These checks respect disabled
 reminders and skipped releases and never install anything. JSON, CI, pipes, help/version
-and shutdown commands never check. Offline checks do not block local work. Finish
+and shutdown commands never check; the Core 2.6 capability query also stays network-free.
+Unavailable update metadata does not block local work. Finish
 active commands before updating; the guide exits before you install.
 
 ### Moving from core 1.x to 2.0
