@@ -11,7 +11,7 @@ Core and Starter have independent versions and distribution channels. Each entry
 | Component            | Version   | Official distribution and notes                                                                                                                                                   |
 | -------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Core CLI             | **2.6.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.6.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.6.0)                               |
-| Free VS Code Starter | **1.0.0** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.0.0) |
+| Free VS Code Starter | **1.1.0** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.1.0) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
 commercial development without an account, card or trial. See [Updates](updating.md)
@@ -77,17 +77,17 @@ from normal rehearsals; it is not a hosted service or customer-data upload path.
 
 Starter uses the project's Core package for execution and safety decisions.
 
-| Capability              | What is included                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Project guidance        | Dashboard, sidebar, readiness, setup help and exact command previews                                                     |
-| Migration review        | Search, filters, ordering, dependencies, remembered selections and approval digests; separate Prisma 8 graph/hash review |
-| Sandbox work            | Rehearsals, migration without reset, verification, local app links and lifecycle actions                                 |
-| Baseline evidence       | Integrity, counts, privacy/Storage summaries, optional shape comparisons and redacted report export                      |
-| Recovery                | Failure explanations, supported input navigation, progress, cancellation and local activity                              |
-| Resources               | Search/filter/sort, paged inventory, protection settings, cleanup previews and qualified VM shutdown                     |
-| Configuration           | Validated forms, exact diffs, concurrent-edit protection, display profiles and local authentication review               |
-| Updates and preferences | Version notices and release/update links, reviewed commands, independent consent and recovery guidance                   |
-| SQLite                  | Target-aware readiness, file enable/pause controls and exact Core file operations                                        |
+| Capability              | What is included                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project guidance        | Dashboard, sidebar, setup help and qualified PostgreSQL/Supabase inspection when the engine is unavailable, using a compatible Core package. |
+| Migration review        | Search, filters, ordering, dependencies, remembered selections and approval digests; separate Prisma 8 graph/hash review                     |
+| Sandbox work            | Rehearsals, migration without reset, verification, local app links and lifecycle actions                                                     |
+| Baseline evidence       | Integrity, counts, privacy/Storage summaries, optional shape comparisons and redacted report export                                          |
+| Recovery                | Failure explanations, supported input navigation, progress, cancellation and local activity                                                  |
+| Resources               | Search/filter/sort, paged inventory, protection settings, cleanup previews and qualified VM shutdown                                         |
+| Configuration           | Validated forms, exact diffs, concurrent-edit protection, display profiles and local authentication review                                   |
+| Updates and preferences | Version notices and release/update links, reviewed commands, independent consent and recovery guidance                                       |
+| SQLite                  | Target-aware readiness, file enable/pause controls and exact Core file operations                                                            |
 
 [Install Starter](vscode.md); use the
 [extension guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)
