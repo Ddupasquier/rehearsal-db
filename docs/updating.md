@@ -9,9 +9,9 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
-### Core 2.6.0 candidate
+### Core 2.6.0
 
-The 2.6.0 candidate adds [command requirements and recorded receipt inspection](commands.md#command-capabilities-and-recorded-receipts)
+Core 2.6.0 adds [command requirements and recorded receipt inspection](commands.md#command-capabilities-and-recorded-receipts)
 without needing a running engine. It changes no existing configuration or baseline
 format and grants no additional runtime or platform support. Check the
 [published snapshot](capabilities.md#published-release-snapshot) before installing.
@@ -43,11 +43,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.5.0
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.6.0
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.5.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.6.0
 npx --no-install rehearsal --version
 ```
 

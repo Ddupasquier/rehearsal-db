@@ -6,11 +6,11 @@ or [VS Code Starter](vscode.md).
 
 ## Published release snapshot
 
-Verified December 3, 2026. Core and Starter have independent versions and distribution channels.
+Core and Starter have independent versions and distribution channels. Each entry is verified in its own channel.
 
 | Component            | Version   | Official distribution and notes                                                                                                                                                   |
 | -------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.5.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.5.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.5.0)                               |
+| Core CLI             | **2.6.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.6.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.6.0)                               |
 | Free VS Code Starter | **1.0.0** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.0.0) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
@@ -33,6 +33,7 @@ and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma
 | Capability                    | What is included                                                                                                                                                                             |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Project setup                 | Guided discovery, Doctor, safe scaffolding, custom paths and [typed configuration](configuration.md)                                                                                         |
+| Command inspection            | Configuration-independent [command requirements and recorded receipts](commands.md#command-capabilities-and-recorded-receipts); runtime state remains unknown.                               |
 | Verified starting copies      | Immutable generations, checksums, history checks, inspection and refresh; see [Baselines](baselines.md)                                                                                      |
 | Privacy transformations       | Stable pseudonyms, replacement, exclusion, date shifting and structured-data rules; see [Sanitization](sanitization.md)                                                                      |
 | Production-shaped preparation | Separately approved restricted readers, extraction and access retirement; see [source boundaries](production-source.md)                                                                      |

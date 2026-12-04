@@ -37,7 +37,7 @@ exact migrations you approve, and runs your application's own proof.
   histories. Prisma 8 uses a separate compiled-graph workflow; see its
   [supported profile and limits](docs/configuration.md#native-prisma-8-migrations).
 - Run your application tests, HTTP checks and hands-on sandbox sessions.
-- Inspect migration risks, runtime resources and recovery evidence.
+- Inspect [command requirements](docs/commands.md#command-capabilities-and-recorded-receipts), migration risks and local resources.
 - Use the CLI or a [free VS Code workbench](docs/vscode.md).
 
 The [capability catalog](docs/capabilities.md) records released versions, available
