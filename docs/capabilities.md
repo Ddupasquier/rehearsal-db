@@ -8,10 +8,10 @@ or [VS Code Starter](vscode.md).
 
 Verified December 3, 2026. Core and Starter have independent versions and distribution channels.
 
-| Component            | Version    | Official distribution and notes                                                                                                                                                    |
-| -------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.4.1**  | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.4.1) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.4.1)                                |
-| Free VS Code Starter | **0.1.32** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.32) |
+| Component            | Version   | Official distribution and notes                                                                                                                                                   |
+| -------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core CLI             | **2.5.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.5.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.5.0)                               |
+| Free VS Code Starter | **1.0.0** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.0.0) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
 commercial development without an account, card or trial. See [Updates](updating.md)
@@ -66,7 +66,7 @@ command determines which application behavior is exercised.
 | Concurrent work              | Cooperative leases, optional measured-capacity admission and reviewed dead-holder recovery; see [capacity settings](configuration.md#measured-capacity-admission)    |
 | Restore preparation          | Optional verified COPY-encoding cache and [baseline-size inspection](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing)                              |
 | Recovery and automation      | Cancellation, retained failure state, redacted support reports, versioned JSON, exit codes and [ESM/TypeScript APIs](typescript.md); see [commands](commands.md)     |
-| Release checks               | Opt-in CLI-guide checks and reminders; see [Updates](updating.md)                                                                                                    |
+| Release checks               | Interactive CLI notices, opt-in guide checks and official update links; see [Updates](updating.md)                                                                   |
 
 An experimental **synthetic-only local managed-protocol prototype** is also included.
 Its [limited interface](commands.md#synthetic-managed-protocol-prototype) is separate
@@ -85,7 +85,7 @@ Starter uses the project's Core package for execution and safety decisions.
 | Recovery                | Failure explanations, supported input navigation, progress, cancellation and local activity                              |
 | Resources               | Search/filter/sort, paged inventory, protection settings, cleanup previews and qualified VM shutdown                     |
 | Configuration           | Validated forms, exact diffs, concurrent-edit protection, display profiles and local authentication review               |
-| Updates and preferences | Reviewed package-manager commands, separate Core/extension versions, independent update consent and recovery guidance    |
+| Updates and preferences | Version notices and release/update links, reviewed commands, independent consent and recovery guidance                   |
 | SQLite                  | Target-aware readiness, file enable/pause controls and exact Core file operations                                        |
 
 [Install Starter](vscode.md); use the
