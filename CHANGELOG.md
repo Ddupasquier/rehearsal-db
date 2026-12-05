@@ -11,6 +11,14 @@ a Changelog, and published versions follow Semantic Versioning.
   operation activity history, and is passed to Rehearsal's child processes. Without
   it, these files stay in the OS temporary directory as before.
 
+### Fixed
+
+- SQLite migrations that rename a table, including the usual rebuild-then-rename
+  pattern, no longer fail with a migration verification error. Rehearsal allows only
+  the temporary-catalog reads and updates SQLite makes internally during a rename;
+  temporary objects, attached databases, PRAGMAs and schema-catalog writes stay
+  refused.
+
 ## [2.6.0] - 2026-12-04
 
 ### Added

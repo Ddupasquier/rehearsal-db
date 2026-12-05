@@ -176,6 +176,121 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
     ).toBe(false);
     expect(await verify(f.destinationDatabase)).toMatchObject({ rowCount: 5 });
   });
+  it("renames an ordinary table and preserves references, rows and native history", async () => {
+    const f = await fixture(
+      "PRAGMA foreign_keys=ON; CREATE TABLE items(id INTEGER PRIMARY KEY,value TEXT); CREATE TABLE children(id INTEGER PRIMARY KEY,item_id INTEGER REFERENCES items(id)); INSERT INTO items VALUES(1,'kept'); INSERT INTO children VALUES(2,1); CREATE INDEX item_value ON items(value);",
+      true,
+    );
+    const change = migration("ALTER TABLE items RENAME TO renamed_items;");
+    const result = await runSqliteWorkerJob({
+      operation: "migrate",
+      expectedHistory: [],
+      databasePath: f.databasePath,
+      maximumBytes: max,
+      migrations: [change],
+    });
+    expect(result.rowCount).toBe(2);
+    expect(result.history).toEqual([
+      { filename: change.filename, sha256: change.sha256 },
+    ]);
+    const db = new DatabaseSync(f.databasePath);
+    try {
+      expect(
+        db.prepare("SELECT value FROM renamed_items WHERE id=1").get().value,
+      ).toBe("kept");
+      expect(db.prepare("PRAGMA foreign_key_list(children)").get().table).toBe(
+        "renamed_items",
+      );
+      expect(
+        db
+          .prepare("SELECT tbl_name FROM sqlite_schema WHERE name='item_value'")
+          .get().tbl_name,
+      ).toBe("renamed_items");
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+  it("finishes an ordinary table rebuild with reviewed backfill and rename", async () => {
+    const f = await fixture(
+      "CREATE TABLE items(id INTEGER PRIMARY KEY,value TEXT); INSERT INTO items VALUES(1,NULL);",
+      true,
+    );
+    const change = migration(
+      "UPDATE items SET value='backfilled' WHERE value IS NULL; CREATE TABLE items_next(id INTEGER PRIMARY KEY,value TEXT NOT NULL); INSERT INTO items_next SELECT * FROM items; DROP TABLE items; ALTER TABLE items_next RENAME TO items;",
+    );
+    const result = await runSqliteWorkerJob({
+      operation: "migrate",
+      expectedHistory: [],
+      databasePath: f.databasePath,
+      maximumBytes: max,
+      migrations: [change],
+    });
+    expect(result.rowCount).toBe(1);
+    expect(result.history).toEqual([
+      { filename: change.filename, sha256: change.sha256 },
+    ]);
+    const db = new DatabaseSync(f.databasePath);
+    try {
+      expect(db.prepare("SELECT value FROM items WHERE id=1").get().value).toBe(
+        "backfilled",
+      );
+      expect(() => db.exec("INSERT INTO items VALUES(2,NULL);")).toThrow(
+        /NOT NULL/,
+      );
+    } finally {
+      db.close();
+    }
+  });
+  it.each([
+    "CREATE TEMP TABLE forbidden(value TEXT);",
+    "CREATE TABLE temp.forbidden(value TEXT);",
+    "CREATE TEMP VIEW forbidden AS SELECT * FROM renamed_items;",
+    "SELECT value FROM temp.renamed_items;",
+    "ATTACH DATABASE ':memory:' AS other;",
+    "PRAGMA writable_schema=ON;",
+    "UPDATE temp.sqlite_master SET sql='corrupt';",
+    "UPDATE temp.sqlite_schema SET tbl_name='corrupt';",
+    "DELETE FROM temp.sqlite_master;",
+    "INSERT INTO temp.sqlite_master(type,name,tbl_name,rootpage,sql) VALUES('table','bad','bad',0,'CREATE TABLE bad(x)');",
+    "DELETE FROM _rehearsal_sqlite_history;",
+    "ALTER TABLE _rehearsal_sqlite_history RENAME TO stolen_history;",
+    "CREATE TRIGGER evil AFTER INSERT ON renamed_items BEGIN DELETE FROM _rehearsal_sqlite_history; END;",
+  ])(
+    "keeps unsafe capabilities refused after an ordinary rename %#",
+    async (sql) => {
+      const f = await fixture(undefined, true);
+      await expect(
+        runSqliteWorkerJob({
+          operation: "migrate",
+          expectedHistory: [],
+          databasePath: f.databasePath,
+          maximumBytes: max,
+          migrations: [
+            migration(`ALTER TABLE items RENAME TO renamed_items; ${sql}`),
+          ],
+        }),
+      ).rejects.toThrow(/withheld/);
+      const after = await verify(f.databasePath);
+      expect(after.rowCount).toBe(1);
+      expect(after.history).toEqual([]);
+      const db = new DatabaseSync(f.databasePath);
+      try {
+        expect(
+          db.prepare("SELECT value FROM items WHERE id=1").get().value,
+        ).toBe("PRIVATE_SQLITE_CANARY");
+        expect(
+          db
+            .prepare(
+              "SELECT name FROM sqlite_schema WHERE name='renamed_items'",
+            )
+            .get(),
+        ).toBeUndefined();
+      } finally {
+        db.close();
+      }
+    },
+  );
   it.each([
     [41, 1196444487],
     [-12, 2147483647],
