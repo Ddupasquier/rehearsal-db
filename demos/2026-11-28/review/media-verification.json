@@ -1,0 +1,83 @@
+{
+  "method": "Full ffmpeg decode of both exported audio/video streams; ffprobe format checks; post-AAC loudness and peak analysis",
+  "results": [
+    {
+      "file": "Rehearsal_Demo_Landscape.mp4",
+      "sha256": "ceed2d21e1d4a04f5574b5cd103306b89bf4a1ba737175ade7299226cd1d3b91",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1920,
+            "height": 1080,
+            "r_frame_rate": "24/1",
+            "duration": "60.000000"
+          },
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "sample_rate": "48000",
+            "channels": 2,
+            "r_frame_rate": "0/0",
+            "duration": "60.000000"
+          }
+        ],
+        "format": {
+          "duration": "60.000000",
+          "size": "2395299"
+        }
+      },
+      "full_decode_exit_code": 0,
+      "decode_errors": [],
+      "audio": {
+        "integrated_lufs": -23.01,
+        "true_peak_dbtp": -9.57,
+        "loudness_range_lu": 1.8
+      }
+    },
+    {
+      "file": "Rehearsal_Demo_Portrait.mp4",
+      "sha256": "b4014a9a24a3282790ed089bca7b6ebb44c2bcf67173e08937e550f2795c505f",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1080,
+            "height": 1350,
+            "r_frame_rate": "24/1",
+            "duration": "60.000000"
+          },
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "sample_rate": "48000",
+            "channels": 2,
+            "r_frame_rate": "0/0",
+            "duration": "60.000000"
+          }
+        ],
+        "format": {
+          "duration": "60.000000",
+          "size": "2226829"
+        }
+      },
+      "full_decode_exit_code": 0,
+      "decode_errors": [],
+      "audio": {
+        "integrated_lufs": -23.01,
+        "true_peak_dbtp": -9.57,
+        "loudness_range_lu": 1.8
+      }
+    }
+  ]
+}

@@ -1,0 +1,683 @@
+{
+  "sourceRun": "https://github.com/Ddupasquier/rehearsal-db/actions/runs/46178361851",
+  "headSha": "27d17d58e8bc823cc4d33c762b2c10e9fc785a47",
+  "kind": "supabase",
+  "results": [
+    {
+      "status": "passed",
+      "fixture": "rehearsal-project",
+      "installedPackage": "@rehearsal-db/core@2.3.1",
+      "artifactSha256": "2bb72c4d15ce088670137aafa5e60f7ef2672b5770823911c184f277c5821cf3",
+      "artifactSource": "packed",
+      "validCandidate": "20260101000100_add_widget_description.sql",
+      "invalidCandidate": "20260101000200_invalid_candidate.sql",
+      "migrationFailureRecovery": {
+        "sqlStates": ["42601", "23502"],
+        "retainedFailures": 2
+      },
+      "migrationImpact": {
+        "status": "passed",
+        "provider": "supabase",
+        "counts": ["2", "4", "2", "2", "5", "6", "6"],
+        "editedCounts": ["1", "5", "2", "2", "5", "6", "6"],
+        "rlsUnknown": true,
+        "restrictedPostgresCannotSetDiskLimit": true,
+        "staleConsentRefused": true,
+        "inputsRowsLedgerAndRuntimePreserved": true,
+        "publicActivity": {
+          "schemaVersion": 1,
+          "rehearsalVersion": "2.3.1",
+          "command": "activity",
+          "status": "success",
+          "startedAt": "2026-11-28T18:57:24.761Z",
+          "durationMs": 3.77,
+          "warnings": [],
+          "data": {
+            "schemaVersion": 1,
+            "state": "idle",
+            "operation": null,
+            "recent": [
+              {
+                "kind": "setup",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "12f88b6d87ae82165dfa819c6df2e9f6add284b1a71ab64d2e52b5e0e4f87baa",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:54:56.138Z",
+                  "updatedAt": "2026-11-28T18:54:56.607Z",
+                  "elapsedMilliseconds": 469,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:56.149Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:56.607Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "baseline prepare",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "f0575fe0c6758592da9f352bbe703c281ced739775ab072b2b2b1a4c389662b9",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:54:57.988Z",
+                  "updatedAt": "2026-11-28T18:54:58.019Z",
+                  "elapsedMilliseconds": 31,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:57.999Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:58.019Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "baseline create",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "3b924575bccd532ce0936bbec84110c7f1c5a6fd842c073cb45adc5e0823cc5e",
+                  "state": "failed",
+                  "startedAt": "2026-11-28T18:54:58.145Z",
+                  "updatedAt": "2026-11-28T18:54:58.168Z",
+                  "elapsedMilliseconds": 23,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:58.155Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.failed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:58.168Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "baseline create",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "8ebe0726e29229584fba7f3eb5712b4d38a56ea285cee709c4d45cb73e1854de",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:54:58.293Z",
+                  "updatedAt": "2026-11-28T18:54:58.323Z",
+                  "elapsedMilliseconds": 31,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:58.304Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:58.323Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "reset",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "5cd891c37e22bfb7901a61e0435c7bde7d42aab53a191cca7915d8b932af4ed1",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:54:59.367Z",
+                  "updatedAt": "2026-11-28T18:55:48.690Z",
+                  "elapsedMilliseconds": 49323,
+                  "currentStage": null,
+                  "completedStages": [
+                    {
+                      "id": 1,
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:54:59.419Z",
+                      "endedAt": "2026-11-28T18:55:48.687Z",
+                      "durationMilliseconds": 49268
+                    }
+                  ],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:54:59.378Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "stage.started",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:54:59.419Z"
+                    },
+                    {
+                      "sequence": 3,
+                      "code": "stage.completed",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:55:48.687Z"
+                    },
+                    {
+                      "sequence": 4,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:55:48.690Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "reset",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "c9f8638cceca461454bd05f4fc77c36fbfa4f81182eb21225bb7f447798a325d",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:55:50.400Z",
+                  "updatedAt": "2026-11-28T18:56:17.971Z",
+                  "elapsedMilliseconds": 27571,
+                  "currentStage": null,
+                  "completedStages": [
+                    {
+                      "id": 1,
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:55:50.453Z",
+                      "endedAt": "2026-11-28T18:56:17.967Z",
+                      "durationMilliseconds": 27515
+                    }
+                  ],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:55:50.411Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "stage.started",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:55:50.453Z"
+                    },
+                    {
+                      "sequence": 3,
+                      "code": "stage.completed",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:17.967Z"
+                    },
+                    {
+                      "sequence": 4,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:56:17.971Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "run",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "269f069af617df5c03cab20348ddd1b05b015569bdaf9953f24443b400cb06eb",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:56:21.815Z",
+                  "updatedAt": "2026-11-28T18:56:56.831Z",
+                  "elapsedMilliseconds": 35016,
+                  "currentStage": null,
+                  "completedStages": [
+                    {
+                      "id": 1,
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:56:21.871Z",
+                      "endedAt": "2026-11-28T18:56:55.060Z",
+                      "durationMilliseconds": 33189
+                    },
+                    {
+                      "id": 2,
+                      "phase": "application-start",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:56:55.062Z",
+                      "endedAt": "2026-11-28T18:56:55.301Z",
+                      "durationMilliseconds": 239
+                    },
+                    {
+                      "id": 3,
+                      "phase": "application-proof",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:56:55.303Z",
+                      "endedAt": "2026-11-28T18:56:55.436Z",
+                      "durationMilliseconds": 132
+                    },
+                    {
+                      "id": 4,
+                      "phase": "cleanup",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:56:55.437Z",
+                      "endedAt": "2026-11-28T18:56:55.463Z",
+                      "durationMilliseconds": 26
+                    },
+                    {
+                      "id": 5,
+                      "phase": "cleanup",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:56:55.494Z",
+                      "endedAt": "2026-11-28T18:56:56.829Z",
+                      "durationMilliseconds": 1335
+                    }
+                  ],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:56:21.826Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "stage.started",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:21.871Z"
+                    },
+                    {
+                      "sequence": 3,
+                      "code": "stage.completed",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.060Z"
+                    },
+                    {
+                      "sequence": 4,
+                      "code": "stage.started",
+                      "phase": "application-start",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.062Z"
+                    },
+                    {
+                      "sequence": 5,
+                      "code": "stage.completed",
+                      "phase": "application-start",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.301Z"
+                    },
+                    {
+                      "sequence": 6,
+                      "code": "stage.started",
+                      "phase": "application-proof",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.304Z"
+                    },
+                    {
+                      "sequence": 7,
+                      "code": "stage.completed",
+                      "phase": "application-proof",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.436Z"
+                    },
+                    {
+                      "sequence": 8,
+                      "code": "stage.started",
+                      "phase": "cleanup",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.437Z"
+                    },
+                    {
+                      "sequence": 9,
+                      "code": "stage.completed",
+                      "phase": "cleanup",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.463Z"
+                    },
+                    {
+                      "sequence": 10,
+                      "code": "stage.started",
+                      "phase": "cleanup",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:55.494Z"
+                    },
+                    {
+                      "sequence": 11,
+                      "code": "stage.completed",
+                      "phase": "cleanup",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:56.829Z"
+                    },
+                    {
+                      "sequence": 12,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:56:56.831Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "start",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "bfea02b647765f9d3691638561e35f5d16d7e739b234cd06dac94488bb400041",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:56:56.983Z",
+                  "updatedAt": "2026-11-28T18:57:21.386Z",
+                  "elapsedMilliseconds": 24403,
+                  "currentStage": null,
+                  "completedStages": [
+                    {
+                      "id": 1,
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "state": "completed",
+                      "startedAt": "2026-11-28T18:56:57.038Z",
+                      "endedAt": "2026-11-28T18:57:21.384Z",
+                      "durationMilliseconds": 24346
+                    }
+                  ],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:56:56.994Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "stage.started",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:56:57.038Z"
+                    },
+                    {
+                      "sequence": 3,
+                      "code": "stage.completed",
+                      "phase": "runtime-lifecycle",
+                      "target": "primary",
+                      "at": "2026-11-28T18:57:21.384Z"
+                    },
+                    {
+                      "sequence": 4,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:21.386Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "measure impact",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "b9b103be403794db34c8a7efeb35e39b6bc014d46f8328f0d3a291e0da21d517",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:57:22.125Z",
+                  "updatedAt": "2026-11-28T18:57:22.633Z",
+                  "elapsedMilliseconds": 508,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:22.136Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:22.633Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "measure impact",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "edec86722e3f1a4654545114643aa3a852f8558b5860b4dad33878e409b862e9",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:57:22.921Z",
+                  "updatedAt": "2026-11-28T18:57:23.411Z",
+                  "elapsedMilliseconds": 489,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:22.933Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:23.411Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "measure impact",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "bcd37d5d13f8b997db42f5454217c407ad7b776497f3084440f380588e97693f",
+                  "state": "completed",
+                  "startedAt": "2026-11-28T18:57:23.657Z",
+                  "updatedAt": "2026-11-28T18:57:24.149Z",
+                  "elapsedMilliseconds": 492,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:23.668Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.completed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:24.149Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              },
+              {
+                "kind": "measure impact",
+                "rehearsalVersion": "2.3.1",
+                "progress": {
+                  "schemaVersion": 1,
+                  "operationId": "473229e9a9ecdd3793e4e3f4b3a03e11763a0d9f16548d04547908e0c274a28b",
+                  "state": "failed",
+                  "startedAt": "2026-11-28T18:57:24.334Z",
+                  "updatedAt": "2026-11-28T18:57:24.369Z",
+                  "elapsedMilliseconds": 35,
+                  "currentStage": null,
+                  "completedStages": [],
+                  "events": [
+                    {
+                      "sequence": 1,
+                      "code": "operation.started",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:24.345Z"
+                    },
+                    {
+                      "sequence": 2,
+                      "code": "operation.failed",
+                      "phase": null,
+                      "target": null,
+                      "at": "2026-11-28T18:57:24.369Z"
+                    }
+                  ],
+                  "truncated": {
+                    "stages": false,
+                    "events": false
+                  }
+                }
+              }
+            ],
+            "recentFailures": []
+          }
+        }
+      },
+      "commandsProven": [
+        "setup",
+        "init",
+        "support",
+        "baseline prepare",
+        "baseline create",
+        "alternate config isolation",
+        "declarative local OAuth provider",
+        "schema prerequisite ordering",
+        "doctor",
+        "explain",
+        "run --dry-run",
+        "candidates",
+        "inspect baseline",
+        "inspect migrations",
+        "status",
+        "run",
+        "default run stops owned containers and preserves volumes",
+        "start resumes before independent SQL proof",
+        "bounded Supabase current-sandbox impact and refusal controls",
+        "recursive Supabase Storage inventory",
+        "guided identity connection with physical Storage transfer",
+        "verify",
+        "migrate",
+        "prompt Supabase mutation cancellation",
+        "reset",
+        "stop",
+        "start",
+        "cleanup",
+        "discard",
+        "native Supabase syntax and existing-row constraint diagnosis",
+        "persisted strict migration explanations",
+        "reviewed migration corrections and preservation"
+      ],
+      "timings": {
+        "baselineAndPlanMs": 80293,
+        "validCliRunAndProofMs": 109115,
+        "resetAndStopMs": 56658,
+        "migrationFailureRecoveryMs": 188675
+      }
+    }
+  ]
+}
