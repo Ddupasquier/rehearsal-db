@@ -21,6 +21,7 @@ const SAFE_SYSTEM_ENVIRONMENT_KEYS = Object.freeze([
   "TMPDIR",
   "TEMP",
   "USER",
+  "REHEARSAL_USER_STATE_DIRECTORY",
 ]);
 
 // Windows resolves environment names case-insensitively. Keep only infrastructure

@@ -9,7 +9,6 @@ import {
 } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import {
   parseMigrationFailureDiagnostic,
   type MigrationFailureDiagnostic,
@@ -20,8 +19,10 @@ import {
   type OperationProgressSnapshot,
   type RecentOperationProgress,
 } from "./operation_progress_contract.mjs";
+import { rehearsalCoordinationDirectory } from "./development_storage.mjs";
 
-const HISTORY_ROOT = join(tmpdir(), "rehearsal-db-operation-activity");
+const historyRoot = () =>
+  rehearsalCoordinationDirectory("rehearsal-db-operation-activity");
 const MAX_PROGRESS_BYTES = 32 * 1024;
 const MAX_HISTORY_BYTES = 1024 * 1024;
 interface StoredOperationProgress extends RecentOperationProgress {
@@ -174,8 +175,9 @@ export const readOwnedOperationProgress = async (
   (await readOwnedOperationProgressRecord(input))?.progress ?? null;
 
 const assertHistoryRoot = async (): Promise<void> => {
-  await mkdir(HISTORY_ROOT, { recursive: true, mode: 0o700 });
-  const details = await lstat(HISTORY_ROOT);
+  const root = historyRoot();
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const details = await lstat(root);
   if (
     !details.isDirectory() ||
     details.isSymbolicLink() ||
@@ -194,7 +196,7 @@ const readStoredOperationProgress = async ({
 }): Promise<readonly StoredOperationProgress[] | null> => {
   requireProjectHash(projectHash);
   try {
-    const root = await lstat(HISTORY_ROOT);
+    const root = await lstat(historyRoot());
     if (
       !root.isDirectory() ||
       root.isSymbolicLink() ||
@@ -203,7 +205,7 @@ const readStoredOperationProgress = async ({
     )
       return null;
     const value = (await readPrivateJson(
-      join(HISTORY_ROOT, `${projectHash}.json`),
+      join(historyRoot(), `${projectHash}.json`),
       MAX_HISTORY_BYTES,
     )) as Record<string, unknown>;
     if (
@@ -352,7 +354,7 @@ export const archiveOperationProgress = async ({
     entry,
   ].slice(-MAX_RECENT_OPERATION_PROGRESS);
   await writePrivateJson(
-    join(HISTORY_ROOT, `${projectHash}.json`),
+    join(historyRoot(), `${projectHash}.json`),
     { schemaVersion: 1, projectHash, recent },
     MAX_HISTORY_BYTES,
   );
