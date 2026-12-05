@@ -14,28 +14,28 @@ use `npx`, so a global install is not required.
 ## Guided mode
 
 ```bash
-npx rehearsal
+npx @rehearsal-db/core
 ```
 
 The guide reads the current project state and recommends the next useful action. It stays
 open after each action. Press `Ctrl+Z` at a prompt to exit the entire session.
 
-Use `npx rehearsal guide` for the same screen or add `--plain` to use numbered menus
+Use `npx @rehearsal-db/core guide` for the same screen or add `--plain` to use numbered menus
 without decorative terminal styling. When input or output is not an interactive terminal,
-bare `npx rehearsal` prints help instead of waiting for input.
+`npx @rehearsal-db/core` without a command prints help instead of waiting for input.
 
 ## Setup and baseline
 
-| Command                                                           | What it does                                           |
-| ----------------------------------------------------------------- | ------------------------------------------------------ |
-| `npx rehearsal setup --target=supabase`                           | Preview Supabase setup files.                          |
-| `npx rehearsal setup --target=postgresql`                         | Preview PostgreSQL setup files.                        |
-| Add `--write` to either setup command                             | Create the previewed files without overwriting.        |
-| `npx rehearsal init`                                              | Preview the current config template without writing.   |
-| `npx rehearsal init --write`                                      | Create only `rehearsal.config.mjs`.                    |
-| `npx rehearsal baseline prepare --records=<path> --ledger=<path>` | Preview a sanitization-policy draft.                   |
-| Add `--write` to `baseline prepare`                               | Write the draft for human review.                      |
-| `npx rehearsal baseline create --records=<path> --ledger=<path>`  | Create and activate a baseline from safe local inputs. |
+| Command                                                                    | What it does                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `npx @rehearsal-db/core setup --target=supabase`                           | Preview Supabase setup files.                          |
+| `npx @rehearsal-db/core setup --target=postgresql`                         | Preview PostgreSQL setup files.                        |
+| Add `--write` to either setup command                                      | Create the previewed files without overwriting.        |
+| `npx @rehearsal-db/core init`                                              | Preview the current config template without writing.   |
+| `npx @rehearsal-db/core init --write`                                      | Create only `rehearsal.config.mjs`.                    |
+| `npx @rehearsal-db/core baseline prepare --records=<path> --ledger=<path>` | Preview a sanitization-policy draft.                   |
+| Add `--write` to `baseline prepare`                                        | Write the draft for human review.                      |
+| `npx @rehearsal-db/core baseline create --records=<path> --ledger=<path>`  | Create and activate a baseline from safe local inputs. |
 
 Add `--assets=<manifest.json>` to `baseline create` only for approved local Supabase
 Storage files. `baseline create` and `baseline prepare` are local-only.
@@ -48,17 +48,17 @@ existing config.
 
 ## Run and manage the local sandbox
 
-| Command                                               | What it does                                                        |
-| ----------------------------------------------------- | ------------------------------------------------------------------- |
-| `npx rehearsal run --confirm-candidates=<sha256>`     | Reset, apply exact candidates, launch the app, and run its proofs.  |
-| `npx rehearsal open`                                  | Start, verify, and keep the configured application open.            |
-| `npx rehearsal migrate --confirm-candidates=<sha256>` | Apply the exact candidates without resetting existing runtime data. |
-| `npx rehearsal start`                                 | Start an existing verified runtime.                                 |
-| `npx rehearsal verify`                                | Verify the current runtime and receipt.                             |
-| `npx rehearsal reset`                                 | Discard runtime edits and restore the baseline.                     |
-| `npx rehearsal stop`                                  | Stop the runtime but keep its local state.                          |
-| `npx rehearsal discard`                               | Remove this project's disposable runtime and volume.                |
-| `npx rehearsal cleanup`                               | Preview conservative cleanup without removing anything.             |
+| Command                                                        | What it does                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `npx @rehearsal-db/core run --confirm-candidates=<sha256>`     | Reset, apply exact candidates, launch the app, and run its proofs.  |
+| `npx @rehearsal-db/core open`                                  | Start, verify, and keep the configured application open.            |
+| `npx @rehearsal-db/core migrate --confirm-candidates=<sha256>` | Apply the exact candidates without resetting existing runtime data. |
+| `npx @rehearsal-db/core start`                                 | Start an existing verified runtime.                                 |
+| `npx @rehearsal-db/core verify`                                | Verify the current runtime and receipt.                             |
+| `npx @rehearsal-db/core reset`                                 | Discard runtime edits and restore the baseline.                     |
+| `npx @rehearsal-db/core stop`                                  | Stop the runtime but keep its local state.                          |
+| `npx @rehearsal-db/core discard`                               | Remove this project's disposable runtime and volume.                |
+| `npx @rehearsal-db/core cleanup`                               | Preview conservative cleanup without removing anything.             |
 
 ### SQLite commands in Core 2.3.0
 
@@ -106,17 +106,17 @@ preparation owner. Nested input ownership dispatches a control byte only once.
 These commands are separate from ordinary rehearsals. Configure `preparation` only after
 reviewing [the standalone security contract](standalone-workflow.md).
 
-| Command                                                       | What it does                                                            |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `npx rehearsal privacy key`                                   | Preview the owner-only pseudonym-key path.                              |
-| `npx rehearsal privacy key --write`                           | Create the key once; refuses to replace an existing key.                |
-| `npx rehearsal source plan`                                   | Preview the exact temporary reader, views, columns, and asset scope.    |
-| `npx rehearsal source apply --confirm-source-access=<sha256>` | Create managed access, or verify external access without source writes. |
-| `npx rehearsal baseline refresh`                              | Replace only the baseline from a reviewed source.                       |
-| `npx rehearsal refresh`                                       | Preview a complete safe refresh of the baseline and local runtime.      |
-| Add `--confirm-refresh=<sha256>`                              | Create the replacement, reset locally, and prune listed old copies.     |
-| `npx rehearsal source retire`                                 | Preview managed retirement or external local-secret cleanup.            |
-| Add `--confirm-source-retirement=<sha256>`                    | Apply that retirement plan and verify the exact object inventory.       |
+| Command                                                                | What it does                                                            |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `npx @rehearsal-db/core privacy key`                                   | Preview the owner-only pseudonym-key path.                              |
+| `npx @rehearsal-db/core privacy key --write`                           | Create the key once; refuses to replace an existing key.                |
+| `npx @rehearsal-db/core source plan`                                   | Preview the exact temporary reader, views, columns, and asset scope.    |
+| `npx @rehearsal-db/core source apply --confirm-source-access=<sha256>` | Create managed access, or verify external access without source writes. |
+| `npx @rehearsal-db/core baseline refresh`                              | Replace only the baseline from a reviewed source.                       |
+| `npx @rehearsal-db/core refresh`                                       | Preview a complete safe refresh of the baseline and local runtime.      |
+| Add `--confirm-refresh=<sha256>`                                       | Create the replacement, reset locally, and prune listed old copies.     |
+| `npx @rehearsal-db/core source retire`                                 | Preview managed retirement or external local-secret cleanup.            |
+| Add `--confirm-source-retirement=<sha256>`                             | Apply that retirement plan and verify the exact object inventory.       |
 
 Source credentials are read from environment variables named in the reviewed source
 policy. Never paste a connection string into an argument. `baseline refresh` leaves the
@@ -139,7 +139,7 @@ separate approval.
 For a reviewed Google, GitHub, or email identity, use the guided connection:
 
 ```bash
-npx rehearsal identity connect
+npx @rehearsal-db/core identity connect
 ```
 
 Rehearsal starts and checks the local runtime, keeps the configured application open,
@@ -158,8 +158,8 @@ Resetting the runtime removes that receipt and requires a fresh review and conne
 For automation or detailed inspection, keep using the explicit commands:
 
 ```bash
-npx rehearsal identity plan --identity=approved-owner
-npx rehearsal identity claim --identity=approved-owner \
+npx @rehearsal-db/core identity plan --identity=approved-owner
+npx @rehearsal-db/core identity claim --identity=approved-owner \
   --confirm-identity=<sha256>
 ```
 
@@ -175,23 +175,23 @@ obsolete placeholder key.
 
 ## Check and inspect
 
-| Command                                                                                                 | What it does                                                            |
-| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `npx rehearsal doctor`                                                                                  | Check dependencies, inputs, and safety rules.                           |
-| `npx rehearsal discover`                                                                                | Explain detected facts, suggestions, and decisions.                     |
-| `npx rehearsal support`                                                                                 | Print a privacy-safe report for a support request.                      |
-| `npx rehearsal activity`                                                                                | Report whether another Rehearsal operation is active.                   |
-| `npx rehearsal environments`                                                                            | Show owned runtimes, live resource use, and Docker capacity.            |
-| `npx rehearsal resources`                                                                               | Browse images, volumes, container references, and cleanup explanations. |
-| `npx rehearsal explain`                                                                                 | Show the exact plan without changing anything.                          |
-| `npx rehearsal run --dry-run`                                                                           | Show the same non-mutating plan.                                        |
-| `npx rehearsal candidates`                                                                              | List pending migrations and their approval digest.                      |
-| `npx rehearsal inspect baseline`                                                                        | Show active and retained baseline metadata without row values.          |
-| `npx rehearsal inspect migrations`                                                                      | Classify every historical and candidate migration.                      |
-| `npx rehearsal inspect source --target= --native-identity= --source-sha256= --candidate-sha256= --json` | Return an exact reviewed Drizzle source reference.                      |
-| `npx rehearsal inspect impact --target=<name>`                                                          | Preview exact aggregate kinds without contacting a database.            |
-| `npx rehearsal measure impact --target=<name> --confirm-candidates=<sha256>`                            | Read bounded aggregates from that current verified sandbox.             |
-| `npx rehearsal status`                                                                                  | Report baseline, candidates, and local runtime state.                   |
+| Command                                                                                                          | What it does                                                            |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `npx @rehearsal-db/core doctor`                                                                                  | Check dependencies, inputs, and safety rules.                           |
+| `npx @rehearsal-db/core discover`                                                                                | Explain detected facts, suggestions, and decisions.                     |
+| `npx @rehearsal-db/core support`                                                                                 | Print a privacy-safe report for a support request.                      |
+| `npx @rehearsal-db/core activity`                                                                                | Report whether another Rehearsal operation is active.                   |
+| `npx @rehearsal-db/core environments`                                                                            | Show owned runtimes, live resource use, and Docker capacity.            |
+| `npx @rehearsal-db/core resources`                                                                               | Browse images, volumes, container references, and cleanup explanations. |
+| `npx @rehearsal-db/core explain`                                                                                 | Show the exact plan without changing anything.                          |
+| `npx @rehearsal-db/core run --dry-run`                                                                           | Show the same non-mutating plan.                                        |
+| `npx @rehearsal-db/core candidates`                                                                              | List pending migrations and their approval digest.                      |
+| `npx @rehearsal-db/core inspect baseline`                                                                        | Show active and retained baseline metadata without row values.          |
+| `npx @rehearsal-db/core inspect migrations`                                                                      | Classify every historical and candidate migration.                      |
+| `npx @rehearsal-db/core inspect source --target= --native-identity= --source-sha256= --candidate-sha256= --json` | Return an exact reviewed Drizzle source reference.                      |
+| `npx @rehearsal-db/core inspect impact --target=<name>`                                                          | Preview exact aggregate kinds without contacting a database.            |
+| `npx @rehearsal-db/core measure impact --target=<name> --confirm-candidates=<sha256>`                            | Read bounded aggregates from that current verified sandbox.             |
+| `npx @rehearsal-db/core status`                                                                                  | Report baseline, candidates, and local runtime state.                   |
 
 State-reporting commands accept `--json` for scripts. Scripts should use the JSON fields
 and process exit code, not parse human-facing text.
@@ -214,16 +214,16 @@ start anything.
 
 ### Configuration and stale-environment review
 
-`npx rehearsal configuration --json` identifies the exact active config, its source
+`npx @rehearsal-db/core configuration --json` identifies the exact active config, its source
 fingerprint, validated field metadata, and saved named profiles. To validate an edit
-without writing it, use `npx rehearsal configuration review --proposal=review.json --json`.
+without writing it, use `npx @rehearsal-db/core configuration review --proposal=review.json --json`.
 The input is a project-local JSON object with `schemaVersion: 1`, the current
 `sourceSha256`, and `changes: [{ path: "runtime.displayName", value: "Feature branch" }]`.
 Only the listed structured fields are accepted. Core validates the complete proposed
 configuration and refuses stale fingerprints; it does not execute proposed commands or
 write the configuration. The editor shows the exact source diff and asks before saving.
 
-`npx rehearsal stop-stale --json` previews long-running, ownership-proven environments.
+`npx @rehearsal-db/core stop-stale --json` previews long-running, ownership-proven environments.
 Configure `resources.staleAfterSeconds` first. Review active application sessions,
 then repeat with `--confirm-stop=FULL_DIGEST` to stop precisely those environments.
 Container start/stop times do not prove inactivity. This command retains all database
@@ -234,8 +234,8 @@ and Storage contents, volumes, images, baselines, and the shared engine.
 Core 2.6+ builds advertising `rehearsalContracts.commandCapabilities: 1` provide:
 
 ```bash
-npx --no-install rehearsal inspect capabilities --json
-npx --no-install rehearsal inspect capabilities --receipt=.rehearsal/runtime/candidate-receipt.json --json
+npx --no-install @rehearsal-db/core inspect capabilities --json
+npx --no-install @rehearsal-db/core inspect capabilities --receipt=.rehearsal/runtime/candidate-receipt.json --json
 ```
 
 This query needs no project configuration or database tools. It makes no update
@@ -266,7 +266,7 @@ or database execution.
 ### Smart project discovery
 
 ```bash
-npx rehearsal discover --json
+npx @rehearsal-db/core discover --json
 ```
 
 `discover` inspects bounded project metadata and returns three deliberately separate
@@ -305,7 +305,7 @@ this metadata check. Existing Prisma Migrate 7.10.1 discovery remains available.
 options for the detected host. The current verified local Docker selection is
 preserved automatically. Other installed tools and local contexts are choices,
 not proof of vendor compatibility or lower memory use. Alternate daemons are not
-contacted. Use a scoped `DOCKER_CONTEXT=your-local-context npx rehearsal doctor`
+contacted. Use a scoped `DOCKER_CONTEXT=your-local-context npx @rehearsal-db/core doctor`
 override in macOS/Linux/WSL shells to review another engine without changing the
 global context. Changing engines never migrates retained database volumes. See
 [engine selection](runtime-lifecycle.md#machine-aware-engine-selection).
@@ -537,7 +537,7 @@ whole-stack ordering applies. Protected environments refuse data replacement and
 Start with a preview:
 
 ```bash
-npx rehearsal cleanup
+npx @rehearsal-db/core cleanup
 ```
 
 By default, cleanup selects only old baseline generations beyond the retention setting
@@ -580,8 +580,8 @@ belonging to other projects are never included. This follows
 | `--confirm-identity=<digest>`          | Confirm that exact local identity plan.                                                         |
 | `--write`                              | Apply a setup, policy, or cleanup preview.                                                      |
 
-Run `npx rehearsal --help` to print the command list available in your installed version.
-Run `npx rehearsal --version` to print only its version number. Add `--json` when a
+Run `npx @rehearsal-db/core --help` to print the command list available in your installed version.
+Run `npx @rehearsal-db/core --version` to print only its version number. Add `--json` when a
 script also needs the package name.
 
 When a project has more than one config, pass `--config=<path>` on every command for the
@@ -596,7 +596,7 @@ use one combined digest, so automation approves the exact cross-target set.
 
 ## Migration review
 
-For editor-style review, `npx rehearsal inspect plan --json` returns a bounded,
+For editor-style review, `npx @rehearsal-db/core inspect plan --json` returns a bounded,
 versioned migration history with required predecessor links, statuses, warnings, and
 the exact complete candidate digest. Filters never change the required ordered suffix;
 Rehearsal does not infer SQL safety from filenames.
@@ -604,7 +604,7 @@ Rehearsal does not infer SQL safety from filenames.
 ### Static Migration Insights
 
 In a core build advertising `rehearsalContracts.migrationInsights: 1`, run
-`npx --no-install rehearsal inspect insights --json` to inspect pending SQL without
+`npx --no-install @rehearsal-db/core inspect insights --json` to inspect pending SQL without
 starting an engine, connecting to a database, running application commands or changing
 files. This additive contract, introduced in core 1.2.0, does not change
 `inspect plan` version 1. Older releases without the capability do not provide it.
@@ -647,8 +647,8 @@ than assuming an older release provides them. It does not change migration-plan 
 static Insights, failure diagnosis, or the gates for `run` and `migrate`.
 
 ```bash
-npx --no-install rehearsal inspect impact --target=primary --json
-npx --no-install rehearsal measure impact --target=primary \
+npx --no-install @rehearsal-db/core inspect impact --target=primary --json
+npx --no-install @rehearsal-db/core measure impact --target=primary \
   --confirm-candidates=<whole-plan-sha256-from-the-preview> --json
 ```
 
@@ -749,7 +749,7 @@ historical baseline identity and pinned tool/provider contract separately.
 Resolve a selected current review row with explicit identity and checksums:
 
 ```sh
-npx --no-install rehearsal inspect source --target=primary --native-identity='{"kind":"drizzle","idx":2,"when":1720000002000,"tag":"m_pending"}' --source-sha256=FILE_SHA256 --candidate-sha256=ROOT_REVIEW_SHA256 --json
+npx --no-install @rehearsal-db/core inspect source --target=primary --native-identity='{"kind":"drizzle","idx":2,"when":1720000002000,"tag":"m_pending"}' --source-sha256=FILE_SHA256 --candidate-sha256=ROOT_REVIEW_SHA256 --json
 ```
 
 `--config=PROJECT_CONFIG` selects the owning primary configuration as usual.
@@ -803,7 +803,7 @@ installed SDK qualification boundary remains in the
 ## Participating local workloads
 
 Core 1.3.0 and later builds advertising `rehearsalContracts.workloadQueue: 1` support
-`npx --no-install rehearsal workloads --json`. This read-only command needs no
+`npx --no-install @rehearsal-db/core workloads --json`. This read-only command needs no
 project configuration or Docker. Its version-1 `data` lists lifecycle ticket IDs,
 commands, PIDs, phases (`choosing`, `queued`, `held`), owner liveness and creation
 times. It reports `capacity: "not-measured"`: this is cooperative admission, not
@@ -813,7 +813,7 @@ are not included. Enable participation with
 
 A dead holder blocks new admission until explicitly reviewed. Confirm its owned
 commands and descendants have ended before running
-`npx --no-install rehearsal workloads recover --confirm-workloads=<recoveryDigest>`.
+`npx --no-install @rehearsal-db/core workloads recover --confirm-workloads=<recoveryDigest>`.
 The exact inspection digest binds only the dead held records; changed records,
 missing confirmation and live owners refuse recovery. This operation clears local
 queue metadata only. It does not stop processes/containers or alter databases.
@@ -827,9 +827,9 @@ clients that do not recognize this ticket refuse admission; they must not remove
 Builds advertising `rehearsalContracts.containerEngineLifecycle: 1` provide:
 
 ```bash
-npx --no-install rehearsal engine status --json
-npx --no-install rehearsal engine stop --json
-npx --no-install rehearsal engine stop --confirm-engine-stop=<consentDigest> --json
+npx --no-install @rehearsal-db/core engine status --json
+npx --no-install @rehearsal-db/core engine stop --json
+npx --no-install @rehearsal-db/core engine stop --confirm-engine-stop=<consentDigest> --json
 ```
 
 The first command observes the selected local Docker engine and the default
@@ -905,8 +905,8 @@ For separately owned completed container helpers, supply a versioned claims file
 ```
 
 ```bash
-npx --no-install rehearsal cleanup containers --proposal=completed-containers.json --json
-npx --no-install rehearsal cleanup containers --proposal=completed-containers.json \
+npx --no-install @rehearsal-db/core cleanup containers --proposal=completed-containers.json --json
+npx --no-install @rehearsal-db/core cleanup containers --proposal=completed-containers.json \
   --write --confirm-cleanup=<consentDigest-from-preview> --json
 ```
 
@@ -926,7 +926,7 @@ not remove shared images, retained databases or foreign workloads. See the
 ## Verified baseline sizing
 
 Builds advertising `rehearsalContracts.baselineSizing: 1` provide
-`npx --no-install rehearsal inspect sizing --json`. This verifies the active
+`npx --no-install @rehearsal-db/core inspect sizing --json`. This verifies the active
 immutable baseline and reports its complete sanitized row count, byte sizes and
 available representative-shape evidence. It starts no engine and writes no files.
 Missing source counts or shape evidence remain unknown; a small baseline is not
@@ -941,9 +941,9 @@ input. It is not a hosted service, a customer-data upload path, a network sandbo
 or proof of tenant isolation, hard memory limits or service cost.
 
 ```bash
-npx --no-install rehearsal managed example --json > synthetic-request.json
-npx --no-install rehearsal managed plan --proposal=synthetic-request.json --json
-npx --no-install rehearsal managed prototype --proposal=synthetic-request.json \
+npx --no-install @rehearsal-db/core managed example --json > synthetic-request.json
+npx --no-install @rehearsal-db/core managed plan --proposal=synthetic-request.json --json
+npx --no-install @rehearsal-db/core managed prototype --proposal=synthetic-request.json \
   --confirm-managed=<consentSha256-from-plan> --json
 ```
 

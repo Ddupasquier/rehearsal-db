@@ -77,13 +77,13 @@ must remain inside the project.
 The guided action is recommended:
 
 ```bash
-npx rehearsal
+npx @rehearsal-db/core
 ```
 
 For automation, use explicit safe local paths:
 
 ```bash
-npx rehearsal baseline create \
+npx @rehearsal-db/core baseline create \
   --records=rehearsal/sanitized-data.ndjson \
   --ledger=rehearsal/migration-ledger.json
 ```
