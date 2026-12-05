@@ -18,6 +18,9 @@ a Changelog, and published versions follow Semantic Versioning.
   the temporary-catalog reads and updates SQLite makes internally during a rename;
   temporary objects, attached databases, PRAGMAs and schema-catalog writes stay
   refused.
+- SQLite migrations can now drop a column with `ALTER TABLE … DROP COLUMN`.
+  Rehearsal had read the dropped column's name as a database name and refused the
+  statement.
 
 ## [2.6.0] - 2026-12-04
 
