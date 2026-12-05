@@ -5,6 +5,12 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and
+  operation activity history, and is passed to Rehearsal's child processes. Without
+  it, these files stay in the OS temporary directory as before.
+
 ## [2.6.0] - 2026-12-04
 
 ### Added
