@@ -35,11 +35,10 @@ Existing opt-in Colima startup and owned-boot shutdown retain their narrower con
 
 ## Engine conformance status
 
-Detection and qualification are separate. The following matrix records the current
-qualification boundary, not a recommendation to install or switch engines.
-[RDB-167](https://github.com/Ddupasquier/rehearsal-db/issues/167) remains open for
-vendor/version acceptance. Generic Docker API compatibility is not a tested vendor
-version, rootless mode or complete Supabase result.
+Detection and qualification are separate. The matrix records the qualified boundary. Generic Docker API compatibility alone
+does not qualify a vendor version, rootless mode or complete Supabase result.
+See [vendor qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)
+for proposed expansion.
 
 | Engine / host                                           | Current evidence boundary                                                                                                  | Remaining qualification                                                                                                                           |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,31 +59,15 @@ or promise vendor certification.
 
 ### Proposed qualification record
 
-For future separately authorized trials, Test Lab should retain one versioned
-record per exact tuple: Core artifact SHA-256; scenario/source revision; host OS,
-kernel, CPU/virtualization and Node; vendor/product and CLI/server/API versions;
-rootless/rootful and compatibility mode; local endpoint kind and private binding
-identity; image digest/architecture; provider/service profile and fixture digest;
-actual limits; scenario results, report hashes and cleanup outcome. Keep raw local
-paths, daemon identifiers, credentials and database rows private. Public summaries
-use reviewed aliases and hashes. Unknown fields remain explicit.
+Maintainers qualifying another engine must bind the exact Core artifact, vendor/CLI/API,
+OS/CPU, local endpoint, image and service profile. Independently verify ownership,
+restore/migration success and failure, interruption, persistence and cleanup while
+preserving unrelated resources. Engine shutdown needs separate current-boot and process
+proof. Keep credentials, paths and rows out of public reports.
 
-Qualify PostgreSQL and applicable Supabase profiles independently, using the same
-public installed artifact and maintained ownership/lease guards. A trial must prove
-local endpoint binding and changed/remote/ambiguous refusal, exact container/network/
-port/volume ownership, migration success and partial failure, stop/start persistence,
-interruption/timeouts, concurrent/unrelated preservation and reviewed cleanup. Bind
-stopped-container image references as well as running ones. Inspection must never
-start the engine. Engine shutdown needs its own explicit current-boot ownership
-adapter; database-target cleanup does not grant engine ownership.
-
-Record cold download/VM boot, warm restore, steady-state workload and post-cleanup
-host memory separately. Compare matched repeated workloads and actual limits;
-container RSS, VM capacity and host pressure are different observations. Promotion
-of a matrix cell requires reviewed exact evidence, documented gaps and normal owner
-approval for any support expansion. This protocol adds no CI gate, runtime installer,
-background collector or automatic vendor selection. The independent procedure is
-owned by the [Lab runbook](https://github.com/Ddupasquier/rehearsal-test-lab/blob/main/docs/runbook.md#vendor-conformance-record-proposal).
+Measure cold download/VM boot, warm restore, workload peaks and post-cleanup host memory
+separately. Container RSS and VM capacity are different observations. Qualification
+requires reviewed evidence; this proposal adds no installer, automatic selection or CI gate.
 
 ## What starts Docker?
 
@@ -404,16 +387,6 @@ These observations help compare profiles, not promise a machine-wide memory budg
 A cold-image or fresh-VM benchmark needs its own disposable, exclusive test environment.
 Do not prune shared images or restart a shared engine to manufacture a cold measurement.
 
-### Free local efficiency and planned managed execution
-
-Efficient local profiles, the complete CLI and essential lifecycle/data protections stay
-free. Choose the smallest profile that still proves the requested behavior; Rehearsal
-does not silently remove declared Auth, Storage or API dependencies to save memory.
-
-Optional managed execution is planned separately and is not available in this release.
-Choosing a local profile does not upload data or authorize a hosted operation. See the
-[product direction](roadmap.md#efficient-local-execution-and-optional-managed-runs).
-
 ### Optional measured headroom and verified reuse
 
 The [resource configuration](configuration.md#measured-capacity-admission) can require
@@ -560,7 +533,7 @@ process names or Docker activity.
 
 Recent history contains up to 20 terminal operation records in an owner-only,
 project-bound temporary cache. It may be absent after cache cleanup or an abrupt
-process exit; it is not an audit log, task tracker or Codex recovery checkpoint.
+process exit; it is not a durable audit log.
 Inspection does not start services or a background watcher. Completed stages are
 actual finished work; a combined runtime lifecycle stage does not claim separate
 restore and migration measurements.

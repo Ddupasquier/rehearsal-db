@@ -30,7 +30,7 @@ export interface NativeProcessRecipe {
     entries: readonly AnyMigrationFileEntry[];
     binding: NativeMigrationBinding;
   }>;
-  inspect: () => Promise<{
+  inspect: (signal?: AbortSignal) => Promise<{
     sha256: string;
     cliPath: string;
     enginePath?: string;
@@ -115,6 +115,7 @@ export const deployNativeMigrations = async ({
   );
   timer.unref();
   let failure: unknown;
+  let dispatched = false;
   try {
     const migrations = join(workspace, "migrations");
     await mkdir(migrations, { mode: 0o700 });
@@ -134,7 +135,10 @@ export const deployNativeMigrations = async ({
     const cache = join(workspace, "cache");
     await mkdir(cache, { mode: 0o700 });
     const parent = getOperationCancellationSignal();
-    const toolchain = await recipe.inspect();
+    const processSignal = parent
+      ? AbortSignal.any([parent, deadline.signal])
+      : deadline.signal;
+    const toolchain = await recipe.inspect(processSignal);
     const freshSource = await recipe.read(directory);
     const executionCopy = await recipe.read(migrations);
     if (
@@ -202,6 +206,7 @@ export const deployNativeMigrations = async ({
       throw new Error(
         "Native migration preparation exceeded its deadline; no native migration command was started.",
       );
+    dispatched = true;
     const result = await runOwnedProcess({
       command: process.execPath,
       args: recipe.args(toolchain.cliPath, workspace),
@@ -237,7 +242,7 @@ export const deployNativeMigrations = async ({
       );
     if (
       (await assertOwnedTarget()) !== target ||
-      (await recipe.inspect()).sha256 !== binding.toolchainSha256
+      (await recipe.inspect(processSignal)).sha256 !== binding.toolchainSha256
     )
       throw new Error(
         "Native execution identity changed; success cannot be established.",
@@ -265,6 +270,15 @@ export const deployNativeMigrations = async ({
       );
   } catch (error) {
     failure = error;
+    throwIfOperationCancelled();
+    if (deadline.signal.aborted) {
+      failure = new Error(
+        dispatched
+          ? "Native migration execution exceeded its 120-second bound; SQL and provider output are withheld."
+          : "Native migration preparation exceeded its deadline; no native migration command was started.",
+      );
+      throw failure;
+    }
     throw error;
   } finally {
     clearTimeout(timer);

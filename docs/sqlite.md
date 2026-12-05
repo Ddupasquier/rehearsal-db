@@ -1,9 +1,8 @@
 # SQLite rehearsals
 
-This guide covers SQLite in **Core 2.3.0**, with **Starter 0.1.29** for its editor
-workflow. Confirm the version in your official installation channel before using it;
-[released capabilities](capabilities.md) records verified publication. Core 2.2.1
-and Starter 0.1.28 do not include this target.
+SQLite requires **Core 2.3.0 or later** and **Starter 0.1.29 or later** for editor
+review. The [released capability catalog](capabilities.md) records current downloads;
+the requirements below remain specific to this SQLite integration.
 
 SQLite runs directly in the selected Node executable. Rehearsal snapshots a reviewed
 local source, builds a fresh sanitized baseline, and restores it into a separate
@@ -242,4 +241,5 @@ SQLite format **6** and status schema **2** are negotiated through
 `sqliteTarget: 1` and `databaseCapabilities: 1`. Existing PostgreSQL/Supabase formats
 and status schema 1 retain their meanings; format 5 remains separately reserved.
 Public status exposes an opaque embedded-file binding, not the database's absolute
-path. See [compatibility](../COMPATIBILITY.md) and [security](security-model.md).
+path. See [compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
+and [security](security-model.md).

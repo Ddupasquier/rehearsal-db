@@ -1,4 +1,4 @@
-/** Native migration identities are explicit; Drizzle milliseconds are never timestamp-file versions. */
+/** Native migration identities stay explicit; provider hashes and ordinals are never timestamp versions. */
 import type { MigrationFileEntry } from "./migration_history.mjs";
 import type { DrizzleMigrationEntry } from "./native/drizzle/drizzle_history.mjs";
 export interface DrizzleMigrationIdentity {
@@ -7,7 +7,25 @@ export interface DrizzleMigrationIdentity {
   readonly when: number;
   readonly tag: string;
 }
-export type MigrationCutoff = string | DrizzleMigrationIdentity;
+export interface Prisma8MigrationIdentity {
+  readonly kind: "prisma8";
+  readonly migrationHash: string;
+  readonly to: string;
+}
+export type MigrationCutoff =
+  string | DrizzleMigrationIdentity | Prisma8MigrationIdentity;
+export interface Prisma8MigrationFileEntry {
+  readonly nativeIdentity: Prisma8MigrationIdentity;
+  readonly name: string;
+  /** Semantic migration edge; compiled file receipts are recorded separately. */
+  readonly filename: string;
+  readonly fileSha256: string;
+  readonly manifestSha256: string;
+  readonly operationsSha256: string;
+  readonly snapshotSha256: string;
+  readonly fromSnapshotSha256: string | null;
+  readonly review: Readonly<{ from: string | null }>;
+}
 export interface DrizzleMigrationFileEntry {
   readonly nativeIdentity: DrizzleMigrationIdentity;
   readonly name: string;
@@ -16,7 +34,7 @@ export interface DrizzleMigrationFileEntry {
   readonly breakpoints: boolean;
 }
 export type AnyMigrationFileEntry =
-  MigrationFileEntry | DrizzleMigrationFileEntry;
+  MigrationFileEntry | DrizzleMigrationFileEntry | Prisma8MigrationFileEntry;
 export const parseDrizzleMigrationIdentity = (
   value: unknown,
 ): DrizzleMigrationIdentity => {
@@ -47,24 +65,69 @@ export const parseDrizzleMigrationIdentity = (
     tag: x.tag,
   });
 };
+export const parsePrisma8MigrationIdentity = (
+  value: unknown,
+): Prisma8MigrationIdentity => {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Invalid native Prisma 8 cutoff.");
+  const x = value as Record<string, unknown>;
+  if (
+    Object.keys(x).length !== 3 ||
+    Object.keys(x).some(
+      (key) => !["kind", "migrationHash", "to"].includes(key),
+    ) ||
+    x.kind !== "prisma8" ||
+    typeof x.migrationHash !== "string" ||
+    !/^[a-f0-9]{64}$/u.test(x.migrationHash) ||
+    typeof x.to !== "string" ||
+    !/^[a-f0-9]{64}$/u.test(x.to)
+  )
+    throw new Error("Invalid native Prisma 8 cutoff.");
+  return Object.freeze({
+    kind: "prisma8",
+    migrationHash: x.migrationHash,
+    to: x.to,
+  });
+};
 export const parseMigrationCutoff = (value: unknown): MigrationCutoff => {
   if (typeof value === "string" && /^\d{14}$/u.test(value)) return value;
-  return parseDrizzleMigrationIdentity(value);
+  return value &&
+    typeof value === "object" &&
+    "kind" in value &&
+    value.kind === "prisma8"
+    ? parsePrisma8MigrationIdentity(value)
+    : parseDrizzleMigrationIdentity(value);
 };
-export const sameMigrationCutoff = (a: MigrationCutoff, b: MigrationCutoff) =>
-  typeof a === "string" || typeof b === "string"
-    ? a === b
-    : a.kind === b.kind &&
-      a.idx === b.idx &&
-      a.when === b.when &&
-      a.tag === b.tag;
+export const sameMigrationCutoff = (a: MigrationCutoff, b: MigrationCutoff) => {
+  if (typeof a === "string" || typeof b === "string") return a === b;
+  if (a.kind === "prisma8" && b.kind === "prisma8")
+    return a.migrationHash === b.migrationHash && a.to === b.to;
+  return (
+    a.kind === "drizzle" &&
+    b.kind === "drizzle" &&
+    a.idx === b.idx &&
+    a.when === b.when &&
+    a.tag === b.tag
+  );
+};
 export const describeMigrationCutoff = (value: MigrationCutoff) =>
   typeof value === "string"
     ? value
-    : `Drizzle #${value.idx} (${value.when}, ${value.tag})`;
+    : value.kind === "prisma8"
+      ? `Prisma 8 ${value.migrationHash} → ${value.to}`
+      : `Drizzle #${value.idx} (${value.when}, ${value.tag})`;
+export const isNativeMigrationFile = (
+  entry: AnyMigrationFileEntry,
+): entry is DrizzleMigrationFileEntry | Prisma8MigrationFileEntry =>
+  "nativeIdentity" in entry;
 export const isDrizzleMigrationFile = (
   entry: AnyMigrationFileEntry,
-): entry is DrizzleMigrationFileEntry => "nativeIdentity" in entry;
+): entry is DrizzleMigrationFileEntry =>
+  isNativeMigrationFile(entry) && entry.nativeIdentity.kind === "drizzle";
+export const isPrisma8MigrationFile = (
+  entry: AnyMigrationFileEntry,
+): entry is Prisma8MigrationFileEntry =>
+  isNativeMigrationFile(entry) && entry.nativeIdentity.kind === "prisma8";
 export const drizzleMigrationFiles = (
   entries: readonly DrizzleMigrationEntry[],
 ): DrizzleMigrationFileEntry[] =>
@@ -105,7 +168,7 @@ export const requireTimestampMigrationFiles = (
   if (entries.length > 10000)
     throw new Error("Timestamped migration inventory exceeds its bound.");
   return entries.map((entry) => {
-    if (isDrizzleMigrationFile(entry))
+    if (isNativeMigrationFile(entry))
       throw new Error(
         "This consumer requires timestamped SQL or Prisma migration identities.",
       );

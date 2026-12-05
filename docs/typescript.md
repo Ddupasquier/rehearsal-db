@@ -70,7 +70,7 @@ export const unresolvedChoices = (profile: ProjectDiscoveryResult): number =>
 
 ## Exported configuration types
 
-The unreleased [SQLite candidate](sqlite.md) has no database service port. Code
+The [SQLite workflow](sqlite.md) has no database service port. Code
 handling multiple targets must account for an absent normalized database port;
 PostgreSQL and Supabase retain their existing numeric ports.
 
@@ -228,6 +228,29 @@ same TypeScript implementation that runs at runtime; the small `types/` entry po
 only forwards those generated declarations. Advanced subpath imports such as
 `@rehearsal-db/core/baseline` and `@rehearsal-db/core/privacy` also receive generated declarations, but they remain
 advanced APIs: only their documented exports and behavior are compatibility promises.
+
+### Prisma 8 compiled migration review
+
+The advanced `@rehearsal-db/core/migrations` export adds
+`inspectPrisma8Migration({ manifestBytes, operationsBytes })`, with both inputs
+supplied as `Uint8Array` values, including Node buffers. It reads no files and runs
+no project code. The result contains schema/ORM versions, `from`, `to`, the verified
+`migrationHash`, an operation count and counts of the declared operation classes.
+SQL, labels, identifiers and invariant names are not returned; malformed or unsupported
+input produces a fixed redacted error.
+
+This review follows ORM framework/toolchain **8.0.0-rc.25**, including the upstream
+canonical metadata/operations hash and invariant consistency rules. It accepts the
+pinned writer's UTC timestamp format and bounded identifiers/check metadata. Exported
+`PRISMA8_ARTIFACT_LIMITS` defines the 64 KiB manifest, 8 MiB operations, 10,000-operation,
+64-level and 100,000-node-per-document limits.
+
+Hash consistency does not authenticate the author or prove SQL safety. Operation
+classes are declarations, not verified impact. This API does not validate contract
+snapshots, choose a migration graph path, inspect a database or execute a rehearsal.
+The separate [Prisma 8 native execution profile](configuration.md#native-prisma-8-migrations)
+has its own configuration, snapshot validation and runtime checks. Prisma Migrate
+7.10.1 and its history format remain unchanged.
 
 Rehearsal's own `npm run typecheck` compiles every example on this page. A documentation
 contract also requires the displayed snippets to match those checked files exactly.

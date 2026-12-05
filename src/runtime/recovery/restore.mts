@@ -1,5 +1,6 @@
 import {
   isDrizzleMigrationFile,
+  isPrisma8MigrationFile,
   type AnyMigrationFileEntry,
 } from "../migrations/migration_identity.mjs";
 /**
@@ -373,6 +374,51 @@ export const assertBaselineMigrationHistory = ({
   currentFiles: readonly AnyMigrationFileEntry[];
   nativeMigrations?: PrismaNativeBinding | NativeMigrationBinding | null;
 }): void => {
+  if (baselineManifest.formatVersion === 7) {
+    const bound = parseNativeMigrationBinding(
+      baselineManifest.nativeMigrations,
+    );
+    if (
+      bound.kind !== "prisma8" ||
+      nativeMigrations?.kind !== "prisma8" ||
+      bound.ormVersion !== nativeMigrations.ormVersion ||
+      bound.provider !== nativeMigrations.provider ||
+      bound.profileHash !== nativeMigrations.profileHash
+    )
+      throw new Error(
+        "Native Prisma 8 tool, provider or profile differs from baseline.",
+      );
+    const expected = baselineManifest.prisma8History?.entries;
+    if (
+      !expected?.length ||
+      expected.length > currentFiles.length ||
+      expected.length !== Object.keys(baselineManifest.migrations).length
+    )
+      throw new Error("Prisma 8 baseline history is absent from source.");
+    for (let i = 0; i < expected.length; i++) {
+      const current = currentFiles[i]!,
+        old = expected[i]!;
+      if (
+        !isPrisma8MigrationFile(current) ||
+        current.nativeIdentity.migrationHash !==
+          old.nativeIdentity.migrationHash ||
+        current.nativeIdentity.to !== old.nativeIdentity.to ||
+        current.name !== old.name ||
+        current.filename !== old.filename ||
+        current.fileSha256 !== old.fileSha256 ||
+        current.manifestSha256 !== old.manifestSha256 ||
+        current.operationsSha256 !== old.operationsSha256 ||
+        current.snapshotSha256 !== old.snapshotSha256 ||
+        current.fromSnapshotSha256 !== old.fromSnapshotSha256 ||
+        current.review.from !== old.review.from ||
+        baselineManifest.migrations[old.filename]?.sha256 !== old.fileSha256
+      )
+        throw new Error(
+          "Prisma 8 source diverges from baseline compiled prefix.",
+        );
+    }
+    return;
+  }
   if (baselineManifest.formatVersion === 4) {
     const bound = parseNativeMigrationBinding(
       baselineManifest.nativeMigrations,

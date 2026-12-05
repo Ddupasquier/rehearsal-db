@@ -58,6 +58,8 @@ import {
 import { withOperationProgress } from "../shared/operation_progress.mjs";
 import { assertSupportedHostPlatform } from "../shared/host_platform.mjs";
 
+import { notifyStartupUpdate } from "./updates/startup_updates.mjs";
+
 const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const projectRoot = process.cwd();
 const managerPath = join(
@@ -149,6 +151,7 @@ const main = async () => {
     !flags.help &&
     !flags.version &&
     (command === "guide" || wantsAutomaticGuide);
+  await notifyStartupUpdate({ projectRoot, flags, command, guided });
   if (
     !flags.help &&
     !flags.version &&
@@ -157,6 +160,7 @@ const main = async () => {
         "help",
         "version",
         "discover",
+        "inspect capabilities",
         "doctor",
         "engine status",
         "engine stop",
