@@ -508,10 +508,11 @@ every cooperating client must use the same value. Do not delete or move active q
 state. Boot/namespace-separated records are retained, not automatically pruned.
 
 Project-operation locks and bounded operation activity history default to the OS
-temporary directory. When `REHEARSAL_USER_STATE_DIRECTORY` is set, they move into
-that directory too, so terminal and editor clients that share the value also share
-operation locks. A client using a different value does not see those locks; do not
-change the value while a Rehearsal operation is running.
+temporary directory. In Core releases after 2.6.0, setting
+`REHEARSAL_USER_STATE_DIRECTORY` moves them into that directory too, so terminal and
+editor clients that share the value also share operation locks. A client using a
+different value does not see those locks; do not change the value while a Rehearsal
+operation is running.
 
 Temporary files and application processes created by an operation are cleaned up by
 that operation's existing ownership boundary. These policies do not turn a persistent
