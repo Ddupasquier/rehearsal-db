@@ -21,8 +21,19 @@ export interface DrizzleMigrationBinding {
     table: "__drizzle_migrations";
   }>;
 }
+export interface Prisma8MigrationBinding {
+  readonly schemaVersion: 1;
+  readonly kind: "prisma8";
+  readonly ormVersion: "8.0.0-rc.25";
+  readonly provider: "postgresql";
+  readonly contractSha256: string;
+  readonly storageHash: string;
+  readonly profileHash: string;
+  readonly historySha256: string;
+  readonly toolchainSha256: string;
+}
 export type NativeMigrationBinding =
-  PrismaMigrationBinding | DrizzleMigrationBinding;
+  PrismaMigrationBinding | DrizzleMigrationBinding | Prisma8MigrationBinding;
 
 export const parseNativeMigrationBinding = (
   value: unknown,
@@ -30,6 +41,42 @@ export const parseNativeMigrationBinding = (
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("Native migration binding is missing or invalid.");
   const x = value as Record<string, unknown>;
+  if (x.kind === "prisma8") {
+    const hashes = [
+      "contractSha256",
+      "storageHash",
+      "profileHash",
+      "historySha256",
+      "toolchainSha256",
+    ] as const;
+    const keys = ["schemaVersion", "kind", "ormVersion", "provider", ...hashes];
+    if (
+      Object.keys(x).length !== keys.length ||
+      Object.keys(x).some((key) => !keys.includes(key)) ||
+      x.schemaVersion !== 1 ||
+      x.ormVersion !== "8.0.0-rc.25" ||
+      x.provider !== "postgresql" ||
+      hashes.some(
+        (key) =>
+          typeof x[key] !== "string" ||
+          !/^[a-f0-9]{64}$/u.test(x[key] as string),
+      )
+    )
+      throw new Error(
+        "Native migration binding is missing, invalid or unsupported.",
+      );
+    return Object.freeze({
+      schemaVersion: 1,
+      kind: "prisma8",
+      ormVersion: "8.0.0-rc.25",
+      provider: "postgresql",
+      contractSha256: x.contractSha256 as string,
+      storageHash: x.storageHash as string,
+      profileHash: x.profileHash as string,
+      historySha256: x.historySha256 as string,
+      toolchainSha256: x.toolchainSha256 as string,
+    });
+  }
   if (x.kind === "drizzle") {
     const keys = [
       "schemaVersion",
@@ -131,10 +178,19 @@ export const sameNativeMigrationBinding = (
  * a historical producer journal SHA must not equal an appended current journal SHA.
  */
 export const sameNativeMigrationHistory = (
-  a: PrismaNativeBinding | DrizzleMigrationBinding,
-  b: PrismaNativeBinding | DrizzleMigrationBinding,
+  a: PrismaNativeBinding | DrizzleMigrationBinding | Prisma8MigrationBinding,
+  b: PrismaNativeBinding | DrizzleMigrationBinding | Prisma8MigrationBinding,
 ) => {
   if (a.kind !== b.kind) return false;
+  if (a.kind === "prisma8" && b.kind === "prisma8")
+    return (
+      a.ormVersion === b.ormVersion &&
+      a.provider === b.provider &&
+      a.contractSha256 === b.contractSha256 &&
+      a.storageHash === b.storageHash &&
+      a.profileHash === b.profileHash &&
+      a.historySha256 === b.historySha256
+    );
   if (a.kind === "drizzle" && b.kind === "drizzle")
     return (
       a.kitVersion === b.kitVersion &&

@@ -10,7 +10,7 @@ body:
     id: versions
     attributes:
       label: Environment
-      description: Paste the environment lines from `npx rehearsal support`, or list OS, architecture, Node, Supabase CLI, and Docker versions.
+      description: Paste the reviewed environment lines from `npx rehearsal support`, or list your OS, architecture, Node, Core and relevant database/migration tool versions.
     validations:
       required: true
   - type: textarea

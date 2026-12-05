@@ -171,3 +171,32 @@ it("compares fresh active baseline identity including generation, data and histo
       "active baseline changed",
     );
 });
+
+it("preserves Prisma 8 format 7 late manifest identity without reinterpreting the old producer", async () => {
+  const f = await fixture();
+  f.expected.formatVersion = 7;
+  f.expected.nativeMigrations = {
+    schemaVersion: 1,
+    kind: "prisma8",
+    ormVersion: "8.0.0-rc.25",
+    provider: "postgresql",
+    contractSha256: "a".repeat(64),
+    storageHash: "b".repeat(64),
+    profileHash: "c".repeat(64),
+    historySha256: "d".repeat(64),
+    toolchainSha256: "e".repeat(64),
+  };
+  await writeFile(f.manifestPath, JSON.stringify(f.expected));
+  await expect(f.check()).resolves.toBeUndefined();
+  await writeFile(
+    f.manifestPath,
+    JSON.stringify({
+      ...f.expected,
+      nativeMigrations: {
+        ...f.expected.nativeMigrations,
+        profileHash: "f".repeat(64),
+      },
+    }),
+  );
+  await expect(f.check()).rejects.toThrow("active baseline changed");
+});

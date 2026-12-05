@@ -18,6 +18,7 @@ existing data or claim that a refused operation succeeded.
 The threat boundary and remaining responsibilities live in
 [docs/security-model.md](docs/security-model.md). Every
 release candidate must pass secret-pattern checks, dependency and package-content
-audits, the installed Linux fixture, and private-reporting verification. The current
-platform evidence covers protected Ubuntu x64 CI and a direct Bookworm arm64 Colima run;
-the exact publishable artifact must repeat its required release checks.
+audits, installed-consumer fixtures and private-reporting verification. The
+[release runbook](docs/releasing.md) owns exact-artifact gates;
+[compatibility](COMPATIBILITY.md) defines supported scope. Historical platform runs
+do not qualify a different artifact or integration.

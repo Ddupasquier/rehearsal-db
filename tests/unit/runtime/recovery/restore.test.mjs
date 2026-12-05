@@ -266,3 +266,101 @@ describe("Rehearsal runtime restore", () => {
     ).toThrow("diverges from the active baseline");
   });
 });
+
+const prisma8Binding = {
+  schemaVersion: 1,
+  kind: "prisma8",
+  ormVersion: "8.0.0-rc.25",
+  provider: "postgresql",
+  contractSha256: "a".repeat(64),
+  storageHash: "b".repeat(64),
+  profileHash: "c".repeat(64),
+  historySha256: "d".repeat(64),
+  toolchainSha256: "e".repeat(64),
+};
+const compiledEdge = (letter, from = null) => ({
+  nativeIdentity: {
+    kind: "prisma8",
+    migrationHash: letter.repeat(64),
+    to: letter.repeat(64),
+  },
+  name: `change_${letter}`,
+  filename: `app/change_${letter}`,
+  fileSha256: letter.repeat(64),
+  manifestSha256: "1".repeat(64),
+  operationsSha256: "2".repeat(64),
+  snapshotSha256: "3".repeat(64),
+  fromSnapshotSha256: from === null ? null : "4".repeat(64),
+  review: { from },
+});
+const compiledBaseline = (first) => ({
+  formatVersion: 7,
+  nativeMigrations: prisma8Binding,
+  migrations: { [first.filename]: { sha256: first.fileSha256 } },
+  prisma8History: { schemaVersion: 1, entries: [first] },
+});
+it("keeps the Prisma 8 graph prefix while accepting reviewed appended heads and platform toolchains", () => {
+  const first = compiledEdge("a"),
+    next = compiledEdge("b", "a".repeat(64));
+  const result = createCandidateMigrationReceipt({
+    baselineManifest: compiledBaseline(first),
+    currentFiles: [first, next],
+    nativeMigrations: {
+      ...prisma8Binding,
+      contractSha256: "f".repeat(64),
+      storageHash: "f".repeat(64),
+      historySha256: "f".repeat(64),
+      toolchainSha256: "f".repeat(64),
+    },
+  });
+  expect(result.candidates).toEqual([next]);
+  expect(result.candidateSha256).toMatch(/^[a-f0-9]{64}$/u);
+});
+it.each([
+  (edge) => ({ ...edge, name: "rewritten" }),
+  (edge) => ({ ...edge, filename: "app/rewritten" }),
+  (edge) => ({ ...edge, fileSha256: "f".repeat(64) }),
+  (edge) => ({ ...edge, manifestSha256: "f".repeat(64) }),
+  (edge) => ({ ...edge, operationsSha256: "f".repeat(64) }),
+  (edge) => ({ ...edge, review: { from: "f".repeat(64) } }),
+  (edge) => ({ ...edge, snapshotSha256: "f".repeat(64) }),
+  (edge) => ({ ...edge, fromSnapshotSha256: "f".repeat(64) }),
+  (edge) => ({
+    ...edge,
+    nativeIdentity: { ...edge.nativeIdentity, to: "f".repeat(64) },
+  }),
+  (edge) => ({
+    ...edge,
+    nativeIdentity: { ...edge.nativeIdentity, migrationHash: "f".repeat(64) },
+  }),
+])("refuses a changed Prisma 8 compiled baseline edge", (mutate) => {
+  const first = compiledEdge("a");
+  expect(() =>
+    createCandidateMigrationReceipt({
+      baselineManifest: compiledBaseline(first),
+      currentFiles: [mutate(first)],
+      nativeMigrations: prisma8Binding,
+    }),
+  ).toThrow("compiled prefix");
+});
+it("refuses Prisma 8 profile/family changes and missing baseline graph edges", () => {
+  const first = compiledEdge("a");
+  for (const binding of [
+    { ...prisma8Binding, profileHash: "f".repeat(64) },
+    null,
+  ])
+    expect(() =>
+      createCandidateMigrationReceipt({
+        baselineManifest: compiledBaseline(first),
+        currentFiles: [first],
+        nativeMigrations: binding,
+      }),
+    ).toThrow("tool, provider or profile");
+  expect(() =>
+    createCandidateMigrationReceipt({
+      baselineManifest: compiledBaseline(first),
+      currentFiles: [],
+      nativeMigrations: prisma8Binding,
+    }),
+  ).toThrow("absent from source");
+});

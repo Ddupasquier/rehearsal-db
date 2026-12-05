@@ -56,13 +56,10 @@ The fixture uses runtime ID `rehearsal-postgresql-fixture` and PostgreSQL port `
 Run only one copy at a time, or choose a distinct `runtime.projectId` and free
 `runtime.databasePort` in `rehearsal.config.mjs` before continuing. Rehearsal will not
 replace another listener.
-On Windows, run this tutorial inside WSL 2 on its Linux filesystem, with Linux Node
-and Docker integration enabled. A Windows-excluded port can fail even without a
-listener. If `59422` cannot be bound, inspect the Windows host's excluded TCP ranges
-with `netsh interface ipv4 show excludedportrange protocol=tcp` in PowerShell,
-then choose a different available `runtime.databasePort` before starting. Do not remove
-reservations or stop unrelated services. See [port troubleshooting](troubleshooting.md#a-port-is-already-in-use-or-cannot-be-bound).
-This is a database-only example, not a full application with a browser interface.
+On Windows, use the [WSL 2 Linux workspace](getting-started.md#windows-use-a-wsl-2-linux-workspace).
+For a reserved or occupied port, use [port troubleshooting](troubleshooting.md#a-port-is-already-in-use-or-cannot-be-bound)
+and choose a free dedicated port; do not stop unrelated services or remove reservations.
+This is a database-only example, not a browser application.
 
 ## 3. Create the baseline
 
@@ -151,20 +148,10 @@ its files, then choose **Rehearsal: Open Dashboard**. Refresh if the dashboard w
 already open. Opening or refreshing the dashboard performs read-only inspection; it
 does not rerun the rehearsal or reset its database.
 
-If an earlier tutorial install reports that the package resolves outside its repository,
-run the following from the same temporary `app` directory, using the source checkout
-you built in step 1, then refresh the dashboard:
-
-```bash
-npm install --ignore-scripts --no-save --install-links "$rehearsal_repo"
-```
-
-This replaces the external package link with a project-local copy. Do not edit
-Rehearsal's manifest or CLI paths to bypass the check. The baseline, project
-configuration, privacy key and database do not need to be reset. If the original shell
-was closed, set `rehearsal_repo` to the absolute path of that reviewed source checkout
-first. A copy does not track later source edits; rebuild and explicitly reinstall it
-when testing a changed checkout.
+If the editor reports an external package link, repeat the local-copy install in step 2
+from this temporary `app` directory, then refresh. A copy does not track later source
+edits. Do not bypass containment checks or reset the baseline, config or database to
+repair an installation.
 
 ## 8. Verify and clean up
 
@@ -193,17 +180,6 @@ rows until the workflow and application proof are reliable.
 
 ## Supabase check
 
-If Supabase CLI 2.117.0 is installed, the repository also has a fully automated Supabase
-proof:
-
-```bash
-cd "$rehearsal_repo"
-npm run test:fixture
-```
-
-The PostgreSQL equivalent is `npm run test:fixture:postgresql`.
-
-The release workflow also runs `npm run test:fixture:onboarding` from the packed package.
-That check creates fresh Supabase and PostgreSQL consumers, verifies reviewed configuration
-preservation, and exercises safe refusal and recovery for partial setup, occupied ports,
-malformed configuration, and missing credentials.
+For automated synthetic Supabase and PostgreSQL fixture checks, follow
+[Contributing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md).
+They are contributor checks, separate from this tutorial.

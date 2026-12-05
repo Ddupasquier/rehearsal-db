@@ -244,7 +244,7 @@ graph without an application callback patch:
         },
         {
           "schema": "public",
-          "table": "food_compatibility_feedback",
+          "table": "review_events",
           "column": "reviewed_by",
           "required": true,
           "strategy": "preserve-audit"

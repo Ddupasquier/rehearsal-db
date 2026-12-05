@@ -1,7 +1,8 @@
 # Rehearsal benchmark baseline
 
-These measurements are regression signals, not performance guarantees. Compare future
-runs on equivalent hardware and investigate material regressions before release.
+**Historical measurements for maintainers.** These September 2026 samples are
+regression references, not current-release timings or performance guarantees. Compare
+only equivalent artifacts, workloads and hardware.
 
 Measured 2026-09-12 on macOS arm64, Apple M1, Node.js 24.18.0, Supabase CLI 2.117.0,
 Docker 29.5.2, and local warm container images.
@@ -50,8 +51,8 @@ Measured 2026-09-12 using Node.js 24.21.0 in Ubuntu Bookworm arm64 against the l
 Colima Docker host, Supabase CLI 2.117.0, and the exact installed prospective tarball.
 The valid migration and application proof passed in 40.49 seconds. The invalid migration
 was refused and its exact project-labelled runtime was removed in 39.39 seconds. This
-run exposed and fixed the fresh-runtime cleanup path and proves Linux arm64 behavior;
-the same proof remains required in GitHub Actions before public release.
+run exercised Linux arm64's fresh-runtime cleanup path. It does not qualify newer
+artifacts or other platforms; the [release runbook](docs/releasing.md) owns current gates.
 
 ## Regression policy
 

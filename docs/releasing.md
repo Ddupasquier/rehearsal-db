@@ -4,24 +4,14 @@
 Rehearsal in your own project, use [Releases and updates](updating.md).
 The publisher controls below are not steps that ordinary users need to perform.
 
-This page defines required release controls, not a certification that a publisher is
-currently ready. Verify the live repository, trusted-publisher identity and approval
-settings before publishing; making a repository public does not prove those controls.
-
-Rehearsal releases require reviewed **public release source**, a verified human
-approval gate, and publication of the exact tested bytes with npm provenance.
-Uncommitted engineering work is not a publication source. A workflow's `environment: npm`
-line alone does not establish an approval gate.
-
-Before publication, verify the live repository protections and environment settings.
-Missing, private, inaccessible or ambiguous settings must stop publication, not fall
-back to a token or disable provenance. The release preflight described below enforces
-that refusal; an actual held approval and the npm account settings still need direct
-verification. A local working tree is never the release source.
-
-This runbook describes the current controls. Historical candidates and release incidents
-belong in [release history](https://github.com/Ddupasquier/rehearsal-db/releases) and
-[issues](https://github.com/Ddupasquier/rehearsal-db/issues), not the installation path.
+Releases require reviewed public source, a verified human approval gate, and exact
+tested bytes with npm provenance. Verify live repository protections, trusted-publisher
+identity and npm account settings before publishing; workflow configuration alone is
+not proof. Missing, private, inaccessible or ambiguous controls stop publication.
+Never fall back to a token, disable provenance or use an uncommitted local tree as the
+release source. Historical incidents belong in
+[release history](https://github.com/Ddupasquier/rehearsal-db/releases) and
+[issues](https://github.com/Ddupasquier/rehearsal-db/issues).
 
 ## Trusted publication boundary
 
@@ -137,20 +127,17 @@ below still applies to actual release candidates.
 ## Every release candidate
 
 1. Start from protected `main` on a dedicated ticketed release branch.
-2. Verify the exact version, changelog, compatibility notes, and packed file list.
-   **README and documentation maintenance is required for every release.** Update the
-   affected README summaries, installation/update guides, capability catalog, roadmap
-   statuses and release notes before freezing artifacts. Review existing claims even
-   when no feature scope changes.
-   Reconcile the core, VS Code extension and Test Lab READMEs and affected guides with
-   their actual published versions and contracts. Keep candidate availability explicit,
-   link to the owning installation/update guide instead of duplicating version lists,
-   and retain dated historical evidence without presenting it as current acceptance.
-   With every Core or Starter release, review the [released capability catalog](capabilities.md)
-   and [roadmap](roadmap.md) alongside the release notes: account for added, changed or
-   removed outcomes and their supported scope. Prepare the README summaries and status
-   changes without marking an unpublished capability Released. Keep the READMEs evergreen;
-   the catalog owns the verified release snapshots, and the roadmap owns intentions.
+2. Verify the version, changelog, compatibility notes and packed file list.
+   Review public copy for its audience, current claims and unnecessary duplication.
+   Exclude private machine/tracker/recovery records, test diaries, customer details
+   and business-planning notes; retain required safety, privacy and license guidance.
+   **Documentation maintenance is required for every release.** Reconcile Core, Starter
+   and Test Lab README summaries and affected installation/update guides with actual
+   channel availability. The [capability catalog](capabilities.md) owns verified
+   release snapshots; the [roadmap](roadmap.md) owns intentions. Review added, changed,
+   removed and unchanged claims before freezing artifacts. Keep READMEs evergreen,
+   link to those owners, and never mark an unpublished candidate Released. Dated
+   historical evidence must retain its original scope.
 3. Run `npm run release:verify`. It performs the package checks and every
    installed-consumer scenario against one tarball, then records the exact package
    version, SHA-256, environment, commands, timings, and results in
@@ -234,7 +221,3 @@ tags without a stored npm token. A manual workflow run from `main` can repair th
 channel for the exact version currently recorded in `package.json`; it cannot publish a
 package or select a different version. The `npm` environment must supply the verified
 human approval gate; a workflow reference to that environment is not sufficient.
-
-Creating the repository, passing CI, extracting the engine, merging a release branch,
-or creating a tag does not authorize npm publication. The protected GitHub deployment
-review supplies the single human authorization for the exact displayed artifact.

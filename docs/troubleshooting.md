@@ -30,56 +30,42 @@ config. From the intended application directory, run:
 npx rehearsal
 ```
 
-Choose **Set the stage** and approve the preview. For pnpm and Yarn, use this guided path;
-automatic root generation is currently tested with npm. An existing supported config is
-kept in place, including `infrastructure/rehearsal/rehearsal.config.mjs`. When npm shows
-lifecycle output, the install message names the active path and explains when that
-existing file prevented `rehearsal.config.mjs` from being generated. You can always run
-`npx rehearsal init --json` and read `data.destination`. To relocate it safely, follow
-[Move an existing config to the project root](configuration.md#move-an-existing-config-to-the-project-root).
+Choose **Set the stage** and approve the preview. This is also the setup path when
+using pnpm or Yarn. Existing supported configs stay in place; run
+`npx rehearsal init --json` and inspect `data.destination` to find the active path.
+To move it, follow the [config relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 
 ## Setup says this Node.js version is unsupported
 
-Rehearsal supports the maintained Node.js 22, 24, and 26 release lines. Node.js 20 and
-odd-numbered releases are end-of-life. Switch the current shell before installing or
-running Rehearsal. The latest LTS is the recommended default:
+Use a supported Node 22, 24 or 26 release; Node 24 LTS is recommended. With nvm,
+switch the current shell before installing or running Rehearsal:
 
 ```bash
-nvm install --lts
-nvm use --lts
+nvm install 24
+nvm use 24
 node --version
 ```
 
-Then reinstall Rehearsal in the consuming project. The guided CLI checks this before it
-writes setup files.
+Then restore dependencies in the consuming project with its existing package manager.
+The guide checks Node before writing setup files. See
+[Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
+for integration-specific runtime limits.
 
 ## Doctor says Docker is unavailable
 
 Start Docker Desktop or Colima, confirm `docker info`, then rerun `rehearsal doctor`.
 Restarting the computer is rarely necessary.
 
-If Colima restarts unexpectedly, run `npx rehearsal environments` first. Rehearsal's
-read-only commands never start it. Mutating commands start Colima only when
-`containerRuntime.autoStartColima` is explicitly enabled. To release a package-started
-VM after `stop` or `discard`, also enable `stopOwnedColimaWhenIdle`; Rehearsal still
-preserves the VM when any container is running or the current boot lacks a valid
-owner-only startup receipt. This cannot stop a manually started engine.
+For an unexpected Colima start or stop, inspect `npx rehearsal environments` and
+review the [runtime ownership settings](runtime-lifecycle.md). Read-only commands never
+start it; automatic startup and owned-idle stopping require explicit settings.
 
-When a container stays in `starting` or becomes `unhealthy`, Rehearsal reports a runtime
-dependency failure rather than a migration failure. The safe diagnostic includes Docker
-CPU, memory, and container counts; Colima also includes available VM memory when it can
-be read. These measurements alone do not establish a capacity problem. Review the
-reported startup evidence first; for a proven resource shortage, stop only stacks you
-own or increase the engine's resources before retrying.
-Rehearsal never changes engine settings or bypasses service health checks.
-
-Supabase startup failures retain a bounded summary of recognized provider evidence,
-such as `health_check` and `auth=starting`. Container logs, private paths, environment
-values and connection URLs are not included. `unknown` means the provider did not supply
-recognized safe detail; it is not evidence of a migration failure or a proven memory
-problem. The summary reports observed messages, not the underlying cause. Preserve the
-failure report and inspect the existing local services before retrying; Rehearsal does
-not retry startup automatically or use `--ignore-health-check`.
+A container stuck in `starting` or `unhealthy` is a runtime dependency failure, not
+a confirmed migration error or memory shortage. Preserve the safe failure report,
+inspect local service health and review available CPU/memory/disk measurements before
+retrying. Recognized Supabase startup observations describe provider messages, not
+proven causes; `unknown` means safe evidence was unavailable. Rehearsal does not retry
+startup automatically, change engine settings or bypass health checks.
 
 ## Docker or Colima is out of disk space
 
@@ -89,9 +75,9 @@ Inspect the active engine without starting it:
 npx rehearsal environments
 ```
 
-Generated configs warn at 80% usage and require 8 GiB free for Supabase or 2 GiB for
-PostgreSQL. Tune `containerRuntime.diskWarningPercent` and `minimumFreeBytes` for a known
-local engine; do not set them to hide recurring capacity failures.
+Review the reported disk warning and configured headroom before starting more work.
+[Runtime lifecycle](runtime-lifecycle.md) explains measurements and capacity settings;
+do not lower thresholds simply to hide recurring failures.
 
 Preview what Rehearsal can safely remove:
 
@@ -110,13 +96,9 @@ For example, copy the full digest from your preview:
 npx rehearsal cleanup --include-images --write --confirm-cleanup=PASTE_FULL_DIGEST_HERE
 ```
 
-For Colima, disk capacity belongs to the user rather than the project. Increase it with
-`colima stop` followed by a larger `colima start --disk <GiB>` value. Rehearsal respects
-that configuration and does not choose a disk size.
-
-After reviewed cleanup, `colima ssh -- sudo fstrim -a` can return unused virtual-disk
-blocks to macOS. Never use `docker volume prune` or `docker system prune --volumes` as a
-Rehearsal shortcut: those commands cross project boundaries.
+For a full Colima disk, follow the engine's reviewed capacity procedure and
+[resource guidance](runtime-lifecycle.md). VM changes can affect other projects.
+Never substitute global Docker or volume pruning for scoped Rehearsal cleanup.
 
 ## The guide does not show styled menus
 
@@ -163,7 +145,7 @@ someone else's listener to make the default work. Access-denied output is eviden
 of a bind problem, not proof of a particular Windows reservation.
 
 Microsoft documents the [read-only excluded-port command](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-interface).
-Windows database execution still uses the [WSL 2 compatibility preview](../COMPATIBILITY.md#operating-systems-and-execution-location), not native Windows database support.
+Windows database execution still uses the [WSL 2 compatibility preview](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md#operating-systems-and-execution-location), not native Windows database support.
 
 ## A candidate migration failed, but SQL and provider output are withheld
 
@@ -182,12 +164,9 @@ not guesses from the SQL text:
 | `23514`           | CHECK violation        | Existing or newly written rows do not satisfy the constraint; review/backfill them.       |
 | `42P01` / `42703` | Missing table / column | Review schema qualification and migration ordering; this is not a confirmed syntax error. |
 
-Unknown, unsupported, oversized or conflicting evidence remains explicitly unknown;
-it must not be labeled a syntax error from wording alone. JSON failures include the
-versioned `error.context.migrationFailure` projection with provider, classification,
-SQLSTATE, evidence, fixed summary and suggestions. PostgreSQL may identify its exact
-attempted input file, not the actual origin of the failing SQL or a line/column location.
-No automatic rewrite, retry, reset or hosted connection follows a diagnosis.
+Unsupported or conflicting evidence remains unknown. The [CLI reference](commands.md)
+describes structured failure output and attempted-input navigation. Diagnosis does not
+automatically rewrite SQL, retry, reset or connect to a hosted database.
 
 Inspect `rehearsal status` after failure. Owned runtime cleanup and baseline preservation
 are separate facts; a failed operation does not prove SQL rollback or preservation of
@@ -212,8 +191,10 @@ if the exact set is intended.
 
 ## Migration failed
 
-The runtime is untrusted and should be removed automatically. Correct the candidate SQL,
-rerun doctor and candidates, then execute with the new digest.
+Treat the runtime as untrusted. Inspect `npx rehearsal status` and resolve any cleanup
+warning before retrying. Correct a new, unapplied candidate, then rerun Doctor and
+candidate review with the new digest. For already deployed history, add a forward
+migration instead. Failure does not prove rollback or preservation of sandbox edits.
 
 ## Application proof failed
 
@@ -243,15 +224,9 @@ For Google or GitHub, confirm `supabase.authentication` is declared in
 provider has the printed local Auth callback registered. Rehearsal generates the
 disposable Supabase provider block.
 
-When migrating from the legacy service environment fields, replace those fields together
-with `supabase.authentication` and rerun `rehearsal doctor`. A compatible Google or
-GitHub provider section may remain in the tracked template: Rehearsal supersedes it only
-inside the generated runtime copy. Doctor refuses unknown provider settings, duplicate
-or nested provider sections, and nonce or optional-email settings that do not match the
-new declaration. Keep both options false unless there is a reviewed provider-specific
-need; skipping nonce validation reduces replay protection. Otherwise keep using the
-documented legacy configuration.
-Never paste provider secrets into tracked config or terminal output.
+For legacy provider settings or a Doctor refusal, follow
+[authentication configuration](configuration.md#supabase-authentication) rather than
+weakening nonce checks or pasting secrets into tracked files or terminal output.
 
 For the shortest supported copied-account flow, run:
 
@@ -270,16 +245,10 @@ fresh role claims. Rehearsal remembers the connection in the current disposable 
 `reset` deliberately removes that receipt, so the next copied-account connection requires
 review again.
 
-If `identity plan` refuses the matcher, read the message literally:
-
-- **Provider or matcher type is unsupported:** use only the combinations documented in
-  [Runtime and identity policies](runtime-policies.md).
-- **No verified identity matches:** complete an ordinary local sign-in, confirm the
-  correct environment value is present, then run the plan again.
-- **More than one identity matches:** narrow the provider allowlist or use a hashed
-  provider-subject matcher. Rehearsal will not guess between accounts.
-- **Provider subject conflicts:** the local Auth identity disagrees with itself; remove
-  and recreate that disposable local sign-in instead of forcing a claim.
+For a refused or ambiguous matcher, use the reported reason and
+[Runtime and identity policies](runtime-policies.md). Complete ordinary local sign-in,
+confirm the reviewed matcher input and narrow ambiguous matches; never force a claim
+or bypass conflicting identity evidence.
 
 ## Runtime changes disappeared
 

@@ -1,7 +1,9 @@
+import { createPrisma8PostgresqlMigrationRuntime } from "./postgresql_prisma8_migrations.mjs";
 import {
   drizzleMigrationFiles,
   drizzleNativeEntries,
   isDrizzleMigrationFile,
+  isNativeMigrationFile,
   type AnyMigrationFileEntry,
 } from "../../runtime/migrations/migration_identity.mjs";
 import {
@@ -57,6 +59,13 @@ export const createPostgresqlMigrationRuntime = ({
   databaseUser: string;
 }) => {
   const tool = loaded.config.postgresql?.migrationTool;
+  if (tool?.kind === "prisma8")
+    return createPrisma8PostgresqlMigrationRuntime({
+      loaded,
+      runSql,
+      assertOwnedTarget,
+      assertExpectedBaseline,
+    });
   const readDrizzleLedger = async () => {
     await assertOwnedTarget();
     let rows: unknown;
@@ -130,7 +139,7 @@ from rehearsal_internal.schema_migrations order by version;`)
       const applied = ledger[i]!,
         source = currentFiles[i]!;
       if (
-        isDrizzleMigrationFile(source) ||
+        isNativeMigrationFile(source) ||
         applied.version !== source.version ||
         applied.name !== source.name ||
         applied.fileSha256 !== source.fileSha256
@@ -310,7 +319,7 @@ applied_at timestamptz not null default now());`);
           directory: loaded.paths.migrationDirectory,
           runtimeWorkdir: loaded.paths.runtimeWorkdir,
           entries: receipt.currentFiles.map((entry) => {
-            if (isDrizzleMigrationFile(entry))
+            if (isNativeMigrationFile(entry))
               throw new Error("Prisma requires timestamped native entries.");
             return entry;
           }),
@@ -323,7 +332,7 @@ applied_at timestamptz not null default now());`);
         for (const migration of receipt.candidates.slice(
           before.appliedCandidateCount,
         ))
-          if (isDrizzleMigrationFile(migration))
+          if (isNativeMigrationFile(migration))
             throw new Error("SQL execution cannot consume Drizzle identities.");
           else
             await applySql(
