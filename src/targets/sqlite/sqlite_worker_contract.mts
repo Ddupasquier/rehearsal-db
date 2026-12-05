@@ -1,4 +1,5 @@
 /** Private bounded messages for native SQLite jobs. */
+import type { QualifiedSqliteVersion } from "./sqlite_qualification.mjs";
 export interface SQLitePrivacyPolicy {
   readonly policyVersion: 1;
   readonly engine: "sqlite";
@@ -50,7 +51,7 @@ export type SqliteWorkerJob =
       readonly maximumBytes: number;
     };
 export interface SqliteWorkerResult {
-  readonly sqliteVersion: "3.53.4";
+  readonly sqliteVersion: QualifiedSqliteVersion;
   readonly tableCount: number;
   readonly rowCount: number;
   readonly schemaSha256: string;
