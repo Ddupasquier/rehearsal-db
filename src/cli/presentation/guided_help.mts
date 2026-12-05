@@ -17,7 +17,7 @@ export const renderGuidedNodeHelp = (
     "  nvm install --lts",
     "  nvm use --lts",
     "",
-    "Then reinstall Rehearsal in your scratch project and run npx rehearsal again.",
+    "Then reinstall Rehearsal in your scratch project and run npx @rehearsal-db/core again.",
   ].join("\n");
 
 export const renderSqliteBaselineHelp = (): string =>

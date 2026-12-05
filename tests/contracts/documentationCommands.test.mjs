@@ -134,7 +134,7 @@ describe("documented CLI contract", () => {
     expect(configuration).toContain(
       "infrastructure/rehearsal/rehearsal.config.mjs",
     );
-    expect(configuration).toContain("npx rehearsal init --json");
+    expect(configuration).toContain("npx @rehearsal-db/core init --json");
     expect(configuration).toContain("Move—do not copy");
     expect(normalized).toContain(
       "Imports resolve from the config file's own folder",
@@ -326,6 +326,55 @@ describe("documented CLI contract", () => {
 
     expect(readme).toContain(installCommand);
     expect(gettingStarted).toContain(installCommand);
+  });
+
+  it("runs Rehearsal through its scoped package name, never an unrelated `rehearsal` package", async () => {
+    // Without a local install, `npx rehearsal` resolves the unrelated npm package
+    // named `rehearsal`, and npm installs it without asking in CI or without a TTY.
+    const deleted = new Set(
+      execFileSync("git", ["ls-files", "-z", "--deleted"], {
+        cwd: root,
+        encoding: "utf8",
+      }).split("\0"),
+    );
+    const files = execFileSync(
+      "git",
+      ["ls-files", "-z", "--", "*.md", "src", "scripts", "installers", "types"],
+      { cwd: root, encoding: "utf8" },
+    )
+      .split("\0")
+      .filter(
+        (file) =>
+          file &&
+          !deleted.has(file) &&
+          file !== "CHANGELOG.md" &&
+          !/(?:^|\/)notes\//u.test(file),
+      );
+    const unscopedRunner =
+      /\b(?:npx|npm\s+exec|pnpm\s+dlx|yarn\s+dlx|bunx)(?:\s+--?[\w=-]+)*\s+rehearsal(?![\w@/-])/u;
+    const explanation =
+      "a bare `npx rehearsal` can fetch an unrelated npm package";
+    const gettingStarted = await readFile(
+      join(root, "docs/getting-started.md"),
+      "utf8",
+    );
+
+    expect(gettingStarted).toContain(explanation);
+    expect(files).toEqual(
+      expect.arrayContaining([
+        "README.md",
+        "docs/commands.md",
+        "src/project/install_scaffold.mts",
+        "scripts/install/create_root_config.mts",
+      ]),
+    );
+    for (const file of files) {
+      const content = await readFile(join(root, file), "utf8");
+      expect(
+        unscopedRunner.test(content.replace(explanation, "")),
+        `${file}: use npx @rehearsal-db/core`,
+      ).toBe(false);
+    }
   });
 
   it("gives released VSIX users a direct install path without contributor prerequisites", async () => {
