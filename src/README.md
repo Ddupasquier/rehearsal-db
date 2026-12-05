@@ -32,6 +32,7 @@ src/
 │   │   ├── inspection/       source inspection, insights and static SQL analysis
 │   │   └── native/           native migration contracts and complete toolchain fingerprints
 │   │       ├── prisma/       Prisma history and execution dependencies
+│   │       ├── prisma8/      read-only compiled migration integrity review
 │   │       └── drizzle/      Drizzle history, baseline contract and toolchain
 │   ├── recovery/             restore and reviewed stale-environment recovery
 │   └── resources/            inventories, retirement, caches and workload coordination

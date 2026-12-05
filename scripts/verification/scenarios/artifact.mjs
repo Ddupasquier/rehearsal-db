@@ -2,8 +2,9 @@
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { runScenarioCommand } from "./process.mjs";
+import { parseSinglePackage } from "./npm_pack_result.mjs";
 
 export const sha256Value = (value) =>
   createHash("sha256").update(value).digest("hex");
@@ -39,7 +40,7 @@ export const prepareCandidateArtifact = async ({
     await requireArtifact(artifactPath);
     source = "provided";
   } else {
-    const [packed] = JSON.parse(
+    const packed = parseSinglePackage(
       runScenarioCommand(
         "npm",
         [
@@ -52,7 +53,7 @@ export const prepareCandidateArtifact = async ({
         { cwd: repositoryRoot },
       ),
     );
-    artifactPath = join(outputDirectory, basename(packed.filename));
+    artifactPath = join(outputDirectory, packed.filename);
     await requireArtifact(artifactPath);
     source = "packed";
   }

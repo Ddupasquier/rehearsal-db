@@ -15,7 +15,8 @@
 **Represented migration** — historical migration whose exact bytes are bound into the
 baseline.
 
-**Runtime** — disposable, writable local Supabase/PostgreSQL environment.
+**Runtime** — writable local sandbox: an owned PostgreSQL/Supabase environment or
+SQLite file. Stop preserves its data; reviewed reset or discard can replace or remove it.
 
 **Sanitization policy** — exhaustive project decision for every exported field.
 

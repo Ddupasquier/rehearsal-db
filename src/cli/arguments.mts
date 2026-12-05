@@ -13,6 +13,7 @@ export interface RehearsalCliFlags {
   write: boolean;
   plain: boolean;
   configPath: string | undefined;
+  receiptPath: string | undefined;
   confirmation: string | undefined;
   recordsPath: string | undefined;
   ledgerPath: string | undefined;
@@ -45,9 +46,40 @@ export interface ParsedArguments {
   positionals: string[];
 }
 
+const capabilityOptionsError = (message: string) =>
+  new RehearsalError({
+    category: "configuration_invalid",
+    code: "CONFIGURATION_INVALID",
+    message,
+    refused: "No Rehearsal command was executed.",
+    suggestions: ["Run rehearsal --help to list supported options."],
+  });
+
 export const parseArguments = (
   arguments_: readonly string[],
 ): ParsedArguments => {
+  if (
+    arguments_.filter((argument) => !argument.startsWith("-")).join(" ") ===
+      "inspect capabilities" &&
+    arguments_.some(
+      (argument) =>
+        argument.startsWith("-") &&
+        ![
+          "--json",
+          "--plain",
+          "--verbose",
+          "--debug",
+          "--help",
+          "-h",
+          "--version",
+          "-V",
+        ].includes(argument) &&
+        !argument.startsWith("--receipt="),
+    )
+  )
+    throw capabilityOptionsError(
+      "Capabilities inspection accepts only output options and an explicit receipt selection.",
+    );
   const flags: RehearsalCliFlags = {
     json: false,
     help: false,
@@ -57,6 +89,7 @@ export const parseArguments = (
     write: false,
     plain: false,
     configPath: undefined,
+    receiptPath: undefined,
     confirmation: undefined,
     recordsPath: undefined,
     ledgerPath: undefined,
@@ -94,7 +127,13 @@ export const parseArguments = (
     else if (argument === "--dry-run") flags.dryRun = true;
     else if (argument === "--write") flags.write = true;
     else if (argument === "--plain") flags.plain = true;
-    else if (argument.startsWith("--config="))
+    else if (argument.startsWith("--receipt=")) {
+      if (flags.receiptPath !== undefined)
+        throw capabilityOptionsError(
+          "Receipt observation option must be provided once.",
+        );
+      flags.receiptPath = argument.slice("--receipt=".length);
+    } else if (argument.startsWith("--config="))
       flags.configPath = argument.slice("--config=".length);
     else if (argument.startsWith("--confirm-candidates="))
       flags.confirmation = argument.slice("--confirm-candidates=".length);
@@ -159,12 +198,20 @@ export const parseArguments = (
       });
     else positionals.push(argument);
   }
+  if (
+    flags.receiptPath !== undefined &&
+    positionals.join(" ") !== "inspect capabilities"
+  )
+    throw capabilityOptionsError(
+      "Receipt observation is available only through inspect capabilities.",
+    );
   return { flags, positionals };
 };
 
 export const resetGuidedFlags = (flags: RehearsalCliFlags): void => {
   Object.assign(flags, {
     dryRun: false,
+    receiptPath: undefined,
     write: false,
     confirmation: undefined,
     recordsPath: undefined,

@@ -405,3 +405,45 @@ describe("baseline preparation", () => {
     ).resolves.toBeDefined();
   });
 });
+
+it("keeps Prisma 8 local preparation separate from unsupported Storage and hosted preparation", async () => {
+  const root = await makeProject();
+  await writeFile(
+    join(root, "rehearsal.config.mjs"),
+    "export default " +
+      JSON.stringify({
+        schemaVersion: 1,
+        project: { name: "prisma8-fixture" },
+        postgresql: {
+          migrationDirectory: "migrations",
+          migrationTool: {
+            kind: "prisma8",
+            ormVersion: "8.0.0-rc.25",
+            packageDirectory: "node_modules/@prisma/orm-toolchain",
+            postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
+            contractFile: "src/prisma/contract.json",
+          },
+        },
+        baseline: {
+          artifactDirectory: ".rehearsal",
+          sanitizationPolicy: "rehearsal/policy.json",
+        },
+        application: { startCommand: "npm run dev", proofCommand: "npm test" },
+        runtime: {
+          target: "postgresql",
+          applicationUrl: "http://localhost:5175",
+          projectId: "prisma8-fixture",
+          databasePort: 58322,
+        },
+      }) +
+      ";\n",
+  );
+  await expect(
+    inspectBaselineInputFiles({
+      projectRoot: root,
+      recordsPath: "absent-records",
+      ledgerPath: "absent-ledger",
+      assetsPath: "absent-assets",
+    }),
+  ).rejects.toThrow("without hosted preparation or Storage assets");
+});

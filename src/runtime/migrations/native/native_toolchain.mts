@@ -31,11 +31,16 @@ export interface NativePackageProfile {
 export const inspectNativeToolchain = async ({
   projectRoot,
   profiles,
+  signal,
 }: {
   projectRoot: string;
   profiles: readonly NativePackageProfile[];
+  signal?: AbortSignal;
 }) => {
+  const assertActive = () => signal?.throwIfAborted();
+  assertActive();
   const root = await realpath(projectRoot);
+  assertActive();
   const roots = profiles.map((profile) => {
     const directory = resolve(root, profile.directory),
       local = relative(root, directory);
@@ -59,6 +64,7 @@ export const inspectNativeToolchain = async ({
     root,
     roots.map((x) => x.directory),
   );
+  assertActive();
   const entrypoints = new Map<
     string,
     { directory: string; cliPath?: string; nativePath?: string }
@@ -79,6 +85,7 @@ export const inspectNativeToolchain = async ({
   // Reservation and release are synchronous; no worker can over-admit the budget.
   const acquire = createNativeReadBudget();
   for (const selected of packages) {
+    assertActive();
     const directory = selected.directory;
     const profile = roots.find((x) => x.directory === directory);
     const prefix =
@@ -93,6 +100,7 @@ export const inspectNativeToolchain = async ({
         path: string,
         observed?: Stats,
       ): Promise<void> => {
+        assertActive();
         if (!observed && ++visited > NATIVE_TOOLCHAIN_LIMITS.maximumEntries)
           throw invalid();
         const before = observed ?? (await lstat(path));
@@ -122,6 +130,7 @@ export const inspectNativeToolchain = async ({
             }
           };
           for await (const entry of await opendir(path)) {
+            assertActive();
             if (entry.name === "node_modules") {
               if (
                 ++visited > NATIVE_TOOLCHAIN_LIMITS.maximumEntries ||
@@ -162,9 +171,11 @@ export const inspectNativeToolchain = async ({
       const worker = async () => {
         while (!failed && next < files.length) {
           const { path, name, before } = files[next++]!;
+          assertActive();
           let release: (() => void) | undefined;
           try {
             release = await acquire(before.size + 1);
+            assertActive();
             const handle = await open(
               path,
               constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -180,6 +191,7 @@ export const inspectNativeToolchain = async ({
                   content.length - offset,
                   offset,
                 );
+                assertActive();
                 if (!part.bytesRead) break;
                 offset += part.bytesRead;
               }
@@ -249,6 +261,7 @@ export const inspectNativeToolchain = async ({
       await held.close();
     }
   }
+  assertActive();
   if (
     JSON.stringify(
       await resolveNativeRuntimePackages(
@@ -258,6 +271,7 @@ export const inspectNativeToolchain = async ({
     ) !== JSON.stringify(packages)
   )
     throw invalid();
+  assertActive();
   // Fixed bounded batches avoid serial external-drive stat latency. All checks
   // must complete before returning; no partially verified digest is exposed.
   for (
@@ -269,10 +283,13 @@ export const inspectNativeToolchain = async ({
       witnesses
         .slice(i, i + NATIVE_TOOLCHAIN_LIMITS.maximumWorkers)
         .map(async (entry) => {
+          assertActive();
           if (!same(entry.stat, await lstat(entry.path))) throw invalid();
+          assertActive();
         }),
     );
   }
+  assertActive();
   for (const profile of roots) {
     const bin = profile.bin;
     if (
@@ -286,6 +303,76 @@ export const inspectNativeToolchain = async ({
     )
       throw invalid();
   }
+  /** Reuse only this exact content proof after observing every identity again.
+   * Like initial inspection, this is a timestamp/identity guard, not an atomic sandbox.
+   */
+  const assertUnchanged = async (
+    validationSignal?: AbortSignal,
+  ): Promise<void> => {
+    const check = () => validationSignal?.throwIfAborted();
+    check();
+    const held = await holdPathAncestry(root);
+    try {
+      const observeGraph = async () => {
+        check();
+        if (
+          JSON.stringify(
+            await resolveNativeRuntimePackages(
+              root,
+              roots.map((x) => x.directory),
+            ),
+          ) !== JSON.stringify(packages)
+        )
+          throw invalid();
+        check();
+      };
+      await observeGraph();
+      for (
+        let i = 0;
+        i < witnesses.length;
+        i += NATIVE_TOOLCHAIN_LIMITS.maximumWorkers
+      ) {
+        const observations = await Promise.allSettled(
+          witnesses
+            .slice(i, i + NATIVE_TOOLCHAIN_LIMITS.maximumWorkers)
+            .map(async (entry) => {
+              check();
+              if (!same(entry.stat, await lstat(entry.path))) throw invalid();
+              check();
+            }),
+        );
+        if (observations.some((value) => value.status === "rejected"))
+          throw invalid();
+      }
+      await observeGraph();
+      // Recheck every directory after the scan so additions, removals, replaced
+      // ancestors and symlink pivots during file observations cannot pass.
+      const directories = witnesses.filter((entry) => entry.stat.isDirectory());
+      for (
+        let i = 0;
+        i < directories.length;
+        i += NATIVE_TOOLCHAIN_LIMITS.maximumWorkers
+      ) {
+        const observations = await Promise.allSettled(
+          directories
+            .slice(i, i + NATIVE_TOOLCHAIN_LIMITS.maximumWorkers)
+            .map(async (entry) => {
+              check();
+              if (!same(entry.stat, await lstat(entry.path))) throw invalid();
+              check();
+            }),
+        );
+        if (observations.some((value) => value.status === "rejected"))
+          throw invalid();
+      }
+      await held.assertUnchanged();
+      check();
+    } catch {
+      throw invalid();
+    } finally {
+      await held.close();
+    }
+  };
   return Object.freeze({
     sha256: createHash("sha256")
       .update(
@@ -297,5 +384,6 @@ export const inspectNativeToolchain = async ({
       )
       .digest("hex"),
     entrypoints,
+    assertUnchanged,
   });
 };

@@ -163,10 +163,13 @@ export function createGuidedUpdates({
     );
     if (!command) {
       write(
-        `Published ${release.channel} release: ${release.version}. This update requires manual compatibility or installation-origin review; preserve reviewed artifacts and follow your project's update instructions.`,
+        `Published ${release.channel} release: ${release.version}. This update requires manual compatibility or installation-origin review; preserve reviewed artifacts. Update guidance: https://ddupasquier.github.io/rehearsal-db/updating/. Release notes: https://github.com/Ddupasquier/rehearsal-db/releases/tag/v${release.version}.`,
       );
       return false;
     }
+    write(
+      `Core update available: ${installed} → ${release.version} (${release.channel}).\nRelease notes: https://github.com/Ddupasquier/rehearsal-db/releases/tag/v${release.version}\nAfter exiting this guide, update with: ${command}`,
+    );
     const decision = await select({
       message: `Core update available: ${installed} → ${release.version} (${release.channel})`,
       flags,

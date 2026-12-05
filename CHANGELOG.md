@@ -5,6 +5,69 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and
+  operation activity history, and is passed to Rehearsal's child processes. Without
+  it, these files stay in the OS temporary directory as before.
+
+## [2.6.0] - 2026-12-04
+
+### Added
+
+- Add `rehearsal inspect capabilities` for selected PostgreSQL/Supabase command
+  requirements and optional recorded receipt inspection, without executing project
+  configuration, probing engines, checking for updates or writing files.
+  Recorded receipts do not establish current inputs or live database state;
+  existing baseline formats, runtime requirements and SQLite capabilities are unchanged.
+
+## [2.5.0] - 2026-12-03
+
+### Added
+
+- Show newer-version notices, release links and reviewed update commands during
+  ordinary interactive CLI commands. Respect opt-outs and skipped versions; JSON,
+  CI, pipes, help/version and shutdown remain quiet. Guide users see the update
+  command before choosing whether to defer it.
+
+## [2.4.1] - 2026-12-03
+
+### Documentation
+
+- Shorten installation and everyday guides, consolidate compatibility references,
+  and remove internal planning and development records from public documentation.
+- Clarify support links, update-consent migration, Supabase fixture prerequisites
+  and the separate Prisma 7 / Prisma 8 RC support profiles.
+- Add public-document privacy regression coverage to the existing documentation checks.
+  Runtime behavior and dependencies are unchanged from 2.4.0.
+
+## [2.4.0] - 2026-12-02
+
+### Added
+
+- Recognize conventional Prisma 8 contract and migration-graph metadata during
+  read-only project discovery, without importing project configuration or executing
+  migration TypeScript. Keep Prisma 8 histories out of flat-SQL setup suggestions.
+  Prisma Migrate 7.10.1 remains supported.
+- Add a separate, opt-in Prisma 8 compiled PostgreSQL app-graph execution path,
+  hash identities and format-7 baselines, with pinned SDK validation, owned replay
+  and exact baseline-prefix checks. See the
+  [configuration contract](docs/configuration.md#native-prisma-8-migrations) for
+  the supported profile and exclusions.
+- Add a bounded, read-only Prisma 8 compiled migration integrity inspector through
+  the advanced `@rehearsal-db/core/migrations` API. It checks the pinned upstream
+  migration-hash format and returns redacted operation counts; it does not execute
+  SQL, validate snapshots or establish migration safety.
+
+### Maintenance
+
+- Preserve explicit Electron Node mode for Prisma 8 inspection and migration
+  workers when Core is launched from VS Code, while excluding ambient Node
+  options and credentials.
+- Accept both the legacy array and npm 12 name-keyed `npm pack --json` receipts in
+  repository verification, retaining exact package identity, filename, checksum
+  and package-content checks.
+
 ## [2.3.1] - 2026-11-28
 
 ### Documentation

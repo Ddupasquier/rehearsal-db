@@ -1,5 +1,5 @@
 import {
-  isDrizzleMigrationFile,
+  isNativeMigrationFile,
   describeMigrationCutoff,
 } from "../migrations/migration_identity.mjs";
 /**
@@ -287,7 +287,7 @@ const loadPlanInputs = async (
     candidateReceipt.candidates.map((entry) => entry.filename),
   );
   const migrations = currentFiles.map((entry) => ({
-    ...(isDrizzleMigrationFile(entry)
+    ...(isNativeMigrationFile(entry)
       ? { nativeIdentity: entry.nativeIdentity }
       : { version: entry.version }),
     name: entry.name,
@@ -527,7 +527,8 @@ export const inspectRehearsalMigrations = async (
     baselineCutoff: inputs.baseline.migrationCutoff,
     candidateSha256: inputs.candidateReceipt.candidateSha256,
     migrations: inputs.migrations,
-    ...(inputs.migrationTool?.kind === "drizzle"
+    ...(inputs.migrationTool?.kind === "drizzle" ||
+    inputs.migrationTool?.kind === "prisma8"
       ? {
           baselineHistorySha256: inputs.baseline.migrationHistorySha256,
           baselinePrefixVerification: "exact-native-semantic-prefix" as const,

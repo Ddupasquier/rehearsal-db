@@ -1,7 +1,10 @@
 /** Static warnings bound to the existing complete candidate plan, never a safety proof. */
 import { join, relative, resolve, sep } from "node:path";
 import { realpath } from "node:fs/promises";
-import type { RehearsalConfigPathOptions } from "../../../project/configuration.mjs";
+import {
+  loadRehearsalConfig,
+  type RehearsalConfigPathOptions,
+} from "../../../project/configuration.mjs";
 import {
   REHEARSAL_VERSION,
   RehearsalError,
@@ -82,7 +85,14 @@ export const inspectMigrationInsights = async (
   const input = createMigrationInsightsInput(projectRoot);
   const candidates = await inspectRuntimeTopologyCandidates(
     { ...options, projectRoot },
-    (selected) => inspectRehearsalMigrations(selected, input.readInventory),
+    async (selected) => {
+      const loaded = await loadRehearsalConfig(selected);
+      if (loaded.config.postgresql?.migrationTool?.kind === "prisma8")
+        throw inspectionError(
+          "SQL Migration Insights is unavailable for Prisma 8 compiled operations. Review the verified structured operation classes; they do not establish SQL or database safety.",
+        );
+      return inspectRehearsalMigrations(selected, input.readInventory);
+    },
   );
   if (candidates.candidateCount > MIGRATION_INSIGHTS_LIMITS.maximumCandidates)
     throw inspectionError(
