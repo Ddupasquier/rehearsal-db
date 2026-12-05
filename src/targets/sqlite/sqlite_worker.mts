@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
+import { isQualifiedSqliteVersion } from "./sqlite_qualification.mjs";
 import {
   SQLITE_WORKER_MAXIMUM_INPUT_BYTES,
   SQLITE_WORKER_MAXIMUM_ROWS,
@@ -255,7 +256,9 @@ const openDatabase = (path: string, readOnly = false): NativeDatabase => {
   if (
     typeof db.setAuthorizer !== "function" ||
     typeof db.enableDefensive !== "function" ||
-    db.prepare("SELECT sqlite_version() AS version").get()?.version !== "3.53.4"
+    !isQualifiedSqliteVersion(
+      db.prepare("SELECT sqlite_version() AS version").get()?.version,
+    )
   ) {
     db.close();
     throw new BackendUnavailable();
@@ -367,6 +370,10 @@ const inspect = (
   db: NativeDatabase,
   history: readonly SqliteHistoryEntry[] = [],
 ): SqliteWorkerResult => {
+  const sqliteVersion = db
+    .prepare("SELECT sqlite_version() AS version")
+    .get()?.version;
+  if (!isQualifiedSqliteVersion(sqliteVersion)) fail();
   const entries = schema(db);
   if (
     db
@@ -387,7 +394,7 @@ const inspect = (
     if (rowCount > SQLITE_WORKER_MAXIMUM_ROWS) fail();
   }
   return {
-    sqliteVersion: "3.53.4",
+    sqliteVersion,
     tableCount: tables.length,
     rowCount,
     schemaSha256: hash(
