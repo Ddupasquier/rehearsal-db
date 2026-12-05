@@ -1,4 +1,8 @@
 /** Read-only editor plan. Dependencies express the verified ordered prefix, not guessed SQL safety. */
+import type {
+  DrizzleMigrationIdentity,
+  Prisma8MigrationIdentity,
+} from "./migration_identity.mjs";
 import { inspectRehearsalMigrations } from "../lifecycle/plan.mjs";
 import { inspectRuntimeTopologyCandidates } from "../lifecycle/topology.mjs";
 import type { RehearsalConfigPathOptions } from "../../project/configuration.mjs";
@@ -10,9 +14,15 @@ export const migrationReviewEntries = (
 ) => {
   if (migrations.length > 10000)
     throw new Error("Migration review exceeds the bounded 10,000-file plan.");
-  const identity = (migration: Inspection["migrations"][number]) =>
-    "nativeIdentity" in migration
-      ? `drizzle:${migration.nativeIdentity.idx}:${migration.nativeIdentity.when}:${migration.nativeIdentity.tag}`
+  const identity = (migration: {
+    readonly nativeIdentity?:
+      DrizzleMigrationIdentity | Prisma8MigrationIdentity | undefined;
+    readonly version?: string | undefined;
+  }) =>
+    migration.nativeIdentity
+      ? migration.nativeIdentity.kind === "prisma8"
+        ? `prisma8:${migration.nativeIdentity.migrationHash}:${migration.nativeIdentity.to}`
+        : `drizzle:${migration.nativeIdentity.idx}:${migration.nativeIdentity.when}:${migration.nativeIdentity.tag}`
       : migration.version;
   return migrations.map((migration, index) => ({
     ...migration,
@@ -49,7 +59,8 @@ export const inspectMigrationReviewPlan = async (
       provider: target.config.runtime.target,
       baselineGenerationId: inspection.baselineGenerationId,
       candidateSha256: inspection.candidateSha256,
-      ...(inspection.migrationTool?.kind === "drizzle"
+      ...(inspection.migrationTool?.kind === "drizzle" ||
+      inspection.migrationTool?.kind === "prisma8"
         ? {
             baselineHistorySha256: inspection.baselineHistorySha256,
             baselinePrefixVerification: inspection.baselinePrefixVerification,

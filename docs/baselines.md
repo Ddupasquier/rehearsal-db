@@ -1,10 +1,18 @@
 # Baselines
 
-A baseline is the locked starting point for every rehearsal. It combines safe rows with
-the exact historical migrations that created their schema. Resetting the runtime always
-returns to this point.
+A baseline is the immutable starting point for a rehearsal: reviewed data, schema and
+migration-history evidence. Reset restores this starting point; runtime edits do not
+change the baseline.
 
 ## Required inputs
+
+The records and SQL-ledger examples below cover timestamped PostgreSQL/Supabase history.
+Native tools retain their own ledger and identity formats; do not flatten or convert them:
+[Prisma 7](configuration.md#native-prisma-migrations),
+[Prisma 8 RC](configuration.md#native-prisma-8-migrations) and
+[Drizzle](configuration.md#native-drizzle-migrations).
+[SQLite](sqlite.md#migration-history) instead uses a reviewed local database and
+owner-declared current-file checksums, rather than reconstructed historical SQL bytes.
 
 ### Records
 
@@ -148,3 +156,23 @@ whole source journal applied at baseline creation and never regenerates history.
 Later consent binds the current whole journal and installed toolchain; baseline
 prefix comparison preserves the native semantic entries and SQL hashes. This is
 not an automatic conversion of older baseline formats or an editor-support claim.
+
+## Native Prisma 8 baseline format
+
+The [Prisma 8 integration](configuration.md#native-prisma-8-migrations)
+adds format 7 alongside Prisma Migrate 7.10.1's existing format 3. It does not
+convert an older baseline. The explicit cutoff is
+`{kind:"prisma8",migrationHash,to}`; neither hash is a timestamp.
+
+`migrations` retains one semantic receipt per migration edge, so candidate counts
+remain migration counts. `prisma8History` separately binds the ordered compiled
+edge metadata, raw manifest/operations/snapshot receipts and reviewed source
+marker/ledger. The source graph must be completely applied at baseline creation.
+All historical edge and endpoint-snapshot bytes must remain unchanged when a
+candidate is appended. The current head contract and toolchain are reviewed again
+for execution; they need not equal the historical producer's head or toolchain.
+
+Reset replays the represented graph using the pinned SDK into the proven owned
+PostgreSQL target before restoring sanitized rows. The source database is never a
+runtime target. See the configuration contract for release status, exact RC
+versions, lowercase identifier requirements and unsupported graph features.

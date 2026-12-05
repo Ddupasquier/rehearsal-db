@@ -641,8 +641,9 @@ in [Production source](production-source.md).
 
 Use keyed, deterministic pseudonyms when relationships must survive across tables.
 Keep the key under `.rehearsal`, outside source control and the final baseline. The same source ID
-should map consistently within a generation, while the original value cannot be
-recovered from the artifact. The manifest records only the key fingerprint.
+maps consistently under the same key and namespace. The artifact does not store the
+original ID, but pseudonyms do not make all retained data anonymous or prevent inference
+from other information. The manifest records only the key fingerprint.
 
 ## High-risk fields
 

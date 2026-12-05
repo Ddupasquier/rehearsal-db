@@ -1,11 +1,8 @@
 # Repository architecture
 
 Rehearsal separates shipped product code, repository automation, tests, fixtures, and
-documentation so each file has one obvious home.
-
-Machine-specific suite drive placement has one local owner document, discoverable
-through `dt b open --json`. It does not change these repository boundaries or authorize
-independent migration of shared temporary coordination, fixtures or recovery evidence.
+documentation so each file has one obvious home. This guide is for contributors;
+ordinary setup and runtime use start in [Getting started](getting-started.md).
 
 The [source layout](https://github.com/Ddupasquier/rehearsal-db/blob/main/src/README.md) is the authoritative map of source folders and
 their responsibilities. This guide owns the contracts between those domains.
@@ -42,17 +39,21 @@ rehearsal-db/
   keeps its path while the privacy stages live together under `baseline/privacy/`.
 - Unit tests mirror their source domain. Cross-domain workflows belong in
   `tests/integration/`; durable public promises belong in `tests/contracts/`.
-- `tests/helpers/public_cli.mjs` bounds setup-test child output and projects only
-  fixed failure categories, exit/signal metadata and recognized setup refusal kinds.
-  It never retains raw child errors, argv, provider text or output in failure reports.
-  The setup workflow adds only one of three fixed phase labels: preview, first write
-  or repeated write. Unknown labels are refused without echoing their contents, and
-  the test-only label is never passed to the child process.
-  An unrecognized failure stays unclassified; a later green test does not establish
-  the cause of a historical failure. This test helper is not shipped product code.
-  The closed failure projection is shared with installed-consumer verification
-  through `scripts/verification/scenarios/process.mjs`. Supabase impact failures
-  add only a fixed phase and that projection; raw provider output remains withheld.
+- `tests/helpers/public_cli.mjs` and `scenarios/process.mjs` share a closed test-failure
+  projection: fixed categories, phase labels and bounded exit/signal metadata.
+  Test reports must not retain raw child errors, argv, provider output or SQL.
+  Unknown failures stay unclassified; later passing checks do not establish their cause.
+
+## Command capability inspection
+
+`project/command_capabilities.mts` owns the bounded command-requirement projection;
+`project/receipt_provenance.mts` owns explicit recorded-receipt parsing and stable,
+private, confined POSIX reads. The thin capability CLI handler consumes these
+owners through a separate advertised version-1 contract. It does not load project
+configuration, probe tools/engines, select a backend or replace live readiness.
+Receipt observations never establish current input matches, time or live state.
+Held ancestry and before/after file identity checks detect observed drift; they
+are not atomic openat resolution or a sandbox against privileged concurrent work.
 
 ## Documentation audiences
 
@@ -91,7 +92,9 @@ typed registry and produce the same result contract:
 - `guided.mts` owns the interactive home screen and first-run questions.
 - `guided_updates.mts` owns optional update consent and reminders in that guide;
   `update_advisory.mts` bounds public release metadata, private preferences and
-  installation-origin checks. Neither participates in passive JSON inspection.
+  installation-origin checks. `updates/startup_updates.mts` presents a bounded,
+  best-effort notice for ordinary human-terminal commands. Update checks never
+  participate in passive JSON inspection.
 - `runtime_commands.mts` coordinates local runtimes and project proofs.
 - `cli/presentation/cleanup_rendering.mts` owns human cleanup previews and outcomes;
   it never performs cleanup. The existing `renderers.mts` entry retains its exports.
@@ -237,6 +240,10 @@ proposed configuration fields, but setup and configuration rendering remain the 
 owners that can prepare writes. Editor clients consume `rehearsal discover --json`;
 they do not reproduce comprehensive discovery rules.
 
+`project_discovery_migration_tool.mts` owns migration-format classification and
+directory-selection decisions, including the existing Prisma 7 and Drizzle paths
+and separate Prisma 8 metadata. The project-profile facade delegates those choices.
+
 The public contract/defaults, primitive validators, project detection, and starter
 rendering have their own focused modules. `NormalizedRehearsalConfig` is inferred from
 the normalizer, while the package's public declarations are emitted from the same
@@ -273,7 +280,33 @@ data/Storage preservation checks. It does not infer a rollback from a failed mig
 
 ## Runtime lifecycle
 
-Explicit native Prisma configuration selects `runtime/migrations/native/prisma/prisma_history.mts` for
+The separate `runtime/migrations/native/prisma8/prisma8_artifacts.mts` owner provides
+bounded, pure compiled-JSON integrity review through the advanced migrations export.
+It validates the pinned Prisma 8 migration hash, shallow operation structure and
+invariant consistency, returning only redacted counts and history hashes. It does
+not execute operations, validate contract snapshots or replace the Prisma 7 adapter
+and baseline format. Project discovery identifies conventional metadata separately
+from this artifact review; neither establishes Prisma 8 runtime qualification.
+
+Core 2.4.0's separate executable Prisma 8 path uses `prisma8_inventory.mts` for
+compiled-file and graph receipts, `prisma8_toolchain.mts` for the exact installed
+SDK closure, and `targets/native/prisma8_migration_process.mts` for replay through
+the shared owned-process boundary. Format 7 retains semantic edge identities and
+exact snapshot/file receipts independently of Prisma 7's format 3. Core-owned
+Prisma 8 children preserve explicitly enabled Electron Node mode without inheriting
+ambient Node overrides. The worker loads the pinned SDK and compiled JSON, never
+project `prisma.config.ts` or author migration TypeScript. The
+[configuration profile](configuration.md#native-prisma-8-migrations) owns the exact
+rc.25/linear-graph limits and independently qualified native host scope.
+
+Prisma 8 retains at most one process-local toolchain evidence record. Reuse
+requires fresh dependency resolution and checks of every original file and
+directory identity; drift refuses the call rather than silently replacing the
+reviewed digest. No persistent cache or held file handles survive the operation.
+Cancellation is cooperative between bounded filesystem operations; it does not
+claim to interrupt an operating-system filesystem call atomically.
+
+Explicit Prisma Migrate 7 configuration selects `runtime/migrations/native/prisma/prisma_history.mts` for
 bounded raw-byte history and native-ledger validation. The toolchain owner binds
 the installed execution dependencies; `native_migration_contract.mts` distinguishes
 portable baseline history from the current execution binding. Read-only active
@@ -295,9 +328,12 @@ against the exact target proven by `prisma_target_binding.mts`. A native migrati
 failure preserves its data volume and requires explicit recovery; the extension
 consumes the public review contract and never runs a second migration engine.
 
-The planning-only [database capability and conformance design](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/database-capabilities.md)
-owns future cross-family semantics, ownership and independent acceptance. It adds
-no supported runtime or execution backend.
+`targets/sqlite/sqlite_inspection.mts` owns the current engine-scoped capability
+report. Engine identity, execution backend, observed availability and supported
+features remain separate: an available backend does not prove feature support or
+a successful rehearsal, and missing observations stay unknown. The
+[SQLite guide](sqlite.md) owns its binding and file-lifecycle limits; the
+[command reference](commands.md) owns `database capabilities --json` usage.
 
 `runtime/lifecycle/lifecycle_engine.mts` owns the target-neutral lifecycle contract. Both
 PostgreSQL and Supabase use it to dispatch commands, verify active baseline inputs,
@@ -370,12 +406,9 @@ No recipe generates or repairs source history. Format 3 remains Prisma-specific;
 format 4 records Drizzle's ordered native journal identities and raw receipt.
 The [baseline owner](baselines.md#native-drizzle-baseline-format) and
 [configuration contract](configuration.md#native-drizzle-migrations)
-explain the candidate's qualification and unsupported cases.
+explain the qualified scope and unsupported cases.
 
 ## Identity claim pipeline
-
-The [auth-platform contract proposal](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/auth-platform-contract.md) preserves this pipeline
-and separates future platform trust from application sign-in and account association.
 
 The stable `identity/claim.mts` facade exposes policy validation, deterministic planning,
 and confirmed execution while keeping those responsibilities separate in `identity/claims/`:

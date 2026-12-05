@@ -1,18 +1,9 @@
 # Rehearsal documentation
 
-Most migration tests start with an empty database. Production does not. Existing rows,
-relationships, authentication identities, stored files, and migration history are where
-risky changes break.
-
-Rehearsal restores a reviewed, sanitized baseline into a disposable local environment,
-applies only the exact migrations you approve, and runs your application's own proof.
-
-You do not need to read this documentation from top to bottom. Choose what you want to
-accomplish and follow that path.
+Use this repository index to find a guide or reference. For a task-based starting point,
+open the [documentation home](index.md).
 
 ## Getting started
-
-Install Rehearsal, rehearse a migration, understand the result and fix a failure.
 
 | Your goal                           | Best next page                                                     |
 | ----------------------------------- | ------------------------------------------------------------------ |
@@ -52,8 +43,7 @@ Look up only what you need for your next decision. Start with
 
 ## Maintainers
 
-These pages explain developing and publishing Rehearsal itself, not using it in
-your application. Installing or updating does not require the publisher checklist.
+For people developing and publishing Rehearsal itself:
 
 - [Repository architecture](architecture.md)
 - [Building and testing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md)

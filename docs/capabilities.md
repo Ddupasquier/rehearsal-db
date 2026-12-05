@@ -1,119 +1,115 @@
 # What Rehearsal can do
 
-Prepare a safe copy. Review the exact change. Prove the application still works.
-
-The complete CLI is free and MIT-licensed. VS Code Starter adds a free visual workbench,
-with no account, card or trial. The tables below describe released functionality;
-each area links to its usage guide rather than asking you to trust a feature name.
+This catalog records released capabilities. For intended or paused work, use the
+[roadmap](roadmap.md); for installation, start with [Getting started](getting-started.md)
+or [VS Code Starter](vscode.md).
 
 ## Published release snapshot
 
-| Component           | Verified published version | Get it                                                                                       | Release details                                                                        |
-| ------------------- | -------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| **Rehearsal Core**  | **2.3.0**                  | [npm](https://www.npmjs.com/package/@rehearsal-db/core)                                      | [Core 2.3.0](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.3.0)          |
-| **VS Code Starter** | **0.1.29**                 | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) | [Starter 0.1.29](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v0.1.29) |
+Core and Starter have independent versions and distribution channels. Each entry is verified in its own channel.
 
-Reviewed November 4, 2026. This snapshot is reconciled with every release. Core and
-Starter publish independently; a development version or source branch does not establish
-availability. GitHub and Marketplace are separate channels; confirm the target version
-in the channel you use. See [Releases and updates](updating.md) for installation, package origin
-and version-specific changes.
+| Component            | Version   | Official distribution and notes                                                                                                                                                   |
+| -------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core CLI             | **2.6.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.6.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.6.0)                               |
+| Free VS Code Starter | **1.1.0** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.1.0) |
 
-Core 2.3.0 and Starter 0.1.29 include the scoped [SQLite workflow](sqlite.md).
-That guide defines SQLite's separate privacy, migration and resource limits.
+Core is MIT-licensed. Included Starter features are free indefinitely for personal and
+commercial development without an account, card or trial. See [Updates](updating.md)
+for origin verification, compatibility and upgrade instructions.
+
+## Prisma 7 and Prisma 8 · separate supported profiles
+
+**Prisma Migrate 7.10.1 remains supported alongside Prisma 8 RC.** Select each profile
+explicitly; upgrading does not convert an existing project's migration history.
+
+Prisma 8 uses the exact **8.0.0-rc.25** ORM/PostgreSQL SDK profile, connected linear
+application graphs and hash-based baseline identities. Its review excludes SQL source
+navigation, SQL Insights and impact measurements. Other SDK versions, graph profiles
+and hosts are not implied. See [Prisma 7 configuration](configuration.md#native-prisma-migrations)
+and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma-8-migrations).
 
 ## Core · prepare a useful, safe copy
 
-| You can…                                    | Included now                                                                                                                            | Try it or learn more                                                                                                              |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **Set up your own project**                 | Interactive guidance, project discovery, prerequisite checks, safe configuration scaffolding, custom paths and typed configuration      | [Getting started](getting-started.md), [Configuration](configuration.md)                                                          |
-| **Keep a trustworthy starting point**       | Immutable baseline generations, checksums, migration-history checks, metadata inspection and verified refresh                           | [Baselines](baselines.md)                                                                                                         |
-| **Transform sensitive values**              | Stable pseudonyms, replacements, exclusions, date shifting and bounded structured-data rules                                            | [Sanitization](sanitization.md)                                                                                                   |
-| **Use production-shaped data deliberately** | Separately approved preparation through restricted readers, bounded extraction and explicit source-access retirement                    | [Production-shaped preparation](production-source.md)                                                                             |
-| **Keep fixtures representative**            | Optional smaller datasets with relationship preservation and measured shape or coverage evidence                                        | [Dataset configuration](configuration.md), [Baseline inspection](baselines.md#review-metadata-without-exposing-rows)              |
-| **Include Supabase files and identities**   | Approved Storage-file capture and restoration, local Google/GitHub authentication and reviewed copied-account association after sign-in | [Storage and privacy](baselines.md#storage-and-privacy), [Authentication configuration](configuration.md#supabase-authentication) |
+| Capability                    | What is included                                                                                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project setup                 | Guided discovery, Doctor, safe scaffolding, custom paths and [typed configuration](configuration.md)                                                                                         |
+| Command inspection            | Configuration-independent [command requirements and recorded receipts](commands.md#command-capabilities-and-recorded-receipts); runtime state remains unknown.                               |
+| Verified starting copies      | Immutable generations, checksums, history checks, inspection and refresh; see [Baselines](baselines.md)                                                                                      |
+| Privacy transformations       | Stable pseudonyms, replacement, exclusion, date shifting and structured-data rules; see [Sanitization](sanitization.md)                                                                      |
+| Production-shaped preparation | Separately approved restricted readers, extraction and access retirement; see [source boundaries](production-source.md)                                                                      |
+| Representative datasets       | Smaller datasets preserving relationships, with optional shape and coverage evidence; see [dataset configuration](configuration.md)                                                          |
+| Supabase files and identities | Approved [Storage capture](baselines.md#storage-and-privacy), local provider sign-in and reviewed copied-account association; see [authentication](configuration.md#supabase-authentication) |
 
 ## Core · rehearse the change and the application
 
-| You can…                                  | Included now                                                                                                                                        | Try it or learn more                                                   |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Use SQL, Prisma or Drizzle migrations** | Exact reviewed histories and pending candidates; version-pinned native PostgreSQL integrations with their own ledger semantics                      | [Supported toolchains](#supported-environments-and-toolchains)         |
-| **Rehearse an owned SQLite file**         | Consistent snapshots, fresh sanitized baselines and reviewed SQL migrations in a separate owned file, without Docker                                | [SQLite workflow and limits](sqlite.md)                                |
-| **Exercise realistic database behavior**  | Restore and check represented schema, rows, relationships and owned sequences; declare seed rows, prerequisites, triggers and security expectations | [Runtime policies](runtime-policies.md)                                |
-| **Run the whole rehearsal**               | Reset from a verified baseline, apply approved candidates, verify the database and run the project's application proof                              | [Hands-on tutorial](tutorial.md)                                       |
-| **Keep an existing sandbox**              | Apply approved migrations without resetting current sandbox data                                                                                    | [CLI commands](commands.md)                                            |
-| **Test the product, not only the schema** | Project-owned test commands, built-in HTTP assertions, readiness checks and hands-on application sessions                                           | [Standalone workflow](standalone-workflow.md)                          |
-| **Coordinate dependent databases**        | Declared target dependencies, ordered startup and migration, application proofs and reverse-order stopping                                          | [Dependent-target configuration](configuration.md)                     |
-| **Review risks before execution**         | Optional static Migration Insights and supported read-only current-sandbox impact measurements                                                      | [Migration review and insights](commands.md#static-migration-insights) |
+| Capability                  | What is included                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Migration workflows         | Exact SQL histories, native Prisma 7/8 and Drizzle PostgreSQL profiles; see [toolchains](#supported-environments-and-toolchains) |
+| File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed SQL migrations [without Docker](sqlite.md)                              |
+| Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)        |
+| Full rehearsal              | Restore the baseline, apply approved candidates, verify and run the application proof; try the [tutorial](tutorial.md)           |
+| Existing sandbox migrations | Apply approved candidates without resetting local edits; see [CLI commands](commands.md)                                         |
+| Application proofs          | Project tests, HTTP assertions, readiness and hands-on sessions; see [Standalone workflow](standalone-workflow.md)               |
+| Dependent databases         | Declared dependencies, ordered startup/migration and reverse-order stopping; see [configuration](configuration.md)               |
+| Migration review            | Optional static warnings and supported read-only sandbox [impact measurements](commands.md#static-migration-insights)            |
 
-Static warnings and measured counts support a review; they do not guarantee that every
-application workflow is safe. The proof command and privacy decisions remain yours.
+Warnings and measurements help review; they do not guarantee correctness. Your proof
+command determines which application behavior is exercised.
 
 ## Core · control local resources and recovery
 
-| You can…                                  | Included now                                                                                                                                              | Try it or learn more                                                                          |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| **Choose a local runtime**                | PostgreSQL and Supabase, smaller application or full Supabase profiles, machine-aware engine discovery and preservation of the selected Docker connection | [Local profiles](runtime-lifecycle.md#choosing-postgresql-or-supabase)                        |
-| **Keep or retire a sandbox deliberately** | Start, stop, verify, reset and explicit discard; completion policies, activity-based idle shutdown and data-preserving PostgreSQL container retirement    | [Runtime lifecycle](runtime-lifecycle.md)                                                     |
-| **See what consumes resources**           | Environment, volume and image inventory; ownership, container state and available CPU, memory and disk measurements                                       | [Resource measurements](runtime-lifecycle.md#reading-resource-measurements)                   |
-| **Review cleanup before confirming**      | Retained-baseline cleanup, selected runtime data and eligible unused images, with protection policies and previewed actions                               | [Local Resources manager](runtime-lifecycle.md#local-resources-manager)                       |
-| **Manage the VM when supported**          | Reviewed Colima startup, owned-idle shutdown and explicit shared-VM shutdown with workload-impact review                                                  | [VM shutdown and its supported scope](runtime-lifecycle.md#shut-down-the-vm-explicitly)       |
-| **Bound concurrent work**                 | Cooperative workload leases, optional measured-capacity admission and reviewed dead-holder recovery                                                       | [Capacity admission](configuration.md#measured-capacity-admission)                            |
-| **Reuse prepared restore data**           | Optional verified COPY-encoding cache and baseline-size inspection                                                                                        | [Restore cache and sizing](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing) |
-| **Investigate and automate**              | Cancellation, retained failure state, Doctor, redacted support reports, versioned JSON, documented exit codes and ESM/TypeScript APIs                     | [CLI reference](commands.md), [TypeScript](typescript.md)                                     |
-| **Stay current**                          | Opt-in release checks and update reminders in the interactive guide, with installation instructions                                                       | [Releases and updates](updating.md)                                                           |
+| Capability                   | What is included                                                                                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime choice and retention | PostgreSQL/Supabase profiles, engine discovery, start/stop, verify, reset, discard and lifecycle policies; see [Runtime lifecycle](runtime-lifecycle.md)             |
+| Resource review              | Owned environment, container, volume and image inventory with available [CPU, memory and disk measurements](runtime-lifecycle.md#reading-resource-measurements)      |
+| Reviewed cleanup             | Baseline generations, selected runtime data and eligible unused images with protection settings; see [Local Resources](runtime-lifecycle.md#local-resources-manager) |
+| Qualified VM controls        | Colima startup, owned-idle stopping and explicit shared-VM [shutdown review](runtime-lifecycle.md#shut-down-the-vm-explicitly)                                       |
+| Concurrent work              | Cooperative leases, optional measured-capacity admission and reviewed dead-holder recovery; see [capacity settings](configuration.md#measured-capacity-admission)    |
+| Restore preparation          | Optional verified COPY-encoding cache and [baseline-size inspection](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing)                              |
+| Recovery and automation      | Cancellation, retained failure state, redacted support reports, versioned JSON, exit codes and [ESM/TypeScript APIs](typescript.md); see [commands](commands.md)     |
+| Release checks               | Interactive CLI notices, opt-in guide checks and official update links; see [Updates](updating.md)                                                                   |
 
-The package also includes an **experimental synthetic-only local managed-protocol
-prototype**. It is a narrow development interface, not a hosted service or a customer-data
-upload path. Its [documented scope](commands.md#synthetic-managed-protocol-prototype) is
-separate from the normal local rehearsal workflow.
+An experimental **synthetic-only local managed-protocol prototype** is also included.
+Its [limited interface](commands.md#synthetic-managed-protocol-prototype) is separate
+from normal rehearsals; it is not a hosted service or customer-data upload path.
 
 ## VS Code Starter · the visual workbench
 
-Starter uses the project's Core package. It presents the same reviewed operations and
-keeps database execution in Core.
+Starter uses the project's Core package for execution and safety decisions.
 
-| You can…                            | Included now                                                                                                                                                                                                   | Explore                                                                                                                                                |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Find the next useful step**       | Seven-page dashboard, Projects sidebar, detected facts, Core compatibility, Doctor results, setup guidance and exact CLI previews                                                                              | [Workbench guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#what-the-workbench-shows)                          |
-| **Review SQLite file workflows**    | Target-aware readiness, configuration, baseline/status inspection and file enable/pause controls through Core                                                                                                  | [SQLite workflow and limits](sqlite.md)                                                                                                                |
-| **Review exact migrations**         | Search, filters, sorting, remembered checkmarks, ordering and dependencies, approval digests, SQL/Prisma/Drizzle review and file navigation                                                                    | [Migration review](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#what-the-workbench-shows)                         |
-| **Run and explore a sandbox**       | Full rehearsals, migration without reset, database verification, application sessions, local app links and project- or target-scoped lifecycle actions                                                         | [Project and runtime review](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#project-setup-and-runtime-review)       |
-| **Keep useful evidence**            | Baseline generations and integrity, counts, privacy and Storage summaries, opt-in shape evidence, aggregate comparisons and redacted Markdown/JSON exports                                                     | [Detailed extension guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)                                          |
-| **Recover with context**            | Failure explanations, unchanged attempted-input navigation, live progress, cancellation, sandbox-session states and bounded action history                                                                     | [Detailed extension guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)                                          |
-| **Manage local resources**          | Ownership and usage inventory, search/filter/sort, largest-first review, paging, protection settings, cleanup previews and owning-environment discard                                                          | [Resources and supported limits](runtime-lifecycle.md#local-resources-manager)                                                                         |
-| **Shut down the VM visibly**        | Prominent shutdown action, workload-impact review, confirmation and **Back to Rehearsal** within the qualified Colima/macOS scope                                                                              | [VM shutdown](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#vm-shutdown)                                           |
-| **Configure and organize**          | Reviewed configuration forms and exact diffs, field validation, concurrent-edit protection, named display profiles and local authentication review                                                             | [Project setup and runtime review](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#project-setup-and-runtime-review) |
-| **Install and update deliberately** | Reviewed npm/pnpm/Yarn/Bun commands, separate version displays, consented checks, defer/skip, compatible npm Core updates, verified VSIX updates through separate opt-ins and blocked-update recovery guidance | [Installation and updates](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#keep-the-canonical-installation-current)  |
-| **Control editor behavior**         | Configuration-path and inspection-timeout settings, automatic-dashboard preference, saved-state reset, diagnostics and support access                                                                          | [Extension guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)                                                   |
+| Capability              | What is included                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project guidance        | Dashboard, sidebar, setup help and qualified PostgreSQL/Supabase inspection when the engine is unavailable, using a compatible Core package. |
+| Migration review        | Search, filters, ordering, dependencies, remembered selections and approval digests; separate Prisma 8 graph/hash review                     |
+| Sandbox work            | Rehearsals, migration without reset, verification, local app links and lifecycle actions                                                     |
+| Baseline evidence       | Integrity, counts, privacy/Storage summaries, optional shape comparisons and redacted report export                                          |
+| Recovery                | Failure explanations, supported input navigation, progress, cancellation and local activity                                                  |
+| Resources               | Search/filter/sort, paged inventory, protection settings, cleanup previews and qualified VM shutdown                                         |
+| Configuration           | Validated forms, exact diffs, concurrent-edit protection, display profiles and local authentication review                                   |
+| Updates and preferences | Version notices and release/update links, reviewed commands, independent consent and recovery guidance                                       |
+| SQLite                  | Target-aware readiness, file enable/pause controls and exact Core file operations                                                            |
 
-Workspace Trust gates process execution. Passive inspection is read-only, updates never
-force a reload, and Starter includes no telemetry. Included Starter features remain free
-for personal and commercial development.
+[Install Starter](vscode.md); use the
+[extension guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)
+for its pages, controls and settings. Workspace Trust gates process execution, passive
+inspection is read-only, updates never force a reload and Starter has no telemetry.
 
 ## Supported environments and toolchains
 
-| Area                  | Released scope                                                                                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Node.js**           | Maintained Node 22, 24 and 26 release lines                                                                                                                                                                                     |
-| **Local execution**   | macOS and Linux; Windows through the WSL 2 compatibility preview on its Linux filesystem                                                                                                                                        |
-| **Database families** | PostgreSQL, Supabase and the scoped SQLite file target; normal rehearsal commands use a local target                                                                                                                            |
-| **Native SQLite**     | Ordinary tables and reviewed SQL migrations; initially qualified on macOS arm64 / Node 24.21.0 / SQLite 3.53.4, with Code 1.143.0 for native editor review                                                                      |
-| **Native Prisma**     | Prisma Migrate 7.10.1; initially qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24                                                                                                                                        |
-| **Native Drizzle**    | Drizzle Kit 0.31.11, ORM 0.45.4 and pg 8.23.1; initially qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24                                                                                                                |
-| **Editor**            | Desktop VS Code 1.101+ with a compatible project-local Core package; see the [extension compatibility guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#core-compatibility-and-upgrades) |
-| **VM shutdown**       | Qualified macOS Apple Silicon / Colima 0.10.3 / VZ / default-profile path; other engine controls are not implied                                                                                                                |
+| Area                           | Support owner                                                                                                                                                              |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node and local platforms       | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
+| PostgreSQL and Supabase        | Local container targets; [configuration](configuration.md) owns prerequisites and profiles                                                                                 |
+| SQLite                         | Separate native binding, file and memory-supervision limits; see [SQLite requirements and scope](sqlite.md)                                                                |
+| Prisma Migrate 7.10.1          | [Native Prisma 7](configuration.md#native-prisma-migrations)                                                                                                               |
+| Prisma 8 RC · 8.0.0-rc.25      | [Compiled PostgreSQL graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                                                         |
+| Drizzle PostgreSQL             | [Native Drizzle versions and constraints](configuration.md#native-drizzle-migrations)                                                                                      |
+| Desktop editor and VM controls | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
 
-SQLite uses sampled worker-RSS supervision, which permits overshoot and is not a hard
-native-memory quota. Runtime WAL, mixed targets, ORM adapters, encryption and extensions
-remain outside its released scope; see [SQLite limitations](sqlite.md#supported-scope).
-
-[Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
-and the linked guides own the exact limits. Use the documentation bundled with an older
-release when its behavior differs.
+General platform support does not qualify every native SDK or binding. Use an older
+release's bundled documentation when its behavior differs.
 
 ## Where Rehearsal is heading
 
-The **[public roadmap](roadmap.md)** separates queued enhancements, planned directions
-and paused work. A roadmap entry becomes a released capability here only after its
-actual public distribution has been verified.
+The [roadmap](roadmap.md) distinguishes queued, planned and paused work from features
+available in the releases above.

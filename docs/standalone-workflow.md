@@ -4,8 +4,9 @@ Rehearsal's normal commands remain local-only. `run`, `start`, `reset`,
 `migrate`, `verify`, and `cleanup` never receive source credentials and never
 connect to a hosted database.
 
-The optional preparation workflow is a separate security boundary. It has
-three deliberately separate phases:
+This contract covers optional PostgreSQL/Supabase source preparation, a separate
+security boundary from ordinary rehearsals. Native migration-tool and SQLite workflows
+have their own input contracts. Preparation has three phases:
 
 1. `source plan` reads declarations and produces a redacted, exact plan.
 2. `source apply` requires the plan digest. Managed mode uses source-owner credentials
@@ -124,7 +125,3 @@ and provider behavior that was directly observed by a person.
   resources and retain their existing exact-preview protections.
 - Rehearsal does not make legal, consent, licensing, backup, disaster-recovery,
   universal-database, or OS-firewall guarantees.
-
-The final acceptance gate uses the exact packed or published artifact in clean
-Supabase and PostgreSQL consumers. Consumer integration code is removed only
-after that replacement is proved and the removal is separately approved.
