@@ -339,7 +339,17 @@ describe("documented CLI contract", () => {
     );
     const files = execFileSync(
       "git",
-      ["ls-files", "-z", "--", "*.md", "src", "scripts", "installers", "types"],
+      [
+        "ls-files",
+        "-z",
+        "--",
+        "*.md",
+        ".github/ISSUE_TEMPLATE",
+        "src",
+        "scripts",
+        "installers",
+        "types",
+      ],
       { cwd: root, encoding: "utf8" },
     )
       .split("\0")
@@ -364,6 +374,7 @@ describe("documented CLI contract", () => {
       expect.arrayContaining([
         "README.md",
         "docs/commands.md",
+        ".github/ISSUE_TEMPLATE/bug.yml",
         "src/project/install_scaffold.mts",
         "scripts/install/create_root_config.mts",
       ]),
