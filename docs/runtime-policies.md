@@ -317,7 +317,7 @@ Auth match, presents a redacted preview, and supplies the exact plan fingerprint
 internally after one confirmation:
 
 ```bash
-npx rehearsal identity connect
+npx @rehearsal-db/core identity connect
 ```
 
 It never intercepts provider credentials or reads browser state. After connection it
@@ -325,8 +325,8 @@ reopens the app; sign out and sign in once to receive fresh claims. Scripts may 
 the explicit plan and claim sequence:
 
 ```bash
-npx rehearsal identity plan --identity=approved-owner
-npx rehearsal identity claim --identity=approved-owner \
+npx @rehearsal-db/core identity plan --identity=approved-owner
+npx @rehearsal-db/core identity claim --identity=approved-owner \
   --confirm-identity=<full-sha256>
 ```
 

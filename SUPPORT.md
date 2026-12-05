@@ -5,7 +5,7 @@ and setup problems. Search existing reports first, then include a small syntheti
 reproduction, failing command, operating system, CPU, Node version and relevant
 Supabase CLI or Docker engine versions.
 
-Run `npx rehearsal support` or choose **Get help** in the guide to collect the environment
+Run `npx @rehearsal-db/core support` or choose **Get help** in the guide to collect the environment
 and readiness portion without assembling it by hand. The report intentionally excludes
 project paths, row values, credentials, migration SQL, and baseline identifiers. Review
 the report before pasting it into an issue.

@@ -66,7 +66,7 @@ This is a database-only example, not a browser application.
 Open the guide:
 
 ```bash
-npx --no-install rehearsal
+npx --no-install @rehearsal-db/core
 ```
 
 The project begins at Stage 3 of 4. Choose **Create the baseline**. Accept the detected
@@ -89,7 +89,7 @@ Success ends with the fixture's project-proof message. Here, the configured proo
 checks the migrated database; it does not start a browser application. The
 default lifecycle stops the database after the run while preserving its data. Continue
 with the deliberate failure below. To check the retained database separately, use
-`npx --no-install rehearsal start`, then `npx --no-install rehearsal verify`.
+`npx --no-install @rehearsal-db/core start`, then `npx --no-install @rehearsal-db/core verify`.
 
 ## 5. Break a migration on existing data
 
@@ -101,7 +101,7 @@ into a **new, unapplied** candidate:
 
 ```bash
 cp demo/require-description.sql database/migrations/20260101000200_require_widget_description.sql
-npx --no-install rehearsal
+npx --no-install @rehearsal-db/core
 ```
 
 Choose **Run a rehearsal** again. Review the two candidates, including the new
@@ -129,7 +129,7 @@ with its data-preserving fix:
 
 ```bash
 cp demo/backfill-and-require-description.sql database/migrations/20260101000200_require_widget_description.sql
-npx --no-install rehearsal
+npx --no-install @rehearsal-db/core
 ```
 
 The fix first fills missing descriptions with a synthetic value, then enforces NOT NULL.
@@ -158,12 +158,12 @@ repair an installation.
 Exit the guide, then run:
 
 ```bash
-npx --no-install rehearsal status
-npx --no-install rehearsal start
-npx --no-install rehearsal verify
-npx --no-install rehearsal reset
-npx --no-install rehearsal stop
-npx --no-install rehearsal discard
+npx --no-install @rehearsal-db/core status
+npx --no-install @rehearsal-db/core start
+npx --no-install @rehearsal-db/core verify
+npx --no-install @rehearsal-db/core reset
+npx --no-install @rehearsal-db/core stop
+npx --no-install @rehearsal-db/core discard
 ```
 
 `discard` removes only the labeled tutorial container and volume. The temporary project
