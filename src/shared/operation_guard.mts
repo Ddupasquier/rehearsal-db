@@ -12,7 +12,6 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { REHEARSAL_VERSION } from "./diagnostics.mjs";
 import type { MigrationFailureDiagnostic } from "../runtime/migrations/migration_failure.mjs";
@@ -29,8 +28,10 @@ import {
   writeOwnedOperationProgress,
   type RecentOperationFailure,
 } from "./operation_progress_storage.mjs";
+import { rehearsalCoordinationDirectory } from "./development_storage.mjs";
 
-const LOCK_ROOT = join(tmpdir(), "rehearsal-db-operation-locks");
+const lockRoot = () =>
+  rehearsalCoordinationDirectory("rehearsal-db-operation-locks");
 const OPERATION_KINDS = new Set([
   "stop-stale",
   "baseline create",
@@ -213,6 +214,7 @@ const processIsAlive = (pid: unknown): pid is number => {
 };
 
 const assertPrivateLockRoot = async (): Promise<void> => {
+  const LOCK_ROOT = lockRoot();
   await mkdir(LOCK_ROOT, { recursive: true, mode: 0o700 });
   const details = await lstat(LOCK_ROOT);
   if (
@@ -238,7 +240,7 @@ export const acquireProjectOperation = async ({
   await assertPrivateLockRoot();
   const canonicalRoot = await realpath(projectRoot);
   const projectHash = digest(canonicalRoot);
-  const lockDirectory = join(LOCK_ROOT, projectHash);
+  const lockDirectory = join(lockRoot(), projectHash);
   const ownerPath = join(lockDirectory, "owner.json");
   const token = randomBytes(16).toString("hex");
   const owner = {
@@ -383,7 +385,7 @@ export const inspectProjectOperationState = async ({
   await assertPrivateLockRoot();
   const canonicalRoot = await realpath(projectRoot);
   const projectHash = digest(canonicalRoot);
-  const lockDirectory = join(LOCK_ROOT, projectHash);
+  const lockDirectory = join(lockRoot(), projectHash);
   const ownerPath = join(lockDirectory, "owner.json");
   const { recent, recentFailures } = await readRecentOperationHistory({
     projectHash,
@@ -432,7 +434,7 @@ export const inspectProjectOperationState = async ({
 };
 
 export const inspectProjectOperationLocks = async (): Promise<string[]> =>
-  readdir(LOCK_ROOT).catch((error) => {
+  readdir(lockRoot()).catch((error) => {
     if (hasErrorCode(error, "ENOENT")) return [];
     throw error;
   });
