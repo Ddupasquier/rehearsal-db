@@ -5,7 +5,7 @@ An ordinary `npm install --save-dev @rehearsal-db/core` creates
 project metadata and local ports, creates dedicated runtime files, and appends missing
 Rehearsal ignore entries. Existing config and ignore content are preserved.
 
-With scripts disabled, pnpm/Yarn, or an ambiguous workspace, run `npx rehearsal` inside
+With scripts disabled, pnpm/Yarn, or an ambiguous workspace, run `npx @rehearsal-db/core` inside
 the application for previewed setup. Review every `CHECK` line, especially the proof
 command. Keep secrets out of config. Unknown fields and unsupported versions are errors.
 
@@ -73,7 +73,7 @@ export default defineRehearsalConfig({
   // runtimePolicy: "infrastructure/rehearsal/runtime-policy.json",
   // Optional copied-account association. The JSON stores reviewed matcher hashes only;
   // raw emails/subjects and provider credentials stay in ignored environment files.
-  // After setup, run: npx rehearsal identity connect
+  // After setup, run: npx @rehearsal-db/core identity connect
   // identityPolicy: "infrastructure/rehearsal/identity-policy.json",
   containerRuntime: {
     autoStartColima: false,
@@ -144,14 +144,14 @@ All paths resolve inside the consuming project. The artifact directory must be n
 artifact directory, such as `.rehearsal/runtime.env`.
 
 Rehearsal never overwrites this config. Do not move it merely to inspect a newer template.
-After upgrading, run `npx rehearsal init` to print the current release's generated
+After upgrading, run `npx @rehearsal-db/core init` to print the current release's generated
 template beside the path of your existing config. This comparison is read-only; adding a
-new optional key remains your decision. `npx rehearsal init --write` still refuses to
+new optional key remains your decision. `npx @rehearsal-db/core init --write` still refuses to
 replace an existing config. Rehearsal lists important optional settings that are
 available but not enabled before printing the template, so they are easier to find.
 
 If setup was interrupted after creating only some files, rerun
-`npx rehearsal setup --write`. It recreates missing generated files while preserving every
+`npx @rehearsal-db/core setup --write`. It recreates missing generated files while preserving every
 existing config and local runtime file. When a config itself is invalid, keep it as a
 backup, generate a fresh file, and manually carry over only reviewed settings. See
 [Getting started](getting-started.md#if-setup-or-an-upgrade-is-interrupted) for the short
@@ -163,14 +163,14 @@ For an npm workspace, automatic creation proceeds only when exactly one applicat
 package already declares `@rehearsal-db/core` in the manifest or lockfile visible to the
 install hook. npm can save a new `--workspace` dependency after that hook runs, so a
 first workspace install may safely skip creation. If several applications declare it,
-Rehearsal also refuses to choose. Run `npx rehearsal` inside each intended application.
+Rehearsal also refuses to choose. Run `npx @rehearsal-db/core` inside each intended application.
 Global installs, package caches, temporary `npx` installs, and Rehearsal's own source
 checkout never receive project files.
 
 Supported existing config paths—including
 `infrastructure/rehearsal/rehearsal.config.mjs`—are preserved, and a second root config
 is not created. The install hook reports the exact active path when npm displays lifecycle
-output, and setup always prints it. `npx rehearsal init --json` is the package-manager-
+output, and setup always prints it. `npx @rehearsal-db/core init --json` is the package-manager-
 independent way to check the `destination`. Rehearsal checks the supported root filenames
 first and then the supported nested filenames; finding any one of them prevents automatic
 creation of another. Use
@@ -184,7 +184,7 @@ JavaScript imports. Rehearsal will never move it or create a competing root file
 From the directory containing `package.json`:
 
 1. Stop active Rehearsal commands and confirm the current path with
-   `npx rehearsal init --json`.
+   `npx @rehearsal-db/core init --json`.
 2. Make a backup outside every supported discovery path, such as
    `.rehearsal/config-backups/rehearsal.config.mjs`.
 3. Move—do not copy—the active file to `./rehearsal.config.mjs`. Use `git mv` when it is
@@ -196,8 +196,8 @@ From the directory containing `package.json`:
    `runtimePolicy`, `identityPolicy`, and `dependentTargets[].configPath` unchanged unless
    the referenced project file also moved. Rehearsal resolves those values from the
    project root, not from the config file's folder.
-6. Run `npx rehearsal init --json`, confirm its `destination` is
-   `rehearsal.config.mjs`, then run `npx rehearsal doctor` and review the Git diff.
+6. Run `npx @rehearsal-db/core init --json`, confirm its `destination` is
+   `rehearsal.config.mjs`, then run `npx @rehearsal-db/core doctor` and review the Git diff.
 
 If validation fails, restore the backup to its original path. Do not run setup while the
 move is half-finished; setup may correctly conclude that no supported config exists.
@@ -621,7 +621,7 @@ to rerun because `run`, `reset`, and `migrate` each invoke it after the database
 ready.
 
 ```bash
-npx rehearsal baseline create \
+npx @rehearsal-db/core baseline create \
   --config=rehearsal.publication.config.mjs \
   --records=path/to/publication-data.ndjson \
   --ledger=path/to/publication-ledger.json
