@@ -38,6 +38,14 @@ const fixture = async (source) => {
       projectRoot: root,
       managerPath,
       getActivePackageFingerprint: () => undefined,
+      // These synthetic manager tests observe progress, not a Docker engine.
+      resolveEngineSelection: () => ({
+        context: "fixture-local",
+        endpoint: "unix:///fixture.sock",
+        identity: "a".repeat(64),
+        selectionSource: "default-context",
+        dockerConfig: root,
+      }),
     }),
   };
 };

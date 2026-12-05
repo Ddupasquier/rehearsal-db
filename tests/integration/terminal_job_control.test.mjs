@@ -382,14 +382,29 @@ exit 0
           if (Number.isSafeInteger(wrapper) && wrapper > 1) {
             const { stdout } = await runFile(
               "ps",
-              ["-p", String(wrapper), "-o", "ppid=,pgid="],
+              ["-p", String(wrapper), "-o", "pgid="],
               { timeout: 1000 },
             );
-            const [parent, group] = stdout.trim().split(/\s+/u).map(Number);
+            const group = Number(stdout.trim());
+            if (!Number.isSafeInteger(group) || group <= 1)
+              throw new Error(
+                "Timed-out fixture wrapper group could not be established.",
+              );
+            const leader = await runFile(
+              "ps",
+              ["-p", String(group), "-o", "ppid=,pgid="],
+              { timeout: 1000 },
+            );
+            const [parent, verifiedGroup] = leader.stdout
+              .trim()
+              .split(/\s+/u)
+              .map(Number);
+            // npm may retain an intermediate shell between the CLI and its
+            // group leader. Verify the leader against this fresh PTY shell.
             // The fresh interactive shell and its exact foreground group establish
             // fixture ownership. Never signal a discovered parent or foreign job.
-            if (parent === terminal.pid && group === wrapper)
-              await stopOwnedPosixProcessGroup({ pid: wrapper });
+            if (parent === terminal.pid && verifiedGroup === group)
+              await stopOwnedPosixProcessGroup({ pid: group });
             else
               throw new Error(
                 "Timed-out fixture wrapper ownership could not be established.",
