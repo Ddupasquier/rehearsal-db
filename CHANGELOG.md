@@ -5,6 +5,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Keep Rehearsal's data copies out of Git. Whenever Rehearsal writes to a `.rehearsal`
+  directory, for any target, it adds a `.rehearsal/.gitignore` containing `*` if one is
+  missing. An existing `.rehearsal/.gitignore` is never changed, and a symbolic link
+  there is refused. `rehearsal doctor` now warns when Git tracks files in a `.rehearsal`
+  directory or does not ignore it; the warnings do not change readiness.
+
 ### Changed
 
 - `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and

@@ -9,6 +9,7 @@ import {
   loadRuntimeTopology,
 } from "../../runtime/lifecycle/topology.mjs";
 import type { RuntimeTopologyTarget } from "../../runtime/lifecycle/topology.mjs";
+import { inspectArtifactSourceControl } from "../../project/artifact_source_control.mjs";
 import { redactDiagnosticValue } from "../../shared/diagnostics.mjs";
 import { inspectHostPlatform } from "../../shared/host_platform.mjs";
 
@@ -120,7 +121,21 @@ export const runRuntimeStackDoctor = async (
       },
     };
   }
-  if (topology.targets.length === 1) return runRehearsalDoctor(planOptions);
+  const dataDirectories = {
+    projectRoot: topology.projectRoot,
+    artifactDirectories: topology.targets.map(
+      (target) => target.paths.artifactDirectory,
+    ),
+  };
+  // Advisory only: source-control warnings never change readiness or exit codes.
+  const withSourceControl = async <Report extends object>(report: Report) => {
+    const sourceControl = await inspectArtifactSourceControl(dataDirectories);
+    return sourceControl.state === "checked" && sourceControl.warnings.length
+      ? { ...report, sourceControl: { warnings: sourceControl.warnings } }
+      : report;
+  };
+  if (topology.targets.length === 1)
+    return withSourceControl(await runRehearsalDoctor(planOptions));
   const reports = [];
   for (const target of topology.targets) {
     reports.push({
@@ -131,7 +146,7 @@ export const runRuntimeStackDoctor = async (
       }),
     });
   }
-  return {
+  return withSourceControl({
     state: reports.every(({ report }) => report.state === "READY")
       ? "READY"
       : "NOT READY",
@@ -153,7 +168,7 @@ export const runRuntimeStackDoctor = async (
       ],
       note: "Blocked ambient values are not inherited by Rehearsal child processes.",
     },
-  };
+  });
 };
 
 export const topologyCandidateSummary = async (
