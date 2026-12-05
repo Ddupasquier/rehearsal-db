@@ -11,6 +11,13 @@ a Changelog, and published versions follow Semantic Versioning.
   operation activity history, and is passed to Rehearsal's child processes. Without
   it, these files stay in the OS temporary directory as before.
 
+### Security
+
+- Every GitHub Actions workflow, including npm publication, runs actions pinned to full
+  commit SHAs, so a moved action tag cannot run with publishing authority. Dependabot
+  keeps the pins current. CI jobs are time-bounded and superseded pull-request runs are
+  cancelled; required checks are unchanged.
+
 ## [2.6.0] - 2026-12-04
 
 ### Added
