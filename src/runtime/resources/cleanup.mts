@@ -13,6 +13,7 @@ import {
   pruneBaselineGenerations,
 } from "../../baseline/artifact.mjs";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
+import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { requireContainerTarget } from "../../targets/target.mjs";
 import {
   assertLocalDockerContext,
@@ -629,6 +630,7 @@ export const applyRehearsalCleanup = async ({
     daemonId: refreshed.docker.daemonId ?? null,
     ...(inspection?.run ? { runner: inspection.run } : {}),
   });
+  ensureArtifactDirectory(loaded.paths.artifactDirectory);
   await writeResourceReviewReceipt({
     path: join(
       loaded.paths.artifactDirectory,

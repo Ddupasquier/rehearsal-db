@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRunResult } from "../../../../dist/src/cli/results/run_result.mjs";
+import { ARTIFACT_IGNORE_CONTENT } from "../../../../dist/src/shared/artifact_directory.mjs";
 import {
   MAX_RETAINED_RUN_RESULTS,
   readLatestRunResult,
@@ -70,6 +71,26 @@ describe("run result storage", () => {
       await readFile(saved, "utf8"),
     );
     await expect(readLatestRunResult(artifacts)).resolves.toEqual(result());
+  });
+
+  it("creates .rehearsal through the shared helper, so results stay out of Git", async () => {
+    const { artifacts } = await project();
+    await writeRunResult({ artifactDirectory: artifacts, result: result() });
+    expect(await mode(artifacts)).toBe(0o700);
+    expect(await readFile(join(artifacts, ".gitignore"), "utf8")).toBe(
+      ARTIFACT_IGNORE_CONTENT,
+    );
+  });
+
+  it("refuses a symlinked .rehearsal directory without writing through it", async () => {
+    const { root, artifacts } = await project();
+    const elsewhere = join(root, "elsewhere");
+    await mkdir(elsewhere, { mode: 0o700 });
+    await symlink(elsewhere, artifacts);
+    await expect(
+      writeRunResult({ artifactDirectory: artifacts, result: result() }),
+    ).rejects.toMatchObject({ code: "ARTIFACT_DIRECTORY_UNSAFE" });
+    expect(await readdir(elsewhere)).toEqual([]);
   });
 
   it("keeps only the newest results", async () => {

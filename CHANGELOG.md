@@ -7,22 +7,37 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- Keep Rehearsal's data copies out of Git. Whenever Rehearsal writes to a `.rehearsal`
+  directory, for any target, it adds a `.rehearsal/.gitignore` containing `*` if one is
+  missing. An existing `.rehearsal/.gitignore` is never changed, and a symbolic link
+  there is refused. `rehearsal doctor` now warns when Git tracks files in a `.rehearsal`
+  directory or does not ignore it; the warnings do not change readiness.
+- `run`, `verify` and `reset` end with a one-line result and save an owner-only summary
+  in `.rehearsal/results/`, keeping the 20 newest. `rehearsal result` shows the latest
+  one, with `--json` for scripts, CI and editors. A failed project proof also reports
+  `error.context.proof` with its command and exit code.
 - `rehearsal try` shows a complete first rehearsal on bundled synthetic data. It checks
   the host and Node.js first, copies a small SQLite sample into a new private temporary
   folder, runs `baseline create`, `candidates` and `run` there with short explanations,
   and ends with the run's one-line result and next steps. A passing `try` removes the
   folder; `--keep`, a failure or `Ctrl+C` keeps it. It never reads or writes the current
   directory. The sample ships in the package under `samples/`.
-- `run`, `verify` and `reset` end with a one-line result and save an owner-only summary
-  in `.rehearsal/results/`, keeping the 20 newest. `rehearsal result` shows the latest
-  one, with `--json` for scripts, CI and editors. A failed project proof also reports
-  `error.context.proof` with its command and exit code.
 
 ### Changed
 
+- SQLite rehearsals now also run on SQLite 3.54.1, which Node.js 24.22.3 and
+  later 24 releases, Node.js 26.13.1 and VS Code 1.149 bundle. Before, a routine
+  Node.js or VS Code update switched SQLite off. When SQLite is refused,
+  `rehearsal doctor` now names the Node.js and SQLite versions it found and Node.js
+  releases to use instead. New SQLite baselines record the SQLite version that
+  created them; existing baselines stay valid.
 - `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and
   operation activity history, and is passed to Rehearsal's child processes. Without
   it, these files stay in the OS temporary directory as before.
+- Docs, CLI hints, setup output and newly generated config comments now use
+  `npx @rehearsal-db/core …` instead of `npx rehearsal …`. Without a local install, a
+  bare `npx rehearsal` can fetch and run an unrelated npm package named `rehearsal`.
+  The `rehearsal` command, its subcommands and `npm run` scripts are unchanged.
 
 ### Fixed
 
@@ -31,6 +46,18 @@ a Changelog, and published versions follow Semantic Versioning.
   the temporary-catalog reads and updates SQLite makes internally during a rename;
   temporary objects, attached databases, PRAGMAs and schema-catalog writes stay
   refused.
+- SQLite migrations can now drop a column with `ALTER TABLE … DROP COLUMN`.
+  Rehearsal had read the dropped column's name as a database name and refused the
+  statement.
+- On Node.js 26, SQLite baselines no longer fail when a table holds a rowid larger
+  than 2^53.
+
+### Security
+
+- Every GitHub Actions workflow, including npm publication, runs actions pinned to full
+  commit SHAs, so a moved action tag cannot run with publishing authority. Dependabot
+  keeps the pins current. CI jobs are time-bounded and superseded pull-request runs are
+  cancelled; required checks are unchanged.
 
 ## [2.6.0] - 2026-12-04
 

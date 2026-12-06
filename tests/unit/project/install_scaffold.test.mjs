@@ -130,7 +130,7 @@ describe("install-time project scaffolding", () => {
       rootConfigGenerationSkipped: false,
     });
     expect(renderInstalledRehearsalScaffold(repeated)).toContain(
-      "Next: review rehearsal.config.mjs, then run npx rehearsal.",
+      "Next: review rehearsal.config.mjs, then run npx @rehearsal-db/core.",
     );
     expect(await readFile(configPath, "utf8")).toBe(
       `${original}\n// user-owned marker\n`,

@@ -10,6 +10,7 @@ import {
 import { runRuntimeLifecycle } from "../../runtime/lifecycle/lifecycle_engine.mjs";
 import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuration_binding.mjs";
 import { inspectProjectOperationState } from "../../shared/operation_guard.mjs";
+import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import {
   getOperationCancellationSignal,
   throwIfOperationCancelled,
@@ -275,6 +276,7 @@ const executeSqliteRuntimeInternal = async (
     task: (directory: ReturnType<typeof sqliteOwnedDirectory>) => Promise<T>,
     create = false,
   ) => {
+    if (create) ensureArtifactDirectory(loaded.paths.artifactDirectory);
     const directory = sqliteOwnedDirectory(
       loaded.projectRoot,
       rootPath,

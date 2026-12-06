@@ -16,7 +16,7 @@ export const renderDetectedConfig = (
   `// @ts-check
 /**
  * Rehearsal configuration for ${detected.projectName}.
- * Generated from this project by \`npx rehearsal\` and safe to commit.
+ * Generated from this project by \`npx @rehearsal-db/core\` and safe to commit.
  * Review the CHECK comments. Keep passwords, tokens, and production URLs out of this file.
  * Docs: https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/configuration.md
  */
@@ -77,7 +77,7 @@ export default defineRehearsalConfig({
 	// runtimePolicy: "infrastructure/rehearsal/runtime-policy.json",
 	// Optional copied-account association. The JSON stores only reviewed matcher hashes;
 	// raw emails/subjects and provider credentials stay in ignored environment files.
-	// After setup, run: npx rehearsal identity connect
+	// After setup, run: npx @rehearsal-db/core identity connect
 	// identityPolicy: "infrastructure/rehearsal/identity-policy.json",
 
 	// Reuse any running Docker-compatible engine. Keep startup explicit so a
@@ -173,7 +173,7 @@ export const renderDetectedPostgresqlConfig = (
   `// @ts-check
 /**
  * Rehearsal configuration for ${detected.projectName}.
- * Generated from this project by \`npx rehearsal\` and safe to commit.
+ * Generated from this project by \`npx @rehearsal-db/core\` and safe to commit.
  * Review the CHECK comments. Keep passwords, tokens, and production URLs out of this file.
  * Docs: https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/configuration.md
  */
@@ -216,7 +216,7 @@ export default defineRehearsalConfig({
 	// runtimePolicy: "infrastructure/rehearsal/runtime-policy.json",
 	// Optional copied-account association. The JSON stores only reviewed matcher hashes;
 	// raw emails/subjects and provider credentials stay in ignored environment files.
-	// After setup, run: npx rehearsal identity connect
+	// After setup, run: npx @rehearsal-db/core identity connect
 	// identityPolicy: "infrastructure/rehearsal/identity-policy.json",
 
 	// Reuse any running Docker-compatible engine. Keep startup explicit so a

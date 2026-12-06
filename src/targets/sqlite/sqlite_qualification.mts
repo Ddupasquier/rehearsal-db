@@ -4,7 +4,7 @@
  * backup and memory supervision. Node.js bundles its own SQLite, so a Node.js
  * update can change the version; every other version is refused.
  */
-export const QUALIFIED_SQLITE_VERSIONS = ["3.53.4"] as const;
+export const QUALIFIED_SQLITE_VERSIONS = ["3.53.4", "3.54.1"] as const;
 export type QualifiedSqliteVersion = (typeof QUALIFIED_SQLITE_VERSIONS)[number];
 export const isQualifiedSqliteVersion = (
   value: unknown,
@@ -21,4 +21,4 @@ export const describeSqliteRuntime = (
 
 export const SQLITE_RUNTIME_REMEDIATION = `Run Rehearsal with a Node.js release that bundles SQLite ${QUALIFIED_SQLITE_VERSIONS.join(
   " or ",
-)}, for example Node.js 24.21.0. Node.js 22 lacks the SQLite authorizer API. Rehearsal never installs a runtime.`;
+)}, for example Node.js 24.23.0 or 26.13.1. Node.js 22 lacks the SQLite authorizer API. Rehearsal never installs a runtime.`;

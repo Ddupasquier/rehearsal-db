@@ -64,7 +64,7 @@ describe("rehearsal try runtime check", () => {
     );
     expect(error.suggestions[0]).toBe(SQLITE_RUNTIME_REMEDIATION);
     for (const version of QUALIFIED_SQLITE_VERSIONS)
-      expect(error.suggestions[0]).toContain(`SQLite ${version}`);
+      expect(error.suggestions[0]).toContain(version);
     expect(error.suggestions[1]).toBe(
       "Then run npx @rehearsal-db/core try again.",
     );

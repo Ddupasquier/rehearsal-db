@@ -122,6 +122,9 @@ typed registry and produce the same result contract:
   fingerprint checks still surround the mutation. Automatic owned-idle shutdown
   remains a separate receipt-bound policy.
 - `runtime_planning.mts` owns read-only stack plans and exact candidate summaries.
+  Its stack doctor appends advisory warnings from `project/artifact_source_control.mts`,
+  which runs bounded, read-only `git` checks on each target's `.rehearsal` directory and
+  never changes readiness.
 - `runtime_results.mts` records each `run`, `verify` and `reset` outcome once the command
   passes candidate confirmation and adds its final line. `cli/results/run_result.mts` owns
   the closed summary and line; `run_result_storage.mts` owns owner-only atomic files with
@@ -291,6 +294,13 @@ failures, fixed public error/history diagnostics, reviewed corrections and indep
 data/Storage preservation checks. It does not infer a rollback from a failed migration.
 
 ## Runtime lifecycle
+
+Every path that creates or writes into a target's `.rehearsal` directory calls
+`shared/artifact_directory.mts` first. It creates the owner-only directory, refuses a
+symbolic link in its place, and writes a self-ignoring `.gitignore` with an exclusive,
+no-follow create; an existing regular `.gitignore` is never modified. Integrity checks
+inside the directory keep their own exact allow-lists below it, so this file needs no
+exceptions there.
 
 The separate `runtime/migrations/native/prisma8/prisma8_artifacts.mts` owner provides
 bounded, pure compiled-JSON integrity review through the advanced migrations export.

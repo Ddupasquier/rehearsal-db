@@ -5,6 +5,7 @@ import { relative } from "node:path";
 import { createSyntheticBaselineFromFiles } from "../../baseline/builder.mjs";
 import { inspectBaselineInputFiles } from "../../baseline/preparation.mjs";
 import { createPrivacyKey } from "../../baseline/privacy_engine.mjs";
+import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { formatCount } from "../../shared/human_output.mjs";
 import { runRehearsalInit } from "./init_command.mjs";
 import { loadPreparationContext } from "./source_commands.mjs";
@@ -118,6 +119,7 @@ export const createProjectCommandHandlers = ({
         throw new Error("No config.preparation.privacyKey is configured.");
       }
       const privacyKeyPath = loaded.paths.privacyKey;
+      if (flags.write) ensureArtifactDirectory(loaded.paths.artifactDirectory);
       const data = flags.write
         ? {
             mode: "written" as const,

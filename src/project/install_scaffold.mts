@@ -226,7 +226,7 @@ export const renderInstalledRehearsalScaffold = (
   result: InstalledScaffoldResult,
 ): string => {
   if (result.status !== "ready") {
-    return `Rehearsal did not create project files: ${result.reason}.\nNext: run npx rehearsal from the application directory.`;
+    return `Rehearsal did not create project files: ${result.reason}.\nNext: run npx @rehearsal-db/core from the application directory.`;
   }
   const changed = result.files.filter((file) => file.action !== "unchanged");
   return [
@@ -245,7 +245,7 @@ export const renderInstalledRehearsalScaffold = (
           ),
         ]
       : ["  Existing Rehearsal files preserved."]),
-    `Next: review ${result.configurationPath}, then run npx rehearsal.`,
+    `Next: review ${result.configurationPath}, then run npx @rehearsal-db/core.`,
   ].join("\n");
 };
 

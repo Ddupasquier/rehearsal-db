@@ -17,10 +17,20 @@ owned file. It does not need a database server, Docker, or a VM.
 
 ## Requirements
 
-- An executable with the **SQLite 3.53.4** binding, native backup,
-  authorizer and defensive APIs. The qualified local tuple is **macOS arm64 /
-  Node 24.21.0 / SQLite 3.53.4**; support for the package's other Node lines does not qualify
-  their SQLite binding automatically.
+- A Node.js release that bundles a qualified SQLite with the native backup,
+  authorizer and defensive APIs. Node.js ships its own SQLite, so updating Node.js
+  can change it:
+
+  | Core                 | Qualified SQLite | Node.js releases checked                    |
+  | -------------------- | ---------------- | ------------------------------------------- |
+  | 2.6.0 and earlier    | 3.53.4           | 24.21.0, 26.10.0                            |
+  | Releases after 2.6.0 | 3.53.4 or 3.54.1 | 24.21.0, 26.10.0; 24.22.3, 24.23.0, 26.13.1 |
+
+  Node.js 22 lacks the authorizer API. SQLite 3.53.4 is qualified on macOS arm64
+  with Node.js 24.21.0; SQLite 3.54.1 on macOS arm64 with VS Code 1.149's
+  Node.js 24.22.3 and on Ubuntu x64 with Node.js 24.22.3 and 26.13.1. Other SQLite
+  versions are refused.
+
 - A local filesystem supporting SQLite locks and stable file-creation identities.
   Other operating systems, including native Windows, remain unqualified for this SQLite slice.
 - The documented system `lsof` inspector for exact open-handle checks before
@@ -33,6 +43,15 @@ owned file. It does not need a database server, Docker, or a VM.
 from backend availability. `rehearsal doctor` checks the executable actually running
 the command. Neither command installs a runtime. VS Code inspection uses its own
 executable, which must pass the same binding checks.
+
+### After a Node.js or VS Code update
+
+If SQLite is refused after an update, `rehearsal doctor` names the Node.js and
+SQLite versions it found (Core releases after 2.6.0). Run Rehearsal with a Node.js
+release from the table above, for example through your version manager. Existing
+baselines stay valid: any qualified SQLite can restore them. The VS Code extension
+uses VS Code's own Node.js; VS Code 1.149 bundles SQLite 3.54.1, which needs the
+Core and Starter releases after 2.6.0 and 1.1.0.
 
 ## Configuration
 
@@ -49,7 +68,6 @@ export default {
   sqlite: {
     sourceDatabase: "data/development.sqlite",
     migrationDirectory: "migrations",
-    expectedVersion: "3.53.4",
     maximumBytes: 64 * 1024 * 1024,
     timeoutSeconds: 10,
   },
@@ -74,6 +92,10 @@ Do not map the source database or inherit a production connection instead.
 The initial target is standalone: no dependent targets, database ports, container
 settings, project runtime adapters, hosted access, Auth or Storage. SQLite source,
 version and budget fields require manual configuration review in the editor.
+
+`sqlite.expectedVersion` is optional. Core 2.6.0 accepts only `"3.53.4"`; later
+releases also accept `"3.54.1"`, and the value does not restrict which qualified
+SQLite runs.
 
 ## Privacy decisions
 
@@ -171,6 +193,11 @@ disable the required settings, load extensions or attach another database.
 | `reset --confirm-candidates=…`   | Replace only the proven sandbox with its verified baseline.              |
 | `discard --confirm-candidates=…` | Remove only the proven owned sandbox files. Baselines remain.            |
 
+Baselines, the sandbox file and the connection export all live under `.rehearsal/`.
+Whenever Rehearsal writes there, it adds `.rehearsal/.gitignore` with `*` if the file is
+missing, so Git ignores these files; `discard` leaves it in place with your baselines.
+`rehearsal doctor` warns if Git tracks or does not ignore the directory.
+
 Get a current digest with `rehearsal candidates --json` before reset/discard, including
 when no migration is pending. Close applications holding the sandbox before destructive
 actions. Rehearsal refuses unknown files, replaced identities, aliases and unproven
@@ -189,6 +216,12 @@ WAL snapshots and the declared SQL history. Applications must enable foreign key
 on their own connections too. Snapshot rebuilding preserves `user_version` and
 `application_id`; both participate in the schema binding. User migration SQL may
 not change these values through a PRAGMA.
+
+Migration SQL can use `ALTER TABLE` to rename a table, including the usual
+rebuild-then-rename pattern, and to add, rename or drop a column. Rehearsal applies
+the migration SQL and its history update in one transaction, so migration SQL may
+not contain PRAGMAs (including `PRAGMA foreign_keys=OFF`), transaction statements
+such as `BEGIN`, `COMMIT` or `SAVEPOINT`, or temporary tables, views or triggers.
 
 Addressable implicit rowids are preserved. A rowid table that shadows all three
 rowid aliases and has no `INTEGER PRIMARY KEY` is refused rather than silently
