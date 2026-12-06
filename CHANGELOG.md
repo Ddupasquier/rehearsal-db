@@ -12,6 +12,10 @@ a Changelog, and published versions follow Semantic Versioning.
   missing. An existing `.rehearsal/.gitignore` is never changed, and a symbolic link
   there is refused. `rehearsal doctor` now warns when Git tracks files in a `.rehearsal`
   directory or does not ignore it; the warnings do not change readiness.
+- `run`, `verify` and `reset` end with a one-line result and save an owner-only summary
+  in `.rehearsal/results/`, keeping the 20 newest. `rehearsal result` shows the latest
+  one, with `--json` for scripts, CI and editors. A failed project proof also reports
+  `error.context.proof` with its command and exit code.
 
 ### Changed
 

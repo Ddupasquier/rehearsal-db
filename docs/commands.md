@@ -60,6 +60,40 @@ existing config.
 | `npx @rehearsal-db/core discard`                               | Remove this project's disposable runtime and volume.                |
 | `npx @rehearsal-db/core cleanup`                               | Preview conservative cleanup without removing anything.             |
 
+### Run results
+
+`run`, `verify` and `reset` end with one line that says what happened:
+
+```text
+✓ Rehearsed 1 migration · proof passed (npm test) · 2.1s
+✗ 20260201000000_add_status.sql failed · details in .rehearsal/results/20261205T120000Z-run-1a2b3c4d.json
+```
+
+Once a command passes its candidate confirmation, Rehearsal saves a summary in the
+primary target's `.rehearsal/results/`: one file per result plus a copy named
+`latest.json`. The directory is owner-only (`0700`), each file is `0600` and written
+through a temporary file and a rename, and only the 20 newest results are kept. A
+command refused before it starts, such as one without a confirmation, saves nothing.
+If a summary cannot be saved, the command keeps its own outcome and exit code, says so
+on the final line and adds a JSON warning. `--json` output from these commands is
+otherwise unchanged.
+
+`npx @rehearsal-db/core result` shows the latest summary. With `--json`, `data.state` is
+`present` or `absent`, `data.path` names the result file and `data.result` holds the
+summary (schema version `1`): `resultId`, `command`, `outcome` (`passed`, `failed` or
+`cancelled`), `line`, `startedAt`, `finishedAt`, `durationMs`, `runtimeDurationMs`,
+`operationId` (the matching `activity --json` operation, or `null`), `targets`,
+`candidateSha256`, `migrations` (a `run`'s confirmed candidate files with `target`,
+`filename` and `sha256`; empty for `verify` and `reset`), `proofs` (`kind`, `target`,
+`command`, `outcome`, `exitCode`) and `failure` (`category`, `code`, `exitCode`,
+`diagnosticId`, `message`, `suggestions` and, when known, the failed migration's
+`filename` and `sha256`). Unknown schema versions and fields are refused.
+
+Summaries hold no row values, SQL, command output, environment values or connection
+strings, and messages pass the same redaction as terminal output. Rehearsal keeps no
+separate log files today, so summaries list none. A failed project command also
+reports `error.context.proof` with its `kind`, `target`, `command` and `exitCode`.
+
 ### SQLite commands in Core 2.3.0
 
 These additions require Core 2.3.0; Core 2.2.1 does not include them. Confirm
@@ -192,6 +226,7 @@ obsolete placeholder key.
 | `npx @rehearsal-db/core inspect impact --target=<name>`                                                          | Preview exact aggregate kinds without contacting a database.            |
 | `npx @rehearsal-db/core measure impact --target=<name> --confirm-candidates=<sha256>`                            | Read bounded aggregates from that current verified sandbox.             |
 | `npx @rehearsal-db/core status`                                                                                  | Report baseline, candidates, and local runtime state.                   |
+| `npx @rehearsal-db/core result`                                                                                  | Show the saved result of the last run, verify, or reset.                |
 
 State-reporting commands accept `--json` for scripts. Scripts should use the JSON fields
 and process exit code, not parse human-facing text.
