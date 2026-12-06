@@ -28,6 +28,9 @@ a Changelog, and published versions follow Semantic Versioning.
   `npx @rehearsal-db/core …` instead of `npx rehearsal …`. Without a local install, a
   bare `npx rehearsal` can fetch and run an unrelated npm package named `rehearsal`.
   The `rehearsal` command, its subcommands and `npm run` scripts are unchanged.
+- Locked dependencies are updated within their existing ranges: `@clack/prompts`
+  1.9.0, which new installs already resolve, plus Vitest 5.1.2, Prettier 3.10.2,
+  marked 18.4.0 and `@lydell/node-pty` 1.2.0-beta.18 for development and tests.
 
 ### Fixed
 
