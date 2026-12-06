@@ -48,6 +48,25 @@ describe("explicit embedded SQLite configuration", () => {
       expect(() => normalizeRehearsalConfig(c)).toThrow();
     },
   );
+  it("accepts each qualified expectedVersion and keeps the historical default", () => {
+    // An omitted value must keep normalizing to 3.53.4: the normalized
+    // configuration digest binds existing baselines and runtime receipts.
+    expect(normalizeRehearsalConfig(fixture()).sqlite.expectedVersion).toBe(
+      "3.53.4",
+    );
+    for (const expectedVersion of ["3.53.4", "3.54.1"]) {
+      const c = fixture();
+      c.sqlite.expectedVersion = expectedVersion;
+      expect(normalizeRehearsalConfig(c).sqlite.expectedVersion).toBe(
+        expectedVersion,
+      );
+    }
+    const c = fixture();
+    c.sqlite.expectedVersion = "3.55.0";
+    expect(() => normalizeRehearsalConfig(c)).toThrow(
+      "config.sqlite.expectedVersion must be one of: 3.53.4, 3.54.1.",
+    );
+  });
   it("rejects unqualified engines and excessive file/deadline budgets", () => {
     for (const patch of [
       { expectedVersion: "3.0.0" },
