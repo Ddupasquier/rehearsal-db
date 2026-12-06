@@ -481,7 +481,7 @@ describe("documented CLI contract", () => {
     expect(remoteJob).toContain("cancel-in-progress: false");
     expect(remoteJob).toContain("npm run release:verify");
     expect(remoteJob).toContain("npm audit --omit=dev --audit-level=high");
-    expect(remoteJob).toContain("actions/upload-artifact@v7");
+    expect(remoteJob).toMatch(/actions\/upload-artifact@[0-9a-f]{40} # v7\./u);
     expect(remoteJob).toContain("retention-days: 7");
     expect(remoteJob).toContain("test-results/release-gate/*/candidate.tgz");
     expect(remoteJob).toContain("test-results/release-gate/*/acceptance.json");
@@ -508,8 +508,8 @@ describe("documented CLI contract", () => {
     const syncTagsJob = workflow.slice(workflow.indexOf("\n  sync-tags:"));
 
     expect(workflow).toContain("environment: npm");
-    expect(workflow).toContain("actions/upload-artifact@v7");
-    expect(workflow).toContain("actions/download-artifact@v8");
+    expect(workflow).toMatch(/actions\/upload-artifact@[0-9a-f]{40} # v7\./u);
+    expect(workflow).toMatch(/actions\/download-artifact@[0-9a-f]{40} # v8\./u);
     expect(workflow).toContain("sha256sum --check --strict");
     expect(workflow).toContain("git merge-base --is-ancestor HEAD origin/main");
     expect(workflow).toContain('test "$RELEASE_TAG" = "v$PACKAGE_VERSION"');

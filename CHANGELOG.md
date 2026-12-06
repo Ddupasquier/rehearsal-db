@@ -30,6 +30,13 @@ a Changelog, and published versions follow Semantic Versioning.
 - On Node.js 26, SQLite baselines no longer fail when a table holds a rowid larger
   than 2^53.
 
+### Security
+
+- Every GitHub Actions workflow, including npm publication, runs actions pinned to full
+  commit SHAs, so a moved action tag cannot run with publishing authority. Dependabot
+  keeps the pins current. CI jobs are time-bounded and superseded pull-request runs are
+  cancelled; required checks are unchanged.
+
 ## [2.6.0] - 2026-12-04
 
 ### Added
