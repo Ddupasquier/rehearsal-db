@@ -122,6 +122,11 @@ typed registry and produce the same result contract:
   fingerprint checks still surround the mutation. Automatic owned-idle shutdown
   remains a separate receipt-bound policy.
 - `runtime_planning.mts` owns read-only stack plans and exact candidate summaries.
+- `runtime_results.mts` records each `run`, `verify` and `reset` outcome once the command
+  passes candidate confirmation and adds its final line. `cli/results/run_result.mts` owns
+  the closed summary and line; `run_result_storage.mts` owns owner-only atomic files with
+  bounded retention in `.rehearsal/results/`. Operation stages and progress stay with
+  activity history, which a summary references by `operationId`.
 - `editor_command_handlers.mts` exposes bounded migration and configuration review
   contracts plus digest-bound, non-destructive stale-environment stop review. It also
   keeps impact preview/measurement dispatch thin; aggregate policy stays in runtime.
