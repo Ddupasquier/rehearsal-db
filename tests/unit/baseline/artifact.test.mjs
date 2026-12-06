@@ -1,5 +1,6 @@
 import {
   chmod,
+  lstat,
   mkdtemp,
   readFile,
   readdir,
@@ -228,6 +229,36 @@ describe("Rehearsal baseline artifacts", () => {
     );
     expect(await verifyActiveBaseline({ artifactRoot })).toMatchObject({
       generationId: "20260912T120200Z-cccccccccccc",
+    });
+  });
+
+  it("keeps its self-ignoring .gitignore through verification and pruning, then removes it with the root", async () => {
+    const artifactRoot = await createArtifactRoot();
+    for (const generationId of [
+      "20260912T120000Z-aaaaaaaaaaaa",
+      "20260912T120100Z-bbbbbbbbbbbb",
+    ]) {
+      await createAndActivateBaseline({
+        artifactRoot,
+        generationId,
+        metadata,
+        records: [],
+      });
+    }
+    const ignorePath = join(artifactRoot, ".gitignore");
+    const ignore = await readFile(ignorePath, "utf8");
+    expect(ignore.split("\n")).toContain("*");
+    expect(await listIncompleteBaselineBuilds({ artifactRoot })).toEqual([]);
+    expect(await verifyActiveBaseline({ artifactRoot })).toMatchObject({
+      generationId: "20260912T120100Z-bbbbbbbbbbbb",
+    });
+    expect(
+      await pruneBaselineGenerations({ artifactRoot, retain: 1 }),
+    ).toMatchObject({ removed: ["20260912T120000Z-aaaaaaaaaaaa"] });
+    expect(await readFile(ignorePath, "utf8")).toBe(ignore);
+    await removeBaselineArtifactRoot({ artifactRoot });
+    await expect(lstat(artifactRoot)).rejects.toMatchObject({
+      code: "ENOENT",
     });
   });
 

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuration_binding.mjs";
+import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
 import {
   sqliteError,
@@ -201,6 +202,7 @@ export const createSqliteBaseline = async (
     );
   const policy = parseSqliteJson<SQLitePrivacyPolicy>(policyBytes);
   assertSqliteFile(policyPath, policyIdentity);
+  ensureArtifactDirectory(loaded.paths.artifactDirectory);
   const owner = sqliteOwnedDirectory(
     loaded.projectRoot,
     join(loaded.paths.artifactDirectory, "sqlite"),
