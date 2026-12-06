@@ -1,4 +1,5 @@
 /** Pure runtime readiness and engine-choice presentation; no engine operations. */
+import type { ArtifactSourceControlWarning } from "../../project/artifact_source_control.mjs";
 import type { ContainerEngineDiscovery } from "../../runtime/engines/engine_discovery.mjs";
 
 export interface ReadinessCheck {
@@ -15,6 +16,9 @@ export interface ReadinessReport {
   readonly checks: readonly ReadinessCheck[];
   readonly ambientHostedVariables?: {
     readonly presentButQuarantined: readonly string[];
+  };
+  readonly sourceControl?: {
+    readonly warnings: readonly ArtifactSourceControlWarning[];
   };
 }
 
@@ -39,6 +43,9 @@ export const renderDoctor = (
     lines.push(
       `! ${doctor.ambientHostedVariables.presentButQuarantined.length} ambient hosted credential variables detected and quarantined.`,
     );
+  }
+  for (const warning of doctor.sourceControl?.warnings ?? []) {
+    lines.push(`! ${warning.detail}`, `  Try: ${warning.remediation}`);
   }
   return [
     ...renderEngineOptions(doctor.containerEngines),

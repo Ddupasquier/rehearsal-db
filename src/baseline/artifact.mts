@@ -35,6 +35,7 @@ import {
 import { verifyBaselineShapeEvidence } from "../source/shaping/shape_evidence.mjs";
 import type { BaselineShapeEvidence } from "../source/shaping/shape_contract.mjs";
 import { readBoundedShapeJson } from "../source/shaping/shape_json.mjs";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
 import { readPrismaMigrationInventory } from "../runtime/migrations/native/prisma/prisma_history.mjs";
 import {
   parseNativeMigrationBinding,
@@ -429,7 +430,7 @@ export const createAndActivateBaseline = async ({
   }
   const expectedTableSet = new Set(expectedTables);
   await verifyNoSymlink(root, "The Rehearsal artifact root");
-  await mkdir(root, { recursive: true, mode: 0o700 });
+  ensureArtifactDirectory(root);
   const generationsRoot = assertInsideRoot(
     root,
     join(root, generationsDirectoryName),

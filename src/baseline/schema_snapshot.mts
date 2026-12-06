@@ -5,8 +5,9 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
 import { createCleanProcessEnvironment } from "../shared/process_environment.mjs";
 
 const maximumSchemaBytes = 64 * 1024 * 1024;
@@ -82,8 +83,7 @@ export const captureSupabasePublicSchema = async ({
   artifactRoot: string;
   arguments_: readonly string[];
 }): Promise<string> => {
-  const root = assertArtifactRoot(artifactRoot);
-  await mkdir(root, { recursive: true, mode: 0o700 });
+  const root = ensureArtifactDirectory(assertArtifactRoot(artifactRoot));
   const temporaryDirectory = await mkdtemp(join(root, ".schema-capture-"));
   const destination = join(temporaryDirectory, "production-schema.sql");
   try {

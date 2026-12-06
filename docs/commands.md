@@ -310,6 +310,14 @@ override in macOS/Linux/WSL shells to review another engine without changing the
 global context. Changing engines never migrates retained database volumes. See
 [engine selection](runtime-lifecycle.md#machine-aware-engine-selection).
 
+Inside a Git work tree, `doctor` also checks each target's `.rehearsal` directory with
+bounded, read-only `git` commands. When Git tracks files there or does not ignore the
+directory, it prints a `!` warning with the fix, and `--json` adds
+`data.sourceControl.warnings` entries with `id`, `directory`, `detail` and `remediation`.
+File names and contents are never reported. These warnings do not change readiness or the
+exit code, and nothing is reported when Git is missing or the project is not in a
+repository.
+
 ### Machine-readable contract
 
 `--json` returns one JSON object and no decorative terminal output. Successful and
