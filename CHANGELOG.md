@@ -24,6 +24,9 @@ a Changelog, and published versions follow Semantic Versioning.
   the temporary-catalog reads and updates SQLite makes internally during a rename;
   temporary objects, attached databases, PRAGMAs and schema-catalog writes stay
   refused.
+- SQLite migrations can now drop a column with `ALTER TABLE … DROP COLUMN`.
+  Rehearsal had read the dropped column's name as a database name and refused the
+  statement.
 - On Node.js 26, SQLite baselines no longer fail when a table holds a rowid larger
   than 2^53.
 
