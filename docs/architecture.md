@@ -127,6 +127,13 @@ typed registry and produce the same result contract:
   the closed summary and line; `run_result_storage.mts` owns owner-only atomic files with
   bounded retention in `.rehearsal/results/`. Operation stages and progress stay with
   activity history, which a summary references by `operationId`.
+- `try_command_handlers.mts` dispatches `rehearsal try`. `cli/try/try_sample.mts` copies
+  the bundled `samples/sqlite-library` text files into a new owner-only temporary folder
+  and builds its synthetic database; `try_rehearsal.mts` checks the host and SQLite
+  runtime first, then runs this package's CLI in that folder for `baseline create`,
+  `candidates` and `run`, with `REHEARSAL_USER_STATE_DIRECTORY` inside the folder. It
+  confirms only a candidate set whose files match the bundled sample and never reads
+  the current directory.
 - `editor_command_handlers.mts` exposes bounded migration and configuration review
   contracts plus digest-bound, non-destructive stale-environment stop review. It also
   keeps impact preview/measurement dispatch thin; aggregate policy stays in runtime.

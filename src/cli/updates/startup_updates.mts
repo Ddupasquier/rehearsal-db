@@ -49,6 +49,8 @@ export async function notifyStartupUpdate({
       "engine stop",
       "stop",
       "stop-stale",
+      // try never reads the current directory, including its package.json.
+      "try",
     ].includes(command)
   )
     return;

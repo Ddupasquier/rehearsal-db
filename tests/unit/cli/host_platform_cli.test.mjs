@@ -93,6 +93,26 @@ describe("native Windows CLI refusal boundaries", () => {
     },
   );
 
+  it("refuses try before creating a sample folder or starting a child", async () => {
+    const result = invoke(["try"]);
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("(unsafe_environment)");
+    expect(result.stderr).toContain("wsl --install -d Ubuntu");
+    expect(result.stderr).toContain(
+      "rehearsal try created no sample folder or database.",
+    );
+    expect(result.stdout + result.stderr).not.toMatch(
+      /PROJECT_CONFIG_EXECUTED|CHILD_PROCESS_STARTED/u,
+    );
+    expect(
+      (await readdir(tmpdir())).filter((name) =>
+        name.startsWith("rehearsal-try-"),
+      ),
+    ).toEqual([]);
+    expect(await readdir(directory)).not.toContain(".rehearsal");
+  });
+
   it("returns an actionable doctor NOT READY envelope before config or engine probes", () => {
     const result = invoke(["doctor", "--json"]);
     expect(result.error).toBeUndefined();
