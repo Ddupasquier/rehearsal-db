@@ -278,13 +278,13 @@ Keep credentials out of shell history by loading them from an owner-only environ
 manager or file, then run:
 
 ```bash
-npx rehearsal privacy key --write
-npx rehearsal source plan
-npx rehearsal source apply --confirm-source-access=<full-sha256>
-npx rehearsal refresh
-npx rehearsal refresh --confirm-refresh=<full-sha256>
-npx rehearsal source retire
-npx rehearsal source retire --confirm-source-retirement=<full-sha256>
+npx @rehearsal-db/core privacy key --write
+npx @rehearsal-db/core source plan
+npx @rehearsal-db/core source apply --confirm-source-access=<full-sha256>
+npx @rehearsal-db/core refresh
+npx @rehearsal-db/core refresh --confirm-refresh=<full-sha256>
+npx @rehearsal-db/core source retire
+npx @rehearsal-db/core source retire --confirm-source-retirement=<full-sha256>
 ```
 
 In managed mode, `source apply` creates new time-limited roles and export views only when
