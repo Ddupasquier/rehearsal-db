@@ -143,6 +143,9 @@ const PASSED = "✓ Rehearsed 1 migration · proof passed (node proof.mjs) · 1.
 const FAILED =
   "✗ Proof failed (node proof.mjs, exit 1) · details in .rehearsal/results/20261205T120000Z-run-1a2b3c4d.json";
 const DIGEST = "a".repeat(64);
+/** What `run` prints about the paused sample sandbox; shown only when the sample is kept. */
+const PAUSED_ADVICE =
+  "The SQLite sandbox file was paused with local changes preserved. Run rehearsal start to enable it again.";
 
 /** Stands in for the package CLI; records each request it receives. */
 const fakeCli = ({ run = "pass", candidateSha256, during = {} } = {}) => {
@@ -174,7 +177,9 @@ const fakeCli = ({ run = "pass", candidateSha256, during = {} } = {}) => {
       return { exitCode: 0, stdout };
     }
     if (command === "run" && run === "pass") {
-      onStdout(`Application proof passed: node proof.mjs\n\n${PASSED}\n`);
+      onStdout(
+        `Application proof passed: node proof.mjs\n\n${PAUSED_ADVICE}\n\n${PASSED}\n`,
+      );
       return { exitCode: 0, stdout: "" };
     }
     if (command === "run") {
@@ -254,6 +259,8 @@ describe("rehearsal try", () => {
     );
     expect(output).toContain("Removed the sample folder.");
     expect(output).toContain("    → 20260102000000_add_loan_due_dates.sql");
+    expect(output).toContain("    Application proof passed: node proof.mjs");
+    expect(output.join("\n")).not.toContain("enable it again");
     expect(output.filter((line) => line.includes(PASSED))).toEqual([PASSED]);
     expect(output.slice(-(TRY_NEXT_STEPS.length + 2))).toEqual([
       PASSED,
@@ -273,6 +280,7 @@ describe("rehearsal try", () => {
     expect(output.join("\n")).toContain(`rm -rf '${root}'`);
     expect(output).not.toContain("Removed the sample folder.");
     expect(output.slice(-(TRY_NEXT_STEPS.length + 2))[0]).toBe(PASSED);
+    expect(output).toContain(`    ${PAUSED_ADVICE}`);
   });
 
   it("keeps the sample after a failed run and ends with the run's failure line", async () => {
