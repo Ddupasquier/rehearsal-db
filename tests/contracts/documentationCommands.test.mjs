@@ -134,7 +134,7 @@ describe("documented CLI contract", () => {
     expect(configuration).toContain(
       "infrastructure/rehearsal/rehearsal.config.mjs",
     );
-    expect(configuration).toContain("npx rehearsal init --json");
+    expect(configuration).toContain("npx @rehearsal-db/core init --json");
     expect(configuration).toContain("Move—do not copy");
     expect(normalized).toContain(
       "Imports resolve from the config file's own folder",
@@ -328,6 +328,66 @@ describe("documented CLI contract", () => {
     expect(gettingStarted).toContain(installCommand);
   });
 
+  it("runs Rehearsal through its scoped package name, never an unrelated `rehearsal` package", async () => {
+    // Without a local install, `npx rehearsal` resolves the unrelated npm package
+    // named `rehearsal`, and npm installs it without asking in CI or without a TTY.
+    const deleted = new Set(
+      execFileSync("git", ["ls-files", "-z", "--deleted"], {
+        cwd: root,
+        encoding: "utf8",
+      }).split("\0"),
+    );
+    const files = execFileSync(
+      "git",
+      [
+        "ls-files",
+        "-z",
+        "--",
+        "*.md",
+        ".github/ISSUE_TEMPLATE",
+        "src",
+        "scripts",
+        "installers",
+        "types",
+      ],
+      { cwd: root, encoding: "utf8" },
+    )
+      .split("\0")
+      .filter(
+        (file) =>
+          file &&
+          !deleted.has(file) &&
+          file !== "CHANGELOG.md" &&
+          !/(?:^|\/)notes\//u.test(file),
+      );
+    const unscopedRunner =
+      /\b(?:npx|npm\s+exec|pnpm\s+dlx|yarn\s+dlx|bunx)(?:\s+--?[\w=-]+)*\s+rehearsal(?![\w@/-])/u;
+    const explanation =
+      "a bare `npx rehearsal` can fetch an unrelated npm package";
+    const gettingStarted = await readFile(
+      join(root, "docs/getting-started.md"),
+      "utf8",
+    );
+
+    expect(gettingStarted).toContain(explanation);
+    expect(files).toEqual(
+      expect.arrayContaining([
+        "README.md",
+        "docs/commands.md",
+        ".github/ISSUE_TEMPLATE/bug.yml",
+        "src/project/install_scaffold.mts",
+        "scripts/install/create_root_config.mts",
+      ]),
+    );
+    for (const file of files) {
+      const content = await readFile(join(root, file), "utf8");
+      expect(
+        unscopedRunner.test(content.replace(explanation, "")),
+        `${file}: use npx @rehearsal-db/core`,
+      ).toBe(false);
+    }
+  });
+
   it("gives released VSIX users a direct install path without contributor prerequisites", async () => {
     const guide = await readFile(join(root, "docs/vscode.md"), "utf8");
 
@@ -481,7 +541,7 @@ describe("documented CLI contract", () => {
     expect(remoteJob).toContain("cancel-in-progress: false");
     expect(remoteJob).toContain("npm run release:verify");
     expect(remoteJob).toContain("npm audit --omit=dev --audit-level=high");
-    expect(remoteJob).toContain("actions/upload-artifact@v7");
+    expect(remoteJob).toMatch(/actions\/upload-artifact@[0-9a-f]{40} # v7\./u);
     expect(remoteJob).toContain("retention-days: 7");
     expect(remoteJob).toContain("test-results/release-gate/*/candidate.tgz");
     expect(remoteJob).toContain("test-results/release-gate/*/acceptance.json");
@@ -508,8 +568,8 @@ describe("documented CLI contract", () => {
     const syncTagsJob = workflow.slice(workflow.indexOf("\n  sync-tags:"));
 
     expect(workflow).toContain("environment: npm");
-    expect(workflow).toContain("actions/upload-artifact@v7");
-    expect(workflow).toContain("actions/download-artifact@v8");
+    expect(workflow).toMatch(/actions\/upload-artifact@[0-9a-f]{40} # v7\./u);
+    expect(workflow).toMatch(/actions\/download-artifact@[0-9a-f]{40} # v8\./u);
     expect(workflow).toContain("sha256sum --check --strict");
     expect(workflow).toContain("git merge-base --is-ancestor HEAD origin/main");
     expect(workflow).toContain('test "$RELEASE_TAG" = "v$PACKAGE_VERSION"');
