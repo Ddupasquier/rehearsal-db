@@ -7,6 +7,12 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Changed
 
+- SQLite rehearsals now also run on SQLite 3.54.1, which Node.js 24.22.3 and
+  later 24 releases, Node.js 26.13.1 and VS Code 1.149 bundle. Before, a routine
+  Node.js or VS Code update switched SQLite off. When SQLite is refused,
+  `rehearsal doctor` now names the Node.js and SQLite versions it found and Node.js
+  releases to use instead. New SQLite baselines record the SQLite version that
+  created them; existing baselines stay valid.
 - `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and
   operation activity history, and is passed to Rehearsal's child processes. Without
   it, these files stay in the OS temporary directory as before.
@@ -21,6 +27,8 @@ a Changelog, and published versions follow Semantic Versioning.
 - SQLite migrations can now drop a column with `ALTER TABLE … DROP COLUMN`.
   Rehearsal had read the dropped column's name as a database name and refused the
   statement.
+- On Node.js 26, SQLite baselines no longer fail when a table holds a rowid larger
+  than 2^53.
 
 ## [2.6.0] - 2026-12-04
 

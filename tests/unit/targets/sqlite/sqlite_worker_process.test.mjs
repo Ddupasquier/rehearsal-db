@@ -65,6 +65,29 @@ describe.skipIf(!supportedRuntime)("private SQLite worker transport", () => {
     expect(observed.cancellationGraceMs).toBe(1000);
     expect(observed.env.NODE_OPTIONS).toBeUndefined();
   });
+  it("accepts results from each qualified SQLite version and refuses any other", async () => {
+    for (const sqliteVersion of ["3.53.4", "3.54.1"]) {
+      const qualified = { ...success, sqliteVersion };
+      const stdout = JSON.stringify(qualified);
+      expect(
+        await runSqliteWorkerJob(job, {}, async () =>
+          result({ stdout, stdoutByteCount: Buffer.byteLength(stdout) }),
+        ),
+      ).toEqual(qualified);
+    }
+    for (const sqliteVersion of [
+      "3.53.3",
+      "3.54.0",
+      "3.55.0",
+      "latest",
+      3.54,
+    ]) {
+      const stdout = JSON.stringify({ ...success, sqliteVersion });
+      await failure(async () =>
+        result({ stdout, stdoutByteCount: Buffer.byteLength(stdout) }),
+      );
+    }
+  });
   it.each(["returned", "rejected"])(
     "preserves %s aggregate cleanup uncertainty",
     async (kind) => {
