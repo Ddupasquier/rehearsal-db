@@ -11,6 +11,8 @@ export interface RehearsalCliFlags {
   verbosity: RehearsalVerbosity;
   dryRun: boolean;
   write: boolean;
+  /** `try` only: keep the sample folder after a passing rehearsal. */
+  keep: boolean;
   plain: boolean;
   configPath: string | undefined;
   receiptPath: string | undefined;
@@ -87,6 +89,7 @@ export const parseArguments = (
     verbosity: "normal",
     dryRun: false,
     write: false,
+    keep: false,
     plain: false,
     configPath: undefined,
     receiptPath: undefined,
@@ -126,6 +129,7 @@ export const parseArguments = (
     else if (argument === "--debug") flags.verbosity = "debug";
     else if (argument === "--dry-run") flags.dryRun = true;
     else if (argument === "--write") flags.write = true;
+    else if (argument === "--keep") flags.keep = true;
     else if (argument === "--plain") flags.plain = true;
     else if (argument.startsWith("--receipt=")) {
       if (flags.receiptPath !== undefined)
@@ -213,6 +217,7 @@ export const resetGuidedFlags = (flags: RehearsalCliFlags): void => {
     dryRun: false,
     receiptPath: undefined,
     write: false,
+    keep: false,
     confirmation: undefined,
     recordsPath: undefined,
     ledgerPath: undefined,

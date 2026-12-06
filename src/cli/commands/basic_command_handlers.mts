@@ -9,6 +9,7 @@ export const usage = () => `Usage: rehearsal <command> [options]
 Commands:
   version                     Print the installed Rehearsal version
   guide                       Open the interactive, state-aware home screen
+  try [--keep]                Rehearse a bundled SQLite sample in a temporary folder
   setup [--target=] [--write] Preview or create safe first-run scaffolding
   init [--write]              Preview or explicitly write safe starter config
   baseline prepare --records= --ledger= [--write] Create a fail-closed policy draft

@@ -1,0 +1,36 @@
+{
+  "policyVersion": 1,
+  "engine": "sqlite",
+  "tables": [
+    {
+      "name": "books",
+      "columns": [
+        { "name": "id", "action": "KEEP" },
+        { "name": "title", "action": "KEEP" },
+        { "name": "author", "action": "KEEP" }
+      ]
+    },
+    {
+      "name": "loans",
+      "columns": [
+        { "name": "id", "action": "KEEP" },
+        { "name": "book_id", "action": "KEEP" },
+        { "name": "member_id", "action": "KEEP" },
+        { "name": "borrowed_on", "action": "KEEP" },
+        { "name": "returned_on", "action": "KEEP" }
+      ]
+    },
+    {
+      "name": "members",
+      "columns": [
+        { "name": "id", "action": "KEEP" },
+        { "name": "name", "action": "REPLACE", "value": "Sample reader" },
+        {
+          "name": "email",
+          "action": "REPLACE",
+          "value": "reader@example.test"
+        }
+      ]
+    }
+  ]
+}

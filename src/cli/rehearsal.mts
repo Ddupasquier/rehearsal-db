@@ -164,6 +164,8 @@ const main = async () => {
         "doctor",
         "engine status",
         "engine stop",
+        // try checks the host against its own temporary folder, never the cwd.
+        "try",
       ].includes(command))
   ) {
     await assertSupportedHostPlatform({ projectRoot });

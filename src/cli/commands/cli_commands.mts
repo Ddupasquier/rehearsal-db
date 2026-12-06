@@ -14,6 +14,7 @@ import { createWorkloadCommandHandlers } from "./workload_command_handlers.mjs";
 import { createProjectCommandHandlers } from "./project_command_handlers.mjs";
 import { createRuntimeActionHandlers } from "./runtime_action_handlers.mjs";
 import { createSourceCommandHandlers } from "./source_command_handlers.mjs";
+import { createTryCommandHandlers } from "./try_command_handlers.mjs";
 import { createRuntimeResultRecorder } from "../runtime/runtime_results.mjs";
 import type { createProjectCommands } from "./project_commands.mjs";
 import type { createRuntimeCommands } from "../runtime/runtime_commands.mjs";
@@ -36,6 +37,7 @@ export const createCliCommandRegistry = ({
 }) =>
   createCommandRegistry([
     ...createBasicCommandHandlers(),
+    ...createTryCommandHandlers(),
     ...createCapabilityCommandHandlers(),
     ...createProjectCommandHandlers({
       projectRoot,
