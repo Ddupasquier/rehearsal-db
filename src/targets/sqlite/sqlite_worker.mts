@@ -292,12 +292,19 @@ const authorize = (
     ((action === 20 &&
       ["type", "name", "sql", "tbl_name"].includes(second ?? "")) ||
       (action === 23 && ["sql", "tbl_name"].includes(second ?? "")));
+  // ALTER TABLE reports its schema and table in the first two arguments; for
+  // DROP COLUMN, SQLite passes the column name where other actions pass the
+  // schema, so the schema is read from the first argument instead.
+  const outsideMain =
+    action === 26
+      ? first !== "main"
+      : database !== null && database !== "main" && !nativeTempCatalog;
   if (
     first === JOURNAL ||
     second === JOURNAL ||
     action === 19 ||
     !allowedActions.has(action) ||
-    (database !== null && database !== "main" && !nativeTempCatalog)
+    outsideMain
   )
     return 1;
   if (

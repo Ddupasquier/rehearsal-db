@@ -212,6 +212,12 @@ on their own connections too. Snapshot rebuilding preserves `user_version` and
 `application_id`; both participate in the schema binding. User migration SQL may
 not change these values through a PRAGMA.
 
+Migration SQL can use `ALTER TABLE` to rename a table, including the usual
+rebuild-then-rename pattern, and to add, rename or drop a column. Rehearsal applies
+the migration SQL and its history update in one transaction, so migration SQL may
+not contain PRAGMAs (including `PRAGMA foreign_keys=OFF`), transaction statements
+such as `BEGIN`, `COMMIT` or `SAVEPOINT`, or temporary tables, views or triggers.
+
 Addressable implicit rowids are preserved. A rowid table that shadows all three
 rowid aliases and has no `INTEGER PRIMARY KEY` is refused rather than silently
 renumbered.

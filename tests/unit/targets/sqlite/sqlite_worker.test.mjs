@@ -240,6 +240,46 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
       db.close();
     }
   });
+  it("adds, renames and drops ordinary columns and keeps rows, indexes and native history", async () => {
+    const f = await fixture(
+      "CREATE TABLE items(id INTEGER PRIMARY KEY,value TEXT,legacy TEXT); INSERT INTO items VALUES(1,'kept','old'); CREATE INDEX item_value ON items(value);",
+      true,
+    );
+    const change = migration(
+      "ALTER TABLE items ADD COLUMN note TEXT; ALTER TABLE items RENAME COLUMN value TO label; ALTER TABLE items DROP COLUMN legacy;",
+    );
+    const result = await runSqliteWorkerJob({
+      operation: "migrate",
+      expectedHistory: [],
+      databasePath: f.databasePath,
+      maximumBytes: max,
+      migrations: [change],
+    });
+    expect(result.rowCount).toBe(1);
+    expect(result.history).toEqual([
+      { filename: change.filename, sha256: change.sha256 },
+    ]);
+    const db = new DatabaseSync(f.databasePath);
+    try {
+      expect(
+        db
+          .prepare("PRAGMA table_info(items)")
+          .all()
+          .map(({ name }) => name),
+      ).toEqual(["id", "label", "note"]);
+      expect(db.prepare("SELECT label FROM items WHERE id=1").get().label).toBe(
+        "kept",
+      );
+      expect(
+        db
+          .prepare("PRAGMA index_info(item_value)")
+          .all()
+          .map(({ name }) => name),
+      ).toEqual(["label"]);
+    } finally {
+      db.close();
+    }
+  });
   it.each([
     "CREATE TEMP TABLE forbidden(value TEXT);",
     "CREATE TABLE temp.forbidden(value TEXT);",
@@ -247,12 +287,17 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
     "SELECT value FROM temp.renamed_items;",
     "ATTACH DATABASE ':memory:' AS other;",
     "PRAGMA writable_schema=ON;",
+    "PRAGMA foreign_keys=OFF;",
+    "BEGIN;",
+    "COMMIT;",
+    "SAVEPOINT nested;",
     "UPDATE temp.sqlite_master SET sql='corrupt';",
     "UPDATE temp.sqlite_schema SET tbl_name='corrupt';",
     "DELETE FROM temp.sqlite_master;",
     "INSERT INTO temp.sqlite_master(type,name,tbl_name,rootpage,sql) VALUES('table','bad','bad',0,'CREATE TABLE bad(x)');",
     "DELETE FROM _rehearsal_sqlite_history;",
     "ALTER TABLE _rehearsal_sqlite_history RENAME TO stolen_history;",
+    "ALTER TABLE _rehearsal_sqlite_history DROP COLUMN sha256;",
     "CREATE TRIGGER evil AFTER INSERT ON renamed_items BEGIN DELETE FROM _rehearsal_sqlite_history; END;",
   ])(
     "keeps unsafe capabilities refused after an ordinary rename %#",
