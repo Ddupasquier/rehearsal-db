@@ -52,6 +52,7 @@ const services = ({
     },
   }));
   return {
+    recordRuntimeResult: (_context, execute) => execute(() => undefined),
     prepareCandidateConfirmation: vi.fn(async () => true),
     prepareDependentTargets: vi.fn(async () => []),
     proveRuntimeStack: vi.fn(async () => {

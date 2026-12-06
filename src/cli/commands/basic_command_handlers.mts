@@ -66,6 +66,7 @@ Commands:
   cleanup containers --proposal= [--write] [--confirm-cleanup=]
                              Retire exact completed containers while preserving volumes
   verify                     Verify the current local Rehearsal runtime
+  result                     Show the saved summary of the last run, verify or reset
 
 Options: --help, -h --version, -V --json --verbose --debug --plain
          --config=<path> --target=<provider for setup; configured name for runtime>
