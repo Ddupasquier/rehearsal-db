@@ -4,6 +4,11 @@ import {
   assertRelativePath,
 } from "./configuration_validation.mjs";
 import type { PlainObject } from "./configuration_validation.mjs";
+import {
+  QUALIFIED_SQLITE_VERSIONS,
+  isQualifiedSqliteVersion,
+} from "../../targets/sqlite/sqlite_qualification.mjs";
+import type { QualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
 export const normalizeSqliteConfiguration = (
   sqlite: PlainObject | null,
   resources: PlainObject,
@@ -64,8 +69,14 @@ export const normalizeSqliteConfiguration = (
     timeoutSeconds: sqliteTimeoutSeconds!,
   });
 };
-const expectedSqliteVersion = (value: unknown): "3.53.4" => {
-  if (value !== undefined && value !== null && value !== "3.53.4")
-    throw new Error("config.sqlite.expectedVersion must be one of: 3.53.4.");
-  return "3.53.4";
+// expectedVersion does not select or restrict the runtime: the worker accepts any
+// qualified SQLite. An omitted value keeps normalizing to 3.53.4 so the reviewed
+// configuration digest of existing projects (baselines, runtime receipts) is unchanged.
+const expectedSqliteVersion = (value: unknown): QualifiedSqliteVersion => {
+  if (value === undefined || value === null) return "3.53.4";
+  if (!isQualifiedSqliteVersion(value))
+    throw new Error(
+      `config.sqlite.expectedVersion must be one of: ${QUALIFIED_SQLITE_VERSIONS.join(", ")}.`,
+    );
+  return value;
 };

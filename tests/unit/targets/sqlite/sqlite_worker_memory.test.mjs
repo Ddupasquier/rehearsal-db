@@ -6,6 +6,10 @@ import {
   SQLITE_WORKER_RSS_BUDGET_BYTES,
 } from "../../../../dist/src/targets/sqlite/sqlite_worker_memory.mjs";
 import { runOwnedProcess } from "../../../../dist/src/shared/owned_process.mjs";
+import {
+  qualifiedSqlite as qualifiedRuntime,
+  runtimeSqliteVersion,
+} from "../../../helpers/qualified_sqlite_runtime.mjs";
 const child = () =>
   Object.assign(new EventEmitter(), {
     pid: 987654,
@@ -151,22 +155,8 @@ it("worker exit and stop naturally drain the already-bounded sample without abor
 });
 // Successful native jobs require the same exact binding/API tuple as production.
 const [major, minor] = process.versions.node.split(".").map(Number);
-let qualifiedSqlite = false;
-if (major > 24 || (major === 24 && minor >= 12)) {
-  let db;
-  try {
-    const sqlite = await import("node:sqlite");
-    db = new sqlite.DatabaseSync(":memory:");
-    qualifiedSqlite =
-      typeof sqlite.backup === "function" &&
-      typeof db.setAuthorizer === "function" &&
-      typeof db.enableDefensive === "function" &&
-      db.prepare("SELECT sqlite_version() AS version").get().version ===
-        "3.53.4";
-  } finally {
-    db?.close();
-  }
-}
+const qualifiedSqlite =
+  (major > 24 || (major === 24 && minor >= 12)) && qualifiedRuntime;
 const memoryPlatform =
   process.platform === "darwin" || process.platform === "linux";
 it.skipIf(!memoryPlatform || !qualifiedSqlite)(
@@ -180,7 +170,10 @@ it.skipIf(!memoryPlatform || !qualifiedSqlite)(
           operation: "probe",
           maximumBytes: 64 * 1024 * 1024,
         }),
-      ).resolves.toMatchObject({ sqliteVersion: "3.53.4", rowCount: 0 });
+      ).resolves.toMatchObject({
+        sqliteVersion: runtimeSqliteVersion,
+        rowCount: 0,
+      });
   },
   10000,
 );
