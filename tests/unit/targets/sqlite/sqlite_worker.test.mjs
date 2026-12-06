@@ -21,6 +21,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runSqliteWorkerJob as executeWorkerJob } from "../../../../dist/src/targets/sqlite/sqlite_worker_process.mjs";
+import {
+  qualifiedSqlite as qualified,
+  runtimeSqliteVersion,
+} from "../../../helpers/qualified_sqlite_runtime.mjs";
 // Each standalone migration fixture owns an exclusive preclaimed DELETE journal.
 const runSqliteWorkerJob = async (job, options) => {
   if (job.operation !== "migrate" || job.expectedJournal)
@@ -60,12 +64,6 @@ const runSqliteWorkerJob = async (job, options) => {
     closeSync(fd);
   }
 };
-const probe = new DatabaseSync(":memory:");
-const qualified =
-  probe.prepare("SELECT sqlite_version() AS v").get().v === "3.53.4" &&
-  typeof probe.setAuthorizer === "function" &&
-  typeof probe.enableDefensive === "function";
-probe.close();
 const roots = [];
 afterEach(async () => {
   for (const root of roots.splice(0))
@@ -117,7 +115,7 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
     expect(
       await runSqliteWorkerJob({ operation: "probe", maximumBytes: max }),
     ).toMatchObject({
-      sqliteVersion: "3.53.4",
+      sqliteVersion: runtimeSqliteVersion,
       tableCount: 0,
       rowCount: 0,
       history: [],
@@ -146,7 +144,7 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
       maximumBytes: max,
     });
     expect(result).toMatchObject({
-      sqliteVersion: "3.53.4",
+      sqliteVersion: runtimeSqliteVersion,
       tableCount: 3,
       rowCount: 2,
     });
@@ -338,11 +336,13 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
       destinationDatabase: f.destinationDatabase,
       history: [],
       maximumBytes: max,
+      // keyed follows ordinary so its WITHOUT ROWID insert runs while the
+      // connection's last rowid is still beyond 2^53.
       policy: policy({
         ordinary: ["value"],
+        keyed: ["id", "value"],
         shadow: ["rowid", "value"],
         descending: ["id", "value"],
-        keyed: ["id", "value"],
       }),
     });
     const db = new DatabaseSync(f.destinationDatabase);

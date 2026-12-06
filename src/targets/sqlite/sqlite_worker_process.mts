@@ -5,6 +5,7 @@ import type { SqliteMemoryFailure } from "./sqlite_worker_memory.mjs";
 import { fileURLToPath } from "node:url";
 import { runOwnedProcess } from "../../shared/owned_process.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
+import { isQualifiedSqliteVersion } from "./sqlite_qualification.mjs";
 import { SQLITE_WORKER_MAXIMUM_INPUT_BYTES } from "./sqlite_worker_contract.mjs";
 import type {
   SqliteWorkerJob,
@@ -189,7 +190,7 @@ export const runSqliteWorkerJob = async (
       Object.keys(value).sort().join(",") !==
         "history,rowCount,schemaSha256,sqliteVersion,tableCount" ||
       !("sqliteVersion" in value) ||
-      value.sqliteVersion !== "3.53.4" ||
+      !isQualifiedSqliteVersion(value.sqliteVersion) ||
       !("tableCount" in value) ||
       !Number.isSafeInteger(value.tableCount) ||
       Number(value.tableCount) < 0 ||

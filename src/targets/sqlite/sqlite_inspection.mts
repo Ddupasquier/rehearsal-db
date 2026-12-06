@@ -14,6 +14,11 @@ import {
 } from "../../baseline/producers/sqlite_baseline.mjs";
 import { sqliteSha256 } from "./sqlite_files.mjs";
 import {
+  QUALIFIED_SQLITE_VERSIONS,
+  SQLITE_RUNTIME_REMEDIATION,
+  describeSqliteRuntime,
+} from "./sqlite_qualification.mjs";
+import {
   runSqliteWorkerJob,
   SqliteWorkerFailure,
 } from "./sqlite_worker_process.mjs";
@@ -290,14 +295,14 @@ export const runSqliteDoctor = async (loaded: Loaded) => {
       status: capabilities.availability === "available" ? "pass" : "fail",
       detail:
         capabilities.availability === "available"
-          ? "SQLite3.53.4 binding and authorizer are available."
+          ? `SQLite ${capabilities.engine.version} binding and authorizer are available.`
           : capabilities.availability === "unavailable"
-            ? "This executable lacks the required SQLite binding/version."
+            ? `${describeSqliteRuntime()}. Rehearsal needs SQLite ${QUALIFIED_SQLITE_VERSIONS.join(" or ")} with the authorizer and defensive-mode APIs.`
             : "The bounded SQLite probe did not establish backend readiness.",
       remediation:
         capabilities.availability === "unknown"
           ? "Inspect retained diagnostics and worker closure before retrying. A failed probe does not establish a missing binding."
-          : "Use a qualified Node24 runtime with SQLite3.53.4; no runtime is installed automatically.",
+          : SQLITE_RUNTIME_REMEDIATION,
     },
     {
       id: "sqlite-open-handles",
