@@ -175,6 +175,15 @@ your disposable sandbox edits. A warning that cleanup could not be confirmed req
 review before retrying. Follow the [break-and-fix tutorial](tutorial.md#5-break-a-migration-on-existing-data)
 to practice safely on synthetic data.
 
+## Doctor says Git tracks or does not ignore `.rehearsal`
+
+`.rehearsal` holds local data copies that must never be committed. If Git already tracks
+files there, run `git rm -r --cached .rehearsal` (use the directory doctor names) and
+commit; your local files stay. Files already pushed remain in Git history, so treat them
+as shared. If the directory is not ignored, add `.rehearsal/` to your `.gitignore`.
+A missing `.rehearsal/.gitignore` is recreated the next time Rehearsal writes there;
+Rehearsal never replaces a file you put in its place.
+
 ## Baseline checksum mismatch
 
 Do not edit the checksum or manifest. The artifact is no longer the reviewed input.

@@ -193,6 +193,11 @@ disable the required settings, load extensions or attach another database.
 | `reset --confirm-candidates=…`   | Replace only the proven sandbox with its verified baseline.              |
 | `discard --confirm-candidates=…` | Remove only the proven owned sandbox files. Baselines remain.            |
 
+Baselines, the sandbox file and the connection export all live under `.rehearsal/`.
+Whenever Rehearsal writes there, it adds `.rehearsal/.gitignore` with `*` if the file is
+missing, so Git ignores these files; `discard` leaves it in place with your baselines.
+`rehearsal doctor` warns if Git tracks or does not ignore the directory.
+
 Get a current digest with `rehearsal candidates --json` before reset/discard, including
 when no migration is pending. Close applications holding the sandbox before destructive
 actions. Rehearsal refuses unknown files, replaced identities, aliases and unproven

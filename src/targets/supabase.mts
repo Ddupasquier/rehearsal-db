@@ -35,6 +35,7 @@ import {
   captureLocalPublicSchema,
   compareProductionSchemaDumps,
 } from "../baseline/schema_snapshot.mjs";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
 import { formatCount } from "../shared/human_output.mjs";
 import { parseRuntimeInvocation } from "./target.mjs";
 import {
@@ -340,6 +341,7 @@ const prepareRuntimeWorkdir = async ({
   paths,
 }: Pick<ActiveRuntimeInput, "baseline" | "paths">): Promise<void> => {
   assertRuntimePath();
+  ensureArtifactDirectory(artifactRoot);
   await mkdir(join(runtimeSupabaseDirectory, "migrations"), {
     recursive: true,
     mode: 0o700,

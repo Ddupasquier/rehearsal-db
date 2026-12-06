@@ -146,6 +146,12 @@ Baseline files can still be sensitive after sanitization. Rehearsal stores them 
 ignored `.rehearsal/` directory with checksums and read-only files. Keep them off shared
 drives, use encrypted disks, retain them only as long as needed, and never commit them.
 
+Whenever Rehearsal writes to a `.rehearsal/` directory, for any target, it makes sure the
+directory contains a `.gitignore` with `*`, so Git ignores everything inside even when the
+project's own `.gitignore` does not list it. Rehearsal never changes an existing
+`.rehearsal/.gitignore` and refuses one that is a symbolic link. `rehearsal doctor` warns
+when Git tracks files in the directory or does not ignore it.
+
 ## Native Drizzle baseline format
 
 The separate [Drizzle integration](configuration.md#native-drizzle-migrations)

@@ -209,6 +209,7 @@ space, follow the matching [troubleshooting entry](troubleshooting.md).
 
 - `rehearsal.config.mjs` — reviewed project configuration
 - `.rehearsal/` — ignored baselines, runtime files and receipts
+- `.rehearsal/.gitignore` — keeps everything in `.rehearsal/` out of Git
 - `.rehearsal/runtime.env` — generated local-only application variables
 - `infrastructure/rehearsal/supabase/config.toml` — Supabase-only local configuration
 

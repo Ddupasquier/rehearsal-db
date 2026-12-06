@@ -117,6 +117,25 @@ describe.skipIf(!qualified)("owned SQLite manager", () => {
     expect(await readFile(join(f.root, "source.sqlite"))).toEqual(sourceBefore);
     expect(await readFile(baseline.database)).toEqual(baselineBefore);
   });
+  it("keeps the artifact root self-ignoring through reset, verify and discard", async () => {
+    const f = await fixture();
+    const ignorePath = join(f.loaded.paths.artifactDirectory, ".gitignore");
+    const ignore = await readFile(ignorePath, "utf8");
+    expect(ignore.split("\n")).toContain("*");
+    // A root created by an earlier release gains the file on its next reset.
+    await rm(ignorePath);
+    await f.invoke("reset");
+    expect(await readFile(ignorePath, "utf8")).toBe(ignore);
+    await f.invoke("verify");
+    expect((await f.invoke("discard")).state).toBe("stopped");
+    await expect(
+      stat(join(f.loaded.paths.runtimeWorkdir, "sqlite")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(ignorePath, "utf8")).toBe(ignore);
+    expect(readSqliteBaseline(f.loaded).manifest.generationId).toMatch(
+      /^sqlite-/u,
+    );
+  });
   it("requires exact reset/discard consent and an actual production parent owner", async () => {
     const f = await fixture();
     await expect(

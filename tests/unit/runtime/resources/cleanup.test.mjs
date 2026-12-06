@@ -3,6 +3,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readFile,
   readdir,
   realpath,
   rm,
@@ -224,6 +225,31 @@ describe("Rehearsal cleanup", () => {
       "20261002T120100Z-bbbbbbbbbbbb",
       "20261002T120200Z-cccccccccccc",
     ]);
+  });
+
+  it("restores the self-ignoring .gitignore when it records the resource review", async () => {
+    const projectRoot = await makeProject();
+    const ignorePath = join(projectRoot, ".rehearsal/.gitignore");
+    const ignore = await readFile(ignorePath, "utf8");
+    expect(ignore.split("\n")).toContain("*");
+    await rm(ignorePath);
+    const plan = await planRehearsalCleanup({
+      projectRoot,
+      inspection: isolatedInspection,
+    });
+    await applyRehearsalCleanup({
+      plan,
+      confirmation: plan.digest,
+      projectRoot,
+      removeRuntime: vi.fn(),
+      inspection: isolatedInspection,
+    });
+    expect(await readFile(ignorePath, "utf8")).toBe(ignore);
+    expect(
+      (
+        await stat(join(projectRoot, ".rehearsal/resource-review-receipt.json"))
+      ).isFile(),
+    ).toBe(true);
   });
 
   it("refuses cleanup when the selected baseline set changes after preview", async () => {
