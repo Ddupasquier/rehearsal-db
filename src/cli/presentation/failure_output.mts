@@ -63,23 +63,45 @@ export const normalizeCliFailure = (
   });
 };
 
-export const renderCliFailureOutput = (
+const outcomeLines = new WeakMap<object, string>();
+
+/** Attach the final one-line outcome that human failure output prints last. */
+export const attachFailureOutcomeLine = (
   error: unknown,
-  argv: readonly string[],
-): Readonly<{ json: boolean; text: string; exitCode: number }> => {
-  const failure = normalizeCliFailure(error, {
+  line: string,
+): void => {
+  if (error !== null && typeof error === "object")
+    outcomeLines.set(error, line);
+};
+
+/** The exact failure the CLI reports, so saved results match terminal and JSON output. */
+export const normalizeReportedCliFailure = (error: unknown): RehearsalError =>
+  normalizeCliFailure(error, {
     expected: "a safe, versioned, local-only Rehearsal operation",
     actual: error instanceof Error ? error.message : String(error),
     refused: "No further Rehearsal action was performed.",
     suggestions: ["Run rehearsal doctor for actionable readiness checks."],
   });
+
+export const renderCliFailureOutput = (
+  error: unknown,
+  argv: readonly string[],
+): Readonly<{ json: boolean; text: string; exitCode: number }> => {
+  const failure = normalizeReportedCliFailure(error);
   const json = argv.includes("--json");
   const debug = argv.includes("--debug");
   return {
     json,
     text: json
       ? JSON.stringify(serializeRehearsalError(failure, { debug }), null, 2)
-      : renderHumanError(failure, { debug }),
+      : [
+          renderHumanError(failure, { debug }),
+          ...(error !== null &&
+          typeof error === "object" &&
+          outcomeLines.has(error)
+            ? ["", outcomeLines.get(error)!]
+            : []),
+        ].join("\n"),
     exitCode: failure.exitCode,
   };
 };

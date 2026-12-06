@@ -125,6 +125,11 @@ typed registry and produce the same result contract:
   Its stack doctor appends advisory warnings from `project/artifact_source_control.mts`,
   which runs bounded, read-only `git` checks on each target's `.rehearsal` directory and
   never changes readiness.
+- `runtime_results.mts` records each `run`, `verify` and `reset` outcome once the command
+  passes candidate confirmation and adds its final line. `cli/results/run_result.mts` owns
+  the closed summary and line; `run_result_storage.mts` owns owner-only atomic files with
+  bounded retention in `.rehearsal/results/`. Operation stages and progress stay with
+  activity history, which a summary references by `operationId`.
 - `editor_command_handlers.mts` exposes bounded migration and configuration review
   contracts plus digest-bound, non-destructive stale-environment stop review. It also
   keeps impact preview/measurement dispatch thin; aggregate policy stays in runtime.

@@ -10,6 +10,8 @@ export interface CliSessionState {
   lastGuidedDetails: string | undefined;
   runtimeTopology: unknown | undefined;
   targetConfirmations: unknown | undefined;
+  /** Confirmed candidate files for a run result; never file contents. */
+  candidateSet: unknown | undefined;
   setupPlan: unknown | undefined;
   preparationPlan: unknown | undefined;
   cleanupPlan: unknown | undefined;
@@ -19,6 +21,7 @@ export const createCliSessionState = (): CliSessionState => ({
   lastGuidedDetails: undefined,
   runtimeTopology: undefined,
   targetConfirmations: undefined,
+  candidateSet: undefined,
   setupPlan: undefined,
   preparationPlan: undefined,
   cleanupPlan: undefined,
@@ -28,6 +31,7 @@ export const resetCommandSessionState = (state: CliSessionState): void => {
   Object.assign(state, {
     runtimeTopology: undefined,
     targetConfirmations: undefined,
+    candidateSet: undefined,
     setupPlan: undefined,
     preparationPlan: undefined,
     cleanupPlan: undefined,
@@ -48,6 +52,7 @@ export interface RenderedCommandResult {
   readonly status: RehearsalStatus;
   readonly render: (verbosity: RehearsalVerbosity) => string;
   readonly exitCode?: number;
+  readonly warnings?: readonly string[];
 }
 
 export interface TextCommandResult {

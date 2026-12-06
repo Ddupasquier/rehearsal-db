@@ -30,6 +30,7 @@ export const createCommandEmitter =
         command,
         status: result.status,
         data: result.data,
+        warnings: result.warnings ?? [],
         startedAt,
         durationMs: Math.round((performance.now() - startedMs) * 100) / 100,
       });
