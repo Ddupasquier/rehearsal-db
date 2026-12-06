@@ -336,11 +336,13 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
       destinationDatabase: f.destinationDatabase,
       history: [],
       maximumBytes: max,
+      // keyed follows ordinary so its WITHOUT ROWID insert runs while the
+      // connection's last rowid is still beyond 2^53.
       policy: policy({
         ordinary: ["value"],
+        keyed: ["id", "value"],
         shadow: ["rowid", "value"],
         descending: ["id", "value"],
-        keyed: ["id", "value"],
       }),
     });
     const db = new DatabaseSync(f.destinationDatabase);
