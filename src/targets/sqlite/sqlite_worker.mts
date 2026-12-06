@@ -574,6 +574,9 @@ const snapshot = async (
       const insert = output.prepare(
         `INSERT INTO ${quote(rule.name)} (${insertedColumns.map(quote).join(",")}) VALUES (${insertedColumns.map(() => "?").join(",")})`,
       );
+      // run() reports the connection's last rowid. Node.js 26 throws when that rowid
+      // is beyond 2^53, including on a later WITHOUT ROWID insert, unless it is a BigInt.
+      insert.setReadBigInts(true);
       for (const row of statement.iterate())
         insert.run(
           ...(rowid ? [row[rowidKey]!] : []),

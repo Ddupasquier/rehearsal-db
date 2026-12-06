@@ -24,6 +24,8 @@ a Changelog, and published versions follow Semantic Versioning.
   the temporary-catalog reads and updates SQLite makes internally during a rename;
   temporary objects, attached databases, PRAGMAs and schema-catalog writes stay
   refused.
+- On Node.js 26, SQLite baselines no longer fail when a table holds a rowid larger
+  than 2^53.
 
 ## [2.6.0] - 2026-12-04
 
