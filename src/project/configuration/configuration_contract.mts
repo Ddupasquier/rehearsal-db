@@ -94,7 +94,8 @@ export interface RehearsalConfig {
     sourceDatabase: string;
     migrationDirectory: string;
     runtimeWorkdir?: string;
-    expectedVersion?: "3.53.4";
+    /** Optional; any qualified SQLite runs regardless of this value. */
+    expectedVersion?: "3.53.4" | "3.54.1";
     maximumBytes?: number;
     timeoutSeconds?: number;
   };

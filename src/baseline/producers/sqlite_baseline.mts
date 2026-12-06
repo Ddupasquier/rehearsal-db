@@ -18,6 +18,8 @@ import {
   assertSqliteFile,
   type SqliteFileIdentity,
 } from "../../targets/sqlite/sqlite_files.mjs";
+import { isQualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
+import type { QualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
 import { runSqliteWorkerJob } from "../../targets/sqlite/sqlite_worker_process.mjs";
 import type { SQLitePrivacyPolicy } from "../../targets/sqlite/sqlite_worker_contract.mjs";
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
@@ -35,7 +37,8 @@ export interface SqliteBaselineManifest {
   readonly engine: {
     readonly family: "sqlite";
     readonly service: "sqlite";
-    readonly version: "3.53.4";
+    /** The SQLite that created the baseline; any qualified version can restore it. */
+    readonly version: QualifiedSqliteVersion;
     readonly driverVersion: 1;
     readonly codecVersion: 1;
   };
@@ -270,7 +273,7 @@ export const createSqliteBaseline = async (
       engine: {
         family: "sqlite",
         service: "sqlite",
-        version: "3.53.4",
+        version: result.sqliteVersion,
         driverVersion: 1,
         codecVersion: 1,
       },
@@ -349,7 +352,7 @@ export const readSqliteBaseline = (
       manifest.formatVersion !== 6 ||
       manifest.engine?.family !== "sqlite" ||
       manifest.engine.service !== "sqlite" ||
-      manifest.engine.version !== "3.53.4" ||
+      !isQualifiedSqliteVersion(manifest.engine.version) ||
       manifest.engine.driverVersion !== 1 ||
       manifest.engine.codecVersion !== 1 ||
       manifest.generationId !== active.generationId ||
