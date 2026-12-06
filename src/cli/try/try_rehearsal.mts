@@ -8,7 +8,10 @@ import type { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RehearsalError } from "../../shared/diagnostics.mjs";
+import {
+  REHEARSAL_EXIT_CODES,
+  RehearsalError,
+} from "../../shared/diagnostics.mjs";
 import { inspectHostPlatform } from "../../shared/host_platform.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
 import {
@@ -387,7 +390,9 @@ const rehearseSample = async ({
     write("");
     write(finalLine);
     if (interruption.signal) return SIGNAL_EXIT_CODES[interruption.signal];
-    return exitCode !== null && exitCode !== 0 ? exitCode : 10;
+    return exitCode !== null && exitCode !== 0
+      ? exitCode
+      : REHEARSAL_EXIT_CODES.internal_failure;
   };
   const environment = createCleanProcessEnvironment({
     overrides: {
