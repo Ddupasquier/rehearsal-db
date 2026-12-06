@@ -36,7 +36,7 @@ Ordinary npm application installs can create project scaffolding only when the h
 proves one application root. An npm workspace requires one declaring consumer already
 visible in its manifest or lockfile; a first `--workspace` install may therefore skip
 creation. pnpm and Yarn layouts are not an automatic-generation contract. Run
-`npx rehearsal` from the application directory for guided setup in these cases.
+`npx @rehearsal-db/core` from the application directory for guided setup in these cases.
 Global, cache, temporary `npx` and ambiguous multi-application installs receive no files.
 
 ## Operating systems and execution location

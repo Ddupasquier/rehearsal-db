@@ -16,6 +16,10 @@ a Changelog, and published versions follow Semantic Versioning.
 - `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and
   operation activity history, and is passed to Rehearsal's child processes. Without
   it, these files stay in the OS temporary directory as before.
+- Docs, CLI hints, setup output and newly generated config comments now use
+  `npx @rehearsal-db/core …` instead of `npx rehearsal …`. Without a local install, a
+  bare `npx rehearsal` can fetch and run an unrelated npm package named `rehearsal`.
+  The `rehearsal` command, its subcommands and `npm run` scripts are unchanged.
 
 ### Fixed
 

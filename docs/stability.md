@@ -95,8 +95,8 @@ release:
 
 ```bash
 npm install --save-dev --save-exact @rehearsal-db/core@2.6.0
-npx --no-install rehearsal --version
-npx --no-install rehearsal doctor
+npx --no-install @rehearsal-db/core --version
+npx --no-install @rehearsal-db/core doctor
 ```
 
 Use the project's existing package manager and dependency location. Review its lockfile
