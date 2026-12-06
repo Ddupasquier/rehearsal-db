@@ -8,10 +8,13 @@ import {
   readdir,
   rename,
   rm,
-  stat,
   writeFile,
 } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import {
+  ARTIFACT_DIRECTORY_NAME,
+  ensureArtifactDirectory,
+} from "../../shared/artifact_directory.mjs";
 import {
   parseRunResult,
   type RunResult,
@@ -35,7 +38,7 @@ const ownedPrivately = (details: Stats): boolean =>
 /** Resolve `<artifactDirectory>/results`; the artifact directory must be named `.rehearsal`. */
 export const runResultsDirectory = (artifactDirectory: string): string => {
   const root = resolve(artifactDirectory);
-  if (basename(root) !== ".rehearsal")
+  if (basename(root) !== ARTIFACT_DIRECTORY_NAME)
     throw new Error(
       "Run results stay inside a directory named .rehearsal; nothing was written.",
     );
@@ -76,15 +79,15 @@ const assertPrivateDirectory = (details: Stats): void => {
     );
 };
 
+/**
+ * The shared helper creates or adopts `.rehearsal` (owner-only, never through a
+ * symbolic link) with its self-ignoring `.gitignore`, so results stay out of Git.
+ */
 const ensureResultsDirectory = async (
   artifactDirectory: string,
 ): Promise<string> => {
   const directory = runResultsDirectory(artifactDirectory);
-  await mkdir(resolve(artifactDirectory), { mode: 0o700 }).catch((error) => {
-    if (!exists(error)) throw error;
-  });
-  if (!(await stat(resolve(artifactDirectory))).isDirectory())
-    throw new Error("The Rehearsal artifact directory is not a directory");
+  ensureArtifactDirectory(artifactDirectory);
   await mkdir(directory, { mode: 0o700 }).catch((error) => {
     if (!exists(error)) throw error;
   });
