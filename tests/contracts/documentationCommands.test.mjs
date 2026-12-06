@@ -48,6 +48,7 @@ const documentedCommands = [
   "discard",
   "cleanup",
   "verify",
+  "result",
 ];
 
 describe("documented CLI contract", () => {

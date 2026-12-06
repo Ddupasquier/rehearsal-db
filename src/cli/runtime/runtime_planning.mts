@@ -158,8 +158,13 @@ export const runRuntimeStackDoctor = async (
 
 export const topologyCandidateSummary = async (
   planOptions: RehearsalConfigPathOptions,
+  observeInspection?: Parameters<typeof inspectRuntimeTopologyCandidates>[2],
 ) => {
-  const inspection = await inspectRuntimeTopologyCandidates(planOptions);
+  const inspection = await inspectRuntimeTopologyCandidates(
+    planOptions,
+    undefined,
+    observeInspection,
+  );
   const targets = inspection.targets.map((target) => ({
     name: target.name,
     configPath: target.configPath,

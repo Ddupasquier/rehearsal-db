@@ -238,12 +238,17 @@ const runProjectCommand = async ({
   configuredRoot,
   label,
   project,
+  proof,
   environment = {},
 }: {
   source: string;
   configuredRoot: string;
   label: string;
   project: string;
+  proof: Readonly<{
+    kind: "preparation" | "dependent" | "application";
+    target: string;
+  }>;
   environment?: NodeJS.ProcessEnv;
 }) => {
   const [command, ...args] = parseApplicationCommand(
@@ -267,7 +272,11 @@ const runProjectCommand = async ({
       message: `The configured ${label} did not pass.`,
       expected: `${source} exits successfully`,
       actual: summarizeProjectCommandFailure(result),
-      context: { project, label },
+      context: {
+        project,
+        label,
+        proof: { ...proof, command: source, exitCode: result.status ?? null },
+      },
       refused:
         "Rehearsal did not report the local runtime stack as fully verified.",
       suggestions: [
@@ -564,6 +573,13 @@ export const createRuntimeCommands = ({
             ? `application proof for ${options.targetName}`
             : "application proof",
           project: config.project.name,
+          proof: {
+            kind:
+              (options.targetName ?? "primary") === "primary"
+                ? "application"
+                : "dependent",
+            target: options.targetName ?? "primary",
+          },
           ...(options.environment === undefined
             ? {}
             : { environment: options.environment }),
@@ -596,6 +612,7 @@ export const createRuntimeCommands = ({
               configuredRoot: topology.projectRoot,
               label: `preparation command for ${target.name}`,
               project: topology.primary.config.project.name,
+              proof: { kind: "preparation", target: target.name },
               environment,
             }),
         )),
@@ -875,7 +892,20 @@ export const createRuntimeCommands = ({
       flags.target,
       command,
     );
-    const summary = await topologyCandidateSummary(planOptions);
+    // A run restores the baseline, then applies every file after it, including any
+    // already applied to the current runtime; keep exactly that suffix for its result.
+    const suffix: { target: string; filename: string; sha256: string }[] = [];
+    const summary = await topologyCandidateSummary(
+      planOptions,
+      (target, found) =>
+        found.migrations
+          .filter(({ status }) =>
+            ["candidate", "applied_to_current_runtime"].includes(status),
+          )
+          .forEach(({ filename, sha256 }) =>
+            suffix.push({ target: target.name, filename, sha256 }),
+          ),
+    );
     session.runtimeTopology = summary.topology;
     session.targetConfirmations = new Map(
       summary.targets.map((target) => [
@@ -883,6 +913,10 @@ export const createRuntimeCommands = ({
         target.candidateSha256,
       ]),
     );
+    session.candidateSet = {
+      candidateSha256: summary.candidateSha256,
+      migrations: suffix,
+    };
     if (summary.candidateCount === 0 && !sqliteConsent) return true;
     if (flags.confirmation === summary.candidateSha256) return true;
     const interactive =

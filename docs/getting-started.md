@@ -207,6 +207,7 @@ space, follow the matching [troubleshooting entry](troubleshooting.md).
 - `rehearsal.config.mjs` — reviewed project configuration
 - `.rehearsal/` — ignored baselines, runtime files and receipts
 - `.rehearsal/runtime.env` — generated local-only application variables
+- `.rehearsal/results/` — summaries of recent runs, shown by `rehearsal result`
 - `infrastructure/rehearsal/supabase/config.toml` — Supabase-only local configuration
 
 Keep `.rehearsal/` out of source control, including synthetic data.

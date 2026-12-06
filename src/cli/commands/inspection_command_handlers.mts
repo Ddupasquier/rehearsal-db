@@ -24,6 +24,13 @@ import { exactCommands, renderedCommand } from "../command_contract.mjs";
 import type { CommandDefinition } from "../command_contract.mjs";
 import { inspectProjectOperationState } from "../../shared/operation_guard.mjs";
 import { inspectRehearsalResources } from "../../runtime/resources/resource_inventory.mjs";
+import { loadRuntimeTopology } from "../../runtime/lifecycle/topology.mjs";
+import { renderRunResultReport } from "../results/run_result.mjs";
+import {
+  projectRelativePath,
+  readLatestRunResult,
+  runResultPath,
+} from "../results/run_result_storage.mjs";
 
 const formatBytes = (bytes: number): string =>
   `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
@@ -98,6 +105,22 @@ export const createInspectionCommandHandlers =
             .join("\n");
         },
       });
+    }),
+    exactCommands("run-result", ["result"], async ({ planOptions }) => {
+      const topology = await loadRuntimeTopology(planOptions);
+      const directory = topology.primary.paths.artifactDirectory;
+      const result = await readLatestRunResult(directory);
+      const data = {
+        state: result ? "present" : "absent",
+        path: result
+          ? projectRelativePath(
+              topology.projectRoot,
+              runResultPath(directory, result.resultId),
+            )
+          : null,
+        result,
+      };
+      return renderedCommand({ data, render: renderRunResultReport });
     }),
     exactCommands(
       "environments",
