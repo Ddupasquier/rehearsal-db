@@ -76,7 +76,7 @@ From your project directory:
 
 ```bash
 npm install --save-dev @rehearsal-db/core
-npx rehearsal
+npx @rehearsal-db/core
 ```
 
 An ordinary npm install creates a commented `rehearsal.config.mjs` and local runtime
@@ -144,7 +144,7 @@ and the [roadmap](docs/roadmap.md) for intended work.
 Run:
 
 ```bash
-npx rehearsal support
+npx @rehearsal-db/core support
 ```
 
 Review the result, then include it in a

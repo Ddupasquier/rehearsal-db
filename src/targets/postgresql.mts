@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import { verifyActiveBaseline } from "../baseline/artifact.mjs";
 import type { BaselineManifest } from "../baseline/artifact.mjs";
 import { loadRehearsalConfig } from "../project/configuration.mjs";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
 import { formatCount } from "../shared/human_output.mjs";
 import { createCleanProcessEnvironment } from "../shared/process_environment.mjs";
 import {
@@ -578,6 +579,7 @@ const resetRuntime = async (expectedBaseline?: BaselineManifest) => {
   // Discard/status retain their observation-only, unavailable-engine behavior.
   assertDocker();
   await removeRuntime();
+  ensureArtifactDirectory(artifactRoot);
   await mkdir(runtimeWorkdir, { recursive: true, mode: 0o700 });
   return withOwnedRuntimeRollback({
     operation: async function resetRuntimeOperation() {

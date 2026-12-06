@@ -543,7 +543,9 @@ describe("Rehearsal configuration", () => {
     expect(source).toContain("retainBaselineGenerations: 2");
     expect(source).toContain("dependentTargets:");
     expect(source).toContain('configPath: "rehearsal.publication.config.mjs"');
-    expect(source).toContain("Generated from this project by `npx rehearsal`");
+    expect(source).toContain(
+      "Generated from this project by `npx @rehearsal-db/core`",
+    );
     expect(source).toContain("CHECK: commands detected from package.json");
     expect(source).toContain("authentication:");
     expect(source).toContain("enableLocalSignup: true");

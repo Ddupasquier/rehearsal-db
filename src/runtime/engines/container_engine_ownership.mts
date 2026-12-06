@@ -8,6 +8,7 @@ export {
   runOwnedColimaStop,
   OWNED_COLIMA_SHUTDOWN_TIMEOUT_MS,
 } from "./owned_colima_stop.mjs";
+import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
@@ -20,7 +21,6 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import {
   lstatSync,
-  mkdirSync,
   readFileSync,
   renameSync,
   unlinkSync,
@@ -214,7 +214,7 @@ export const writeContainerEngineStartReceipt = ({
     operationId: input.operationId,
     createdAt: now().toISOString(),
   });
-  mkdirSync(dirname(input.path), { recursive: true, mode: 0o700 });
+  ensureArtifactDirectory(dirname(input.path));
   const temporary = `${input.path}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(receipt, null, 2)}\n`, {
     encoding: "utf8",

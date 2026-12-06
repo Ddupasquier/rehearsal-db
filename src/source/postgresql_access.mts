@@ -28,6 +28,7 @@ import type {
   SourceRetirementPlan,
 } from "./access.mjs";
 import { verifyExternalPostgresqlReader } from "./external_reader.mjs";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
 
 const { Client } = pg;
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,62}$/u;
@@ -411,11 +412,12 @@ const activateExternalPostgresqlSourceAccess = async ({
   }
   assertTarget(plan, connectionString);
   assertApprovedOwnerScopes(plan, environment);
-  const { credentialPath, receiptPath } = resolvePostgresqlSourceStatePaths({
-    projectRoot,
-    artifactRoot,
-    credentialFile: plan.policy.reader.credentialFile,
-  });
+  const { stateRoot, credentialPath, receiptPath } =
+    resolvePostgresqlSourceStatePaths({
+      projectRoot,
+      artifactRoot,
+      credentialFile: plan.policy.reader.credentialFile,
+    });
   await assertSourceStateAvailable(credentialPath, receiptPath);
   const verified = await verifyExternalPostgresqlReader({
     plan,
@@ -429,6 +431,7 @@ const activateExternalPostgresqlSourceAccess = async ({
     expiresAt: verified.expiresAt,
   });
   let receiptWritten = false;
+  ensureArtifactDirectory(stateRoot);
   try {
     await writeExclusiveSecret(
       temporaryCredentialPath,
@@ -492,11 +495,12 @@ export const applyPostgresqlSourceAccess = async ({
   const expiresAt = new Date(
     now.valueOf() + managedPlan.policy.reader.validForMinutes * 60_000,
   ).toISOString();
-  const { credentialPath, receiptPath } = resolvePostgresqlSourceStatePaths({
-    projectRoot,
-    artifactRoot,
-    credentialFile: managedPlan.policy.reader.credentialFile,
-  });
+  const { stateRoot, credentialPath, receiptPath } =
+    resolvePostgresqlSourceStatePaths({
+      projectRoot,
+      artifactRoot,
+      credentialFile: managedPlan.policy.reader.credentialFile,
+    });
   const temporaryCredentialPath = `${credentialPath}.building-${process.pid}`;
   const readerUrl = readerConnectionString(
     administratorConnectionString,
@@ -505,6 +509,7 @@ export const applyPostgresqlSourceAccess = async ({
   );
   let receiptReserved = false;
   let credentialLinked = false;
+  ensureArtifactDirectory(stateRoot);
   try {
     await writeExclusiveSecret(
       temporaryCredentialPath,

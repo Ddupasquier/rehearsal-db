@@ -356,6 +356,9 @@ describe("PostgreSQL source access lifecycle", () => {
     expect(credential).toContain("rehearsal_fixture_reader");
     expect(credential).not.toContain("admin-secret");
     expect(receipt).not.toContain("owner-secret-id");
+    expect(
+      await readFile(join(root, ".rehearsal/.gitignore"), "utf8"),
+    ).toContain("\n*\n");
     expect(JSON.parse(receipt).expiresAt).toBe("2026-10-02T12:15:00.000Z");
     expect(
       provisioned.queries.some(({ sql }) =>
@@ -612,6 +615,9 @@ describe("PostgreSQL source access lifecycle", () => {
       expect(applied.credentialPath).toBe(
         join(target.artifactRoot, "secrets/source-reader.env"),
       );
+      expect(
+        await readFile(join(target.artifactRoot, ".gitignore"), "utf8"),
+      ).toContain("\n*\n");
       await expect(
         applyPostgresqlSourceAccess({
           plan: target.plan,
