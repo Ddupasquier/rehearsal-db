@@ -24,6 +24,7 @@ import {
   SqliteWorkerFailure,
   runSqliteWorkerJob,
 } from "../../targets/sqlite/sqlite_worker_process.mjs";
+import { runtimeActionCopy } from "../presentation/runtime_action_copy.mjs";
 import { readLatestRunResult } from "../results/run_result_storage.mjs";
 import {
   TRY_SAMPLE_DATABASE,
@@ -184,8 +185,24 @@ const runPackageCli: RunTryCli = (args, { cwd, env, onStdout, onStderr }) =>
 
 const withoutStyle = (line: string) => line.replace(/\x1b\[[0-9;]*m/gu, "");
 
+/** `run`'s advice about the sample's sandbox, left out when try removes the sample next. */
+const RUN_ADVICE: ReadonlySet<string> = new Set(
+  (["running", "stopped", "removed"] as const).map(
+    (runtimeState) =>
+      runtimeActionCopy({
+        action: "run",
+        sqlite: true,
+        hasApplicationLaunch: false,
+        runtimeState,
+      }).nextAction,
+  ),
+);
+
 /** Relay a child's lines indented, holding the last one so it can move to the end. */
-const createLineRelay = (write: (line: string) => void) => {
+const createLineRelay = (
+  write: (line: string) => void,
+  omitted: ReadonlySet<string> = new Set(),
+) => {
   let partial = "";
   let blanks = 0;
   let held: { blanks: number; line: string } | null = null;
@@ -198,6 +215,10 @@ const createLineRelay = (write: (line: string) => void) => {
   const accept = (line: string) => {
     if (!line.trim()) {
       blanks += 1;
+      return;
+    }
+    if (omitted.has(withoutStyle(line).trim())) {
+      blanks = 0;
       return;
     }
     release();
@@ -405,7 +426,7 @@ const rehearseSample = async ({
     },
   });
   const runStep = async (args: readonly string[], relayStdout: boolean) => {
-    const stdout = createLineRelay(write);
+    const stdout = createLineRelay(write, keep ? undefined : RUN_ADVICE);
     const stderr = createLineRelay(writeError);
     const outcome = await runCli([...args, `--config=${sample.configPath}`], {
       cwd: sample.projectRoot,
