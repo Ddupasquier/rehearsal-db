@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
+import { isQualifiedSqliteVersion } from "./sqlite_qualification.mjs";
 import {
   SQLITE_WORKER_MAXIMUM_INPUT_BYTES,
   SQLITE_WORKER_MAXIMUM_ROWS,
@@ -255,7 +256,9 @@ const openDatabase = (path: string, readOnly = false): NativeDatabase => {
   if (
     typeof db.setAuthorizer !== "function" ||
     typeof db.enableDefensive !== "function" ||
-    db.prepare("SELECT sqlite_version() AS version").get()?.version !== "3.53.4"
+    !isQualifiedSqliteVersion(
+      db.prepare("SELECT sqlite_version() AS version").get()?.version,
+    )
   ) {
     db.close();
     throw new BackendUnavailable();
@@ -266,8 +269,9 @@ const openDatabase = (path: string, readOnly = false): NativeDatabase => {
   );
   return db;
 };
-// SQLite authorizer action codes: only ordinary main-schema SQL, no attachment,
-// PRAGMA, transaction control, virtual tables or unrecognized operations.
+// SQLite authorizer action codes: ordinary main-schema SQL plus the exact native
+// temp-catalog operations required by ALTER TABLE. No user temp objects,
+// attachment, PRAGMA, transaction control, virtual tables or unknown operations.
 const allowedActions = new Set([
   1, 2, 7, 8, 9, 10, 11, 16, 17, 18, 19, 20, 21, 23, 26, 27, 28, 31, 33,
 ]);
@@ -277,12 +281,30 @@ const authorize = (
   second: string | null,
   database: string | null,
 ) => {
+  // SQLite 3.53.4 checks/rewrites its temp catalog while compiling a main-table
+  // rename, even with no temp objects. These are catalog columns, never temp-table
+  // rows. Defensive mode stays enabled and writable_schema stays unavailable,
+  // so user SQL cannot directly modify either schema catalog. Temp-object
+  // creation and every other non-main access remain denied below.
+  const nativeTempCatalog =
+    database === "temp" &&
+    first === "sqlite_temp_master" &&
+    ((action === 20 &&
+      ["type", "name", "sql", "tbl_name"].includes(second ?? "")) ||
+      (action === 23 && ["sql", "tbl_name"].includes(second ?? "")));
+  // ALTER TABLE reports its schema and table in the first two arguments; for
+  // DROP COLUMN, SQLite passes the column name where other actions pass the
+  // schema, so the schema is read from the first argument instead.
+  const outsideMain =
+    action === 26
+      ? first !== "main"
+      : database !== null && database !== "main" && !nativeTempCatalog;
   if (
     first === JOURNAL ||
     second === JOURNAL ||
     action === 19 ||
     !allowedActions.has(action) ||
-    (database !== null && database !== "main")
+    outsideMain
   )
     return 1;
   if (
@@ -355,6 +377,10 @@ const inspect = (
   db: NativeDatabase,
   history: readonly SqliteHistoryEntry[] = [],
 ): SqliteWorkerResult => {
+  const sqliteVersion = db
+    .prepare("SELECT sqlite_version() AS version")
+    .get()?.version;
+  if (!isQualifiedSqliteVersion(sqliteVersion)) fail();
   const entries = schema(db);
   if (
     db
@@ -375,7 +401,7 @@ const inspect = (
     if (rowCount > SQLITE_WORKER_MAXIMUM_ROWS) fail();
   }
   return {
-    sqliteVersion: "3.53.4",
+    sqliteVersion,
     tableCount: tables.length,
     rowCount,
     schemaSha256: hash(
@@ -555,6 +581,9 @@ const snapshot = async (
       const insert = output.prepare(
         `INSERT INTO ${quote(rule.name)} (${insertedColumns.map(quote).join(",")}) VALUES (${insertedColumns.map(() => "?").join(",")})`,
       );
+      // run() reports the connection's last rowid. Node.js 26 throws when that rowid
+      // is beyond 2^53, including on a later WITHOUT ROWID insert, unless it is a BigInt.
+      insert.setReadBigInts(true);
       for (const row of statement.iterate())
         insert.run(
           ...(rowid ? [row[rowidKey]!] : []),

@@ -7,6 +7,12 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Changed
 
+- SQLite rehearsals now also run on SQLite 3.54.1, which Node.js 24.22.3 and
+  later 24 releases, Node.js 26.13.1 and VS Code 1.149 bundle. Before, a routine
+  Node.js or VS Code update switched SQLite off. When SQLite is refused,
+  `rehearsal doctor` now names the Node.js and SQLite versions it found and Node.js
+  releases to use instead. New SQLite baselines record the SQLite version that
+  created them; existing baselines stay valid.
 - `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and
   operation activity history, and is passed to Rehearsal's child processes. Without
   it, these files stay in the OS temporary directory as before.
@@ -14,6 +20,26 @@ a Changelog, and published versions follow Semantic Versioning.
   `npx @rehearsal-db/core …` instead of `npx rehearsal …`. Without a local install, a
   bare `npx rehearsal` can fetch and run an unrelated npm package named `rehearsal`.
   The `rehearsal` command, its subcommands and `npm run` scripts are unchanged.
+
+### Fixed
+
+- SQLite migrations that rename a table, including the usual rebuild-then-rename
+  pattern, no longer fail with a migration verification error. Rehearsal allows only
+  the temporary-catalog reads and updates SQLite makes internally during a rename;
+  temporary objects, attached databases, PRAGMAs and schema-catalog writes stay
+  refused.
+- SQLite migrations can now drop a column with `ALTER TABLE … DROP COLUMN`.
+  Rehearsal had read the dropped column's name as a database name and refused the
+  statement.
+- On Node.js 26, SQLite baselines no longer fail when a table holds a rowid larger
+  than 2^53.
+
+### Security
+
+- Every GitHub Actions workflow, including npm publication, runs actions pinned to full
+  commit SHAs, so a moved action tag cannot run with publishing authority. Dependabot
+  keeps the pins current. CI jobs are time-bounded and superseded pull-request runs are
+  cancelled; required checks are unchanged.
 
 ## [2.6.0] - 2026-12-04
 
