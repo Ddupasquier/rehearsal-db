@@ -47,7 +47,7 @@ If your project already has Core installed, open its interactive guide below.
 Otherwise, begin with [installation](getting-started.md).
 
 ```bash
-npx rehearsal
+npx @rehearsal-db/core
 ```
 
 It reads the project state, explains the next safe step, and keeps the full command

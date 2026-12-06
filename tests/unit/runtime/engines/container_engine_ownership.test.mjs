@@ -102,6 +102,9 @@ describe("container engine ownership", () => {
         run: engineIdentityRun(),
       }),
     ).toMatchObject({ bootId, projectId: input.projectId });
+    expect(
+      await readFile(join(input.projectRoot, ".rehearsal/.gitignore"), "utf8"),
+    ).toContain("\n*\n");
   });
 
   it("rejects a receipt that is not owner-only", async () => {

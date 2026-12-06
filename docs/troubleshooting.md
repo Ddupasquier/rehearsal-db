@@ -3,19 +3,20 @@
 Start with:
 
 ```bash
-npx rehearsal doctor
+npx @rehearsal-db/core doctor
 ```
 
 Doctor names each missing or unsafe item. If you still need help, run
-`npx rehearsal support`, review the report, and attach it to a GitHub issue.
+`npx @rehearsal-db/core support`, review the report, and attach it to a GitHub issue.
 
-## `npx rehearsal` cannot find the command
+## npx asks to install `@rehearsal-db/core`
 
-Confirm you are in the project directory and install the current release locally:
+Rehearsal is not installed where you ran the command. Decline, confirm you are in the
+project directory and install the current release locally:
 
 ```bash
 npm install --save-dev @rehearsal-db/core
-npx rehearsal --help
+npx @rehearsal-db/core --help
 ```
 
 Do not use `sudo` or require a global install.
@@ -27,12 +28,12 @@ install is global or temporary, or more than one workspace application could own
 config. From the intended application directory, run:
 
 ```bash
-npx rehearsal
+npx @rehearsal-db/core
 ```
 
 Choose **Set the stage** and approve the preview. This is also the setup path when
 using pnpm or Yarn. Existing supported configs stay in place; run
-`npx rehearsal init --json` and inspect `data.destination` to find the active path.
+`npx @rehearsal-db/core init --json` and inspect `data.destination` to find the active path.
 To move it, follow the [config relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 
 ## Setup says this Node.js version is unsupported
@@ -56,7 +57,7 @@ for integration-specific runtime limits.
 Start Docker Desktop or Colima, confirm `docker info`, then rerun `rehearsal doctor`.
 Restarting the computer is rarely necessary.
 
-For an unexpected Colima start or stop, inspect `npx rehearsal environments` and
+For an unexpected Colima start or stop, inspect `npx @rehearsal-db/core environments` and
 review the [runtime ownership settings](runtime-lifecycle.md). Read-only commands never
 start it; automatic startup and owned-idle stopping require explicit settings.
 
@@ -72,7 +73,7 @@ startup automatically, change engine settings or bypass health checks.
 Inspect the active engine without starting it:
 
 ```bash
-npx rehearsal environments
+npx @rehearsal-db/core environments
 ```
 
 Review the reported disk warning and configured headroom before starting more work.
@@ -82,7 +83,7 @@ do not lower thresholds simply to hide recurring failures.
 Preview what Rehearsal can safely remove:
 
 ```bash
-npx rehearsal cleanup --include-images
+npx @rehearsal-db/core cleanup --include-images
 ```
 
 Review the list, then add `--write` and the printed `--confirm-cleanup` digest. Rehearsal
@@ -93,7 +94,7 @@ stopped container, and never runs a global Docker or volume prune. Add
 For example, copy the full digest from your preview:
 
 ```bash
-npx rehearsal cleanup --include-images --write --confirm-cleanup=PASTE_FULL_DIGEST_HERE
+npx @rehearsal-db/core cleanup --include-images --write --confirm-cleanup=PASTE_FULL_DIGEST_HERE
 ```
 
 For a full Colima disk, follow the engine's reviewed capacity procedure and
@@ -106,8 +107,8 @@ Rehearsal uses numbered menus when terminal styling is unavailable, `NO_COLOR` i
 `--plain` is used. Enter the number beside your choice. This is the same workflow and has
 the same safety checks.
 
-If bare `npx rehearsal` prints help, the command is not connected to an interactive
-terminal. Run it directly in a terminal rather than through a pipe or background task.
+If `npx @rehearsal-db/core` without a command prints help, it is not connected to an
+interactive terminal. Run it directly in a terminal rather than through a pipe or background task.
 
 ## Doctor says the PostgreSQL image is unavailable
 
@@ -116,7 +117,7 @@ declared in `rehearsal.config.mjs`, then rerun Doctor:
 
 ```bash
 docker pull postgres:17-alpine
-npx rehearsal doctor
+npx @rehearsal-db/core doctor
 ```
 
 ## A port is already in use or cannot be bound
@@ -174,6 +175,15 @@ your disposable sandbox edits. A warning that cleanup could not be confirmed req
 review before retrying. Follow the [break-and-fix tutorial](tutorial.md#5-break-a-migration-on-existing-data)
 to practice safely on synthetic data.
 
+## Doctor says Git tracks or does not ignore `.rehearsal`
+
+`.rehearsal` holds local data copies that must never be committed. If Git already tracks
+files there, run `git rm -r --cached .rehearsal` (use the directory doctor names) and
+commit; your local files stay. Files already pushed remain in Git history, so treat them
+as shared. If the directory is not ignored, add `.rehearsal/` to your `.gitignore`.
+A missing `.rehearsal/.gitignore` is recreated the next time Rehearsal writes there;
+Rehearsal never replaces a file you put in its place.
+
 ## Baseline checksum mismatch
 
 Do not edit the checksum or manifest. The artifact is no longer the reviewed input.
@@ -191,7 +201,7 @@ if the exact set is intended.
 
 ## Migration failed
 
-Treat the runtime as untrusted. Inspect `npx rehearsal status` and resolve any cleanup
+Treat the runtime as untrusted. Inspect `npx @rehearsal-db/core status` and resolve any cleanup
 warning before retrying. Correct a new, unapplied candidate, then rerun Doctor and
 candidate review with the new digest. For already deployed history, add a forward
 migration instead. Failure does not prove rollback or preservation of sandbox edits.
@@ -231,7 +241,7 @@ weakening nonce checks or pasting secrets into tracked files or terminal output.
 For the shortest supported copied-account flow, run:
 
 ```bash
-npx rehearsal identity connect
+npx @rehearsal-db/core identity connect
 ```
 
 Leave that terminal open, then sign in through the sandbox application normally. Rehearsal
