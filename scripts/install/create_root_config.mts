@@ -23,6 +23,6 @@ try {
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   console.warn(
-    `Rehearsal could not safely create project files during installation: ${message}\nNext: run npx rehearsal from the application directory.`,
+    `Rehearsal could not safely create project files during installation: ${message}\nNext: run npx @rehearsal-db/core from the application directory.`,
   );
 }

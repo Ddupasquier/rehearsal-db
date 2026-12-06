@@ -24,12 +24,7 @@ import {
   executeSqliteRuntime,
   readVerifiedSqliteRuntimeReceipt,
 } from "../../../../dist/src/targets/sqlite/sqlite_manager.mjs";
-const probe = new DatabaseSync(":memory:");
-const qualified =
-  probe.prepare("SELECT sqlite_version() AS v").get().v === "3.53.4" &&
-  typeof probe.setAuthorizer === "function" &&
-  typeof probe.enableDefensive === "function";
-probe.close();
+import { qualifiedSqlite as qualified } from "../../../helpers/qualified_sqlite_runtime.mjs";
 const roots = [];
 afterEach(async () => {
   for (const root of roots.splice(0))

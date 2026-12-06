@@ -76,8 +76,11 @@ From the directory containing your application's `package.json`:
 
 ```bash
 npm install --save-dev @rehearsal-db/core
-npx rehearsal
+npx @rehearsal-db/core
 ```
+
+Use the scoped name: a bare `npx rehearsal` can fetch an unrelated npm package called
+`rehearsal` when Rehearsal is not installed in that folder.
 
 An ordinary npm install creates `rehearsal.config.mjs`, local runtime configuration
 and required ignore entries when the application root is unambiguous. Existing files
@@ -133,7 +136,7 @@ Follow the guide's recommended action through its four stages until it reports `
 The same prerequisite check is available directly:
 
 ```bash
-npx rehearsal doctor
+npx @rehearsal-db/core doctor
 ```
 
 If it reports `NOT READY`, fix the named problem and retry. Do not bypass checks or
@@ -155,7 +158,7 @@ Never place source credentials in the runtime configuration. In that workflow,
 Choose **Open the sandbox app**, or run:
 
 ```bash
-npx rehearsal open
+npx @rehearsal-db/core open
 ```
 
 Use the printed local URL until you press `Ctrl+C`. By default the app and database
@@ -175,10 +178,10 @@ the whole session without leaving a suspended process.
 Scripts and CI can use explicit commands:
 
 ```bash
-npx rehearsal setup --target=postgresql --write
-npx rehearsal doctor
-npx rehearsal candidates
-npx rehearsal run --confirm-candidates=PASTE_DIGEST_HERE
+npx @rehearsal-db/core setup --target=postgresql --write
+npx @rehearsal-db/core doctor
+npx @rehearsal-db/core candidates
+npx @rehearsal-db/core run --confirm-candidates=PASTE_DIGEST_HERE
 ```
 
 Replace `postgresql` with `supabase` when needed. See [CLI commands](commands.md) for
@@ -189,8 +192,8 @@ flags, confirmation digests and automation contracts.
 Keep your existing config and `.rehearsal/`. Start with:
 
 ```bash
-npx rehearsal doctor
-npx rehearsal init
+npx @rehearsal-db/core doctor
+npx @rehearsal-db/core init
 ```
 
 `setup --write` creates missing files and ignore entries without replacing existing

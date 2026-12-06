@@ -437,7 +437,7 @@ persistent data volumes, shared images, and other projects' containers. Search a
 by name, state, type, or ownership; sort by size, age, or last observable use. Unknown
 measurements stay unknown. Inspection never starts the container engine.
 
-Use `npx rehearsal resources --json` for the versioned individual-resource catalog.
+Use `npx @rehearsal-db/core resources --json` for the versioned individual-resource catalog.
 Other projects' resource names and container references are visible for capacity awareness;
 their environment variables, credentials, database rows, and configuration are never returned.
 Other projects' containers and volumes remain read-only.
@@ -514,7 +514,7 @@ and zero selected data volumes before confirmation. Shared image layers mean the
 is an upper bound, not guaranteed recovered disk space. The CLI equivalent is:
 
 ```bash
-npx rehearsal cleanup --images-only --image-id=sha256:FULL_IMAGE_ID
+npx @rehearsal-db/core cleanup --images-only --image-id=sha256:FULL_IMAGE_ID
 ```
 
 Review its digest and rerun the same selection with `--write` and
@@ -541,8 +541,8 @@ restore and migration measurements.
 Start with Rehearsal's read-only inventory; it never starts Docker:
 
 ```bash
-npx rehearsal environments
-npx rehearsal environments --json
+npx @rehearsal-db/core environments
+npx @rehearsal-db/core environments --json
 ```
 
 It reports only the configured project IDs and exact provider ownership labels. It shows

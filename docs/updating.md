@@ -48,7 +48,7 @@ release from the official registry:
 
 ```bash
 npm install --save-dev --save-exact @rehearsal-db/core@2.6.0
-npx --no-install rehearsal --version
+npx --no-install @rehearsal-db/core --version
 ```
 
 Review the package and lockfile changes before the next Rehearsal command.
