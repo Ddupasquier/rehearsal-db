@@ -4,12 +4,38 @@ Run project commands from the directory containing `rehearsal.config.mjs`. Engin
 workload inspection/review commands need no project configuration. The examples
 use `npx`, so a global install is not required.
 
-| Find a command     | Reference                                                                                                                                                                                            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Everyday use       | [Guide](#guided-mode) · [Setup](#setup-and-baseline) · [Run and manage](#run-and-manage-the-local-sandbox) · [Inspection](#check-and-inspect) · [Cleanup](#clean-up-disk-space)                      |
-| Data preparation   | [Source preparation](#optional-source-preparation) · [Identity association](#local-identity-association)                                                                                             |
-| Detailed review    | [Migration review](#migration-review) · [Drizzle source references](#native-drizzle-review-and-exact-source-references) · [Common options](#common-options)                                          |
-| Advanced lifecycle | [Workloads](#participating-local-workloads) · [VM shutdown](#engine-status-and-reviewed-vm-shutdown) · [Container retirement](#completed-container-retirement) · [Sizing](#verified-baseline-sizing) |
+| Find a command     | Reference                                                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everyday use       | [Try a sample](#try-a-sample-rehearsal) · [Guide](#guided-mode) · [Setup](#setup-and-baseline) · [Run and manage](#run-and-manage-the-local-sandbox) · [Inspection](#check-and-inspect) · [Cleanup](#clean-up-disk-space) |
+| Data preparation   | [Source preparation](#optional-source-preparation) · [Identity association](#local-identity-association)                                                                                                                  |
+| Detailed review    | [Migration review](#migration-review) · [Drizzle source references](#native-drizzle-review-and-exact-source-references) · [Common options](#common-options)                                                               |
+| Advanced lifecycle | [Workloads](#participating-local-workloads) · [VM shutdown](#engine-status-and-reviewed-vm-shutdown) · [Container retirement](#completed-container-retirement) · [Sizing](#verified-baseline-sizing)                      |
+
+## Try a sample rehearsal
+
+```bash
+npx @rehearsal-db/core try
+```
+
+`try [--keep]` shows a complete rehearsal on bundled sample data, with no project, Docker
+or database server. It copies a small SQLite library database with synthetic members,
+books and loans, one pending migration and a proof script into a new private temporary
+folder. It then runs `baseline create`, `candidates` and `run` there and explains each
+step. `try` confirms the candidate digest itself only after checking that the pending
+migration is the bundled file; in your project, you review the files first. It never
+reads or writes the current directory.
+
+The output ends with the run's one-line result and next steps for your own project. A
+passing `try` removes its folder, and `--keep` keeps it and prints its path. After a
+failure or `Ctrl+C`, the folder is kept and `try` prints the command that deletes it.
+The commands inside `try` keep their operation locks and activity history in that
+folder through `REHEARSAL_USER_STATE_DIRECTORY`.
+
+Before creating anything, `try` checks for macOS, Linux or WSL 2, a Node.js release whose
+bundled SQLite is [qualified](sqlite.md#requirements), and the system `lsof` and `ps`
+tools. On native Windows or an unqualified Node.js, it stops with the detected versions
+and what to install. `try` has no `--json` output. The [tutorial](tutorial.md) remains
+the full walkthrough with a PostgreSQL project.
 
 ## Guided mode
 

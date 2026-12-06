@@ -16,6 +16,12 @@ a Changelog, and published versions follow Semantic Versioning.
   in `.rehearsal/results/`, keeping the 20 newest. `rehearsal result` shows the latest
   one, with `--json` for scripts, CI and editors. A failed project proof also reports
   `error.context.proof` with its command and exit code.
+- `rehearsal try` shows a complete first rehearsal on bundled synthetic data. It checks
+  the host and Node.js first, copies a small SQLite sample into a new private temporary
+  folder, runs `baseline create`, `candidates` and `run` there with short explanations,
+  and ends with the run's one-line result and next steps. A passing `try` removes the
+  folder; `--keep`, a failure or `Ctrl+C` keeps it. It never reads or writes the current
+  directory. The sample ships in the package under `samples/`.
 
 ### Changed
 

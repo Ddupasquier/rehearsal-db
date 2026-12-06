@@ -13,6 +13,7 @@ const cliEntryPath = join(root, "dist/src/cli/rehearsal.mjs");
 const documentedCommands = [
   "version",
   "guide",
+  "try [--keep]",
   "setup",
   "init",
   "baseline prepare",

@@ -57,6 +57,19 @@ For PostgreSQL or Supabase:
 
 [SQLite has separate native requirements](docs/sqlite.md#requirements) and needs no Docker.
 
+## Try it first
+
+See a complete rehearsal on bundled sample data before you set anything up:
+
+```bash
+npx @rehearsal-db/core try
+```
+
+It needs no project, Docker or database server. It rehearses a small synthetic SQLite
+sample in a temporary folder, then removes the folder. It runs on macOS, Linux or WSL 2
+with a Node.js release whose [SQLite is qualified](docs/sqlite.md#requirements), and
+otherwise says what to install. [How `try` works](docs/commands.md#try-a-sample-rehearsal).
+
 ## Quick start
 
 From your project directory:
@@ -71,9 +84,9 @@ files when the application root is unambiguous. Review its `CHECK` markers, migr
 paths, application commands and ports. Existing configurations are never overwritten.
 If setup was skipped, choose **Set the stage** in the guide.
 
-Continue with [Getting started](docs/getting-started.md), or try the
-[synthetic hands-on tutorial](docs/tutorial.md) first. Optional readable setup helpers
-are available for [Windows / WSL 2](installers/windows/README.md),
+Continue with [Getting started](docs/getting-started.md). The
+[synthetic hands-on tutorial](docs/tutorial.md) is the full walkthrough. Optional
+readable setup helpers are available for [Windows / WSL 2](installers/windows/README.md),
 [macOS](installers/macos/README.md) and [Linux](installers/linux/README.md).
 They check prerequisites by default; installation requires an explicit option.
 

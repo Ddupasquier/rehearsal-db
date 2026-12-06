@@ -2,7 +2,11 @@
 
 Set up Rehearsal in an existing project to test migrations against a disposable local
 database. Normal setup and rehearsal commands never connect to a hosted database.
-To experiment without your project, use the [synthetic tutorial](tutorial.md).
+
+To see a complete rehearsal first, run `npx @rehearsal-db/core try`. It rehearses a
+bundled SQLite sample in a temporary folder, without your project or Docker
+([how it works](commands.md#try-a-sample-rehearsal)). The [synthetic tutorial](tutorial.md)
+is the full hands-on walkthrough.
 
 ## OS-specific setup files (optional)
 
