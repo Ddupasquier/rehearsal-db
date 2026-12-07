@@ -4,13 +4,13 @@
   "repositoryId": 1369494567,
   "ownerId": 89223122,
   "environmentId": 21930821446,
-  "observedAt": "2026-11-28T18:02:12.759Z",
+  "observedAt": "2026-12-07T00:23:32.141Z",
   "rulesets": [
     {
       "id": 25184242,
       "target": "branch",
       "createdAt": "2026-10-15T18:00:30.555Z",
-      "updatedAt": "2026-10-15T18:00:30.630Z",
+      "updatedAt": "2026-12-06T23:47:31.366Z",
       "publicSha256": "3aae1380d15114a83933c4494eb9cdfde0a46e2d4d46341fbb946e1c712150e2",
       "bypassActors": []
     },
