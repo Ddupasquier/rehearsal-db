@@ -30,6 +30,8 @@ for available versions. Confirm the target version appears in its official chann
 Starter 1.1 with Core 2.6+ keeps supported PostgreSQL/Supabase configuration, baseline
 and migration inspection available when the engine is not ready. Sandbox actions still
 require live readiness; native toolchain and platform limits remain unchanged.
+SQLite projects on VS Code 1.149, which bundles SQLite 3.54.1, need Starter 1.1.1 and
+Core 2.7.0 or later; see [SQLite requirements](sqlite.md#requirements).
 
 **Prisma Migrate 7 and Prisma 8 RC are separate supported profiles.** Prisma 8 reviews
 compiled graph/hash identities without SQL source navigation, SQL Insights or impact
@@ -93,21 +95,21 @@ or a reviewed published package instead of bypassing containment checks.
 ### Direct GitHub installation
 
 Open the [Starter releases](https://github.com/Ddupasquier/rehearsal-vscode/releases)
-and select [Starter 1.1.0](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.1.0).
+and select [Starter 1.1.1](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.1.1).
 
-1. Download `rehearsal-db-1.1.0.vsix` and `SHA256SUMS` from **Assets**.
+1. Download `rehearsal-db-1.1.1.vsix` and `SHA256SUMS` from **Assets**.
 2. Calculate the file's SHA-256:
 
    **macOS**
 
    ```sh
-   shasum -a 256 /path/to/rehearsal-db-1.1.0.vsix
+   shasum -a 256 /path/to/rehearsal-db-1.1.1.vsix
    ```
 
    **Linux**
 
    ```sh
-   sha256sum /path/to/rehearsal-db-1.1.0.vsix
+   sha256sum /path/to/rehearsal-db-1.1.1.vsix
    ```
 
 3. Compare it with that release's `SHA256SUMS`. **Stop if they differ.**
@@ -182,7 +184,7 @@ credentials, connection strings, private migrations or baseline files.
 ## License and support
 
 Included Starter features are free indefinitely for personal or commercial development
-under the [Starter license](https://github.com/Ddupasquier/rehearsal-vscode/blob/v1.1.0/LICENSE).
+under the [Starter license](https://github.com/Ddupasquier/rehearsal-vscode/blob/v1.1.1/LICENSE).
 No account, payment card, purchase, trial period, or license activation is required.
 Core is separately [MIT-licensed](https://github.com/Ddupasquier/rehearsal-db/blob/main/LICENSE).
 
