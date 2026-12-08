@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-07
+
 ### Added
 
 - Keep Rehearsal's data copies out of Git. Whenever Rehearsal writes to a `.rehearsal`

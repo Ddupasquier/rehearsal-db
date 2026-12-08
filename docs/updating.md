@@ -9,6 +9,17 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.7.0 candidate
+
+The 2.7.0 candidate adds [`rehearsal try`](commands.md#try-a-sample-rehearsal), a complete
+first rehearsal on bundled sample data, and ends each `run`, `verify` and `reset` with a
+one-line result that `rehearsal result` shows again. SQLite rehearsals also run on
+SQLite 3.54.1, which newer Node.js 24 and 26 releases and VS Code 1.149 bundle, and
+SQLite table renames, `DROP COLUMN` and large rowids now work. Rehearsal adds a
+`.rehearsal/.gitignore` so its data copies stay out of Git. Existing configuration and
+baselines keep working. Check the [published snapshot](capabilities.md#published-release-snapshot)
+before installing.
+
 ### Core 2.6.0
 
 Core 2.6.0 adds [command requirements and recorded receipt inspection](commands.md#command-capabilities-and-recorded-receipts)
