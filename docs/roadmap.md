@@ -23,8 +23,10 @@ requests provide detail; a passing build or an open pull request is not a releas
 The current focus is reliable onboarding and feedback from early users. Prisma Migrate 7
 and the separate Prisma 8 RC profile are [released capabilities](capabilities.md).
 Command inspection and review without a ready engine are available in
-[Core 2.6 and Starter 1.1](capabilities.md). Other new feature expansion remains paused
-while developers try existing workflows; bug fixes and setup improvements continue.
+[Core 2.6 and Starter 1.1](capabilities.md), and Core 2.7 adds a first sample rehearsal
+with `rehearsal try` and a one-line result for each run. Other new feature expansion
+remains paused while developers try existing workflows; bug fixes and setup improvements
+continue.
 
 Longer-term priorities are reliability, database targets, broader container support,
 then further ORM integrations. The statuses below describe availability, not a schedule.
