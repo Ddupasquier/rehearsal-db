@@ -21,10 +21,10 @@ owned file. It does not need a database server, Docker, or a VM.
   authorizer and defensive APIs. Node.js ships its own SQLite, so updating Node.js
   can change it:
 
-  | Core                 | Qualified SQLite | Node.js releases checked                    |
-  | -------------------- | ---------------- | ------------------------------------------- |
-  | 2.6.0 and earlier    | 3.53.4           | 24.21.0, 26.10.0                            |
-  | Releases after 2.6.0 | 3.53.4 or 3.54.1 | 24.21.0, 26.10.0; 24.22.3, 24.23.0, 26.13.1 |
+  | Core              | Qualified SQLite | Node.js releases checked                    |
+  | ----------------- | ---------------- | ------------------------------------------- |
+  | 2.6.0 and earlier | 3.53.4           | 24.21.0, 26.10.0                            |
+  | 2.7.0 and later   | 3.53.4 or 3.54.1 | 24.21.0, 26.10.0; 24.22.3, 24.23.0, 26.13.1 |
 
   Node.js 22 lacks the authorizer API. SQLite 3.53.4 is qualified on macOS arm64
   with Node.js 24.21.0; SQLite 3.54.1 on macOS arm64 with VS Code 1.149's
@@ -47,11 +47,11 @@ executable, which must pass the same binding checks.
 ### After a Node.js or VS Code update
 
 If SQLite is refused after an update, `rehearsal doctor` names the Node.js and
-SQLite versions it found (Core releases after 2.6.0). Run Rehearsal with a Node.js
+SQLite versions it found (Core 2.7.0 and later). Run Rehearsal with a Node.js
 release from the table above, for example through your version manager. Existing
 baselines stay valid: any qualified SQLite can restore them. The VS Code extension
-uses VS Code's own Node.js; VS Code 1.149 bundles SQLite 3.54.1, which needs the
-Core and Starter releases after 2.6.0 and 1.1.0.
+uses VS Code's own Node.js; VS Code 1.149 bundles SQLite 3.54.1, which needs
+Core 2.7.0 and Starter 1.1.1 or later.
 
 ## Configuration
 
