@@ -9,9 +9,9 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
-### Core 2.7.0 candidate
+### Core 2.7.0
 
-The 2.7.0 candidate adds [`rehearsal try`](commands.md#try-a-sample-rehearsal), a complete
+Core 2.7.0 adds [`rehearsal try`](commands.md#try-a-sample-rehearsal), a complete
 first rehearsal on bundled sample data, and ends each `run`, `verify` and `reset` with a
 one-line result that `rehearsal result` shows again. SQLite rehearsals also run on
 SQLite 3.54.1, which newer Node.js 24 and 26 releases and VS Code 1.149 bundle, and
@@ -54,11 +54,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.6.0
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.7.0
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.6.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.7.0
 npx --no-install @rehearsal-db/core --version
 ```
 

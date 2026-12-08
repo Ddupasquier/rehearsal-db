@@ -36,7 +36,8 @@ exact migrations you approve, and runs your application's own proof.
 - Review SQL, **Prisma Migrate 7** or **Prisma 8 RC** migrations, or Drizzle PostgreSQL
   histories. Prisma 8 uses a separate compiled-graph workflow; see its
   [supported profile and limits](docs/configuration.md#native-prisma-8-migrations).
-- Run your application tests, HTTP checks and hands-on sandbox sessions.
+- Run your application tests, HTTP checks and hands-on sandbox sessions, each ending
+  with a one-line [result](docs/commands.md#run-results).
 - Inspect [command requirements](docs/commands.md#command-capabilities-and-recorded-receipts), migration risks and local resources.
 - Use the CLI or a [free VS Code workbench](docs/vscode.md).
 

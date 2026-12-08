@@ -10,7 +10,7 @@ Core and Starter have independent versions and distribution channels. Each entry
 
 | Component            | Version   | Official distribution and notes                                                                                                                                                   |
 | -------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.6.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.6.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.6.0)                               |
+| Core CLI             | **2.7.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.7.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.7.0)                               |
 | Free VS Code Starter | **1.1.0** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.1.0) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
@@ -47,7 +47,9 @@ and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma
 | Migration workflows         | Exact SQL histories, native Prisma 7/8 and Drizzle PostgreSQL profiles; see [toolchains](#supported-environments-and-toolchains) |
 | File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed SQL migrations [without Docker](sqlite.md)                              |
 | Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)        |
+| First sample rehearsal      | [`rehearsal try`](commands.md#try-a-sample-rehearsal) runs a complete rehearsal on bundled synthetic SQLite data                 |
 | Full rehearsal              | Restore the baseline, apply approved candidates, verify and run the application proof; try the [tutorial](tutorial.md)           |
+| Run results                 | One-line `run`, `verify` and `reset` results, shown again by [`rehearsal result`](commands.md#run-results)                       |
 | Existing sandbox migrations | Apply approved candidates without resetting local edits; see [CLI commands](commands.md)                                         |
 | Application proofs          | Project tests, HTTP assertions, readiness and hands-on sessions; see [Standalone workflow](standalone-workflow.md)               |
 | Dependent databases         | Declared dependencies, ordered startup/migration and reverse-order stopping; see [configuration](configuration.md)               |
