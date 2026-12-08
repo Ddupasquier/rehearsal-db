@@ -1,10 +1,18 @@
 # Baselines
 
-A baseline is the locked starting point for every rehearsal. It combines safe rows with
-the exact historical migrations that created their schema. Resetting the runtime always
-returns to this point.
+A baseline is the immutable starting point for a rehearsal: reviewed data, schema and
+migration-history evidence. Reset restores this starting point; runtime edits do not
+change the baseline.
 
 ## Required inputs
+
+The records and SQL-ledger examples below cover timestamped PostgreSQL/Supabase history.
+Native tools retain their own ledger and identity formats; do not flatten or convert them:
+[Prisma 7](configuration.md#native-prisma-migrations),
+[Prisma 8 RC](configuration.md#native-prisma-8-migrations) and
+[Drizzle](configuration.md#native-drizzle-migrations).
+[SQLite](sqlite.md#migration-history) instead uses a reviewed local database and
+owner-declared current-file checksums, rather than reconstructed historical SQL bytes.
 
 ### Records
 
@@ -69,13 +77,13 @@ must remain inside the project.
 The guided action is recommended:
 
 ```bash
-npx rehearsal
+npx @rehearsal-db/core
 ```
 
 For automation, use explicit safe local paths:
 
 ```bash
-npx rehearsal baseline create \
+npx @rehearsal-db/core baseline create \
   --records=rehearsal/sanitized-data.ndjson \
   --ledger=rehearsal/migration-ledger.json
 ```
@@ -103,11 +111,74 @@ baseline cutoff.
 loads the safe rows, restores approved Storage files when present, and verifies counts and
 relationships. A failed restore cannot produce a successful receipt.
 
+Owned integer SERIAL and identity sequences resume beyond the restored IDs in their
+configured direction; empty tables use the sequence's configured start. This reconstructs
+counters from the sanitized rows, not the source database's historical sequence state.
+Explicit IDs before the sequence's permitted range use its configured start; IDs
+beyond the available range in its advancing direction refuse restoration rather
+than changing the sequence bounds.
+Columns without an owned sequence and generated expression columns are not reset as counters.
+
 The baseline itself never changes during normal use. Runtime edits persist until you
 reset or discard that runtime.
+
+## Review metadata without exposing rows
+
+`rehearsal inspect baseline --json` reports the verified generation, timestamps, migration
+boundary and exact policy/data hashes. Its optional `review` section lists approved
+schema/table names with row and transformation counts, excluded tables, declared
+relationships and Storage bucket totals. It never includes private rows, transformation
+recipe values, object paths, credentials or source connection URLs.
+
+The VS Code **Data & auth** page presents this evidence and the decisions still owned by
+you. A configured source policy is not permission to contact a source; inspection makes
+no source connection. Declared foreign keys are not runtime verification, and references
+to excluded tables receive a review warning. Changing scope requires reviewing the
+tracked policies and a new native preparation plan. Baseline replacement remains a
+separately confirmed, rollback-safe core operation.
+
+Older core releases may not provide detailed scope. The extension explains that limit
+instead of treating missing Storage or relationship evidence as zero.
 
 ## Storage and privacy
 
 Baseline files can still be sensitive after sanitization. Rehearsal stores them under the
 ignored `.rehearsal/` directory with checksums and read-only files. Keep them off shared
 drives, use encrypted disks, retain them only as long as needed, and never commit them.
+
+Whenever Rehearsal writes to a `.rehearsal/` directory, for any target, it makes sure the
+directory contains a `.gitignore` with `*`, so Git ignores everything inside even when the
+project's own `.gitignore` does not list it. Rehearsal never changes an existing
+`.rehearsal/.gitignore` and refuses one that is a symbolic link. `rehearsal doctor` warns
+when Git tracks files in the directory or does not ignore it.
+
+## Native Drizzle baseline format
+
+The separate [Drizzle integration](configuration.md#native-drizzle-migrations)
+uses format 4. `nativeMigrations` records the pinned producer/toolchain binding;
+`drizzleHistory` records ordered native entries, the raw journal receipt and source
+ledger provenance. The cutoff is `{kind:"drizzle",idx,when,tag}`. It requires the
+whole source journal applied at baseline creation and never regenerates history.
+Later consent binds the current whole journal and installed toolchain; baseline
+prefix comparison preserves the native semantic entries and SQL hashes. This is
+not an automatic conversion of older baseline formats or an editor-support claim.
+
+## Native Prisma 8 baseline format
+
+The [Prisma 8 integration](configuration.md#native-prisma-8-migrations)
+adds format 7 alongside Prisma Migrate 7.10.1's existing format 3. It does not
+convert an older baseline. The explicit cutoff is
+`{kind:"prisma8",migrationHash,to}`; neither hash is a timestamp.
+
+`migrations` retains one semantic receipt per migration edge, so candidate counts
+remain migration counts. `prisma8History` separately binds the ordered compiled
+edge metadata, raw manifest/operations/snapshot receipts and reviewed source
+marker/ledger. The source graph must be completely applied at baseline creation.
+All historical edge and endpoint-snapshot bytes must remain unchanged when a
+candidate is appended. The current head contract and toolchain are reviewed again
+for execution; they need not equal the historical producer's head or toolchain.
+
+Reset replays the represented graph using the pinned SDK into the proven owned
+PostgreSQL target before restoring sanitized rows. The source database is never a
+runtime target. See the configuration contract for release status, exact RC
+versions, lowercase identifier requirements and unsupported graph features.

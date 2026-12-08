@@ -1,18 +1,30 @@
 /** Public Rehearsal package entry point. */
+export type { ApplicationActivitySample } from "./application/activity_contract.mjs";
 
 export {
   REHEARSAL_CONFIG_VERSION,
   defineRehearsalConfig,
+  discoverProjectProfile,
   findRehearsalConfigPath,
   inspectDetectedProject,
+  PROJECT_DISCOVERY_SCHEMA_VERSION,
   loadRehearsalConfig,
   renderDetectedConfig,
   renderDetectedPostgresqlConfig,
 } from "./project/configuration.mjs";
 export type {
+  ApplicationRequiredService,
   DetectedProject,
+  DecisionDiscoveryItem,
+  DetectedDiscoveryItem,
+  DiscoveredConfigurationField,
+  DiscoveryConfidence,
+  DiscoveryEvidence,
+  DiscoveryValue,
   NormalizedRehearsalConfig,
+  ProjectDiscoveryResult,
   RehearsalConfig,
+  RehearsalResourcePolicy,
   RehearsalConfigPathOptions,
   RehearsalConfigVersion,
 } from "./project/configuration.mjs";
@@ -25,3 +37,13 @@ export {
   validateSanitizationCoverage,
   validateRuntimeSanitizationPolicy,
 } from "./baseline/sanitization_policy.mjs";
+export type {
+  MigrationCutoff,
+  DrizzleMigrationIdentity,
+  Prisma8MigrationIdentity,
+} from "./runtime/migrations/migration_identity.mjs";
+export type {
+  NativeMigrationTool,
+  Prisma8MigrationTool,
+  DrizzleMigrationTool,
+} from "./project/configuration/configuration_migration_tool.mjs";

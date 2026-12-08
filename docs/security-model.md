@@ -38,6 +38,14 @@ runtime.
 - a state-changing command fingerprints its installed Rehearsal package and refuses to
   continue if that installation changes while the command is running.
 
+Explicit VM shutdown is a separate, configuration-independent action. It takes the
+shared lifecycle lease and rejects known project operations rather than creating
+its own project lock. Its exact review covers the shared VM and affected workloads;
+it does not claim ownership of another project's data. The
+[VM shutdown policy](runtime-lifecycle.md#shut-down-the-vm-explicitly) owns supported
+backends, positive process-exit proof, cancellation uncertainty and data-preserving
+limits. Automatic owned-idle shutdown retains its narrower receipt requirements.
+
 No single environment variable or config edit can redirect runtime commands to
 production. Optional source preparation is a separate boundary and never provides a
 hosted execution mode.
@@ -46,6 +54,43 @@ External source mode verifies access but does not own it. Rehearsal makes no sou
 changes and removes only its local credential and receipt. The provider owns early
 revocation and the database enforces the reviewed short expiration; Rehearsal never
 reports local cleanup as proof that a provider-owned role was deleted.
+
+## Optional update metadata
+
+The interactive guide asks before making its update request. Checks use only npm's fixed public HTTPS endpoints for this package's `latest`
+and `beta` metadata, with one shared three-second deadline, a 64 KiB limit per response
+and no redirects. Stable installations check only `latest`; preview installations check
+both so they can discover promotion to a stable release.
+No project names, paths, credentials, database values or telemetry are sent. npm still
+receives an ordinary network request, including its originating network address.
+
+Guide reminders require explicit consent. From Core 2.5.0, ordinary human-terminal
+commands also make
+a best-effort public release check with a 750 ms network deadline, respecting disabled
+reminders and skipped releases without writing preferences or installing anything.
+JSON, CI, pipes, help/version and shutdown commands do not check. The Core 2.6
+capability query is also network-free. The owner-private
+`~/.cache/rehearsal/updates-v1.json` stores only bounded preference timestamps and a skipped
+public version, never project data. Disable reminders in the guide or set
+`REHEARSAL_UPDATE_CHECK=off`; network/cache failures never block local recovery.
+`REHEARSAL_UPDATE_STATE_DIR` may select another absolute owner-private state directory;
+symlink files/directories, unsafe permissions and oversized state are refused. This
+selector cannot redirect the network request or authorize an installation.
+Preference saves use a private exclusive-create `updates-v1.lock` and compare the previously
+read state while holding it, so a stale guide cannot overwrite a successfully saved Disable
+choice. Contention fails immediately; locks are never stolen or removed based on age.
+Automatic checks stop if that save fails; an explicitly approved one-time check may continue
+without saving preferences. If an abnormal exit leaves a lock, close other guide sessions
+and inspect the selected state directory before manually removing only `updates-v1.lock`.
+This is an advisory preference lock, not a runtime or cross-project operation lock.
+
+Release availability is not compatibility or successful installation. Stable installations
+never receive preview suggestions. Preview installations can discover a newer stable
+release, explicitly labelled as stable; nothing changes channel automatically.
+Equal/newer or custom/unverified installations are not replaced.
+The guide only prints an exact update command and exits before installation, preserving
+the installed-package fingerprint guard. Dependency changes still require the user's
+separate action and review. Checks never start infrastructure or change a release channel.
 
 ## Identity providers
 
@@ -70,4 +115,7 @@ appropriate, a migration has the intended business meaning, or a real provider f
 observed. Repository owners must review those decisions and protect artifacts. The
 configuration barriers are not an operating-system firewall.
 
-Report vulnerabilities using the private process in the root security policy.
+Report vulnerabilities through the
+[private security form](https://github.com/Ddupasquier/rehearsal-db/security/advisories/new)
+in this repository. A GitHub account is required. Never put
+credentials, source data or exploit details in an ordinary issue.

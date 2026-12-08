@@ -7,11 +7,13 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   prepare:
     if: github.event_name == 'release'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     outputs:
       package_name: ${{ steps.candidate.outputs.package_name }}
       package_version: ${{ steps.candidate.outputs.package_version }}
@@ -20,14 +22,18 @@ jobs:
       sha256: ${{ steps.candidate.outputs.sha256 }}
       publish_tag: ${{ steps.candidate.outputs.publish_tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Refuse unverified release protections before preparation
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release/preflight.mjs prepare
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm audit --omit=dev --audit-level=high
@@ -51,7 +57,7 @@ jobs:
           PUBLISH_TAG="$(node -e 'const channel=JSON.parse(process.argv[1]); process.stdout.write(channel.npmTag)' "$RELEASE_CHANNEL")"
 
           npm pack --json --ignore-scripts > pack-result.json
-          TARBALL="$(node -p "JSON.parse(require('fs').readFileSync('pack-result.json', 'utf8'))[0].filename")"
+          TARBALL="$(node --input-type=module -e 'import {readFileSync} from "node:fs"; import {parseSinglePackage} from "./scripts/verification/scenarios/npm_pack_result.mjs"; process.stdout.write(parseSinglePackage(readFileSync(process.argv[1],"utf8")).filename)' pack-result.json)"
           SHA1="$(sha1sum "$TARBALL" | cut -d' ' -f1)"
           SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)"
 
@@ -63,7 +69,12 @@ jobs:
           echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
           echo "publish_tag=$PUBLISH_TAG" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
+      - name: Show the exact candidate for human approval
+        env:
+          EXPECTED_SHA256: ${{ steps.candidate.outputs.sha256 }}
+          PACKAGE_VERSION: ${{ steps.candidate.outputs.package_version }}
+        run: node scripts/release/approval_summary.mjs publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-release-candidate
           path: |
@@ -75,9 +86,14 @@ jobs:
   publish:
     needs: prepare
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: rehearsal-core-npm-mutations
+      cancel-in-progress: false
     environment: npm
     permissions:
       contents: read
+      actions: read
       id-token: write
     env:
       PACKAGE_NAME: ${{ needs.prepare.outputs.package_name }}
@@ -87,20 +103,27 @@ jobs:
       EXPECTED_SHA256: ${{ needs.prepare.outputs.sha256 }}
       PUBLISH_TAG: ${{ needs.prepare.outputs.publish_tag }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: npm-release-candidate
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Install npm with OIDC dist-tag support
-        run: npm install --global npm@11.21.0
       - name: Verify the approved artifact
         run: |
           echo "$EXPECTED_SHA1  $TARBALL" | sha1sum --check --strict
           echo "$EXPECTED_SHA256  $TARBALL" | sha256sum --check --strict
+      - name: Revalidate the public publisher and approval boundary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release/preflight.mjs publish
+      - name: Install npm with OIDC dist-tag support
+        run: npm install --global npm@11.21.0
       - name: Publish with trusted OIDC
         run: |
           REGISTRY_SHA1="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" dist.shasum 2>/dev/null || true)"
@@ -144,21 +167,21 @@ jobs:
       - name: Update the reviewed npm release channel
         run: |
           if test "$PUBLISH_TAG" = "beta"; then
-            npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" beta
-
             DIST_TAGS="$(npm view "$PACKAGE_NAME" dist-tags --json)"
-            CURRENT_LATEST="$(node -e 'const tags=JSON.parse(process.argv[1]); process.stdout.write(tags.latest ?? "")' "$DIST_TAGS")"
-            case "$CURRENT_LATEST" in
-              ""|*-*) npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" latest ;;
-              *) echo "Stable latest tag remains on $CURRENT_LATEST." ;;
-            esac
+            UPDATE_LATEST="$(node --input-type=module -e 'import { shouldUpdateLatest } from "./scripts/release/channel.mjs"; process.stdout.write(String(shouldUpdateLatest(JSON.parse(process.argv[1]))))' "$DIST_TAGS")"
+            npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" beta
+            if test "$UPDATE_LATEST" = "true"; then
+              npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" latest
+            else
+              echo "The existing stable latest tag is preserved."
+            fi
           else
             npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" latest
           fi
 
           for attempt in {1..12}; do
             DIST_TAGS="$(npm view "$PACKAGE_NAME" dist-tags --json)"
-            if node -e 'const tags=JSON.parse(process.argv[1]); const version=process.argv[2]; const channel=process.argv[3]; const stableLatest=typeof tags.latest === "string" && !tags.latest.includes("-"); const valid=channel === "beta" ? tags.beta === version && (tags.latest === version || stableLatest) : tags.latest === version; process.exit(valid ? 0 : 1)' "$DIST_TAGS" "$PACKAGE_VERSION" "$PUBLISH_TAG"; then
+            if node --input-type=module -e 'import { releaseTagsMatch } from "./scripts/release/channel.mjs"; process.exit(releaseTagsMatch(JSON.parse(process.argv[1]), process.argv[2], process.argv[3]) ? 0 : 1)' "$DIST_TAGS" "$PACKAGE_VERSION" "$PUBLISH_TAG"; then
               exit 0
             fi
             if test "$attempt" = "12"; then
@@ -168,49 +191,102 @@ jobs:
             sleep 5
           done
 
-  sync-tags:
+  prepare-tags:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.registry.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the read-only tag-repair boundary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release/preflight.mjs prepare-tags
+      - name: Download and hash the published artifact without running scripts
+        id: registry
+        run: |
+          PACKAGE_NAME="$(node -p "require('./package.json').name")"
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          npm pack "$PACKAGE_NAME@$PACKAGE_VERSION" --ignore-scripts --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/registry-pack.json"
+          TARBALL="$(node --input-type=module -e 'import {readFileSync} from "node:fs"; import {parseSinglePackage} from "./scripts/verification/scenarios/npm_pack_result.mjs"; process.stdout.write(parseSinglePackage(readFileSync(process.argv[1],"utf8")).filename)' "$RUNNER_TEMP/registry-pack.json")"
+          REGISTRY_SHA1="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" dist.shasum)"
+          echo "$REGISTRY_SHA1  $RUNNER_TEMP/$TARBALL" | sha1sum --check --strict
+          SHA256="$(sha256sum "$RUNNER_TEMP/$TARBALL" | cut -d' ' -f1)"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "package_version=$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+      - name: Show the exact candidate for human approval
+        env:
+          EXPECTED_SHA256: ${{ steps.registry.outputs.sha256 }}
+          PACKAGE_VERSION: ${{ steps.registry.outputs.package_version }}
+        run: node scripts/release/approval_summary.mjs sync-tags
+
+  sync-tags:
+    needs: prepare-tags
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: rehearsal-core-npm-mutations
+      cancel-in-progress: false
     environment: npm
     permissions:
       contents: read
+      actions: read
       id-token: write
+    env:
+      EXPECTED_SHA256: ${{ needs.prepare-tags.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
+      - name: Refuse unverified tag-repair protections
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release/preflight.mjs sync-tags
       - name: Install npm with OIDC dist-tag support
         run: npm install --global npm@11.21.0
       - name: Repair tags for the current package version
         run: |
           PACKAGE_NAME="$(node -p "require('./package.json').name")"
           PACKAGE_VERSION="$(node -p "require('./package.json').version")"
-          PACKAGE_PRERELEASE="$(node -e 'process.stdout.write(process.argv[1].includes("-") ? "true" : "false")' "$PACKAGE_VERSION")"
+          PACKAGE_PRERELEASE="$(node --input-type=module -e 'import { releaseVersion } from "./scripts/release/channel.mjs"; process.stdout.write(String(releaseVersion(process.argv[1]).prerelease))' "$PACKAGE_VERSION")"
           RELEASE_CHANNEL="$(node scripts/release/channel.mjs "$PACKAGE_VERSION" "$PACKAGE_PRERELEASE")"
           PUBLISH_TAG="$(node -e 'const channel=JSON.parse(process.argv[1]); process.stdout.write(channel.npmTag)' "$RELEASE_CHANNEL")"
 
           REGISTRY_VERSION="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" version)"
           test "$REGISTRY_VERSION" = "$PACKAGE_VERSION"
+          npm pack "$PACKAGE_NAME@$PACKAGE_VERSION" --ignore-scripts --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/approved-registry-pack.json"
+          TARBALL="$(node --input-type=module -e 'import {readFileSync} from "node:fs"; import {parseSinglePackage} from "./scripts/verification/scenarios/npm_pack_result.mjs"; process.stdout.write(parseSinglePackage(readFileSync(process.argv[1],"utf8")).filename)' "$RUNNER_TEMP/approved-registry-pack.json")"
+          echo "$EXPECTED_SHA256  $RUNNER_TEMP/$TARBALL" | sha256sum --check --strict
 
           if test "$PUBLISH_TAG" = "beta"; then
-            npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" beta
-
             DIST_TAGS="$(npm view "$PACKAGE_NAME" dist-tags --json)"
-            CURRENT_LATEST="$(node -e 'const tags=JSON.parse(process.argv[1]); process.stdout.write(tags.latest ?? "")' "$DIST_TAGS")"
-            case "$CURRENT_LATEST" in
-              ""|*-*) npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" latest ;;
-              *) echo "Stable latest tag remains on $CURRENT_LATEST." ;;
-            esac
+            UPDATE_LATEST="$(node --input-type=module -e 'import { shouldUpdateLatest } from "./scripts/release/channel.mjs"; process.stdout.write(String(shouldUpdateLatest(JSON.parse(process.argv[1]))))' "$DIST_TAGS")"
+            npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" beta
+            if test "$UPDATE_LATEST" = "true"; then
+              npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" latest
+            else
+              echo "The existing stable latest tag is preserved."
+            fi
           else
             npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" latest
           fi
 
           for attempt in {1..12}; do
             DIST_TAGS="$(npm view "$PACKAGE_NAME" dist-tags --json)"
-            if node -e 'const tags=JSON.parse(process.argv[1]); const version=process.argv[2]; const channel=process.argv[3]; const stableLatest=typeof tags.latest === "string" && !tags.latest.includes("-"); const valid=channel === "beta" ? tags.beta === version && (tags.latest === version || stableLatest) : tags.latest === version; process.exit(valid ? 0 : 1)' "$DIST_TAGS" "$PACKAGE_VERSION" "$PUBLISH_TAG"; then
+            if node --input-type=module -e 'import { releaseTagsMatch } from "./scripts/release/channel.mjs"; process.exit(releaseTagsMatch(JSON.parse(process.argv[1]), process.argv[2], process.argv[3]) ? 0 : 1)' "$DIST_TAGS" "$PACKAGE_VERSION" "$PUBLISH_TAG"; then
               exit 0
             fi
             if test "$attempt" = "12"; then

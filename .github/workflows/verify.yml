@@ -5,68 +5,211 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      exact_release:
+        description: Run the existing complete release gate and retain its exact candidate
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Cancel superseded runs of the same pull request. Pushes and manual runs each get
+# a unique group, so this setting never queues or cancels them.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   package:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         node: [22, 24, 26]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm run test:fixture:privacy
-      - run: npm run test:fixture:typescript
-      - run: npm audit --omit=dev --audit-level=high
+      - name: Select documentation or full verification
+        id: scope
+        env:
+          REHEARSAL_VERIFY_EVENT: ${{ github.event_name }}
+          REHEARSAL_VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REHEARSAL_VERIFY_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/verification/change_scope.mjs
+      - if: steps.scope.outputs.docs_only != 'true' || matrix.node == 24
+        run: npm ci --ignore-scripts
+      - name: Verify documentation once on Node 24
+        if: steps.scope.outputs.docs_only == 'true' && matrix.node == 24
+        run: npm run docs:check
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run check
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture:privacy
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture:typescript
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm audit --omit=dev --audit-level=high
 
   installed-fixture:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
-      - uses: supabase/setup-cli@v3
+      - name: Select documentation or full verification
+        id: scope
+        env:
+          REHEARSAL_VERIFY_EVENT: ${{ github.event_name }}
+          REHEARSAL_VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REHEARSAL_VERIFY_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/verification/change_scope.mjs
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm ci --ignore-scripts
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           version: 2.117.0
-      - run: npm run test:fixture
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture
 
   onboarding-fixture:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run test:fixture:onboarding
-      - run: npm run test:fixture:typescript
+      - name: Select documentation or full verification
+        id: scope
+        env:
+          REHEARSAL_VERIFY_EVENT: ${{ github.event_name }}
+          REHEARSAL_VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REHEARSAL_VERIFY_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/verification/change_scope.mjs
+      - name: Verify live release controls with the read-only workflow token
+        if: steps.scope.outputs.docs_only != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { githubReleaseReader, RELEASE_POLICY, verifyReleaseSettings } from "./scripts/release/preflight.mjs";
+          import { readControlsWitness } from "./scripts/release/settings_witness.mjs";
+          const read = githubReleaseReader({ token: process.env.GITHUB_TOKEN });
+          const rulesetPrefix = `/repos/${RELEASE_POLICY.repository}/rulesets/`;
+          const observed = async (path) => {
+            const value = await read(path);
+            if (path.startsWith(rulesetPrefix) && /^[1-9][0-9]*$/.test(path.slice(rulesetPrefix.length))) {
+              const ruleset = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+              const references = ruleset.conditions?.ref_name?.include;
+              const checks = Array.isArray(ruleset.rules) ? ruleset.rules.find((rule) => rule?.type === "required_status_checks")?.parameters?.required_status_checks : undefined;
+              const recognized = (values, allowed) => Array.isArray(values) ? values.slice(0, 20).map((value) => allowed.includes(value) ? value : "unrecognized") : null;
+              console.log(JSON.stringify({
+                observation: "release-ruleset-metadata",
+                id: Number.isSafeInteger(ruleset.id) ? ruleset.id : null,
+                enforcement: ["active", "disabled", "evaluate"].includes(ruleset.enforcement) ? ruleset.enforcement : "unknown",
+                target: ["branch", "tag", "push"].includes(ruleset.target) ? ruleset.target : "unknown",
+                bypassActorsPresent: Object.hasOwn(ruleset, "bypass_actors"),
+                bypassActorsArray: Array.isArray(ruleset.bypass_actors),
+                bypassActorCount: Array.isArray(ruleset.bypass_actors) ? ruleset.bypass_actors.length : null,
+                refIncludes: recognized(references, ["refs/heads/main", "refs/tags/v*"]),
+                requiredCheckNames: recognized(Array.isArray(checks) ? checks.map((check) => check?.context) : null, RELEASE_POLICY.checks),
+              }));
+            }
+            return value;
+          };
+          const settings = await verifyReleaseSettings(observed, { controlsWitness: await readControlsWitness() });
+          console.log(JSON.stringify({ status: "passed", operation: "read-only-release-settings-drift-check", approval: "not-observed-not-authorized", ...settings }));
+          NODE
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture:onboarding
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture:typescript
 
   postgresql-fixture:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Select documentation or full verification
+        id: scope
+        env:
+          REHEARSAL_VERIFY_EVENT: ${{ github.event_name }}
+          REHEARSAL_VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REHEARSAL_VERIFY_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/verification/change_scope.mjs
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: docker pull postgres:17-alpine
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture:postgresql
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture:dependent
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:fixture:standalone
+
+  # An optional execution location for the existing release gate, not a new
+  # required branch check. Never runs automatically or receives publish authority.
+  exact-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.exact_release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: exact-release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.117.0
       - run: docker pull postgres:17-alpine
-      - run: npm run test:fixture:postgresql
-      - run: npm run test:fixture:dependent
-      - run: npm run test:fixture:standalone
+      - run: npm run release:verify
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Retain only the exact candidate and bounded release reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exact-release-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            test-results/release-gate/*/candidate.tgz
+            test-results/release-gate/*/acceptance.json
+            test-results/release-gate/*/acceptance.md
+          if-no-files-found: error
+          retention-days: 7

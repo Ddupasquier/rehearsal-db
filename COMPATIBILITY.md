@@ -1,54 +1,139 @@
 # Rehearsal compatibility policy
 
-Rehearsal begins at `0.x`. Minor releases may contain breaking changes, but every
-intentional break must be called out in the changelog with a migration path. Patch
-releases must remain backward compatible within their minor line.
+Documented public contracts are backward compatible within each stable major release
+line, including **2.x**. Minor releases may add compatible capabilities; patch releases
+fix defects. Intentional breaking changes require a new major version, changelog entry
+and migration path. Historical 0.x releases allowed breaking changes in minor versions;
+their patches remain compatible within each minor line. Existing artifacts and granted
+license rights are unchanged.
 
-The following are compatibility contracts for published 0.x releases:
+## Public contracts
 
-- configuration property names, types, defaults, validation, and schema version;
-- baseline format and checksum meaning;
-- ordered migration digest semantics and classifications;
-- CLI command names, flags, state-changing behavior, and exit codes;
-- versioned JSON result and error envelopes;
-- the meaning and ordering of verification gates.
+- Configuration names, types, defaults, validation and schema versions.
+- Baseline formats and checksum meaning.
+- Ordered migration digests and classifications.
+- CLI commands, flags, state changes and exit codes.
+- Versioned JSON result and error envelopes.
+- Verification gates and their ordering.
 
-A change to any of those requires either a compatible extension or a deliberate version
-transition. Rehearsal must never silently reinterpret an old config, baseline, digest,
-or successful verification receipt.
+Rehearsal must never silently reinterpret an old config, baseline, digest or successful
+receipt. Consumers must negotiate optional capabilities and refuse unknown required
+variants. See [stability and release verification](docs/stability.md) for release policy
+and [released capabilities](docs/capabilities.md) for current channel availability.
 
-The first stable `1.0.0` requires external beta evidence, a support policy, and a settled
-public API. Supporting additional database families, package managers, or operating
-systems is not implied by the 0.x contract.
+## Node.js and installation
 
-Rehearsal supports maintained even-numbered Node.js release lines that pass its CI
-matrix. Beta.13 supports Node.js 22, 24, and 26; Node.js 24 LTS is the recommended
-default and the release-build runtime. End-of-life and odd-numbered Node.js releases are
-not supported. A future release may remove a Node.js line after its upstream end-of-life
-date, with that change called out in the changelog.
+Core supports **Node.js 22, 24 and 26**; **Node.js 24 LTS** is the recommended default
+and release-build runtime. End-of-life and unverified future lines are unsupported.
+Removing a line after upstream end-of-life requires a changelog entry. Individual
+SQLite and migration-SDK profiles have narrower requirements below.
 
-The npm install hook may create project scaffolding only when it proves one application
-root. Ordinary npm application installs are covered. A workspace is automatic only when
-one declaring consumer is already visible in its manifest or lockfile; npm can save a
-new `--workspace` declaration after dependency hooks run, so a first workspace install
-may use the guided fallback. pnpm and Yarn install layouts are not yet an
-automatic-generation contract. Run `npx rehearsal` from the application directory for
-all skipped cases. Global, cache, temporary `npx`, and ambiguous multi-application
-workspace installs do not receive files.
+The [OS helpers](installers/README.md) accept these same Node lines. They never install
+Node or switch a project's runtime automatically. Use the project's version manager or
+the helper's explicit executable path when a desktop launcher cannot find Node.
 
-The PostgreSQL target covers timestamped SQL migrations running in a dedicated local
-`postgres` Docker image. Runtime commands reject hosted connection strings and existing
-unmanaged servers. The separately opted-in PostgreSQL preparation boundary may use a
-reviewed, short-lived source reader; this does not make a hosted database a runtime
-target. ORM-specific nested migration formats remain unsupported. Supabase Storage and
-Auth behavior apply only to the Supabase runtime.
+Ordinary npm application installs can create project scaffolding only when the hook
+proves one application root. An npm workspace requires one declaring consumer already
+visible in its manifest or lockfile; a first `--workspace` install may therefore skip
+creation. pnpm and Yarn layouts are not an automatic-generation contract. Run
+`npx @rehearsal-db/core` from the application directory for guided setup in these cases.
+Global, cache, temporary `npx` and ambiguous multi-application installs receive no files.
 
-A primary config may declare flat dependent PostgreSQL or Supabase targets. Each target
-must have its own complete config, immutable baseline, project ID, ports, environment
-file, and artifact directory. Nested dependency graphs and shared runtime ownership are
-not supported.
+## Operating systems and execution location
+
+The execution environment is where Node, Docker and Rehearsal run. A Windows desktop
+connected to a Linux extension host is not native Windows execution.
+
+| Execution environment                                                    | Runtime boundary                                                                                                |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| macOS, Intel or Apple Silicon                                            | POSIX runtime; supported Node and a local Docker-compatible engine required.                                    |
+| Linux                                                                    | POSIX runtime; Ubuntu 24.04 is the primary PostgreSQL/Supabase fixture environment.                             |
+| Windows with WSL 2                                                       | Linux Node and Docker inside the distribution, with the project on its Linux filesystem; compatibility preview. |
+| Native Windows Node, PowerShell or Command Prompt                        | Version, help and read-only project discovery only; runtime/setup/database actions refuse with WSL guidance.    |
+| WSL 1 or a WSL project on `/mnt/c` or another Windows-mounted filesystem | Unsupported for database runtime work.                                                                          |
+| SSH, Dev Containers, Codespaces or browser-only VS Code                  | No end-to-end support claim.                                                                                    |
+| iOS, iPadOS, Android, BSD and other unlisted systems                     | Unsupported.                                                                                                    |
+
+Keep WSL keys, baselines and working files on its Linux filesystem. Rehearsal does not
+move projects automatically. Do not bypass native Windows refusal with permission bits
+or a shell wrapper; Linux tests do not qualify Windows ACLs, process retirement or
+baseline filesystem semantics. See [Windows and WSL setup](docs/getting-started.md#windows-use-a-wsl-2-linux-workspace).
+
+### What platform verification proves
+
+The platform workflow installs the packed package on actual Linux, macOS and Windows
+runners, including paths with spaces and Unicode. Windows checks the intentional runtime
+refusal; passing that job does not prove a native Windows database works.
+
+The WSL job uses a disposable Ubuntu 24.04 distribution and local Unix-socket Docker
+Engine, without Docker Desktop or a TCP daemon. It verifies Linux execution and filesystem
+location, then runs PostgreSQL/dependent-target fixtures. Node release checksums and
+Docker's signed apt repository protect installation integrity; they are not independent
+publisher authentication.
+
+Actual reports identify the artifact, OS, CPU and exercised boundary. WSL evidence does
+not qualify Supabase/Auth/Storage, a real Remote-WSL editor session, every distribution,
+architecture or assistive technology. Editor controller tests and real Extension Host or
+browser observations are separate evidence. A configured workflow alone proves no pass.
+
+## Database and migration profiles
+
+| Profile                       | Required release and qualified scope                                                                                                                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Timestamped SQL on PostgreSQL | A dedicated local `postgres` Docker image. Hosted URLs and unmanaged servers are refused.                                                                                                                                                                                                  |
+| Supabase                      | The owned local service stack; Auth and Storage behavior apply only to this target.                                                                                                                                                                                                        |
+| Prisma Migrate **7.10.1**     | Core **2.1+**, Starter **0.1.26+** with native-history support; format **3**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                                                                     |
+| Prisma ORM **8.0.0-rc.25**    | Core **2.4.0+**, Starter **0.1.31+**; distinct `prisma8Migrations: 1` and format **7**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24, with VS Code 1.143.0 for installed Starter review.                                                                                        |
+| Drizzle                       | Core **2.2+**, Starter **0.1.27+** with format **4** support. Kit **0.31.11**, ORM **0.45.4**, pg **8.23.1**; PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                                                  |
+| SQLite                        | Core **2.3.0+**, Starter **0.1.29+**; format **6**, status schema **2**, `sqliteTarget: 1` and `databaseCapabilities: 1`. Qualified on macOS arm64 / Node 24.21.0 / SQLite 3.53.4. SQLite 3.54.1 (Node 24.22.3+, VS Code 1.149) needs the Core and Starter releases after 2.6.0 and 1.1.0. |
+
+Prisma 7 remains supported alongside Prisma 8; existing projects need no adapter or
+history conversion. Prisma 8 uses compiled graph/hash identities rather than Prisma 7's
+timestamp history. Its exact RC packages, Node minimums and linear-graph limits are in
+[Prisma 8 configuration](docs/configuration.md#native-prisma-8-migrations). macOS,
+native Windows and WSL 2 Prisma 8 execution remain unqualified. General Core platform
+coverage does not qualify an SDK on another host.
+
+The retained Prisma 7.10.1 profile uses a reviewed scoped override from its upstream
+`@prisma/config@7.10.1` dependency's vulnerable `effect@3.20.0` to patched **3.22.1**.
+Follow the [application-owned SDK maintenance steps](docs/configuration.md#native-prisma-migrations);
+Rehearsal does not edit that dependency tree automatically. Client generation, hosted
+preparation, other providers and physical-schema-drift detection are outside this profile.
+
+The [Drizzle configuration](docs/configuration.md#native-drizzle-migrations) owns native
+journal/ledger identity, fully-applied baseline requirements, dependency/layout limits
+and excluded clients. Formats 1/2/3 are not converted. The [SQLite guide](docs/sqlite.md)
+owns file lifecycle, privacy, recovery and binding requirements; its sampled RSS
+supervision is not a hard native-memory ceiling. SQLite does not inherit the container
+platform matrix.
+
+Flat dependent PostgreSQL/Supabase targets require their own complete config, immutable
+baseline, project ID, ports, environment file and artifact directory. Nested graphs and
+shared runtime ownership are unsupported. Separately reviewed source preparation may use
+a temporary restricted reader; that never makes a hosted database a runtime target.
+
+## Optional contract extensions
+
+| Capability                           | Compatibility requirements                                                                                                                                                                                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `migrationInsights: 1` (Core 1.2+)   | Static SQL review preserves plan v1 and existing baseline/digest meanings. Consumers check exact plan/file bindings; absent analysis is not safety evidence.                                                                                                                   |
+| `migrationImpact: 1` (Core 1.2+)     | Explicit target and exact whole-plan consent; current verified sandbox aggregates only, with no migration execution, runtime repair or production prediction. PostgreSQL 17+ and supported ordinary-table semantics required; unknown/partial results use `not_ready`, exit 1. |
+| `workloadQueue: 1` (Core 1.3+)       | Opt-in cooperative lifecycle admission for the same OS user, boot and process namespace. Older clients and other tools do not participate. This is not a hard memory budget.                                                                                                   |
+| `containerEngineLifecycle: 1`        | Configuration-independent status and reviewed VM shutdown. Qualified shutdown: macOS Apple Silicon / Colima 0.10.3 / default VZ profile. Other backends may be observable without shutdown support.                                                                            |
+| `commandCapabilities: 1` (Core 2.6+) | Configuration-independent requirements and optional recorded receipt inspection. Configured operations describe PostgreSQL/Supabase workflows; SQLite retains its separate database capability contract. This does not expand native Windows or live-runtime qualification.    |
+
+Older strict editor consumers may reject the `measure impact` activity kind, including
+retained receipts; use an explicitly compatible editor. Supabase measurement uses its
+owned container's built-in `supabase_admin` socket role for bounded catalog/count work,
+without role promotion, credential loading or remote connections. Its relation locks
+can temporarily block sandbox writers and schema changes. Counts are decimal strings or
+`null` with reasons. [Impact reference](docs/commands.md#current-sandbox-data-impact).
+
+VM shutdown adds the `engine-stop` workload ticket; older strict clients refuse it.
+It does not qualify native Windows runtime, WSL distribution shutdown or other vendors'
+shutdown commands. [VM shutdown policy](docs/runtime-lifecycle.md#shut-down-the-vm-explicitly).
 
 Executable privacy policy version 2, source-access policy version 1, runtime policy
-version 1, and identity policy version 1 are strict declarative contracts. Unknown
-fields fail closed. They do not imply support for arbitrary transformations, SQL,
-provider administration, consent decisions, or every PostgreSQL extension.
+version 1 and identity policy version 1 are strict declarations. Unknown fields fail
+closed; these contracts do not authorize arbitrary transformations, SQL, provider
+administration, consent decisions or every PostgreSQL extension.

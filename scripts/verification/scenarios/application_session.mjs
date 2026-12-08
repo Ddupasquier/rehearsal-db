@@ -7,18 +7,35 @@ import { createCleanProcessEnvironment } from "../../../dist/src/shared/process_
 
 const waitForReady = async ({ childExited, output, url }) => {
   const deadline = Date.now() + 30_000;
+  let attempts = 0;
+  let lastStatus = null;
+  let lastError = "none";
   while (Date.now() < deadline) {
     if (childExited?.()) break;
     try {
+      attempts += 1;
       const response = await fetch(url, { signal: AbortSignal.timeout(500) });
+      lastStatus = response.status;
+      lastError = "none";
       if (response.status === 200 && output().includes("SANDBOX READY")) return;
-    } catch {
-      // The runtime and application are still starting.
+    } catch (error) {
+      const code = error?.cause?.code ?? error?.code;
+      lastError = [
+        "ECONNREFUSED",
+        "ECONNRESET",
+        "ENOTFOUND",
+        "EAI_AGAIN",
+        "ETIMEDOUT",
+      ].includes(code)
+        ? code
+        : error?.name === "TimeoutError"
+          ? "timeout"
+          : "unknown";
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(
-    `Persistent application did not become ready: ${output() || "no output"}`,
+    `Persistent application did not become ready: ${output() || "no output"}; attempts=${attempts}; last HTTP status=${lastStatus ?? "none"}; last error=${lastError}`,
   );
 };
 
@@ -46,6 +63,12 @@ const assertShutdownReceipt = (output) => {
     throw new Error(
       `Persistent application shutdown receipt is invalid: ${output}`,
     );
+  }
+};
+
+const assertApplicationAddress = (output, url) => {
+  if (!output.split(/\r?\n/u).includes(`Application: ${url}`)) {
+    throw new Error(`Persistent application URL receipt is invalid: ${output}`);
   }
 };
 
@@ -90,18 +113,17 @@ export const openApplicationSession = async ({ cwd, url, whileReady }) => {
       `Persistent application session failed: ${stdout || stderr || `exit ${ended.status ?? ended.signal}`}`,
     );
   }
-  if (!stdout.includes(`Application: ${url}`)) {
-    throw new Error(`Persistent application URL receipt is invalid: ${stdout}`);
-  }
+  assertApplicationAddress(stdout, url);
   assertShutdownReceipt(stdout);
   await assertClosed(url);
   return stdout;
 };
 
 export const openApplicationTerminalSession = async ({ cwd, url }) => {
+  // Exercise the exact installed CLI's PTY lifecycle, not npm's wrapper/spinner.
   const terminal = spawnTerminal(
-    "npx",
-    ["--no-install", "rehearsal", "open", "--plain"],
+    join(cwd, "node_modules/.bin/rehearsal"),
+    ["open", "--plain"],
     {
       name: "xterm-256color",
       cols: 100,
@@ -111,33 +133,83 @@ export const openApplicationTerminalSession = async ({ cwd, url }) => {
     },
   );
   let output = "";
+  let exited = false;
   terminal.onData((chunk) => {
     output += chunk;
   });
-  const exit = new Promise((resolve) => terminal.onExit(resolve));
+  const exit = new Promise((resolve) =>
+    terminal.onExit((result) => {
+      exited = true;
+      resolve(result);
+    }),
+  );
   try {
-    await waitForReady({ output: () => output, url });
+    await waitForReady({
+      childExited: () => exited,
+      output: () => output,
+      url,
+    });
   } catch (error) {
     terminal.kill();
-    await exit;
+    let killTimeout;
+    await Promise.race([
+      exit,
+      new Promise((resolve) => {
+        killTimeout = setTimeout(resolve, 1_000);
+      }),
+    ]).finally(() => clearTimeout(killTimeout));
     throw error;
   }
-  terminal.write("\u0003");
-  let exitTimeout;
-  const ended = await Promise.race([
-    exit,
-    new Promise((_, reject) => {
-      exitTimeout = setTimeout(
-        () => reject(new Error(`Terminal Ctrl+C timed out: ${output}`)),
-        10_000,
-      );
-    }),
-  ]).finally(() => clearTimeout(exitTimeout));
+  let ended;
+  try {
+    terminal.write("\u0003");
+    // The application must close promptly. Database retirement starts only
+    // after holdApplicationSession returns; its graceful stop and receipt
+    // verification are a separate, fixed fixture phase, not app shutdown.
+    const applicationDeadline = Date.now() + 10_000;
+    while (!exited) {
+      if (output.includes("Stopping the disposable local runtime")) {
+        await assertClosed(url);
+        break;
+      }
+      if (Date.now() >= applicationDeadline)
+        throw new Error(
+          `Terminal Ctrl+C application shutdown timed out: ${output}`,
+        );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    let cleanupTimeout;
+    ended = await Promise.race([
+      exit,
+      new Promise((_, reject) => {
+        cleanupTimeout = setTimeout(
+          () =>
+            reject(
+              new Error(`Terminal owned runtime cleanup timed out: ${output}`),
+            ),
+          60_000,
+        );
+      }),
+    ]).finally(() => clearTimeout(cleanupTimeout));
+  } catch (error) {
+    if (!exited) {
+      terminal.kill();
+      let killTimeout;
+      await Promise.race([
+        exit,
+        new Promise((resolve) => {
+          killTimeout = setTimeout(resolve, 1_000);
+        }),
+      ]).finally(() => clearTimeout(killTimeout));
+    }
+    throw error;
+  }
   if (ended.exitCode !== 0) {
     throw new Error(
       `Terminal Ctrl+C exited ${ended.exitCode}: ${output || "no output"}`,
     );
   }
+  assertApplicationAddress(output, url);
   assertShutdownReceipt(output);
   await assertClosed(url);
   return output;
@@ -168,15 +240,8 @@ export const connectIdentityTerminalSession = async ({
   confirm = true,
 }) => {
   const terminal = spawnTerminal(
-    "npx",
-    [
-      "--no-install",
-      "rehearsal",
-      "identity",
-      "connect",
-      "--identity=approved-owner",
-      "--plain",
-    ],
+    join(cwd, "node_modules/.bin/rehearsal"),
+    ["identity", "connect", "--identity=approved-owner", "--plain"],
     {
       name: "xterm-256color",
       cols: 110,
@@ -270,15 +335,8 @@ export const cancelIdentityTerminalSession = async ({
   control = "z",
 }) => {
   const terminal = spawnTerminal(
-    "npx",
-    [
-      "--no-install",
-      "rehearsal",
-      "identity",
-      "connect",
-      "--identity=approved-owner",
-      "--plain",
-    ],
+    join(cwd, "node_modules/.bin/rehearsal"),
+    ["identity", "connect", "--identity=approved-owner", "--plain"],
     {
       name: "xterm-256color",
       cols: 110,

@@ -1,52 +1,59 @@
-/**
- * Purpose: Restore and manage a disposable, loopback-only PostgreSQL runtime from
- * the active verified Rehearsal baseline.
- */
-
-import { spawn, spawnSync } from "node:child_process";
-import type { SpawnSyncReturns } from "node:child_process";
+import { runOwnedRestore } from "../runtime/recovery/restore_process.mjs";
+import { createPostgresqlResourceManagement } from "./postgresql/postgresql_resources.mjs";
+import { describeMigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
+import {
+  assertActiveBaselineUnchanged,
+  assertNativeBaselineManifestUnchanged,
+} from "../runtime/lifecycle/baseline_identity.mjs";
+import { createPostgresqlMigrationRuntime } from "./postgresql/postgresql_migrations.mjs";
+import { requirePrismaTargetBinding } from "./native/prisma_target_binding.mjs";
+import { createPostgresqlContainerLifecycle } from "./postgresql/postgresql_container_resume.mjs";
+import { restoreCopyChunks } from "../runtime/resources/restore_cache.mjs";
 import { randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
-import type { Writable } from "node:stream";
-import { once } from "node:events";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { verifyActiveBaseline } from "../baseline/artifact.mjs";
 import type { BaselineManifest } from "../baseline/artifact.mjs";
 import { loadRehearsalConfig } from "../project/configuration.mjs";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
 import { formatCount } from "../shared/human_output.mjs";
-import { readMigrationFileInventory } from "../runtime/migration_history.mjs";
-import type { MigrationFileEntry } from "../runtime/migration_history.mjs";
 import { createCleanProcessEnvironment } from "../shared/process_environment.mjs";
 import {
   buildRestoreSqlPrefix,
   buildRestoreSqlSuffix,
-  encodeBaselineRecordForCopy,
-  summarizeRestoreError,
-} from "../runtime/restore.mjs";
+} from "../runtime/recovery/restore.mjs";
 import {
   assertCandidateConfirmation,
   readActiveRuntimeInput,
-  readCandidateMigrationPlan,
   readMatchingRuntimeMarker,
   runRuntimeLifecycle,
   withOwnedRuntimeRollback,
   writeCandidateMigrationReceipt,
   writeRuntimeMarker,
-} from "../runtime/lifecycle_engine.mjs";
-import type { ActiveRuntimeInput } from "../runtime/lifecycle_engine.mjs";
-import { ensureLocalContainerRuntime } from "./supabase_environment.mjs";
+} from "../runtime/lifecycle/lifecycle_engine.mjs";
+import type { ActiveRuntimeInput } from "../runtime/lifecycle/lifecycle_engine.mjs";
+import { emitRuntimeStatusSnapshot } from "../runtime/lifecycle/status.mjs";
+import { inspectPostgresqlRuntimeStatus } from "./postgresql/postgresql_status.mjs";
+import { ensureConfiguredContainerRuntime } from "./supabase/supabase_environment.mjs";
+import {
+  runPostgresqlCommand,
+  runPostgresqlAdapterSql,
+  postgresqlPsqlArguments,
+  withPostgresqlDeadline,
+  type PostgresqlCommandPurpose,
+} from "./postgresql/postgresql_process.mjs";
 import { parseRuntimeInvocation } from "./target.mjs";
+import { guardRuntimeManagerAction } from "../runtime/lifecycle/runtime_manager_guards.mjs";
+import { runtimeDockerEnvironment } from "../runtime/engines/local_docker_context.mjs";
+import { assertPostgresqlStartupResult } from "./port_start_failure.mjs";
 import {
   buildRuntimeFinalizationSql,
   buildRuntimePostSchemaSql,
   buildRuntimePrerequisiteSql,
   buildRuntimeVerificationSql,
   validateRuntimePolicy,
-} from "../runtime/policy.mjs";
-
+} from "../runtime/lifecycle/policy.mjs";
 const repositoryRoot = process.cwd();
 const invocation = parseRuntimeInvocation();
 const loadedConfiguration = await loadRehearsalConfig({
@@ -56,6 +63,7 @@ const loadedConfiguration = await loadRehearsalConfig({
     : { configPath: invocation.configPath }),
 });
 const { config, paths: configuredPaths } = loadedConfiguration;
+await guardRuntimeManagerAction(loadedConfiguration, invocation.action);
 if (!config.postgresql) {
   throw new Error("The PostgreSQL runtime requires config.postgresql.");
 }
@@ -77,11 +85,11 @@ const image = postgresqlConfig.image;
 const database = postgresqlConfig.database;
 const databaseUser = postgresqlConfig.user;
 const databasePort = config.runtime.ports.database;
+if (databasePort === undefined)
+  throw new Error(
+    "The PostgreSQL runtime requires its configured database port.",
+  );
 const action = invocation.action;
-const applicationMigrations = new URL(
-  "./",
-  pathToFileURL(`${configuredPaths.migrationDirectory}/`),
-);
 const runtimeAdapter = configuredPaths.runtimeAdapter
   ? ((await import(
       pathToFileURL(configuredPaths.runtimeAdapter).href
@@ -98,6 +106,7 @@ interface RunCommandOptions {
   readonly capture?: boolean;
   readonly input?: string;
   readonly allowFailure?: boolean;
+  readonly purpose?: PostgresqlCommandPurpose;
 }
 
 interface DatabaseEnvironment {
@@ -118,50 +127,31 @@ interface RuntimeAdapter {
   prepareSchema?(input: {
     baseline: BaselineManifest;
     environment: DatabaseEnvironment;
-    runSql: typeof runPsql;
+    runSql: typeof runAdapterPsql;
   }): { message: string };
   configureRuntime?(input: {
     baseline: BaselineManifest;
     environment: DatabaseEnvironment;
-    runSql: typeof runPsql;
+    runSql: typeof runAdapterPsql;
   }): ProjectRuntimeResult;
   verifyRuntime?(input: {
     baseline: BaselineManifest;
     environment: DatabaseEnvironment;
-    runSql: typeof runPsql;
+    runSql: typeof runAdapterPsql;
   }): { message: string };
 }
 
 const runCommand = (
   command: string,
   args: readonly string[],
-  { capture = false, input, allowFailure = false }: RunCommandOptions = {},
-): SpawnSyncReturns<string> => {
-  const piped = capture || input !== undefined || allowFailure;
-  const result = spawnSync(command, args, {
-    cwd: repositoryRoot,
-    encoding: "utf8",
-    env: createCleanProcessEnvironment(),
-    input,
-    maxBuffer: 16 * 1024 * 1024,
-    stdio: piped ? ["pipe", "pipe", "pipe"] : "inherit",
-  });
-  if (!allowFailure && result.error) throw result.error;
-  if (!allowFailure && result.status !== 0) {
-    const detail = [result.stdout, result.stderr]
-      .filter(Boolean)
-      .join("\n")
-      .trim();
-    throw new Error(
-      `${command} ${args.join(" ")} failed${detail ? `:\n${detail}` : "."}`,
-    );
-  }
-  return result;
-};
+  options: RunCommandOptions = {},
+) => runPostgresqlCommand(command, args, { cwd: repositoryRoot, ...options });
 
-const commandSucceeds = (command: string, args: readonly string[]): boolean =>
-  runCommand(command, args, { allowFailure: true }).status === 0;
-
+const commandSucceeds = async (
+  command: string,
+  args: readonly string[],
+): Promise<boolean> =>
+  (await runCommand(command, args, { allowFailure: true })).status === 0;
 const pathExists = async (path: string): Promise<boolean> =>
   stat(path)
     .then(() => true)
@@ -175,118 +165,91 @@ const pathExists = async (path: string): Promise<boolean> =>
         return false;
       throw error;
     });
-
 const assertRuntimePath = () => {
   if (resolve(runtimeWorkdir) !== join(resolve(artifactRoot), "runtime")) {
     throw new Error("Refusing an unsafe Rehearsal runtime path.");
   }
 };
-
 const assertDocker = () => {
-  ensureLocalContainerRuntime({
+  ensureConfiguredContainerRuntime({
     cwd: repositoryRoot,
-    autoStartColima: config.containerRuntime.autoStartColima,
+    artifactDirectory: artifactRoot,
+    projectId,
+    policy: config.containerRuntime,
   });
 };
 
-const inspectResourceLabel = (kind: "container" | "volume", name: string) =>
-  runCommand(
-    "docker",
-    [
-      kind,
-      "inspect",
-      "--format",
-      kind === "container"
-        ? '{{index .Config.Labels "com.rehearsal-db.project"}}'
-        : '{{index .Labels "com.rehearsal-db.project"}}',
-      name,
-    ],
-    { allowFailure: true },
-  );
-
-const resourceExists = (kind: "container" | "volume", name: string): boolean =>
-  runCommand("docker", [kind, "inspect", name], { allowFailure: true })
-    .status === 0;
-
-const assertOwnedResource = (
-  kind: "container" | "volume",
-  name: string,
-): boolean => {
-  if (!resourceExists(kind, name)) return false;
-  const inspection = inspectResourceLabel(kind, name);
-  if (inspection.status !== 0 || inspection.stdout.trim() !== projectId) {
-    throw new Error(
-      `Refusing to manage Docker ${kind} ${name} because it is not owned by this Rehearsal project.`,
-    );
-  }
-  return true;
-};
-
+const { assertOwnedResource, removeResources } =
+  createPostgresqlResourceManagement({
+    runCommand,
+    containerName,
+    volumeName,
+    projectId,
+  });
 const removeRuntime = async () => {
   assertRuntimePath();
-  if (commandSucceeds("docker", ["info"])) {
-    if (assertOwnedResource("container", containerName)) {
-      runCommand("docker", ["container", "rm", "--force", containerName], {
-        capture: true,
-      });
-    }
-    if (assertOwnedResource("volume", volumeName)) {
-      runCommand("docker", ["volume", "rm", "--force", volumeName], {
-        capture: true,
-      });
-    }
-  }
+  await removeResources();
   await rm(runtimeWorkdir, { recursive: true, force: true });
   await rm(environmentPath, { force: true });
 };
 
-const waitForDatabase = async () => {
-  let consecutiveReadyChecks = 0;
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (
-      commandSucceeds("docker", [
-        "exec",
-        containerName,
-        "pg_isready",
-        "--username",
-        databaseUser,
-        "--dbname",
-        database,
-      ])
-    ) {
-      consecutiveReadyChecks += 1;
-      if (consecutiveReadyChecks === 3) return;
-    } else {
-      consecutiveReadyChecks = 0;
-    }
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  }
-  throw new Error("The disposable PostgreSQL database did not become ready.");
-};
+const waitForDatabase = async () =>
+  withPostgresqlDeadline(
+    "startup",
+    async (signal) => {
+      const until = Date.now() + 60_000;
+      let consecutiveReadyChecks = 0;
+      while (Date.now() < until) {
+        const ready = await runPostgresqlCommand(
+          "docker",
+          [
+            "exec",
+            containerName,
+            "pg_isready",
+            "--username",
+            databaseUser,
+            "--dbname",
+            database,
+          ],
+          {
+            cwd: repositoryRoot,
+            allowFailure: true,
+            signal,
+            timeoutMilliseconds: Math.min(
+              5_000,
+              Math.max(1, until - Date.now()),
+            ),
+          },
+        );
+        consecutiveReadyChecks =
+          ready.status === 0 ? consecutiveReadyChecks + 1 : 0;
+        if (consecutiveReadyChecks === 3) return;
+        await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+      }
+      throw new Error(
+        "The disposable PostgreSQL database did not become ready.",
+      );
+    },
+    { timeoutMilliseconds: 60_000 },
+  );
 
-const runPsql = (
-  sql: string,
-  { capture = true }: { capture?: boolean } = {},
-): string =>
-  runCommand(
-    "docker",
-    [
-      "exec",
-      "--interactive",
-      containerName,
-      "psql",
-      "--quiet",
-      "--no-align",
-      "--tuples-only",
-      "--set",
-      "ON_ERROR_STOP=1",
-      "--username",
-      databaseUser,
-      "--dbname",
-      database,
-    ],
-    { capture, input: sql },
+const psqlArguments = postgresqlPsqlArguments({
+  containerName,
+  database,
+  databaseUser,
+});
+const runPsql = async (sql: string): Promise<string> =>
+  (
+    await runCommand("docker", psqlArguments, {
+      input: sql,
+      capture: true,
+      purpose: "sql",
+    })
   ).stdout;
+const runAdapterPsql = (
+  sql: string,
+  _options: { capture?: boolean } = {},
+): string => runPostgresqlAdapterSql(psqlArguments, sql, repositoryRoot);
 
 const databaseEnvironment = (password: string): DatabaseEnvironment => ({
   databaseUrl: [
@@ -307,173 +270,107 @@ const databaseEnvironment = (password: string): DatabaseEnvironment => ({
   password,
 });
 
-const quoteLiteral = (value: unknown): string =>
-  `'${String(value).replaceAll("'", "''")}'`;
-
-const initializeMigrationLedger = () =>
-  runPsql(`create schema if not exists rehearsal_internal;
-create table if not exists rehearsal_internal.schema_migrations (
-  version text primary key,
-  name text not null,
-  file_sha256 text not null check (file_sha256 ~ '^[a-f0-9]{64}$'),
-  applied_at timestamptz not null default now()
-);`);
-
-const applyMigration = async ({
-  migration,
-  directory,
-}: {
-  migration: MigrationFileEntry;
-  directory: string;
-}): Promise<void> => {
-  const source = await readFile(join(directory, migration.filename), "utf8");
-  runPsql(source, { capture: false });
-  runPsql(`insert into rehearsal_internal.schema_migrations
-  (version, name, file_sha256)
-values (
-  ${quoteLiteral(migration.version)},
-  ${quoteLiteral(migration.name)},
-  ${quoteLiteral(migration.fileSha256)}
-);`);
-};
-
-const readRuntimeMigrationLedger = () => {
-  const output =
-    runPsql(`select version || E'\\t' || name || E'\\t' || file_sha256
-from rehearsal_internal.schema_migrations
-order by version;`);
-  return output
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [version, name, fileSha256] = line.split("\t");
-      return { version, name, fileSha256 };
-    });
-};
-
-const verifyMigrationLedger = ({
-  currentFiles,
-  baseline,
-}: {
-  currentFiles: readonly MigrationFileEntry[];
-  baseline: BaselineManifest;
-}) => {
-  const ledger = readRuntimeMigrationLedger();
-  const baselineCount = Object.keys(baseline.migrations).length;
-  if (ledger.length < baselineCount || ledger.length > currentFiles.length) {
-    throw new Error(
-      "The PostgreSQL runtime migration ledger has an unexpected length.",
+const migrationRuntime = createPostgresqlMigrationRuntime({
+  loaded: loadedConfiguration,
+  runSql: runPsql,
+  assertExpectedBaseline: (baseline) =>
+    assertNativeBaselineManifestUnchanged({ artifactRoot, expected: baseline }),
+  containerName,
+  database,
+  databaseUser,
+  assertOwnedTarget: async () => {
+    const ownedContainerId = await assertOwnedResource(
+      "container",
+      containerName,
     );
-  }
-  for (let index = 0; index < ledger.length; index += 1) {
-    const applied = ledger[index];
-    const source = currentFiles[index];
-    if (
-      !applied ||
-      !source ||
-      applied.version !== source.version ||
-      applied.name !== source.name ||
-      applied.fileSha256 !== source.fileSha256
-    ) {
+    if (!ownedContainerId || !(await assertOwnedResource("volume", volumeName)))
+      throw new Error("Native PostgreSQL resources are unconfirmed.");
+    try {
+      const value = JSON.parse(
+        (
+          await runCommand(
+            "docker",
+            [
+              "inspect",
+              "--format",
+              '{"id":{{json .Id}},"running":{{json .State.Running}},"image":{{json .Config.Image}},"imageId":{{json .Image}},"ports":{{json .NetworkSettings.Ports}},"mounts":{{json .Mounts}}}',
+              containerName,
+            ],
+            { capture: true },
+          )
+        ).stdout,
+      );
+      const expectedImage = (
+        await runCommand(
+          "docker",
+          ["image", "inspect", "--format", "{{.Id}}", image],
+          { capture: true },
+        )
+      ).stdout.trim();
+      if (value.id !== ownedContainerId)
+        throw new Error("Owned PostgreSQL container identity changed.");
+      return requirePrismaTargetBinding(value, {
+        image,
+        imageId: expectedImage,
+        volume: volumeName,
+        port: databasePort,
+      });
+    } catch {
       throw new Error(
-        `The PostgreSQL runtime migration ledger differs at ${applied?.version ?? "unknown"}.`,
+        "Native PostgreSQL execution requires the exact running owned container, image, loopback port and data-volume binding; no fallback was attempted.",
       );
     }
-  }
-  return { ledger, appliedCandidateCount: ledger.length - baselineCount };
-};
-
-const writeChunk = async (
-  stream: Writable,
-  chunk: string,
-  completion: Promise<unknown>,
-): Promise<void> => {
-  if (stream.destroyed || stream.writableEnded) {
-    throw new Error("The Rehearsal restore connection closed early.");
-  }
-  if (!stream.write(chunk)) {
-    await Promise.race([once(stream, "drain"), completion]);
-  }
-};
+  },
+});
+const verifyMigrationLedger = migrationRuntime.verifyLedger;
 
 const restoreBaselineRows = async ({
   baseline,
   paths,
   manifest,
-}: ActiveRuntimeInput): Promise<void> => {
-  const child = spawn(
-    "docker",
-    [
-      "exec",
-      "--interactive",
+}: ActiveRuntimeInput): Promise<void> =>
+  runOwnedRestore({
+    args: postgresqlPsqlArguments({
       containerName,
-      "psql",
-      "--quiet",
-      "--set",
-      "ON_ERROR_STOP=1",
-      "--username",
-      databaseUser,
-      "--dbname",
       database,
-    ],
-    {
-      cwd: repositoryRoot,
-      env: createCleanProcessEnvironment(),
-      stdio: ["pipe", "ignore", "pipe"],
-    },
-  );
-  let stderr = "";
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk: string) => {
-    stderr = `${stderr}${chunk}`.slice(-16_384);
+      databaseUser,
+      purpose: "restore",
+    }),
+    cwd: repositoryRoot,
+    environment: createCleanProcessEnvironment({
+      overrides: runtimeDockerEnvironment(),
+    }),
+    input: (signal) =>
+      (async function* () {
+        yield buildRestoreSqlPrefix();
+        const copy = await restoreCopyChunks({
+          artifactRoot,
+          dataPath: paths.dataPath,
+          generationId: baseline.generationId,
+          sourceSha256: baseline.files["sanitized-data.ndjson"]!.sha256,
+          sanitizationPolicySha256: baseline.sanitizationPolicySha256,
+          target: "postgresql",
+          ...(config.resources.restoreCache
+            ? { policy: config.resources.restoreCache }
+            : {}),
+          signal,
+        });
+        for await (const chunk of copy.chunks) {
+          signal.throwIfAborted();
+          yield chunk;
+        }
+        console.log(`COPY encoding cache: ${copy.state}.`);
+        yield buildRestoreSqlSuffix({
+          manifest,
+          tableCounts: baseline.tableCounts,
+          restoreSupabaseAuth: false,
+        });
+      })(),
   });
-  const completion = new Promise<number | null>((complete, reject) => {
-    child.once("error", reject);
-    child.once("close", complete);
-  });
-  child.stdin.on("error", () => undefined);
-  try {
-    await writeChunk(child.stdin, buildRestoreSqlPrefix(), completion);
-    const lines = createInterface({
-      input: createReadStream(paths.dataPath, { encoding: "utf8" }),
-      crlfDelay: Infinity,
-    });
-    for await (const line of lines) {
-      if (line) {
-        await writeChunk(
-          child.stdin,
-          `${encodeBaselineRecordForCopy(line)}\n`,
-          completion,
-        );
-      }
-    }
-    await writeChunk(
-      child.stdin,
-      buildRestoreSqlSuffix({
-        manifest,
-        tableCounts: baseline.tableCounts,
-        restoreSupabaseAuth: false,
-      }),
-      completion,
-    );
-    child.stdin.end();
-    const exitCode = await completion;
-    if (exitCode !== 0) {
-      throw new Error(
-        `The local Rehearsal restore failed. ${summarizeRestoreError(stderr)}`,
-      );
-    }
-  } catch (error) {
-    if (child.exitCode === null) child.kill("SIGTERM");
-    await completion.catch(() => undefined);
-    throw error;
-  }
-};
 
-const prepareProjectPrerequisites = () => {
+const prepareProjectPrerequisites = async () => {
   if (runtimePolicy) {
-    runPsql(buildRuntimePrerequisiteSql(runtimePolicy));
+    await runPsql(buildRuntimePrerequisiteSql(runtimePolicy));
     console.log("Applied reviewed runtime prerequisites.");
   }
 };
@@ -489,7 +386,7 @@ const prepareProjectSchema = ({
   const preparation = runtimeAdapter.prepareSchema({
     baseline,
     environment,
-    runSql: runPsql,
+    runSql: runAdapterPsql,
   });
   if (!preparation || typeof preparation.message !== "string") {
     throw new Error(
@@ -499,15 +396,15 @@ const prepareProjectSchema = ({
   console.log(preparation.message);
 };
 
-const finalizeProjectSchema = () => {
+const finalizeProjectSchema = async () => {
   if (!runtimePolicy || runtimePolicy.triggers.length === 0) return;
-  runPsql(buildRuntimePostSchemaSql(runtimePolicy));
+  await runPsql(buildRuntimePostSchemaSql(runtimePolicy));
   console.log("Applied reviewed post-schema triggers.");
 };
 
-const finalizeProjectRuntime = () => {
+const finalizeProjectRuntime = async () => {
   if (!runtimePolicy || runtimePolicy.localRows.length === 0) return;
-  runPsql(buildRuntimeFinalizationSql(runtimePolicy));
+  await runPsql(buildRuntimeFinalizationSql(runtimePolicy));
   console.log("Applied reviewed local-only recipes.");
 };
 
@@ -527,7 +424,7 @@ const configureProjectRuntime = ({
   const result = runtimeAdapter.configureRuntime({
     baseline,
     environment,
-    runSql: runPsql,
+    runSql: runAdapterPsql,
   });
   if (
     !result ||
@@ -583,11 +480,22 @@ const writeRuntimeEnvironment = async ({
   );
 };
 
-const readActive = () =>
+const readActive = (expectedBaseline?: BaselineManifest) =>
   readActiveRuntimeInput({
     artifactRoot,
     manifestPath,
-    validate: ({ baseline, manifest }) => {
+    validate: async ({ baseline, manifest }) => {
+      if (expectedBaseline)
+        assertActiveBaselineUnchanged(expectedBaseline, baseline);
+      if (
+        Boolean(baseline.nativeMigrations) !==
+        Boolean(postgresqlConfig.migrationTool)
+      )
+        throw new Error(
+          "Baseline and configured migration tool differ; no runtime change was made.",
+        );
+      if (postgresqlConfig.migrationTool)
+        await migrationRuntime.validateHistory(baseline);
       if (Object.keys(baseline.storageAssets ?? {}).length > 0) {
         throw new Error(
           "The PostgreSQL target cannot restore Supabase Storage assets. Create this baseline without an assets manifest.",
@@ -606,66 +514,89 @@ const readActive = () =>
   });
 
 const createContainer = async (password: string): Promise<void> => {
-  assertDocker();
-  if (!commandSucceeds("docker", ["image", "inspect", image])) {
+  if (!(await commandSucceeds("docker", ["image", "inspect", image]))) {
     throw new Error(
       `The configured local PostgreSQL image is unavailable: ${image}. Pull it explicitly, review it, then retry.`,
     );
   }
-  runCommand("docker", ["volume", "create", "--label", label, volumeName], {
-    capture: true,
-  });
-  runCommand(
+  await runCommand(
     "docker",
-    [
-      "run",
-      "--detach",
-      "--pull=never",
-      "--name",
-      containerName,
-      "--label",
-      label,
-      "--publish",
-      `127.0.0.1:${databasePort}:5432`,
-      "--env",
-      `POSTGRES_PASSWORD=${password}`,
-      "--env",
-      `POSTGRES_DB=${database}`,
-      "--env",
-      `POSTGRES_USER=${databaseUser}`,
-      "--volume",
-      `${volumeName}:/var/lib/postgresql/data`,
-      image,
-    ],
-    { capture: true },
+    ["volume", "create", "--label", label, volumeName],
+    {
+      capture: true,
+    },
+  );
+  assertPostgresqlStartupResult(
+    await runCommand(
+      "docker",
+      [
+        "run",
+        "--detach",
+        "--pull=never",
+        "--name",
+        containerName,
+        "--label",
+        label,
+        "--publish",
+        `127.0.0.1:${databasePort}:5432`,
+        "--env",
+        `POSTGRES_PASSWORD=${password}`,
+        "--env",
+        `POSTGRES_DB=${database}`,
+        "--env",
+        `POSTGRES_USER=${databaseUser}`,
+        "--volume",
+        `${volumeName}:/var/lib/postgresql/data`,
+        image,
+      ],
+      { capture: true, allowFailure: true, purpose: "startup" },
+    ),
   );
   await waitForDatabase();
 };
 
-const resetRuntime = async () => {
-  const active = await readActive();
+const retainedContainerLifecycle = createPostgresqlContainerLifecycle({
+  cwd: repositoryRoot,
+  runtimeWorkdir,
+  markerPath: runtimeMarkerPath,
+  projectId,
+  image,
+  port: databasePort,
+  user: databaseUser,
+  database,
+});
+
+const resetRuntime = async (expectedBaseline?: BaselineManifest) => {
+  const active = await readActive(expectedBaseline);
+  if (postgresqlConfig.migrationTool)
+    await migrationRuntime.prepareMutation(active.baseline);
+  if (postgresqlConfig.migrationTool)
+    await assertNativeBaselineManifestUnchanged({
+      artifactRoot,
+      expected: active.baseline,
+    });
+  // Reset may initialize only the explicitly approved runtime, after input validation.
+  // Discard/status retain their observation-only, unavailable-engine behavior.
+  assertDocker();
   await removeRuntime();
+  ensureArtifactDirectory(artifactRoot);
   await mkdir(runtimeWorkdir, { recursive: true, mode: 0o700 });
   return withOwnedRuntimeRollback({
     operation: async function resetRuntimeOperation() {
       const password = randomBytes(24).toString("hex");
       await createContainer(password);
       const environment = databaseEnvironment(password);
-      prepareProjectPrerequisites();
-      initializeMigrationLedger();
-      const baselineMigrations = await readMigrationFileInventory(
-        new URL("./", pathToFileURL(`${active.paths.migrationsDirectory}/`)),
+      await prepareProjectPrerequisites();
+      await migrationRuntime.initialize();
+      await migrationRuntime.restore(
+        active.baseline,
+        active.paths.migrationsDirectory,
+        environment.databaseUrl,
       );
-      for (const migration of baselineMigrations) {
-        await applyMigration({
-          migration,
-          directory: active.paths.migrationsDirectory,
-        });
-      }
       prepareProjectSchema({ baseline: active.baseline, environment });
-      finalizeProjectSchema();
+      await finalizeProjectSchema();
       await restoreBaselineRows({ ...active });
-      finalizeProjectRuntime();
+      await finalizeProjectRuntime();
       const projectRuntime = configureProjectRuntime({
         baseline: active.baseline,
         environment,
@@ -696,9 +627,16 @@ const resetRuntime = async () => {
   });
 };
 
-const startRuntime = async () => {
-  const { baseline } = await readActive();
-  if (!(await pathExists(runtimeMarkerPath))) return resetRuntime();
+const startRuntime = async (expectedBaseline?: BaselineManifest) => {
+  const { baseline } = await readActive(expectedBaseline);
+  if (
+    postgresqlConfig.migrationTool &&
+    (await pathExists(join(runtimeWorkdir, "native-migration-failure.json")))
+  )
+    throw new Error(
+      "The native migration failed or was interrupted. Its volume and failure receipt are preserved. Review the failure, then explicitly reset the disposable target from its immutable baseline; automatic retry is refused.",
+    );
+  if (!(await pathExists(runtimeMarkerPath))) return resetRuntime(baseline);
   const mismatchMessage =
     "The local Rehearsal runtime does not match the active baseline; reset it before continuing.";
   const marker = await readMatchingRuntimeMarker({
@@ -716,26 +654,32 @@ const startRuntime = async () => {
     marker.databasePassword.length < 32
   )
     throw new Error(mismatchMessage);
-  if (!assertOwnedResource("container", containerName)) {
-    return resetRuntime();
-  }
+  await retainedContainerLifecycle.resumeIfMissing(marker);
   if (
-    !commandSucceeds("docker", [
+    !(await commandSucceeds("docker", [
       "inspect",
       "--format",
       "{{.State.Running}}",
       containerName,
-    ])
+    ]))
   ) {
     throw new Error("The disposable PostgreSQL container cannot be inspected.");
   }
-  const running = runCommand(
-    "docker",
-    ["inspect", "--format", "{{.State.Running}}", containerName],
-    { capture: true },
+  const running = (
+    await runCommand(
+      "docker",
+      ["inspect", "--format", "{{.State.Running}}", containerName],
+      { capture: true },
+    )
   ).stdout.trim();
   if (running !== "true") {
-    runCommand("docker", ["start", containerName], { capture: true });
+    assertPostgresqlStartupResult(
+      await runCommand("docker", ["start", containerName], {
+        capture: true,
+        allowFailure: true,
+        purpose: "startup",
+      }),
+    );
   }
   await waitForDatabase();
   const environment = databaseEnvironment(marker.databasePassword);
@@ -744,27 +688,23 @@ const startRuntime = async () => {
   return environment;
 };
 
-const readCandidateReceipt = (baseline: BaselineManifest) =>
-  readCandidateMigrationPlan({
-    baseline,
-    migrationDirectory: applicationMigrations,
-  });
+const readCandidateReceipt = migrationRuntime.plan;
 
 const verifyRuntime = async () => {
   const { baseline } = await readActive();
-  const environment = await startRuntime();
+  const environment = await startRuntime(baseline);
   const receipt = await readCandidateReceipt(baseline);
-  const migrationVerification = verifyMigrationLedger({
+  const migrationVerification = await verifyMigrationLedger({
     currentFiles: receipt.currentFiles,
     baseline,
   });
   let projectVerification;
-  if (runtimePolicy) runPsql(buildRuntimeVerificationSql(runtimePolicy));
+  if (runtimePolicy) await runPsql(buildRuntimeVerificationSql(runtimePolicy));
   if (runtimeAdapter?.verifyRuntime) {
     projectVerification = runtimeAdapter.verifyRuntime({
       baseline,
       environment,
-      runSql: runPsql,
+      runSql: runAdapterPsql,
     });
     if (
       !projectVerification ||
@@ -784,24 +724,18 @@ const verifyRuntime = async () => {
 
 const migrateRuntime = async () => {
   const { baseline } = await readActive();
-  await startRuntime();
-  const receipt = await readCandidateReceipt(baseline);
-  assertCandidateConfirmation({
-    plan: receipt,
-    confirmation: invocation.confirmation,
-  });
+  const receipt = await migrationRuntime.prepareMutation(baseline, (receipt) =>
+    assertCandidateConfirmation({
+      plan: receipt,
+      confirmation: invocation.confirmation,
+    }),
+  );
+  const environment = await startRuntime(baseline);
+  await verifyMigrationLedger({ currentFiles: receipt.currentFiles, baseline });
   return withOwnedRuntimeRollback({
     operation: async function migrateRuntimeOperation() {
-      const ledger = readRuntimeMigrationLedger();
-      for (const migration of receipt.candidates.slice(
-        Math.max(0, ledger.length - Object.keys(baseline.migrations).length),
-      )) {
-        await applyMigration({
-          migration,
-          directory: configuredPaths.migrationDirectory,
-        });
-      }
-      const verification = verifyMigrationLedger({
+      await migrationRuntime.apply(baseline, receipt, environment.databaseUrl);
+      const verification = await verifyMigrationLedger({
         currentFiles: receipt.currentFiles,
         baseline,
       });
@@ -819,16 +753,29 @@ const migrateRuntime = async () => {
       console.log(
         receipt.candidates.length
           ? `Applied ${formatCount(receipt.candidates.length, "confirmed candidate migration")} to the disposable PostgreSQL runtime.`
-          : `No candidate migrations follow baseline ${baseline.migrationCutoff}.`,
+          : `No candidate migrations follow baseline ${describeMigrationCutoff(baseline.migrationCutoff)}.`,
       );
       return receipt;
     },
-    rollback: removeRuntime,
+    rollback: postgresqlConfig.migrationTool
+      ? async () => {
+          try {
+            await writeFile(
+              join(runtimeWorkdir, "native-migration-failure.json"),
+              `${JSON.stringify({ schemaVersion: 1, state: "failed_or_interrupted", baselineGenerationId: baseline.generationId, candidateSha256: receipt.candidateSha256, migrationTool: receipt.nativeMigrations, recovery: "retained-volume-review-required" })}\n`,
+              { mode: 0o600, flag: "wx" },
+            );
+          } finally {
+            await retainedContainerLifecycle.retireStopped();
+          }
+        }
+      : removeRuntime,
   });
 };
 
 await runRuntimeLifecycle({
   action,
+  protected: config.runtime.protected,
   operations: {
     reset: resetRuntime,
     start: async () => {
@@ -840,21 +787,23 @@ await runRuntimeLifecycle({
     status: async () => {
       const baseline = await verifyActiveBaseline({ artifactRoot });
       const receipt = await readCandidateReceipt(baseline);
-      const running =
-        commandSucceeds("docker", ["info"]) &&
-        resourceExists("container", containerName) &&
-        runCommand(
-          "docker",
-          ["inspect", "--format", "{{.State.Running}}", containerName],
-          { capture: true },
-        ).stdout.trim() === "true";
-      console.log(
-        `Local Rehearsal PostgreSQL: ${running ? `running on 127.0.0.1:${databasePort}` : "stopped"}`,
-      );
-      console.log(`Active sanitized baseline: ${baseline.generationId}`);
-      console.log(
-        `Candidate migrations (${receipt.candidateSha256}): ${receipt.candidates.map((candidate) => candidate.filename).join(", ") || "none"}`,
-      );
+      emitRuntimeStatusSnapshot({
+        structured: invocation.structuredResult,
+        status: await inspectPostgresqlRuntimeStatus({
+          runCommand,
+          containerName,
+          databaseUser,
+          database,
+          databasePort,
+          projectId,
+          runtimeMarkerPath,
+          baselineDataSha256: baseline.files["sanitized-data.ndjson"]!.sha256,
+          image,
+          baselineGenerationId: baseline.generationId,
+          candidateSha256: receipt.candidateSha256,
+          candidates: receipt.candidates.map((candidate) => candidate.filename),
+        }),
+      });
     },
     candidates: async () => {
       const baseline = await verifyActiveBaseline({ artifactRoot });
@@ -865,14 +814,7 @@ await runRuntimeLifecycle({
     },
     migrate: migrateRuntime,
     verify: verifyRuntime,
-    stop: async () => {
-      if (
-        commandSucceeds("docker", ["info"]) &&
-        assertOwnedResource("container", containerName)
-      ) {
-        runCommand("docker", ["stop", containerName], { capture: true });
-      }
-    },
+    stop: retainedContainerLifecycle.retireStopped,
     discard: removeRuntime,
   },
 });

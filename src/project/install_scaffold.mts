@@ -11,6 +11,7 @@ import {
   inspectDetectedProject,
   loadRehearsalConfig,
 } from "./configuration.mjs";
+import { inspectHostPlatform } from "../shared/host_platform.mjs";
 
 const PACKAGE_NAME = "@rehearsal-db/core";
 const DEPENDENCY_GROUPS = Object.freeze([
@@ -214,7 +215,9 @@ const uniqueProjects = (
   ).values(),
 ];
 
-const skip = (reason: string): ConsumerRootResolution => ({
+const skip = (
+  reason: string,
+): Extract<ConsumerRootResolution, { status: "skipped" }> => ({
   status: "skipped",
   reason,
 });
@@ -223,7 +226,7 @@ export const renderInstalledRehearsalScaffold = (
   result: InstalledScaffoldResult,
 ): string => {
   if (result.status !== "ready") {
-    return `Rehearsal did not create project files: ${result.reason}.\nNext: run npx rehearsal from the application directory.`;
+    return `Rehearsal did not create project files: ${result.reason}.\nNext: run npx @rehearsal-db/core from the application directory.`;
   }
   const changed = result.files.filter((file) => file.action !== "unchanged");
   return [
@@ -242,7 +245,7 @@ export const renderInstalledRehearsalScaffold = (
           ),
         ]
       : ["  Existing Rehearsal files preserved."]),
-    `Next: review ${result.configurationPath}, then run npx rehearsal.`,
+    `Next: review ${result.configurationPath}, then run npx @rehearsal-db/core.`,
   ].join("\n");
 };
 
@@ -381,6 +384,13 @@ export const createInstalledRehearsalScaffold = async ({
       : { workspace: environment.npm_config_workspace }),
   });
   if (resolution.status !== "resolved") return resolution;
+
+  const host = await inspectHostPlatform({
+    projectRoot: resolution.projectRoot,
+  });
+  if (!host.supported) {
+    return skip(`${host.detail} ${host.remediation}`.replace(/\.$/u, ""));
+  }
 
   const detected = await inspectDetectedProject({
     projectRoot: resolution.projectRoot,

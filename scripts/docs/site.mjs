@@ -4,7 +4,7 @@ export const site = Object.freeze({
   name: "Rehearsal",
   homeTitle: "Rehearsal · Test database migrations against real data",
   description:
-    "Catch PostgreSQL and Supabase migrations that pass on empty databases but fail on real data—before deploy.",
+    "Test PostgreSQL, Supabase and SQLite migrations against reviewed local data before deployment.",
   url: "https://ddupasquier.github.io/rehearsal-db/",
   package: "https://www.npmjs.com/package/@rehearsal-db/core",
   downloadsBadge:
@@ -15,43 +15,36 @@ export const site = Object.freeze({
 
 export const groups = Object.freeze([
   {
-    label: "Start here",
+    label: "Getting started",
     eyebrow: "First steps",
-    pages: ["", "getting-started", "tutorial", "troubleshooting"],
+    pages: ["", "capabilities", "getting-started", "vscode", "tutorial"],
   },
   {
-    label: "Work safely",
-    eyebrow: "Core ideas",
+    label: "User reference",
+    eyebrow: "Find your next answer",
     pages: [
+      "updating",
+      "troubleshooting",
+      "commands",
+      "configuration",
+      "runtime-lifecycle",
+      "sqlite",
       "baselines",
       "sanitization",
       "production-source",
       "security-model",
       "standalone-workflow",
-    ],
-  },
-  {
-    label: "Reference",
-    eyebrow: "Look it up",
-    pages: [
-      "commands",
-      "configuration",
       "typescript",
       "runtime-policies",
       "adapters",
       "glossary",
+      "roadmap",
     ],
   },
   {
-    label: "Project",
-    eyebrow: "Behind the scenes",
-    pages: [
-      "roadmap",
-      "stability",
-      "runtime-lifecycle",
-      "architecture",
-      "releasing",
-    ],
+    label: "Maintainers",
+    eyebrow: "Contribute and publish",
+    pages: ["architecture", "stability", "releasing"],
   },
 ]);
 
@@ -65,16 +58,38 @@ export const pages = Object.freeze([
       "See why empty-database tests miss risky migration failures and rehearse the real change locally.",
   },
   {
+    slug: "capabilities",
+    source: "capabilities.md",
+    title: "Shipped capabilities",
+    shortTitle: "Capabilities",
+    description:
+      "Explore released Core and VS Code Starter features, supported toolchains and the guides to use them.",
+  },
+  {
     slug: "getting-started",
     source: "getting-started.md",
     title: "Getting started",
     description: "Install Rehearsal and prepare your first local sandbox.",
   },
   {
+    slug: "vscode",
+    source: "vscode.md",
+    title: "VS Code extension",
+    description:
+      "Use Rehearsal through a project-aware visual database-change workbench.",
+  },
+  {
     slug: "tutorial",
     source: "tutorial.md",
     title: "Hands-on tutorial",
     description: "Try the complete workflow in a disposable synthetic project.",
+  },
+  {
+    slug: "updating",
+    source: "updating.md",
+    title: "Releases and updates",
+    description:
+      "Update the project CLI or VS Code extension without resetting your sandbox.",
   },
   {
     slug: "troubleshooting",
@@ -132,6 +147,14 @@ export const pages = Object.freeze([
       "All supported rehearsal.config.mjs settings, grouped by purpose.",
   },
   {
+    slug: "sqlite",
+    source: "sqlite.md",
+    title: "SQLite rehearsals",
+    shortTitle: "SQLite",
+    description:
+      "Configure file-backed SQLite rehearsals and review the qualified runtime, privacy and recovery limits.",
+  },
+  {
     slug: "typescript",
     source: "typescript.md",
     title: "TypeScript",
@@ -171,7 +194,7 @@ export const pages = Object.freeze([
     source: "stability.md",
     title: "Stability contract",
     description:
-      "The public compatibility promise and objective gate for leaving beta.",
+      "The stable core compatibility promise and evidence-based release verification policy.",
   },
   {
     slug: "runtime-lifecycle",
@@ -191,9 +214,10 @@ export const pages = Object.freeze([
   {
     slug: "releasing",
     source: "releasing.md",
-    title: "Release process",
+    title: "Maintainers: publishing Rehearsal",
+    shortTitle: "Publishing releases",
     description:
-      "The reviewed path from a clean candidate to a trusted npm release.",
+      "For maintainers: publish exact tested bytes through the trusted release process.",
   },
 ]);
 

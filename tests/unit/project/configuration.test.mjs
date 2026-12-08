@@ -129,10 +129,66 @@ describe("Rehearsal configuration", () => {
     expect(loaded.config.supabase.serviceEnvironmentFile).toBeNull();
     expect(loaded.config.supabase.serviceEnvironmentVariables).toEqual([]);
     expect(loaded.config.supabase.authentication).toBeNull();
-    expect(loaded.config.containerRuntime).toEqual({ autoStartColima: false });
+    expect(loaded.config.supabase.serviceProfile).toBe("application");
+    expect(loaded.config.containerRuntime).toEqual({
+      autoStartColima: false,
+      stopOwnedColimaWhenIdle: false,
+      diskWarningPercent: 80,
+      minimumFreeBytes: 8 * 1024 * 1024 * 1024,
+    });
+    expect(loaded.config.lifecycle).toEqual({
+      openIdleTimeoutSeconds: null,
+      run: "stop-after-run",
+      open: "stop-on-application-exit",
+    });
     expect(loaded.config.cleanup).toEqual({ retainBaselineGenerations: 2 });
     expect(loaded.config.preparation).toBeNull();
     expect(loaded.config.dependentTargets).toEqual([]);
+  });
+
+  it("loads explicit bounded runtime lifecycle modes", async () => {
+    const root = await makeProject();
+    await writeFile(
+      join(root, "rehearsal.config.mjs"),
+      configSource(
+        'lifecycle: { run: "stop-after-run", open: "stop-on-application-exit" },',
+      ),
+    );
+
+    const loaded = await loadRehearsalConfig({ projectRoot: root });
+    expect(loaded.config.lifecycle).toEqual({
+      openIdleTimeoutSeconds: null,
+      run: "stop-after-run",
+      open: "stop-on-application-exit",
+    });
+  });
+
+  it("loads explicitly destructive completion modes without changing defaults", async () => {
+    const root = await makeProject();
+    await writeFile(
+      join(root, "rehearsal.config.mjs"),
+      configSource(
+        'lifecycle: { run: "discard-after-run", open: "discard-on-application-exit" },',
+      ),
+    );
+    expect(
+      (await loadRehearsalConfig({ projectRoot: root })).config.lifecycle,
+    ).toMatchObject({
+      run: "discard-after-run",
+      open: "discard-on-application-exit",
+    });
+  });
+
+  it("rejects unsupported runtime lifecycle modes", async () => {
+    const root = await makeProject();
+    await writeFile(
+      join(root, "rehearsal.config.mjs"),
+      configSource('lifecycle: { run: "discard-unknown" },'),
+    );
+
+    await expect(loadRehearsalConfig({ projectRoot: root })).rejects.toThrow(
+      "config.lifecycle.run must be one of: keep-until-stop, stop-after-run, discard-after-run",
+    );
   });
 
   it("loads declarative local OAuth providers and derives their credential allowlist", async () => {
@@ -479,11 +535,17 @@ describe("Rehearsal configuration", () => {
     expect(source).toContain('outboundNetwork: "deny"');
     expect(source).toContain("containerRuntime:");
     expect(source).toContain("autoStartColima: false");
+    expect(source).toContain('run: "stop-after-run"');
+    expect(source).toContain('open: "stop-on-application-exit"');
+    expect(source).toContain('"stop-after-run"');
+    expect(source).toContain('"stop-on-application-exit"');
     expect(source).toContain("cleanup:");
     expect(source).toContain("retainBaselineGenerations: 2");
     expect(source).toContain("dependentTargets:");
     expect(source).toContain('configPath: "rehearsal.publication.config.mjs"');
-    expect(source).toContain("Generated from this project by `npx rehearsal`");
+    expect(source).toContain(
+      "Generated from this project by `npx @rehearsal-db/core`",
+    );
     expect(source).toContain("CHECK: commands detected from package.json");
     expect(source).toContain("authentication:");
     expect(source).toContain("enableLocalSignup: true");

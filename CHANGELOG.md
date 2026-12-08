@@ -1,9 +1,565 @@
 # Changelog
 
-All notable Rehearsal package changes will be documented here. The format follows Keep
-a Changelog, and versions will follow Semantic Versioning after the package exists.
+All notable Rehearsal package changes are documented here. The format follows Keep
+a Changelog, and published versions follow Semantic Versioning.
 
-## Unreleased
+## [Unreleased]
+
+### Added
+
+- Keep Rehearsal's data copies out of Git. Whenever Rehearsal writes to a `.rehearsal`
+  directory, for any target, it adds a `.rehearsal/.gitignore` containing `*` if one is
+  missing. An existing `.rehearsal/.gitignore` is never changed, and a symbolic link
+  there is refused. `rehearsal doctor` now warns when Git tracks files in a `.rehearsal`
+  directory or does not ignore it; the warnings do not change readiness.
+- `run`, `verify` and `reset` end with a one-line result and save an owner-only summary
+  in `.rehearsal/results/`, keeping the 20 newest. `rehearsal result` shows the latest
+  one, with `--json` for scripts, CI and editors. A failed project proof also reports
+  `error.context.proof` with its command and exit code.
+- `rehearsal try` shows a complete first rehearsal on bundled synthetic data. It checks
+  the host and Node.js first, copies a small SQLite sample into a new private temporary
+  folder, runs `baseline create`, `candidates` and `run` there with short explanations,
+  and ends with the run's one-line result and next steps. A passing `try` removes the
+  folder; `--keep`, a failure or `Ctrl+C` keeps it. It never reads or writes the current
+  directory. The sample ships in the package under `samples/`.
+
+### Changed
+
+- SQLite rehearsals now also run on SQLite 3.54.1, which Node.js 24.22.3 and
+  later 24 releases, Node.js 26.13.1 and VS Code 1.149 bundle. Before, a routine
+  Node.js or VS Code update switched SQLite off. When SQLite is refused,
+  `rehearsal doctor` now names the Node.js and SQLite versions it found and Node.js
+  releases to use instead. New SQLite baselines record the SQLite version that
+  created them; existing baselines stay valid.
+- `REHEARSAL_USER_STATE_DIRECTORY` now also holds project-operation locks and
+  operation activity history, and is passed to Rehearsal's child processes. Without
+  it, these files stay in the OS temporary directory as before.
+- Docs, CLI hints, setup output and newly generated config comments now use
+  `npx @rehearsal-db/core …` instead of `npx rehearsal …`. Without a local install, a
+  bare `npx rehearsal` can fetch and run an unrelated npm package named `rehearsal`.
+  The `rehearsal` command, its subcommands and `npm run` scripts are unchanged.
+- Locked dependencies are updated within their existing ranges: `@clack/prompts`
+  1.9.0, which new installs already resolve, plus Vitest 5.1.2, Prettier 3.10.2,
+  marked 18.4.0 and `@lydell/node-pty` 1.2.0-beta.18 for development and tests.
+
+### Fixed
+
+- SQLite migrations that rename a table, including the usual rebuild-then-rename
+  pattern, no longer fail with a migration verification error. Rehearsal allows only
+  the temporary-catalog reads and updates SQLite makes internally during a rename;
+  temporary objects, attached databases, PRAGMAs and schema-catalog writes stay
+  refused.
+- SQLite migrations can now drop a column with `ALTER TABLE … DROP COLUMN`.
+  Rehearsal had read the dropped column's name as a database name and refused the
+  statement.
+- On Node.js 26, SQLite baselines no longer fail when a table holds a rowid larger
+  than 2^53.
+
+### Security
+
+- Every GitHub Actions workflow, including npm publication, runs actions pinned to full
+  commit SHAs, so a moved action tag cannot run with publishing authority. Dependabot
+  keeps the pins current. CI jobs are time-bounded and superseded pull-request runs are
+  cancelled; required checks are unchanged.
+
+## [2.6.0] - 2026-12-04
+
+### Added
+
+- Add `rehearsal inspect capabilities` for selected PostgreSQL/Supabase command
+  requirements and optional recorded receipt inspection, without executing project
+  configuration, probing engines, checking for updates or writing files.
+  Recorded receipts do not establish current inputs or live database state;
+  existing baseline formats, runtime requirements and SQLite capabilities are unchanged.
+
+## [2.5.0] - 2026-12-03
+
+### Added
+
+- Show newer-version notices, release links and reviewed update commands during
+  ordinary interactive CLI commands. Respect opt-outs and skipped versions; JSON,
+  CI, pipes, help/version and shutdown remain quiet. Guide users see the update
+  command before choosing whether to defer it.
+
+## [2.4.1] - 2026-12-03
+
+### Documentation
+
+- Shorten installation and everyday guides, consolidate compatibility references,
+  and remove internal planning and development records from public documentation.
+- Clarify support links, update-consent migration, Supabase fixture prerequisites
+  and the separate Prisma 7 / Prisma 8 RC support profiles.
+- Add public-document privacy regression coverage to the existing documentation checks.
+  Runtime behavior and dependencies are unchanged from 2.4.0.
+
+## [2.4.0] - 2026-12-02
+
+### Added
+
+- Recognize conventional Prisma 8 contract and migration-graph metadata during
+  read-only project discovery, without importing project configuration or executing
+  migration TypeScript. Keep Prisma 8 histories out of flat-SQL setup suggestions.
+  Prisma Migrate 7.10.1 remains supported.
+- Add a separate, opt-in Prisma 8 compiled PostgreSQL app-graph execution path,
+  hash identities and format-7 baselines, with pinned SDK validation, owned replay
+  and exact baseline-prefix checks. See the
+  [configuration contract](docs/configuration.md#native-prisma-8-migrations) for
+  the supported profile and exclusions.
+- Add a bounded, read-only Prisma 8 compiled migration integrity inspector through
+  the advanced `@rehearsal-db/core/migrations` API. It checks the pinned upstream
+  migration-hash format and returns redacted operation counts; it does not execute
+  SQL, validate snapshots or establish migration safety.
+
+### Maintenance
+
+- Preserve explicit Electron Node mode for Prisma 8 inspection and migration
+  workers when Core is launched from VS Code, while excluding ambient Node
+  options and credentials.
+- Accept both the legacy array and npm 12 name-keyed `npm pack --json` receipts in
+  repository verification, retaining exact package identity, filename, checksum
+  and package-content checks.
+
+## [2.3.1] - 2026-11-28
+
+### Documentation
+
+- Correct default database shutdown and retained-data guidance in the README,
+  getting-started, tutorial and configuration guides.
+- Clarify compatibility and supported migration toolchains, and include the scoped
+  SQLite workflow in the documentation entry point.
+- Refresh the npm README with the reviewed installation, support and lifecycle guidance.
+
+### Maintenance
+
+- Align OS setup helpers with this release while preserving explicit installation
+  consent, major-upgrade review and Windows/WSL boundaries.
+- Match PostgreSQL fixture probes to their explicit local listener and retain bounded
+  readiness failure diagnostics without changing product behavior or test deadlines.
+
+## [2.3.0] - 2026-11-03
+
+### Added
+
+- An isolated native SQLite target: consistent source snapshots,
+  fresh sanitized baselines, reviewed SQL migrations and owned-file lifecycle controls.
+  Negotiated target capabilities, baseline format 6 and embedded-file status schema 2
+  keep existing PostgreSQL/Supabase contracts separate. See [SQLite](docs/sqlite.md)
+  for the qualified runtime, file/WAL limits, sampled-memory supervision and recovery boundary.
+
+## [2.2.1] - 2026-11-03
+
+### Fixed
+
+- Preserve split UTF-8 output and exact raw-byte limits in owned processes.
+- Keep empty quoted application arguments and reject an empty executable without
+  promoting another token; application sessions and proof commands share one parser.
+- Bound built-in PostgreSQL metadata, SQL and cleanup while keeping cancellation
+  responsive. Existing custom adapters retain their synchronous SQL callback.
+- Stream PostgreSQL and Supabase restores through bounded owned transport, preserving
+  SQL deadlines and recovery when process or backend cleanup is unconfirmed.
+- Refuse changed resource identities and retain recovery after failed Docker probes;
+  keep explicitly configured engine auto-start available after baseline validation.
+
+### Documentation
+
+- Publish a complete released-capability catalog for Core and VS Code Starter,
+  linked from both READMEs, with a separate roadmap for work not yet released.
+- Make current READMEs, guides, roadmap statuses and release notes required
+  deliverables of every release, including verification of the published pages.
+
+## [2.2.0] - 2026-10-30
+
+### Added
+
+- Opt-in Drizzle Kit 0.31.11 / ORM 0.45.4 / pg 8.23.1 PostgreSQL migrations,
+  with explicit native identities and byte-exact journal baseline format 4.
+  Whole-journal baseline checks, native-prefix consent and bounded private execution
+  preserve existing SQL/Prisma contracts. Initial SDK qualification targets
+  PostgreSQL 17 on Ubuntu 24.04 x64 / Node 24; other combinations remain unqualified.
+
+## [2.1.0] - 2026-10-30
+
+### Added
+
+- Opt-in pinned Prisma Migrate 7.10.1 history for PostgreSQL, preserving native
+  migration paths, raw checksums and successful ledger entries in baseline format 3.
+  Reviewed execution uses a private configuration and the installed local toolchain;
+  native failures, cancellation and timeouts retain the data volume for explicit
+  recovery. Existing SQL histories and baseline formats 1/2 keep their behavior.
+
+### Fixed
+
+- Advance owned SERIAL and identity sequences beyond restored integer IDs, preserving
+  their configured direction, bounds and empty-table start. Explicit IDs before the
+  generation range use the configured start; IDs beyond the advancing range refuse
+  restoration. Non-sequence and generated columns
+  are not treated as auto-incrementing values.
+
+## [2.0.1] - 2026-10-28
+
+### Fixed
+
+- Keep the reviewed Docker context during repeated manager operations, including
+  Supabase stop, even when the ambient default selects another context. Endpoint,
+  TLS, explicit-selector and client-configuration checks remain in force.
+- Automatic owned-Colima shutdown now confirms that the qualified profile is
+  stopped and its captured VM has exited before retiring the startup receipt.
+  An unavailable Docker daemon alone no longer counts as a stopped VM.
+- Give graceful shutdown its own bounded command and pipe-close handling, while
+  keeping metadata probes bounded separately. If Colima reports a command error
+  but independent observations confirm the VM is off, show that warning explicitly.
+  Unconfirmed outcomes preserve ownership receipts and data for recovery.
+
+## [2.0.0] - 2026-10-25
+
+### Added
+
+- Configuration-independent `engine status` and exact-reviewed `engine stop`,
+  separating selected-engine availability from VM state. The initial shutdown
+  adapter requires a proven macOS Apple Silicon Colima 0.10.3 VZ default profile,
+  shared-workload review and positive process-exit evidence; unsupported and
+  uncertain outcomes remain explicit. No force or data deletion is requested.
+- Machine-aware local engine options in discovery, setup and doctor, with explicit
+  Docker selection preserved through runtime launch. Remote, TLS and ambiguous
+  selectors refuse without switching engines or migrating existing data.
+
+- Opt-in measured host/engine headroom admission inside the participating lifecycle
+  queue. Unknown or insufficient capacity refuses a new phase without stopping
+  existing workloads; this is cooperative admission, not a hard machine-wide limit.
+- Optional private authenticated COPY encoding reuse with explicit retained-byte and
+  free-disk budgets, exact immutable input binding and safe full-data fallback.
+- Read-only `inspect sizing` reports baseline rows/bytes and existing reviewed shape
+  evidence without resampling or promising equivalent fidelity.
+- Synthetic-only managed protocol example, review, bounded local worker and explicit
+  quarantined-workspace recovery. No upload, hosted service or paid execution is enabled.
+- Public exact-ownership container retirement and automatic PostgreSQL shell retirement
+  on stop, with verified data-volume reconstruction on start. Explicit disposable run/app
+  completion modes remove their owned runtime automatically; protected and unknown state refuse.
+
+### Fixed
+
+- Doctor checks running database ports and PostgreSQL images through the same
+  validated local Docker endpoint and configuration selected by the user. A
+  private or nondefault connection no longer makes its own runtime appear foreign;
+  remote, TLS, changed and unrelated selections still refuse.
+- Supabase runtime health probes preserve that same validated Docker connection,
+  so status and the editor no longer label a healthy private runtime unhealthy.
+
+### Breaking changes
+
+- New configurations and omitted lifecycle settings stop database targets after a run
+  or application exit by default, preserving data volumes and reconstruction receipts.
+  Explicit `keep-until-stop` remains available for actively owned hands-on testing.
+- Upgrading from 1.x requires a deliberate major-version selection. To retain the
+  previous lifecycle behavior, explicitly set both `lifecycle.run` and
+  `lifecycle.open` to `keep-until-stop` before the next run. Existing explicit
+  lifecycle choices remain unchanged; upgrading does not reset databases or remove
+  volumes, baselines or recovery files.
+
+## [1.3.0] - 2026-10-24
+
+### Added
+
+- Optional free local-user workload admission for participating `start`, `reset`,
+  `run` and `migrate` lifecycle phases. Bounded waits, cancellation and explicit
+  dead-holder metadata recovery do not interrupt another project or expire live
+  owners. Read-only `workloads` reports participation, not available host/VM memory.
+  Existing configurations and editor field metadata remain unchanged when omitted.
+  Application proofs, interactive sessions and nonparticipating tools are outside
+  this first lifecycle-only queue; this is not a distributed or hard-memory scheduler.
+
+## [1.2.0] - 2026-10-24
+
+### Added
+
+- An optional `migrationImpact: 1` contract: offline `inspect impact` and explicitly
+  confirmed `measure impact` for one selected, already-verified disposable local
+  sandbox. Bounded read-only snapshot aggregates cover narrow supported row,
+  populated/NULL, duplicate and foreign-key orphan counts; unsupported or incomplete
+  evidence stays unknown. No pending migration is executed, no runtime is started
+  or repaired, and no SQL, object names or row contents are returned. Counts are
+  not sequential simulation, production prediction or a safety verdict. Existing
+  project locking/cancellation is reused without adding a rehearsal gate or CLI fee.
+- An optional versioned `inspect insights` contract for bounded, read-only static
+  migration warnings. Findings bind to exact pending file bytes and the complete
+  existing candidate digest, with fixed explanations and lexical locations.
+  Unsupported, malformed or truncated analysis remains unknown; no detected
+  warning is never SQL validity, database verification or a safety verdict.
+- Project-local input bounds, unchanged leaf/directory identity checks and shared
+  input hash binding. Inspection neither executes SQL nor starts an engine or
+  contacts a database. Existing migration-plan v1 and failure diagnosis remain
+  separate, unchanged contracts.
+
+### Documentation
+
+- Clarify reviewed PostgreSQL/application/full service dependencies and resource
+  measurement limits without adding service exclusions or a new acceptance gate.
+- Distinguish project runtime hooks from native migration-tool history support.
+
+## [1.1.0] - 2026-10-21
+
+### Added
+
+- Optional read-only runtime privilege expectations for reviewed schemas, tables,
+  sequences and exact function signatures. Required and forbidden effective access is
+  separate from RLS, includes inherited and column-only permissions, and never repairs
+  grants automatically. Existing policies without this field keep their behavior.
+- Document explicit least-privilege Data API grants, forward-only correction and
+  positive/negative API proofs for Supabase's October 30 opt-in table-exposure change.
+
+### Fixed
+
+- Record the Supabase provider in newly written runtime receipts, so inventory can
+  distinguish recorded format/provider compatibility from unknown legacy provenance.
+  Older receipts remain unknown rather than being silently rewritten or reverified.
+- Bound newly generated Supabase project IDs to the provider's 40-character limit
+  with a deterministic suffix. Preserve valid existing identities; reject invalid
+  configured IDs without renaming or adopting resources.
+- Align OS setup helpers with core's Node.js 22, 24 and 26 support. macOS/Linux
+  helpers accept an explicit `REHEARSAL_NODE_PATH`, and missing-Node guidance points
+  to version-manager selection or the official installer without installing an OS tool.
+- Update compatible older CLI installations to the helper's exact current target
+  instead of treating every 1.0.1-or-newer installation as already current.
+
+## [1.0.2] - 2026-10-20
+
+### Fixed
+
+- Explain recognized PostgreSQL/Supabase migration failures with bounded native
+  SQLSTATE evidence and safe syntax, schema, constraint, permission, connectivity
+  and timeout guidance. Unsupported or ambiguous evidence remains unknown; raw
+  SQL, provider details, credentials and private rows are not exposed.
+- Preserve the original diagnosis across cleanup and bounded operation history so
+  the CLI and editor can show the same failure after refresh. Failed operations
+  never claim verification or unconditional rollback success.
+- Optionally identify the exact approved PostgreSQL input file by hash, without
+  inventing a failing SQL origin, line or column. Reject invalid UTF-8 before
+  execution rather than submitting replacement-decoded bytes.
+- Point recognized bind failures at the configured local ports, including safe
+  Windows/WSL exclusion-inspection guidance. Do not infer a reservation from every
+  denial or suggest terminating unknown listeners.
+- Keep database-only command guidance separate from optional application launch.
+
+### Documentation and distribution
+
+- Add a main-tutorial existing-row constraint failure, reviewed backfill/fix and
+  verification sequence, plus a same-project VS Code handoff and safe local-copy
+  recovery for unsupported external npm links.
+- Pair with Starter 0.1.22 for actionable persistent failures, safe exact-byte
+  source opening, distinct command/database states and truthful recorded proof.
+- Refresh the separate macOS, Linux and Windows/WSL 2 setup bundles to exact core
+  1.0.2. Native Windows database execution remains unsupported.
+
+## [1.0.1] - 2026-10-19
+
+### Platform compatibility
+
+- Keep macOS Intel/Apple Silicon and Linux execution distinct from Windows desktop
+  access through WSL 2. Require the WSL project's Linux filesystem; document the
+  preview's actual component and runtime limits rather than claiming every OS works.
+- Verify installed package version/discovery on real desktop OS runners and exercise
+  PostgreSQL/dependent targets in an owned Windows 2025 WSL2 Ubuntu distribution.
+  Provision checksum-verified official Node and signed Docker Engine packages without
+  Docker Desktop, a daemon TCP endpoint or new branch-protection requirements.
+- Document native Windows runtime refusal and the Linux/Remote-WSL setup path; version,
+  help and project discovery remain distinct from database-runtime support.
+
+## [1.0.0] - 2026-10-17
+
+### Stable compatibility
+
+- Establish the documented CLI, configuration, policy, baseline, TypeScript and
+  JSON contracts as the 1.x compatibility boundary. This preserves rc.10's database,
+  authentication and restore behavior.
+- Keep the complete MIT CLI free. The separately distributed Free Starter editor,
+  future Pro plans and additional database families do not expand the core support
+  matrix or change its safety boundaries.
+
+### Fixed
+
+- Report unknown CLI commands and options as invalid input (exit 2), rather than
+  letting words in the input or help text misclassify them as migration or baseline
+  failures. The command remains refused and supported-command help is retained.
+
+## [0.1.0-rc.10] - 2026-10-17
+
+### Fixed
+
+- Interactive Ctrl+C and Ctrl+Z retire owned work without leaving an invoking npm
+  job suspended. Terminal mode and input consumption are restored after cleanup;
+  startup and unanswered migration confirmations cancel safely, and unrelated jobs
+  are untouched.
+
+### Documentation
+
+- Stable promotion is evidence-based after owner review: complete the release and
+  consumer acceptance checks rather than waiting a fixed number of calendar days.
+  Exact-artifact, security, data-preservation and human publishing approvals remain.
+
+## [0.1.0-rc.9] - 2026-10-17
+
+### Fixed
+
+- Wrong or stale source-access approval and review-required privacy drafts report
+  actionable configuration refusals instead of internal failures. Source access,
+  privacy review and baseline-preservation requirements are unchanged.
+
+## [0.1.0-rc.8] - 2026-10-17
+
+### Added
+
+- Optional interactive update reminders, with explicit network consent, daily
+  opening-session checks, defer/skip/disable choices and exact-version guidance.
+  Machine commands remain network-free, custom installations stay manual-only,
+  and no update installs automatically.
+
+### Fixed
+
+- Invalid positive-integer configuration settings and rejected configuration proposals
+  report configuration failures rather than baseline or internal failures. Review
+  remains non-writing, and unexpected faults retain their original failure category.
+
+### Documentation
+
+- Separate released VSIX installation, dashboard access, and updates from contributor
+  setup and separately approved commercial launch requirements.
+- Clarify that configured database and Storage data remain persistent and that no
+  separate temporary Docker-helper ownership or cleanup capability exists today.
+- Explain profile startup and resource measurements without equating cached-image
+  container checks with a cold VM or whole-machine memory benchmark.
+
+## [0.1.0-rc.7] - 2026-10-15
+
+### Fixed
+
+- Release approval checks accept GitHub form line endings without changing the exact
+  owner, environment, operation, run, attempt, source or checksum bindings. Other text
+  changes and stale or ambiguous approvals remain refused.
+
+rc.6's tag and failed GitHub publication history are preserved; it was not published
+to npm. rc.7 does not add or change database, application or environment behavior.
+
+### Documentation
+
+- The shared GitHub/npm README visibly links to both the source repository and npm
+  package page.
+
+## [0.1.0-rc.6] - 2026-10-15
+
+### Fixed
+
+- Release ancestry verification no longer requests a paginated comparison when the
+  immutable source tag already points to the exact verified main commit. Older source
+  commits still require bounded, unpaged ancestry evidence; incomplete responses remain
+  refused. Human approval, provenance and immutable-tag protections are unchanged.
+
+rc.5's GitHub candidate and tag are retained, but its npm publication stopped at the
+read-only preflight. rc.6 carries the same product features and a new tested artifact;
+no runtime or environment behavior was added during this publisher correction.
+
+## [0.1.0-rc.5] - 2026-10-15
+
+### Added
+
+- Project-owned resource inventory, exact long-running-environment stop review, and
+  individually selected unused-image cleanup. Volumes remain tied to reviewed runtime
+  discard; other projects and the shared engine are protected.
+- Friendly environment labels, protection, named display profiles, resource quotas and
+  review schedules, with validated configuration metadata and fingerprint-bound proposals.
+- Ordered migration review, baseline/privacy/authentication summaries, and bounded
+  operation stages and recent receipts through public JSON contracts.
+- Optional target-local resource provenance reports recorded baseline and migration
+  digests, restore-writer version, and configured ports without claiming fresh
+  verification, listening services or activity. Legacy receipts remain explicitly unknown.
+- Environment classification separately reports ownership-proven creation, recorded
+  format/provider compatibility, and age-based review due status. Missing verification
+  does not mean a database was never created; differing writer versions do not imply
+  incompatible data. Configured sandbox volumes remain persistent after workload stop.
+- Opt-in, bounded graph sampling and measured distribution goals, with immutable
+  post-sanitization fidelity evidence and required-goal refusal before activation.
+- Lightweight Supabase service profiles and explicit required-service checks.
+- Opt-in foreground sandbox idle shutdown using an explicit application-owned activity
+  contract. Unknown or busy activity preserves workloads; no background daemon is added.
+- A disposable PostgreSQL regression demo showing an empty-database migration pass,
+  populated-data refusal, and verified recovery with a reviewed backfill.
+
+### Fixed
+
+- Partial startup and interrupted work clean up only workloads proved owned by the
+  operation, preserving existing running environments, data and shared engines.
+- Opted-in owned-engine shutdown checks for newly appeared workloads immediately before
+  stopping and preserves a replacement ownership receipt from a later operation.
+- Application startup refuses occupied local ports without replacing another process.
+- Application and profile ports are checked across the complete configured topology;
+  configuration proposals can explicitly bind a dependent edit to its parent graph.
+- Application teardown retires its owned process group even after the launcher exits.
+- Supabase startup diagnostics preserve safe service/health categories while withholding
+  logs, credentials, URLs and private paths. Unknown causes stay unknown.
+- Public JSON retains strictly false privacy attestations without exposing credentials;
+  normalized shape policies can be safely validated repeatedly.
+- Failed migrations retain their baseline/candidate phase instead of inferring it from
+  earlier progress; summaries omit Node source excerpts and provider SQL output.
+- Release preparation, publication and tag repair now refuse missing or ambiguous live
+  repository/environment controls; prereleases preserve a stable `latest` version even
+  when that version has build metadata.
+- Read-only release CI drift-checks an owner-observed settings record when GitHub hides
+  bypass metadata. Publication still requires an actual owner deployment review bound
+  to the exact run, attempt, source, artifact and settings-record checksums.
+
+These changes belong to rc.5, not the existing rc.4 artifact. Scheduled review is
+not unattended cleanup, and container age is not proof of user inactivity.
+
+## [0.1.0-rc.4] - 2026-10-11
+
+### Added
+
+- `discover --json` exposes a versioned, read-only Project Profile for editor clients,
+  separating proven facts, evidence-backed suggestions, and decisions that remain with
+  the user.
+- Project discovery reports bounded application, package-manager, migration, target,
+  runtime, baseline-retention, configuration, and local-address metadata without reading
+  environment files, contacting databases, starting containers, or executing project code.
+- Public TypeScript contracts now cover discovery results, retained baseline generations,
+  application readiness, cleanup policy, and structured PostgreSQL and Supabase runtime
+  state consumed by the Rehearsal VS Code extension.
+
+### Changed
+
+- Plans and status results expose the additional bounded metadata required for a
+  project-aware editor experience while retaining core ownership of all safety checks and
+  mutating operations.
+- Documentation now includes the supported VS Code integration boundary, privacy model,
+  compatibility floor, and safe automatic-refresh behavior.
+
+## [0.1.0-rc.3] - 2026-10-10
+
+### Added
+
+- `status --json` now exposes bounded, target-scoped runtime state without requiring
+  editor clients to parse human-formatted process output.
+- `activity --json` reports idle, busy, stale, invalid, and unavailable project-operation
+  state without exposing lock tokens, process arguments, credentials, or private paths.
+- Supported mutating operations now have an explicit cancellation contract: owned child
+  groups receive one bounded shutdown request, rollback and lock cleanup complete before
+  exit `130`, and unrelated processes and Docker resources remain untouched.
+- Root configuration can now choose `stop-after-run` for bounded automated checks and
+  `stop-on-application-exit` for bounded hands-on sessions. Both modes stop only the
+  configured Rehearsal targets while preserving database and Storage volumes, applied
+  migrations, and sandbox edits for the next `start` or `open`.
+- Plans, JSON results, terminal receipts, generated configuration comments, and the
+  lifecycle guide now report the selected persistence mode and resulting runtime state.
+
+### Changed
+
+- Transient application and helper processes are cleaned up before an opted-in runtime
+  stop after success, proof failure, readiness timeout, or supported interruption. The
+  compatibility default remains `keep-until-stop` for both `run` and `open`.
+
+### Fixed
+
+- Read-only runtime inspection now works when a VS Code extension launches the CLI
+  through Electron's executable in Node mode. That mode is preserved only for
+  Rehearsal's nested runtime manager and is not exposed to project-owned commands.
 
 ## [0.1.0-rc.2] - 2026-10-09
 
@@ -575,7 +1131,28 @@ a Changelog, and versions will follow Semantic Versioning after the package exis
   publication uses short-lived trusted OIDC, and every release tag must already exist on
   protected `main`.
 
-[Unreleased]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.2...HEAD
+[Unreleased]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.3.0...v2.3.1
+[2.3.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.2.1...v2.3.0
+[2.2.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.2.0...v2.2.1
+[2.2.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.0.1...v2.1.0
+[2.0.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.3.0...v2.0.0
+[1.3.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.0.2...v1.1.0
+[1.0.2]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.10...v1.0.0
+[0.1.0-rc.10]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.9...v0.1.0-rc.10
+[0.1.0-rc.9]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.8...v0.1.0-rc.9
+[0.1.0-rc.8]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.7...v0.1.0-rc.8
+[0.1.0-rc.7]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.6...v0.1.0-rc.7
+[0.1.0-rc.6]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.5...v0.1.0-rc.6
+[0.1.0-rc.5]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.4...v0.1.0-rc.5
+[0.1.0-rc.4]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.3...v0.1.0-rc.4
+[0.1.0-rc.3]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-beta.18...v0.1.0-rc.1
 [0.1.0-beta.18]: https://github.com/Ddupasquier/rehearsal-db/compare/v0.1.0-beta.17...v0.1.0-beta.18

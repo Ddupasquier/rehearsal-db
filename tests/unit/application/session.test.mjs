@@ -12,6 +12,11 @@ import {
   summarizeProjectCommandFailure,
 } from "../../../dist/src/application/session.mjs";
 import { runApplicationSessionTask } from "../../../dist/src/application/interactive_task.mjs";
+import { runWithOperationCancellation } from "../../../dist/src/shared/cancellation.mjs";
+import {
+  applicationArgumentCases,
+  invalidApplicationCommandCases,
+} from "../../helpers/application_command_cases.mjs";
 
 const roots = [];
 const servers = [];
@@ -22,6 +27,48 @@ const availablePort = async () => {
   const port = server.address().port;
   await new Promise((resolve) => server.close(resolve));
   return port;
+};
+
+const applicationCommandFixture = async () => {
+  const root = await mkdtemp(join(tmpdir(), "rehearsal-command-session-"));
+  roots.push(root);
+  const environmentPath = join(root, "runtime.env");
+  await writeFile(environmentPath, "", { mode: 0o600 });
+  const spawnImplementation = vi.fn(() => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.exitCode = null;
+    child.signalCode = null;
+    queueMicrotask(() => child.emit("spawn"));
+    return child;
+  });
+  return {
+    cwd: root,
+    files: { primary: environmentPath },
+    mappings: {},
+    readiness: { url: "http://127.0.0.1:5275" },
+    spawnImplementation,
+    fetchImplementation: async () => ({ status: 200 }),
+    signalTarget: new EventEmitter(),
+    input: null,
+    portPreflight: vi.fn(async () => undefined),
+  };
+};
+
+const withDiagnosticChunks = async (chunks, check) => {
+  const fixture = await applicationCommandFixture();
+  const session = await startApplicationSession({
+    ...fixture,
+    command: "fixture-program",
+  });
+  const child = fixture.spawnImplementation.mock.results[0].value;
+  try {
+    for (const [stream, chunk] of chunks) child[stream].emit("data", chunk);
+    await check(session, child);
+  } finally {
+    await session.stop();
+  }
 };
 
 afterEach(async () => {
@@ -36,6 +83,219 @@ afterEach(async () => {
 });
 
 describe("package-owned application sessions", () => {
+  describe.each(["stdout", "stderr"])("%s diagnostic byte counts", (stream) => {
+    it.each(["é", "€", "🌱"])(
+      "counts split UTF-8 %s as its original bytes",
+      async (text) => {
+        const bytes = Buffer.from(text);
+        await withDiagnosticChunks(
+          [...bytes].map((byte) => [stream, Buffer.from([byte])]),
+          (session) => {
+            expect(session.diagnostics()).toEqual({
+              stdoutBytes: stream === "stdout" ? bytes.length : 0,
+              stderrBytes: stream === "stderr" ? bytes.length : 0,
+            });
+          },
+        );
+      },
+    );
+
+    it.each([
+      { bytes: [0xc3] },
+      { bytes: [0xe2, 0x82] },
+      { bytes: [0xf0, 0x9f, 0x8c] },
+    ])(
+      "counts incomplete trailing bytes $bytes without decoding",
+      async ({ bytes }) => {
+        await withDiagnosticChunks(
+          bytes.map((byte) => [stream, Buffer.from([byte])]),
+          (session, child) => {
+            child[stream].emit("end");
+            expect(session.diagnostics()).toEqual({
+              stdoutBytes: stream === "stdout" ? bytes.length : 0,
+              stderrBytes: stream === "stderr" ? bytes.length : 0,
+            });
+          },
+        );
+      },
+    );
+
+    it("counts output beyond the former retained tail", async () => {
+      const bytes = Buffer.alloc(64 * 1024 + 17, 0x78);
+      await withDiagnosticChunks([[stream, bytes]], (session, child) => {
+        expect(session.diagnostics()[`${stream}Bytes`]).toBe(bytes.length);
+        child[stream].emit("data", Buffer.from("🌱"));
+        expect(session.diagnostics()[`${stream}Bytes`]).toBe(bytes.length + 4);
+      });
+    });
+  });
+
+  it("keeps raw byte counts independent for interleaved streams", async () => {
+    await withDiagnosticChunks(
+      [
+        ["stdout", Buffer.from([0xf0])],
+        ["stderr", Buffer.from([0xe2, 0x82])],
+        ["stdout", Buffer.from([0x9f, 0x8c])],
+        ["stderr", Buffer.from([0xac])],
+        ["stdout", Buffer.from([0xb1])],
+      ],
+      (session) => {
+        expect(session.diagnostics()).toEqual({
+          stdoutBytes: 4,
+          stderrBytes: 3,
+        });
+      },
+    );
+  });
+
+  it("saturates diagnostic byte counts at the safe integer boundary", async () => {
+    await withDiagnosticChunks([], (session, child) => {
+      const chunk = Buffer.from([0x78]);
+      // Synthetic byte sizes exercise the numeric bound without allocating petabytes.
+      const byteLength = vi
+        .spyOn(Buffer, "byteLength")
+        .mockReturnValue(Number.MAX_SAFE_INTEGER - 1);
+      let before;
+      try {
+        child.stdout.emit("data", chunk);
+        child.stderr.emit("data", chunk);
+        before = session.diagnostics();
+        byteLength.mockReturnValue(10);
+        child.stdout.emit("data", chunk);
+        child.stderr.emit("data", chunk);
+        byteLength.mockReturnValue(1);
+        child.stdout.emit("data", chunk);
+        child.stderr.emit("data", chunk);
+      } finally {
+        byteLength.mockRestore();
+      }
+      expect(before).toEqual({
+        stdoutBytes: Number.MAX_SAFE_INTEGER - 1,
+        stderrBytes: Number.MAX_SAFE_INTEGER - 1,
+      });
+      expect(session.diagnostics()).toEqual({
+        stdoutBytes: Number.MAX_SAFE_INTEGER,
+        stderrBytes: Number.MAX_SAFE_INTEGER,
+      });
+    });
+  });
+
+  it.each(applicationArgumentCases)(
+    "preserves $name in application startup without a shell",
+    async ({ source, args }) => {
+      const fixture = await applicationCommandFixture();
+      const session = await startApplicationSession({
+        ...fixture,
+        command: `fixture-program ${source}`,
+      });
+      try {
+        expect(fixture.spawnImplementation.mock.calls[0].slice(0, 2)).toEqual([
+          "fixture-program",
+          args,
+        ]);
+        expect(
+          fixture.spawnImplementation.mock.calls[0][2].shell ?? false,
+        ).toBe(false);
+      } finally {
+        await session.stop();
+      }
+    },
+  );
+
+  it.each(invalidApplicationCommandCases)(
+    "rejects $name before application startup",
+    async ({ source, error }) => {
+      const fixture = await applicationCommandFixture();
+      await expect(
+        startApplicationSession({ ...fixture, command: source }),
+      ).rejects.toThrow(
+        `Application command ${error === "empty" ? "is empty." : "contains an unmatched quote."}`,
+      );
+      expect(fixture.portPreflight).not.toHaveBeenCalled();
+      expect(fixture.spawnImplementation).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["SIGINT", "SIGTSTP"])(
+    "keeps ready %s as a handled close inside an outer Open cancellation boundary",
+    async (signal) => {
+      const signals = new EventEmitter();
+      const input = new EventEmitter();
+      input.isTTY = false;
+      const session = {
+        ready: { url: "http://127.0.0.1:5175", status: 200 },
+        wait: () => new Promise(() => undefined),
+        stop: vi.fn(async () => undefined),
+        diagnostics: () => ({ stdoutBytes: 0, stderrBytes: 0 }),
+      };
+      await expect(
+        runWithOperationCancellation({
+          signalTarget: signals,
+          input,
+          task: () =>
+            holdApplicationSession({
+              session,
+              signalTarget: signals,
+              input,
+              onReady: () => signals.emit(signal),
+            }),
+        }),
+      ).resolves.toMatchObject({ signal });
+      expect(session.stop).toHaveBeenCalledOnce();
+      expect(signals.eventNames()).toEqual([]);
+      expect(input.listenerCount("data")).toBe(0);
+    },
+  );
+
+  it.each([false, true])(
+    "retires an already-ready session on cancelled handoff; stop failure=%s",
+    async (stopFails) => {
+      const signals = new EventEmitter();
+      const input = new EventEmitter();
+      input.isTTY = false;
+      const cleanupError = new Error("owned handoff stop failed");
+      const onReady = vi.fn();
+      const session = {
+        ready: { url: "http://127.0.0.1:5175", status: 200 },
+        wait: () => new Promise(() => undefined),
+        stop: vi.fn(async () => {
+          if (stopFails) throw cleanupError;
+        }),
+        diagnostics: () => ({ stdoutBytes: 0, stderrBytes: 0 }),
+      };
+      const operation = runWithOperationCancellation({
+        signalTarget: signals,
+        input,
+        task: async () => {
+          signals.emit("SIGINT");
+          return holdApplicationSession({
+            session,
+            signalTarget: signals,
+            input,
+            onReady,
+          });
+        },
+      });
+      if (stopFails) {
+        await expect(operation).rejects.toBeInstanceOf(AggregateError);
+        await expect(operation).rejects.toMatchObject({
+          errors: [
+            expect.objectContaining({ code: "OPERATION_CANCELLED" }),
+            cleanupError,
+          ],
+        });
+      } else
+        await expect(operation).rejects.toMatchObject({
+          category: "operation_cancelled",
+          code: "OPERATION_CANCELLED",
+          exitCode: 130,
+        });
+      expect(onReady).not.toHaveBeenCalled();
+      expect(session.stop).toHaveBeenCalledOnce();
+      expect(signals.eventNames()).toEqual([]);
+    },
+  );
+
   it("reports exit status and byte counts without echoing project output", () => {
     const summary = summarizeProjectCommandFailure({
       status: 7,
@@ -157,6 +417,124 @@ server.listen(Number(process.env.PORT), "127.0.0.1");
 
     finishStop();
     await expect(held).resolves.toMatchObject({ signal: "SIGINT" });
+    expect(signals.listenerCount("SIGINT")).toBe(0);
+  });
+
+  it.each(["hold", "identity"])(
+    "restores terminal input after %s readiness or shutdown errors",
+    async (mode) => {
+      for (const failure of ["ready", "stop"]) {
+        const signals = new EventEmitter();
+        const input = new EventEmitter();
+        input.isTTY = true;
+        input.isRaw = false;
+        input.readableFlowing = false;
+        input.setRawMode = vi.fn((enabled) => {
+          input.isRaw = enabled;
+        });
+        input.resume = vi.fn(() => {
+          input.readableFlowing = true;
+        });
+        input.pause = vi.fn(() => {
+          input.readableFlowing = false;
+        });
+        const session = {
+          ready: { url: "http://127.0.0.1:5175", status: 200 },
+          wait: () => new Promise(() => undefined),
+          stop: vi.fn(async () => {
+            expect(input.isRaw).toBe(true);
+            if (failure === "stop") throw new Error("owned stop failed");
+          }),
+          diagnostics: () => ({ stdoutBytes: 0, stderrBytes: 0 }),
+        };
+        const options = {
+          session,
+          input,
+          signalTarget: signals,
+          onReady: () => {
+            if (failure === "ready")
+              throw new Error("readiness rendering failed");
+            input.emit("data", Buffer.from([0x1a]));
+          },
+        };
+        const result =
+          mode === "hold"
+            ? holdApplicationSession(options)
+            : runApplicationSessionTask({
+                ...options,
+                task: () => new Promise(() => undefined),
+              });
+        await expect(result).rejects.toThrow(
+          failure === "ready"
+            ? "readiness rendering failed"
+            : "owned stop failed",
+        );
+        expect(input.isRaw).toBe(false);
+        expect(input.readableFlowing).toBe(false);
+        expect(input.listenerCount("data")).toBe(0);
+        expect(signals.eventNames()).toEqual([]);
+      }
+    },
+  );
+
+  it("reports idle shutdown distinctly and aborts its monitor before stopping the owned child", async () => {
+    const signals = new EventEmitter();
+    let monitorSignal;
+    const session = {
+      ready: { url: "http://127.0.0.1:5175/health", status: 200 },
+      wait: () => new Promise(() => undefined),
+      stop: vi.fn(async () => expect(monitorSignal.aborted).toBe(true)),
+      diagnostics: () => ({ stdoutBytes: 0, stderrBytes: 0 }),
+    };
+    const result = await holdApplicationSession({
+      session,
+      signalTarget: signals,
+      input: null,
+      activity: { url: "http://127.0.0.1:5175/activity" },
+      idleTimeoutSeconds: 30,
+      idleMonitorImplementation: async ({ signal }) => {
+        monitorSignal = signal;
+        return { reason: "idle-timeout" };
+      },
+    });
+    expect(result).toMatchObject({ reason: "idle-timeout", signal: null });
+    expect(session.stop).toHaveBeenCalledOnce();
+    expect(signals.listenerCount("SIGINT")).toBe(0);
+  });
+
+  it("aborts activity requests on interruption and leaves no monitor after the session ends", async () => {
+    const signals = new EventEmitter();
+    let monitorSignal;
+    const session = {
+      ready: { url: "http://127.0.0.1:5175/health", status: 200 },
+      wait: () => new Promise(() => undefined),
+      stop: vi.fn(async () => undefined),
+      diagnostics: () => ({ stdoutBytes: 0, stderrBytes: 0 }),
+    };
+    const pending = holdApplicationSession({
+      session,
+      signalTarget: signals,
+      input: null,
+      activity: { url: "http://127.0.0.1:5175/activity" },
+      idleTimeoutSeconds: 30,
+      idleMonitorImplementation: ({ signal }) => {
+        monitorSignal = signal;
+        return new Promise((_resolve, reject) =>
+          signal.addEventListener(
+            "abort",
+            () => reject(new Error("monitor closed")),
+            { once: true },
+          ),
+        );
+      },
+    });
+    signals.emit("SIGINT");
+    await expect(pending).resolves.toMatchObject({
+      reason: "interrupted",
+      signal: "SIGINT",
+    });
+    expect(monitorSignal.aborted).toBe(true);
+    expect(session.stop).toHaveBeenCalledOnce();
     expect(signals.listenerCount("SIGINT")).toBe(0);
   });
 
@@ -426,6 +804,7 @@ setInterval(() => {}, 1000);
       join(root, "wait.mjs"),
       `import { writeFileSync } from "node:fs";
 process.on("SIGTERM", () => { writeFileSync("interrupted.txt", "yes"); process.exit(0); });
+writeFileSync("signal-handler-ready.txt", "ready");
 setInterval(() => {}, 1000);
 `,
     );
@@ -442,10 +821,25 @@ setInterval(() => {}, 1000);
       },
       signalTarget: signals,
     });
-    setTimeout(() => signals.emit("SIGINT"), 100);
-    await expect(starting).rejects.toThrow(
-      "Application startup was interrupted by SIGINT",
-    );
+    const interrupted = expect(starting).rejects.toMatchObject({
+      category: "operation_cancelled",
+      code: "OPERATION_CANCELLED",
+      exitCode: 130,
+      context: { signal: "SIGINT" },
+    });
+    try {
+      await vi.waitFor(
+        async () => {
+          expect(
+            await readFile(join(root, "signal-handler-ready.txt"), "utf8"),
+          ).toBe("ready");
+        },
+        { timeout: 2000, interval: 20 },
+      );
+    } finally {
+      signals.emit("SIGINT");
+    }
+    await interrupted;
     expect(await readFile(join(root, "interrupted.txt"), "utf8")).toBe("yes");
     expect(signals.listenerCount("SIGINT")).toBe(0);
   });

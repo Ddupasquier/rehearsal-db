@@ -1,3 +1,10 @@
+import {
+  verifyPrisma8BaselineHistory,
+  writePrisma8BaselineFiles,
+  type Prisma8BaselineHistory,
+} from "./producers/prisma8_baseline_contract.mjs";
+import { readPrisma8CompiledFiles } from "../runtime/migrations/native/prisma8/prisma8_inventory.mjs";
+import { verifyDrizzleBaselineHistory } from "../runtime/migrations/native/drizzle/drizzle_baseline_contract.mjs";
 /**
  * Purpose: Write, verify, and atomically activate immutable sanitized Rehearsal
  * baseline generations. Do not run directly; this module is reusable script
@@ -19,11 +26,32 @@ import {
 } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   createMigrationReplayReceipt,
   type MigrationLedgerEntry,
   type MigrationSourceEntry,
-} from "../runtime/migration_history.mjs";
+} from "../runtime/migrations/migration_history.mjs";
+import { verifyBaselineShapeEvidence } from "../source/shaping/shape_evidence.mjs";
+import type { BaselineShapeEvidence } from "../source/shaping/shape_contract.mjs";
+import { readBoundedShapeJson } from "../source/shaping/shape_json.mjs";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
+import { readPrismaMigrationInventory } from "../runtime/migrations/native/prisma/prisma_history.mjs";
+import {
+  parseNativeMigrationBinding,
+  type NativeMigrationBinding,
+} from "../runtime/migrations/native/native_migration_contract.mjs";
+
+import type { MigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
+import {
+  readDrizzleMigrationInventory,
+  type DrizzleMigrationEntry,
+  type DrizzleLedgerEntry,
+} from "../runtime/migrations/native/drizzle/drizzle_history.mjs";
+import {
+  parseDrizzleMigrationIdentity,
+  sameMigrationCutoff,
+} from "../runtime/migrations/migration_identity.mjs";
 
 type ByteChunk = string | Uint8Array;
 type ByteStream = Iterable<ByteChunk> | AsyncIterable<ByteChunk>;
@@ -50,10 +78,22 @@ export interface BaselineStorageAsset {
 }
 
 export interface BaselineMetadata extends Record<string, unknown> {
-  readonly migrationCutoff: string;
+  readonly nativeMigrations?: NativeMigrationBinding;
+  readonly migrationCutoff: MigrationCutoff;
   readonly migrationHistorySha256: string;
   readonly sanitizationPolicySha256: string;
   readonly sourceMigrationHistory?: readonly MigrationLedgerEntry[];
+  readonly prisma8History?: Prisma8BaselineHistory;
+  readonly drizzleHistory?: Readonly<{
+    schemaVersion: 1;
+    entries: readonly DrizzleMigrationEntry[];
+    sourceLedger: readonly DrizzleLedgerEntry[];
+    journal: Readonly<{
+      path: "meta/_journal.json";
+      sha256: string;
+      bytes: number;
+    }>;
+  }>;
 }
 
 interface ContentReceipt {
@@ -68,7 +108,7 @@ interface StorageAssetReceipt extends ContentReceipt {
 }
 
 export interface BaselineManifest extends BaselineMetadata {
-  readonly formatVersion: 1 | 2;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 7;
   readonly generationId: string;
   readonly rowCount: number;
   readonly tableCounts: Readonly<Record<string, number>>;
@@ -91,6 +131,19 @@ export interface ActiveBaselinePaths {
 export interface BaselinePrunePlan {
   readonly retained: string[];
   readonly removed: string[];
+}
+
+export interface BaselineGenerationSummary {
+  readonly nativeMigrations?: NativeMigrationBinding;
+  readonly generationId: string;
+  readonly createdAt: string | null;
+  readonly active: boolean;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 7;
+  readonly rowCount: number;
+  readonly tableCount: number;
+  readonly migrationCount: number;
+  readonly migrationCutoff: MigrationCutoff;
+  readonly storageAssetCount: number;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -146,6 +199,15 @@ const assertGenerationId = (value: unknown): string => {
     );
   }
   return value;
+};
+
+const generationCreatedAt = (generationId: string): string | null => {
+  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-/u.exec(
+    generationId,
+  );
+  return match
+    ? `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`
+    : null;
 };
 
 const assertArtifactRoot = (artifactRoot: string): string => {
@@ -252,6 +314,10 @@ export const createAndActivateBaseline = async ({
   assets = [],
   schemaSql = null,
   activate = true,
+  shapeEvidence,
+  migrationLock,
+  migrationJournal,
+  prisma8Files,
 }: {
   artifactRoot: string;
   generationId?: string;
@@ -267,7 +333,90 @@ export const createAndActivateBaseline = async ({
   assets?: Iterable<BaselineStorageAsset> | AsyncIterable<BaselineStorageAsset>;
   schemaSql?: string | null;
   activate?: boolean;
+  shapeEvidence?: BaselineShapeEvidence;
+  migrationLock?: Uint8Array;
+  migrationJournal?: Uint8Array;
+  prisma8Files?: ReadonlyMap<string, Buffer>;
 }): Promise<BaselineManifest> => {
+  let preparedPrisma8Files: ReadonlyMap<string, Buffer> | undefined;
+  if (metadata.nativeMigrations?.kind === "prisma8") {
+    metadata = structuredClone(metadata);
+    if (
+      !prisma8Files ||
+      migrationLock !== undefined ||
+      migrationJournal !== undefined ||
+      schemaSql !== null
+    )
+      throw new Error(
+        "Prisma 8 baseline requires its reviewed compiled bundle and no legacy schema, lock or journal.",
+      );
+    const migrations = Object.fromEntries(
+      (metadata.prisma8History?.entries ?? []).map((e) => [
+        e.filename,
+        { sha256: e.fileSha256 },
+      ]),
+    );
+    preparedPrisma8Files = verifyPrisma8BaselineHistory({
+      binding: metadata.nativeMigrations,
+      history: metadata.prisma8History,
+      cutoff: metadata.migrationCutoff,
+      migrations,
+      files: prisma8Files,
+      historySha256: metadata.migrationHistorySha256,
+    }).files;
+  } else if (prisma8Files !== undefined)
+    throw new Error(
+      "Prisma 8 compiled files require an explicit Prisma 8 binding.",
+    );
+  let preparedDrizzleFiles: readonly BaselineMigrationFile[] | undefined;
+  if (metadata.nativeMigrations?.kind === "drizzle") {
+    const binding = parseNativeMigrationBinding(metadata.nativeMigrations);
+    if (migrationLock !== undefined || !migrationJournal)
+      throw new Error(
+        "Drizzle baseline requires its exact raw journal and no Prisma lock.",
+      );
+    const files =
+      typeof migrationFiles === "function"
+        ? await migrationFiles()
+        : await migrationFiles;
+    if (!Array.isArray(files) || files.length < 1 || files.length > 10000)
+      throw new Error("Drizzle baseline migration bundle is invalid.");
+    let migrationBytes = migrationJournal.byteLength;
+    const receipts: Record<string, { sha256: string }> = {};
+    for (const file of files) {
+      if (
+        !file ||
+        typeof file.filename !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u.test(file.filename) ||
+        typeof file.content !== "string" ||
+        Object.hasOwn(receipts, file.filename)
+      )
+        throw new Error("Drizzle baseline migration bundle is invalid.");
+      const fileBytes = Buffer.byteLength(file.content);
+      migrationBytes += fileBytes;
+      if (fileBytes > 8 * 1024 * 1024 || migrationBytes > 64 * 1024 * 1024)
+        throw new Error("Drizzle baseline migration byte boundary exceeded.");
+      const sha256 = createHash("sha256").update(file.content).digest("hex");
+      if (file.fileSha256 !== sha256)
+        throw new Error("Drizzle baseline SQL checksum is invalid.");
+      receipts[file.filename] = { sha256 };
+    }
+    verifyDrizzleBaselineHistory({
+      binding,
+      history: metadata.drizzleHistory,
+      historySha256: metadata.migrationHistorySha256,
+      cutoff: metadata.migrationCutoff,
+      migrations: receipts,
+      journal: migrationJournal,
+    });
+    preparedDrizzleFiles = files;
+  } else if (
+    metadata.nativeMigrations?.kind !== "prisma8" &&
+    typeof metadata.migrationCutoff !== "string"
+  )
+    throw new Error(
+      "Legacy and Prisma baseline cutoffs must retain timestamp identities.",
+    );
   const root = assertArtifactRoot(artifactRoot);
   assertGenerationId(generationId);
   if (
@@ -281,7 +430,7 @@ export const createAndActivateBaseline = async ({
   }
   const expectedTableSet = new Set(expectedTables);
   await verifyNoSymlink(root, "The Rehearsal artifact root");
-  await mkdir(root, { recursive: true, mode: 0o700 });
+  ensureArtifactDirectory(root);
   const generationsRoot = assertInsideRoot(
     root,
     join(root, generationsDirectoryName),
@@ -342,12 +491,20 @@ export const createAndActivateBaseline = async ({
     }
 
     const resolvedMigrationFiles =
-      typeof migrationFiles === "function"
+      preparedDrizzleFiles ??
+      (typeof migrationFiles === "function"
         ? await migrationFiles()
-        : await migrationFiles;
+        : await migrationFiles);
     if (!Array.isArray(resolvedMigrationFiles)) {
       throw new Error("Rehearsal migration source must be an array.");
     }
+    if (
+      metadata.nativeMigrations?.kind === "prisma8" &&
+      resolvedMigrationFiles.length !== 0
+    )
+      throw new Error(
+        "Prisma 8 baseline accepts compiled files only, without a legacy SQL bundle.",
+      );
     if (!/^[a-f0-9]{64}$/u.test(metadata.migrationHistorySha256 ?? "")) {
       throw new Error(
         "A Rehearsal baseline requires a migration-history SHA-256.",
@@ -366,11 +523,65 @@ export const createAndActivateBaseline = async ({
     }
     const migrationDirectory = join(buildDirectory, "migrations");
     await mkdir(migrationDirectory, { mode: 0o700 });
+    const nativeBinding =
+      metadata.nativeMigrations === undefined
+        ? null
+        : parseNativeMigrationBinding(metadata.nativeMigrations);
+    if (nativeBinding?.kind === "prisma") {
+      if (
+        !migrationLock ||
+        createHash("sha256").update(migrationLock).digest("hex") !==
+          nativeBinding.lockSha256
+      )
+        throw new Error(
+          "Native baseline requires its exact reviewed migration lock.",
+        );
+      await writeImmutableFile(
+        join(migrationDirectory, "migration_lock.toml"),
+        migrationLock,
+      );
+    } else if (nativeBinding?.kind === "drizzle") {
+      if (
+        migrationLock !== undefined ||
+        !migrationJournal ||
+        createHash("sha256").update(migrationJournal).digest("hex") !==
+          nativeBinding.journalSha256
+      )
+        throw new Error(
+          "Drizzle baseline requires its exact reviewed raw journal.",
+        );
+      await mkdir(join(migrationDirectory, "meta"), { mode: 0o700 });
+      await writeImmutableFile(
+        join(migrationDirectory, "meta", "_journal.json"),
+        migrationJournal,
+      );
+      await chmod(join(migrationDirectory, "meta"), 0o500);
+    } else if (migrationLock !== undefined || migrationJournal !== undefined)
+      throw new Error(
+        "Migration lock requires a native-tool baseline binding.",
+      );
     const migrationManifest: Record<string, { sha256: string }> = {};
-    for (const migration of resolvedMigrationFiles) {
+    if (nativeBinding?.kind === "prisma8") {
+      for (const entry of metadata.prisma8History!.entries)
+        migrationManifest[entry.filename] = { sha256: entry.fileSha256 };
+      await writePrisma8BaselineFiles(
+        migrationDirectory,
+        preparedPrisma8Files!,
+        writeImmutableFile,
+      );
+    }
+    for (const migration of nativeBinding?.kind === "prisma8"
+      ? []
+      : resolvedMigrationFiles) {
       if (
         !migration ||
-        !migrationNamePattern.test(migration.filename) ||
+        !(
+          nativeBinding?.kind === "prisma"
+            ? /^\d{14}_[A-Za-z0-9][A-Za-z0-9_-]{0,190}\/migration\.sql$/u
+            : nativeBinding?.kind === "drizzle"
+              ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u
+              : migrationNamePattern
+        ).test(migration.filename) ||
         typeof migration.content !== "string" ||
         Object.hasOwn(migrationManifest, migration.filename)
       ) {
@@ -384,11 +595,56 @@ export const createAndActivateBaseline = async ({
           `Rehearsal migration source checksum mismatch for ${migration.filename}.`,
         );
       }
+      if (nativeBinding?.kind === "prisma")
+        await mkdir(dirname(join(migrationDirectory, migration.filename)), {
+          mode: 0o700,
+        });
       await writeImmutableFile(
         join(migrationDirectory, migration.filename),
         migration.content,
       );
       migrationManifest[migration.filename] = { sha256: contentHash };
+      if (nativeBinding?.kind === "prisma")
+        await chmod(
+          dirname(join(migrationDirectory, migration.filename)),
+          0o500,
+        );
+    }
+    if (nativeBinding?.kind === "prisma") {
+      const inventory = await readPrismaMigrationInventory(
+        pathToFileURL(`${migrationDirectory}/`),
+      );
+      if (
+        inventory.binding.lockSha256 !== nativeBinding.lockSha256 ||
+        inventory.entries.length !== Object.keys(migrationManifest).length ||
+        inventory.entries.some(
+          (entry) =>
+            migrationManifest[entry.filename]?.sha256 !== entry.fileSha256,
+        )
+      )
+        throw new Error(
+          "Native baseline files do not match the exact manifest.",
+        );
+    }
+    if (nativeBinding?.kind === "drizzle") {
+      const inventory = await readDrizzleMigrationInventory(
+        pathToFileURL(`${migrationDirectory}/`),
+      );
+      verifyDrizzleBaselineHistory({
+        binding: nativeBinding,
+        history: metadata.drizzleHistory,
+        historySha256: metadata.migrationHistorySha256,
+        cutoff: metadata.migrationCutoff,
+        migrations: migrationManifest,
+        journal: migrationJournal!,
+      });
+      if (
+        JSON.stringify(metadata.drizzleHistory?.entries) !==
+        JSON.stringify(inventory.entries)
+      )
+        throw new Error(
+          "Drizzle native inventory differs from baseline history.",
+        );
     }
     await chmod(migrationDirectory, 0o500);
 
@@ -448,18 +704,49 @@ export const createAndActivateBaseline = async ({
       };
     }
 
+    const dataSha256 = dataHash.digest("hex");
+    let shapeReceipt: ContentReceipt | undefined;
+    if (shapeEvidence) {
+      verifyBaselineShapeEvidence(shapeEvidence, {
+        generationId,
+        baselineDataSha256: dataSha256,
+        privacyPolicySha256: metadata.sanitizationPolicySha256,
+        ...(typeof metadata.sourceSchemaSha256 === "string"
+          ? { sourceSchemaSha256: metadata.sourceSchemaSha256 }
+          : {}),
+      });
+      const content = canonicalJson(shapeEvidence);
+      shapeReceipt = {
+        sha256: createHash("sha256").update(content).digest("hex"),
+        bytes: Buffer.byteLength(content),
+      };
+      await writeImmutableFile(
+        join(buildDirectory, "shape-evidence.json"),
+        content,
+      );
+    }
     const manifest: BaselineManifest = {
       ...metadata,
-      formatVersion: schemaReceipt ? 2 : 1,
+      formatVersion:
+        nativeBinding?.kind === "prisma8"
+          ? 7
+          : nativeBinding?.kind === "drizzle"
+            ? 4
+            : nativeBinding
+              ? 3
+              : schemaReceipt
+                ? 2
+                : 1,
       generationId,
       rowCount,
       tableCounts: Object.fromEntries([...tableCounts].sort()),
       files: {
         "sanitized-data.ndjson": {
-          sha256: dataHash.digest("hex"),
+          sha256: dataSha256,
           rows: rowCount,
         },
         ...(schemaReceipt ? { "production-schema.sql": schemaReceipt } : {}),
+        ...(shapeReceipt ? { "shape-evidence.json": shapeReceipt } : {}),
       },
       storageAssets: assetManifest,
       migrations: migrationManifest,
@@ -596,6 +883,87 @@ export const resolveActiveBaselinePaths = async ({
   };
 };
 
+export const inspectBaselineGenerations = async ({
+  artifactRoot,
+}: {
+  artifactRoot: string;
+}): Promise<readonly BaselineGenerationSummary[]> => {
+  const root = assertArtifactRoot(artifactRoot);
+  const active = basename(
+    (await resolveActiveBaselinePaths({ artifactRoot: root }))
+      .generationDirectory,
+  );
+  const generationsRoot = join(root, generationsDirectoryName);
+  await verifyNoSymlink(generationsRoot, "The Rehearsal generations directory");
+  const entries = await readdir(generationsRoot, { withFileTypes: true });
+  if (entries.length > 1_000) {
+    throw new Error("The Rehearsal baseline generation limit was exceeded.");
+  }
+  const summaries: BaselineGenerationSummary[] = [];
+  for (const entry of entries.sort((left, right) =>
+    right.name.localeCompare(left.name),
+  )) {
+    if (!entry.isDirectory() || !generationPattern.test(entry.name)) continue;
+    const generationDirectory = assertInsideRoot(
+      root,
+      join(generationsRoot, entry.name),
+    );
+    await verifyNoSymlink(
+      generationDirectory,
+      "A Rehearsal baseline generation",
+    );
+    const manifest = parseManifest(
+      await readFile(
+        join(generationDirectory, "baseline-manifest.json"),
+        "utf8",
+      ),
+    );
+    if (
+      manifest.generationId !== entry.name ||
+      ![1, 2, 3, 4, 7].includes(manifest.formatVersion) ||
+      [3, 4, 7].includes(manifest.formatVersion) !==
+        (manifest.nativeMigrations !== undefined) ||
+      (manifest.formatVersion === 4) !==
+        (manifest.nativeMigrations?.kind === "drizzle") ||
+      (manifest.formatVersion === 7) !==
+        (manifest.nativeMigrations?.kind === "prisma8") ||
+      !Number.isSafeInteger(manifest.rowCount) ||
+      manifest.rowCount < 0 ||
+      !isObject(manifest.tableCounts) ||
+      !isObject(manifest.migrations) ||
+      !isObject(manifest.storageAssets) ||
+      (typeof manifest.migrationCutoff !== "string" &&
+        ![4, 7].includes(manifest.formatVersion))
+    ) {
+      throw new Error(
+        `Rehearsal baseline generation ${entry.name} has an invalid manifest.`,
+      );
+    }
+    summaries.push({
+      generationId: entry.name,
+      createdAt: generationCreatedAt(entry.name),
+      active: entry.name === active,
+      formatVersion: manifest.formatVersion,
+      ...(manifest.nativeMigrations !== undefined
+        ? {
+            nativeMigrations: parseNativeMigrationBinding(
+              manifest.nativeMigrations,
+            ),
+          }
+        : {}),
+      rowCount: manifest.rowCount,
+      tableCount: Object.keys(manifest.tableCounts).length,
+      migrationCount: Object.keys(manifest.migrations).length,
+      migrationCutoff: manifest.migrationCutoff,
+      storageAssetCount: Object.keys(manifest.storageAssets).length,
+    });
+  }
+  if (!summaries.some(({ active: isActive }) => isActive)) {
+    throw new Error("The active Rehearsal baseline generation is unavailable.");
+  }
+  return Object.freeze(summaries.map((summary) => Object.freeze(summary)));
+};
+
 export const verifyActiveBaseline = async ({
   artifactRoot,
 }: {
@@ -604,6 +972,16 @@ export const verifyActiveBaseline = async ({
   const paths = await resolveActiveBaselinePaths({ artifactRoot });
   const { generationDirectory } = paths;
   const manifest = parseManifest(await readFile(paths.manifestPath, "utf8"));
+  if (
+    ![1, 2, 3, 4, 7].includes(manifest.formatVersion) ||
+    [3, 4, 7].includes(manifest.formatVersion) !==
+      (manifest.nativeMigrations !== undefined) ||
+    (manifest.formatVersion === 4) !==
+      (manifest.nativeMigrations?.kind === "drizzle") ||
+    (manifest.formatVersion === 7) !==
+      (manifest.nativeMigrations?.kind === "prisma8")
+  )
+    throw new Error("Unsupported or inconsistent Rehearsal baseline format.");
   assertGenerationId(manifest.generationId);
   if (basename(generationDirectory) !== manifest.generationId) {
     throw new Error(
@@ -614,6 +992,31 @@ export const verifyActiveBaseline = async ({
   const actualHash = createHash("sha256").update(data).digest("hex");
   if (actualHash !== manifest.files?.["sanitized-data.ndjson"]?.sha256) {
     throw new Error("The active Rehearsal baseline data checksum is invalid.");
+  }
+  if (manifest.files?.["shape-evidence.json"]) {
+    const { bytes: shapeBytes, value: shapeValue } = await readBoundedShapeJson(
+      join(generationDirectory, "shape-evidence.json"),
+      { root: paths.artifactRoot },
+    );
+    const receipt = manifest.files["shape-evidence.json"];
+    if (
+      !receipt ||
+      shapeBytes.length > 1024 * 1024 ||
+      shapeBytes.length !== receipt.bytes ||
+      createHash("sha256").update(shapeBytes).digest("hex") !== receipt.sha256
+    ) {
+      throw new Error(
+        "The active Rehearsal shape-evidence checksum is invalid.",
+      );
+    }
+    verifyBaselineShapeEvidence(shapeValue, {
+      generationId: manifest.generationId,
+      baselineDataSha256: actualHash,
+      privacyPolicySha256: manifest.sanitizationPolicySha256,
+      ...(typeof manifest.sourceSchemaSha256 === "string"
+        ? { sourceSchemaSha256: manifest.sourceSchemaSha256 }
+        : {}),
+    });
   }
   if (manifest.files?.["production-schema.sql"]) {
     const schema = await readFile(paths.schemaPath);
@@ -634,17 +1037,108 @@ export const verifyActiveBaseline = async ({
   }
   const migrationDirectory = paths.migrationsDirectory;
   const expectedMigrationNames = Object.keys(manifest.migrations ?? {}).sort();
-  const actualMigrationNames = (await readdir(migrationDirectory)).sort();
+  const nativeBinding =
+    manifest.nativeMigrations === undefined
+      ? null
+      : parseNativeMigrationBinding(manifest.nativeMigrations);
+  const nativeInventory =
+    nativeBinding?.kind === "prisma"
+      ? await readPrismaMigrationInventory(
+          pathToFileURL(`${migrationDirectory}/`),
+        )
+      : null;
+  if (
+    nativeBinding?.kind === "prisma" &&
+    nativeInventory?.binding.lockSha256 !== nativeBinding.lockSha256
+  )
+    throw new Error("Native baseline migration lock changed.");
+  let drizzleJournal: Buffer | undefined;
+  const drizzleInventory =
+    nativeBinding?.kind === "drizzle"
+      ? await readDrizzleMigrationInventory(
+          pathToFileURL(`${migrationDirectory}/`),
+          {
+            onBytes: (filename, bytes) => {
+              if (filename === "meta/_journal.json") drizzleJournal = bytes;
+            },
+          },
+        )
+      : null;
+  if (drizzleInventory) {
+    if (!drizzleJournal)
+      throw new Error("Drizzle baseline journal observation is missing.");
+    verifyDrizzleBaselineHistory({
+      binding: nativeBinding,
+      history: manifest.drizzleHistory,
+      historySha256: manifest.migrationHistorySha256,
+      cutoff: manifest.migrationCutoff,
+      migrations: manifest.migrations,
+      journal: drizzleJournal,
+    });
+    if (
+      JSON.stringify(manifest.drizzleHistory?.entries) !==
+      JSON.stringify(drizzleInventory.entries)
+    )
+      throw new Error("Drizzle baseline native inventory changed.");
+  }
+  const prisma8Inventory =
+    nativeBinding?.kind === "prisma8"
+      ? verifyPrisma8BaselineHistory({
+          binding: nativeBinding,
+          history: manifest.prisma8History,
+          cutoff: manifest.migrationCutoff,
+          migrations: manifest.migrations,
+          files: await readPrisma8CompiledFiles(
+            pathToFileURL(`${migrationDirectory}/`),
+          ),
+          historySha256: manifest.migrationHistorySha256,
+        })
+      : null;
+  const actualMigrationNames = prisma8Inventory
+    ? prisma8Inventory.entries.map((e) => e.filename).sort()
+    : drizzleInventory
+      ? drizzleInventory.entries.map((entry) => entry.filename).sort()
+      : nativeInventory
+        ? nativeInventory.entries.map((entry) => entry.filename).sort()
+        : (await readdir(migrationDirectory)).sort();
+  const nativeChecksums = prisma8Inventory
+    ? new Map(prisma8Inventory.entries.map((e) => [e.filename, e.fileSha256]))
+    : drizzleInventory
+      ? new Map(
+          drizzleInventory.entries.map((entry) => [entry.filename, entry.hash]),
+        )
+      : nativeInventory
+        ? new Map(
+            nativeInventory.entries.map((entry) => [
+              entry.filename,
+              entry.fileSha256,
+            ]),
+          )
+        : null;
   if (expectedMigrationNames.join("\0") !== actualMigrationNames.join("\0")) {
     throw new Error("The active Rehearsal migration bundle is not exact.");
   }
   for (const filename of expectedMigrationNames) {
-    if (!migrationNamePattern.test(filename)) {
+    if (
+      !(
+        nativeBinding?.kind === "prisma8"
+          ? /^app\/[A-Za-z0-9][A-Za-z0-9_-]{0,190}$/u
+          : nativeBinding?.kind === "prisma"
+            ? /^\d{14}_[A-Za-z0-9][A-Za-z0-9_-]{0,190}\/migration\.sql$/u
+            : nativeBinding?.kind === "drizzle"
+              ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u
+              : migrationNamePattern
+      ).test(filename)
+    ) {
       throw new Error("The active Rehearsal migration manifest is invalid.");
     }
-    const migrationHash = createHash("sha256")
-      .update(await readFile(join(migrationDirectory, filename)))
-      .digest("hex");
+    // Native inventory already hashed bounded, no-follow inputs through held
+    // file descriptors. A second ordinary read would discard that boundary.
+    const migrationHash = nativeChecksums
+      ? nativeChecksums.get(filename)
+      : createHash("sha256")
+          .update(await readFile(join(migrationDirectory, filename)))
+          .digest("hex");
     if (migrationHash !== manifest.migrations[filename]?.sha256) {
       throw new Error(
         `The active Rehearsal migration checksum is invalid for ${filename}.`,

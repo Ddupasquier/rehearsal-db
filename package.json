@@ -1,8 +1,8 @@
 {
   "name": "@rehearsal-db/core",
-  "version": "0.1.0-rc.2",
+  "version": "2.6.0",
   "private": false,
-  "description": "Catch PostgreSQL and Supabase migrations that pass on empty databases but fail on real data—before deploy.",
+  "description": "Rehearse PostgreSQL, Supabase and SQLite migrations locally, including Prisma 7.10.1, Prisma 8 RC and Drizzle.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ddupasquier/rehearsal-db.git"
@@ -22,6 +22,30 @@
   "bin": {
     "rehearsal": "dist/src/cli/rehearsal.mjs"
   },
+  "rehearsalContracts": {
+    "databaseCapabilities": 1,
+    "sqliteTarget": 1,
+    "projectDiscovery": 1,
+    "resourceInventory": 1,
+    "resourceManager": 1,
+    "workloadQueue": 1,
+    "migrationReview": 1,
+    "migrationInsights": 1,
+    "migrationImpact": 1,
+    "configurationReview": 1,
+    "baselineShape": 1,
+    "capacityAdmission": 1,
+    "restoreCopyCache": 1,
+    "baselineSizing": 1,
+    "managedPrototype": 1,
+    "containerRetirement": 1,
+    "containerEngineDiscovery": 1,
+    "containerEngineLifecycle": 1,
+    "nativeMigrations": 1,
+    "drizzleMigrations": 1,
+    "prisma8Migrations": 1,
+    "commandCapabilities": 1
+  },
   "exports": {
     ".": {
       "types": "./types/configuration.d.mts",
@@ -35,10 +59,14 @@
     "./privacy": "./dist/src/baseline/privacy_engine.mjs",
     "./schema": "./dist/src/baseline/schema_snapshot.mjs",
     "./service-environment": "./dist/src/runtime/service_environment.mjs",
-    "./source-access": "./dist/src/source/access.mjs"
+    "./source-access": "./dist/src/source/access.mjs",
+    "./shape": "./dist/src/source/shape.mjs",
+    "./managed-prototype": "./dist/src/runtime/managed_prototype.mjs",
+    "./resource-lifecycle": "./dist/src/runtime/container_retirement.mjs"
   },
   "files": [
     "dist",
+    "samples",
     "types",
     "docs/*.md",
     "README.md",
@@ -58,7 +86,8 @@
     "test": "npm run build && vitest run",
     "test:unit": "npm run build && vitest run tests/unit",
     "test:integration": "npm run build && vitest run tests/integration tests/contracts",
-    "test:docs": "npm run build && vitest run tests/contracts/documentationCommands.test.mjs",
+    "test:docs": "npm run build && vitest run tests/contracts/documentationCommands.test.mjs tests/contracts/documentationSite.test.mjs tests/contracts/typescriptDocumentation.test.mjs",
+    "docs:check": "npm run test:docs && npm run docs:build && prettier --check \"*.md\" \"docs/**/*.md\"",
     "test:fixture": "npm run build && node scripts/verification/run_scenario.mjs supabase",
     "test:fixture:postgresql": "npm run build && node scripts/verification/run_scenario.mjs postgresql",
     "test:fixture:dependent": "npm run build && node scripts/verification/run_scenario.mjs dependent-target",
@@ -66,9 +95,10 @@
     "test:fixture:typescript": "npm run build && node scripts/verification/run_scenario.mjs typescript",
     "test:fixture:standalone": "npm run build && node scripts/verification/run_scenario.mjs standalone",
     "test:fixture:privacy": "npm run build && node scripts/verification/run_scenario.mjs privacy",
-    "release:verify": "node scripts/verification/release_gate.mjs",
+    "test:fixture:resources": "npm run build && node scripts/verification/run_scenario.mjs resources",
+    "release:verify": "npm run build && node scripts/verification/release_gate.mjs",
     "check": "npm run check:syntax && npm run typecheck && npm run test && npm run docs:build && npm run format:check && npm run package:audit",
-    "check:syntax": "find scripts tests -type f -name '*.mjs' -exec node --check {} +",
+    "check:syntax": "node scripts/verification/check_syntax.mjs",
     "typecheck": "npm run build && tsc --project tsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -79,7 +109,10 @@
     "supabase",
     "migration",
     "testing",
-    "database"
+    "database",
+    "sqlite",
+    "prisma",
+    "prisma8"
   ],
   "license": "MIT",
   "dependencies": {
@@ -90,7 +123,7 @@
     "@fontsource-variable/dm-sans": "^5.3.0",
     "@fontsource-variable/fraunces": "^5.3.0",
     "@lydell/node-pty": "^1.2.0-beta.15",
-    "@types/node": "22.20.5",
+    "@types/node": "22.20.7",
     "@types/pg": "^8.23.1",
     "marked": "^18.0.14",
     "prettier": "^3.9.6",

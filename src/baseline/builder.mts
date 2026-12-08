@@ -1,3 +1,7 @@
+import { readPrisma8LedgerFile } from "./producers/prisma8_ledger.mjs";
+import { createPrisma8Baseline } from "./producers/prisma8_builder.mjs";
+import { describeMigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
+import { createDrizzleBaseline } from "./producers/drizzle_builder.mjs";
 /**
  * Build a synthetic baseline from explicit project-owned local files. This module does
  * not connect to a hosted source or decide which values are safe.
@@ -18,8 +22,9 @@ import {
   buildMigrationLedgerInventory,
   createMigrationReplayReceipt,
   readMigrationSourceBundle,
-} from "../runtime/migration_history.mjs";
+} from "../runtime/migrations/migration_history.mjs";
 import { validateRuntimeSanitizationPolicy } from "./sanitization_policy.mjs";
+import { createPrismaBaseline } from "./producers/prisma_builder.mjs";
 
 interface SyntheticBaselineOptions {
   readonly projectRoot?: string;
@@ -125,10 +130,15 @@ export const createSyntheticBaselineFromFiles = async ({
     ledgerPath,
     "Migration ledger path",
   );
-  const [policyBytes, ledgerBytes] = await Promise.all([
+  const [policyBytes, ledgerInput] = await Promise.all([
     readFile(loaded.paths.sanitizationPolicy),
-    readFile(ledger),
+    loaded.config.postgresql?.migrationTool?.kind === "prisma8"
+      ? readPrisma8LedgerFile(ledger, loaded.projectRoot)
+      : readFile(ledger),
   ]);
+  const parsedLedger = Buffer.isBuffer(ledgerInput)
+    ? JSON.parse(ledgerInput.toString("utf8"))
+    : ledgerInput;
   const assets = assetsPath
     ? await Promise.all(
         parseAssets(
@@ -171,8 +181,24 @@ export const createSyntheticBaselineFromFiles = async ({
   if (expectedTables.length === 0) {
     throw new Error("The sanitization policy includes no restorable tables.");
   }
+  if (loaded.config.postgresql?.migrationTool)
+    return (
+      loaded.config.postgresql.migrationTool.kind === "prisma8"
+        ? createPrisma8Baseline
+        : loaded.config.postgresql.migrationTool.kind === "drizzle"
+          ? createDrizzleBaseline
+          : createPrismaBaseline
+    )({
+      loaded,
+      records: readRecords(records),
+      ledger: parsedLedger,
+      policyBytes,
+      cutoff: policy.migrationCutoff,
+      expectedTables,
+      assets,
+    });
   const sourceMigrationHistory = buildMigrationLedgerInventory(
-    JSON.parse(ledgerBytes.toString("utf8")),
+    parsedLedger,
     "Synthetic migration ledger",
   );
   const migrationCutoff = sourceMigrationHistory.at(-1);
@@ -181,7 +207,7 @@ export const createSyntheticBaselineFromFiles = async ({
   }
   if (policy.migrationCutoff !== migrationCutoff.version) {
     throw new Error(
-      `The sanitization policy cutoff ${policy.migrationCutoff} does not match migration ledger cutoff ${migrationCutoff.version}.`,
+      `The sanitization policy cutoff ${describeMigrationCutoff(policy.migrationCutoff)} does not match migration ledger cutoff ${migrationCutoff.version}.`,
     );
   }
   const migrationFiles = await readMigrationSourceBundle({

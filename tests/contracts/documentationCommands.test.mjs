@@ -1,19 +1,19 @@
-import { execFile } from "node:child_process";
 import { access, readFile, readdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { usage } from "../../dist/src/cli/commands/basic_command_handlers.mjs";
 import {
   renderDetectedConfig,
   renderDetectedPostgresqlConfig,
 } from "../../dist/src/project/configuration.mjs";
 
-const execute = promisify(execFile);
 const root = process.cwd();
-const cli = join(root, "dist/src/cli/rehearsal.mjs");
+const cliEntryPath = join(root, "dist/src/cli/rehearsal.mjs");
 const documentedCommands = [
   "version",
   "guide",
+  "try [--keep]",
   "setup",
   "init",
   "baseline prepare",
@@ -28,7 +28,10 @@ const documentedCommands = [
   "identity claim --identity=",
   "identity connect",
   "doctor",
+  "discover",
   "support",
+  "activity",
+  "environments",
   "explain",
   "run --dry-run",
   "run --confirm-candidates=",
@@ -36,6 +39,8 @@ const documentedCommands = [
   "candidates",
   "inspect baseline",
   "inspect migrations",
+  "inspect impact",
+  "measure impact",
   "start",
   "migrate --confirm-candidates=",
   "reset",
@@ -44,9 +49,42 @@ const documentedCommands = [
   "discard",
   "cleanup",
   "verify",
+  "result",
 ];
 
 describe("documented CLI contract", () => {
+  it("keeps private machine and tracker records out of current public documentation", async () => {
+    const deleted = new Set(
+      execFileSync("git", ["ls-files", "-z", "--deleted", "--", "*.md"], {
+        cwd: root,
+        encoding: "utf8",
+      }).split("\0"),
+    );
+    const files = execFileSync("git", ["ls-files", "-z", "--", "*.md"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter(
+        (file) => file && !deleted.has(file) && !/(?:^|\/)notes\//u.test(file),
+      );
+    const privateRecords = [
+      /\/Users\/(?!you(?:\/|$))[^/\s`]+\//u,
+      /\/Volumes\/[^/\s]+\/(?:Development|development)\//u,
+      /https:\/\/github\.com\/users\/[^/\s]+\/projects\/\d+(?:[?#/\s)]|$)/u,
+      /\b(?:PVTI|DI|PVTSSF)_[A-Za-z0-9_]+\b/u,
+      /\.dev-task\/data|\bdt b (?:open|gate)\b/u,
+    ];
+    for (const file of files) {
+      const content = await readFile(join(root, file), "utf8");
+      for (const pattern of privateRecords)
+        expect(
+          pattern.test(content),
+          `${file}: private operational record`,
+        ).toBe(false);
+    }
+  });
+
   it("documents structured privacy declarations without consumer callbacks", async () => {
     const sanitization = await readFile(
       join(root, "docs/sanitization.md"),
@@ -98,7 +136,7 @@ describe("documented CLI contract", () => {
     expect(configuration).toContain(
       "infrastructure/rehearsal/rehearsal.config.mjs",
     );
-    expect(configuration).toContain("npx rehearsal init --json");
+    expect(configuration).toContain("npx @rehearsal-db/core init --json");
     expect(configuration).toContain("Move—do not copy");
     expect(normalized).toContain(
       "Imports resolve from the config file's own folder",
@@ -148,16 +186,15 @@ describe("documented CLI contract", () => {
     expect(reference).toContain("postgresql:");
   });
 
-  it("keeps the command reference aligned with executable help", async () => {
+  it("keeps the command reference aligned with the production help text", async () => {
+    const helpText = usage();
     const [
-      { stdout },
       commandReference,
       fixtureProof,
       standaloneFixtureProof,
       postgresqlFixtureProof,
       applicationSessionProof,
     ] = await Promise.all([
-      execute(process.execPath, [cli, "--help"], { cwd: root }),
       readFile(join(root, "docs/commands.md"), "utf8"),
       readFile(
         join(root, "scripts/verification/fixtures/supabase.mjs"),
@@ -178,7 +215,7 @@ describe("documented CLI contract", () => {
     ]);
 
     for (const command of documentedCommands) {
-      expect(stdout).toContain(command);
+      expect(helpText).toContain(command);
       expect(commandReference).toContain(command);
     }
 
@@ -187,9 +224,16 @@ describe("documented CLI contract", () => {
       '"status": "success"',
       "Invalid configuration",
       "Runtime dependency failure",
+      "operation_cancelled",
+      "OPERATION_CANCELLED",
+      "SIGKILL",
       "project's installed `@rehearsal-db/core`",
-      "does not provide running/stopped state as a",
-      "cancellation and owned-child",
+      "runtimeStatus",
+      "container_engine_unavailable",
+      "health_check_failed",
+      "activity --json",
+      "stale",
+      "detached process group",
     ]) {
       expect(commandReference).toContain(machineContract);
     }
@@ -219,11 +263,15 @@ describe("documented CLI contract", () => {
 
     expect(standaloneFixtureProof).toContain('"refresh"');
     expect(postgresqlFixtureProof).toContain("openApplicationSession");
+    expect(postgresqlFixtureProof).toContain('["activity", "--json"]');
     expect(applicationSessionProof).toContain('["open", "--plain"]');
   });
 
-  it("links every primary guide from the README", async () => {
+  it("keeps the README brief and links complete reference navigation through its index", async () => {
     const readme = await readFile(join(root, "README.md"), "utf8");
+    const index = await readFile(join(root, "docs/README.md"), "utf8");
+    for (const guide of ["README", "getting-started", "tutorial", "vscode"])
+      expect(readme).toContain(`docs/${guide}.md`);
     for (const guide of [
       "getting-started",
       "tutorial",
@@ -243,7 +291,7 @@ describe("documented CLI contract", () => {
       "runtime-policies",
       "architecture",
     ]) {
-      expect(readme).toContain(`docs/${guide}.md`);
+      expect(index).toContain(`${guide}.md`);
     }
   });
 
@@ -282,10 +330,126 @@ describe("documented CLI contract", () => {
     expect(gettingStarted).toContain(installCommand);
   });
 
+  it("runs Rehearsal through its scoped package name, never an unrelated `rehearsal` package", async () => {
+    // Without a local install, `npx rehearsal` resolves the unrelated npm package
+    // named `rehearsal`, and npm installs it without asking in CI or without a TTY.
+    const deleted = new Set(
+      execFileSync("git", ["ls-files", "-z", "--deleted"], {
+        cwd: root,
+        encoding: "utf8",
+      }).split("\0"),
+    );
+    const files = execFileSync(
+      "git",
+      [
+        "ls-files",
+        "-z",
+        "--",
+        "*.md",
+        ".github/ISSUE_TEMPLATE",
+        "src",
+        "scripts",
+        "installers",
+        "types",
+      ],
+      { cwd: root, encoding: "utf8" },
+    )
+      .split("\0")
+      .filter(
+        (file) =>
+          file &&
+          !deleted.has(file) &&
+          file !== "CHANGELOG.md" &&
+          !/(?:^|\/)notes\//u.test(file),
+      );
+    const unscopedRunner =
+      /\b(?:npx|npm\s+exec|pnpm\s+dlx|yarn\s+dlx|bunx)(?:\s+--?[\w=-]+)*\s+rehearsal(?![\w@/-])/u;
+    const explanation =
+      "a bare `npx rehearsal` can fetch an unrelated npm package";
+    const gettingStarted = await readFile(
+      join(root, "docs/getting-started.md"),
+      "utf8",
+    );
+
+    expect(gettingStarted).toContain(explanation);
+    expect(files).toEqual(
+      expect.arrayContaining([
+        "README.md",
+        "docs/commands.md",
+        ".github/ISSUE_TEMPLATE/bug.yml",
+        "src/project/install_scaffold.mts",
+        "scripts/install/create_root_config.mts",
+      ]),
+    );
+    for (const file of files) {
+      const content = await readFile(join(root, file), "utf8");
+      expect(
+        unscopedRunner.test(content.replace(explanation, "")),
+        `${file}: use npx @rehearsal-db/core`,
+      ).toBe(false);
+    }
+  });
+
+  it("gives released VSIX users a direct install path without contributor prerequisites", async () => {
+    const guide = await readFile(join(root, "docs/vscode.md"), "utf8");
+
+    expect(guide).toContain(
+      "https://github.com/Ddupasquier/rehearsal-vscode/releases",
+    );
+    expect(guide).not.toContain("rehearsal-vscode/releases/latest");
+    expect(guide).toContain("SHA256SUMS");
+    expect(guide).toContain("Install from VSIX");
+    expect(guide).toContain("Rehearsal: Open Dashboard");
+    expect(guide).toContain(
+      "You do not need the extension source repository or Test Lab.",
+    );
+    expect(guide).not.toContain(
+      "Public purchase and download instructions will appear here only after",
+    );
+    expect(guide).toContain("rehearsal-vscode/releases/tag/v1.1.0");
+    expect(guide).toContain("rehearsal-vscode/blob/v1.1.0/LICENSE");
+    expect(guide).toContain(
+      "marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db",
+    );
+    expect(guide).toContain("rehearsal-db-1.1.0.vsix");
+    expect(guide).toContain("independent version numbers");
+    expect(guide).toContain("capabilities.md#published-release-snapshot");
+    expect(guide).toContain("configuration.md");
+    expect(guide).toContain("@id:rehearsal-db.rehearsal");
+    expect(guide).toContain("Explicitly uninstall the legacy extension");
+    expect(guide).toContain("Developer: Reload Window");
+    expect(guide).toMatch(
+      /free indefinitely for personal or commercial development/u,
+    );
+    expect(guide).toMatch(
+      /No account, payment card, purchase, trial period, or license activation is required/u,
+    );
+    expect(guide).not.toMatch(/14-day\s+evaluation/u);
+    expect(guide).toContain("SHA-256");
+    expect(guide).toContain("initially unchecked choices");
+    expect(guide).toContain("Manual updating stays available");
+    expect(guide).toContain("Support is best effort");
+    const normalized = guide.replace(/\s+/gu, " ");
+    expect(normalized).toContain(
+      "native Windows inspection and foreground actions refuse before launching a child process",
+    );
+    expect(guide).toContain(
+      "getting-started.md#windows-use-a-wsl-2-linux-workspace",
+    );
+    expect(normalized).toContain(
+      "Install the extension into the Linux extension host",
+    );
+    expect(normalized).toContain("WSL compatibility remains a preview");
+    expect(normalized).toContain(
+      "Browser-based VS Code, Codespaces, SSH and Dev Containers have no end-to-end support claim",
+    );
+    expect(guide).toContain("extension-guide.md");
+  });
+
   it("keeps the beginner journey aligned with the guide labels", async () => {
     const [gettingStarted, cliEntrySource, guidedSource] = await Promise.all([
       readFile(join(root, "docs/getting-started.md"), "utf8"),
-      readFile(cli, "utf8"),
+      readFile(cliEntryPath, "utf8"),
       readFile(join(root, "dist/src/cli/guided.mjs"), "utf8"),
     ]);
     const cliSource = `${cliEntrySource}\n${guidedSource}`;
@@ -331,8 +495,11 @@ describe("documented CLI contract", () => {
 
   it("respects user-owned container runtime capacity", async () => {
     const [runtimeSource, cleanupSource, configuration] = await Promise.all([
-      readFile(join(root, "dist/src/targets/supabase_environment.mjs"), "utf8"),
-      readFile(join(root, "dist/src/runtime/cleanup.mjs"), "utf8"),
+      readFile(
+        join(root, "dist/src/targets/supabase/supabase_environment.mjs"),
+        "utf8",
+      ),
+      readFile(join(root, "dist/src/runtime/resources/cleanup.mjs"), "utf8"),
       readFile(join(root, "docs/configuration.md"), "utf8"),
     ]);
 
@@ -346,7 +513,47 @@ describe("documented CLI contract", () => {
     expect(cleanupSource).not.toContain('"--force"');
     expect(cleanupSource).toContain("exact --confirm-cleanup digest");
     expect(configuration).toContain("autoStartColima");
+    expect(configuration).toContain("stopOwnedColimaWhenIdle");
+    expect(configuration).toContain("stop-after-run");
+    expect(configuration).toContain("stop-on-application-exit");
     expect(configuration).toContain("retainBaselineGenerations");
+  });
+
+  it("keeps remote exact-artifact verification manually opt-in and read-only", async () => {
+    const workflow = await readFile(
+      join(root, ".github/workflows/verify.yml"),
+      "utf8",
+    );
+    const remoteJob = workflow.slice(workflow.indexOf("\n  exact-release:"));
+    const manifest = JSON.parse(
+      await readFile(join(root, "package.json"), "utf8"),
+    );
+
+    expect(manifest.scripts["release:verify"]).toBe(
+      "npm run build && node scripts/verification/release_gate.mjs",
+    );
+    expect(workflow).toContain("exact_release:");
+    expect(workflow).toContain("default: false");
+    expect(remoteJob).toContain(
+      "if: github.event_name == 'workflow_dispatch' && inputs.exact_release",
+    );
+    expect(remoteJob).toContain("timeout-minutes: 45");
+    expect(remoteJob).toContain("contents: read");
+    expect(remoteJob).toContain("persist-credentials: false");
+    expect(remoteJob).toContain("cancel-in-progress: false");
+    expect(remoteJob).toContain("npm run release:verify");
+    expect(remoteJob).toContain("npm audit --omit=dev --audit-level=high");
+    expect(remoteJob).toMatch(/actions\/upload-artifact@[0-9a-f]{40} # v7\./u);
+    expect(remoteJob).toContain("retention-days: 7");
+    expect(remoteJob).toContain("test-results/release-gate/*/candidate.tgz");
+    expect(remoteJob).toContain("test-results/release-gate/*/acceptance.json");
+    expect(remoteJob).toContain("test-results/release-gate/*/acceptance.md");
+    expect(remoteJob).not.toContain("environment: npm");
+    expect(remoteJob).not.toContain("id-token: write");
+    expect(remoteJob).not.toContain("npm publish");
+    expect(remoteJob).not.toContain("secrets.");
+    expect(remoteJob).not.toContain("NODE_AUTH_TOKEN");
+    expect(remoteJob).not.toContain("BLENDCALC_ALLOW_RESOURCE_PRESSURE");
   });
 
   it("keeps npm publication behind an exact-artifact human gate", async () => {
@@ -363,8 +570,8 @@ describe("documented CLI contract", () => {
     const syncTagsJob = workflow.slice(workflow.indexOf("\n  sync-tags:"));
 
     expect(workflow).toContain("environment: npm");
-    expect(workflow).toContain("actions/upload-artifact@v7");
-    expect(workflow).toContain("actions/download-artifact@v8");
+    expect(workflow).toMatch(/actions\/upload-artifact@[0-9a-f]{40} # v7\./u);
+    expect(workflow).toMatch(/actions\/download-artifact@[0-9a-f]{40} # v8\./u);
     expect(workflow).toContain("sha256sum --check --strict");
     expect(workflow).toContain("git merge-base --is-ancestor HEAD origin/main");
     expect(workflow).toContain('test "$RELEASE_TAG" = "v$PACKAGE_VERSION"');
@@ -384,7 +591,10 @@ describe("documented CLI contract", () => {
       'npm dist-tag add "$PACKAGE_NAME@$PACKAGE_VERSION" latest',
     );
     expect(workflow).toContain(
-      'const stableLatest=typeof tags.latest === "string"',
+      'import { releaseTagsMatch } from "./scripts/release/channel.mjs"',
+    );
+    expect(workflow).toContain(
+      'import { shouldUpdateLatest } from "./scripts/release/channel.mjs"',
     );
     expect(syncTagsJob).toContain("github.ref == 'refs/heads/main'");
     expect(syncTagsJob).toContain(
@@ -403,7 +613,13 @@ describe("documented CLI contract", () => {
     expect(workflow).not.toContain("NPM_TOKEN");
     expect(workflow).not.toContain("NODE_AUTH_TOKEN");
     expect(releaseGuide).toContain("Trusted publication boundary");
-    expect(releaseGuide).toContain("explicit publication authorization");
+    expect(normalizedReleaseGuide).toContain(
+      "ordinary GitHub approval is the publication authorization",
+    );
+    expect(normalizedReleaseGuide).toContain(
+      "no separate chat approval, secret phrase or pasted block is required",
+    );
+    expect(normalizedReleaseGuide).toContain("Comments are optional.");
     expect(normalizedReleaseGuide).toContain(
       "short-lived GitHub OIDC identity",
     );
@@ -431,7 +647,7 @@ describe("documented CLI contract", () => {
       "ordinary ESM JavaScript with generated TypeScript",
     );
     expect(manifest.description).toContain(
-      "PostgreSQL and Supabase migrations",
+      "PostgreSQL, Supabase and SQLite migrations",
     );
   });
 });

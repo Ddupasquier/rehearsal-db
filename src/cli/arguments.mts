@@ -1,5 +1,7 @@
 /** Parse and classify the stable Rehearsal command-line contract. */
 
+import { RehearsalError } from "../shared/diagnostics.mjs";
+
 export type RehearsalVerbosity = "normal" | "verbose" | "debug";
 
 export interface RehearsalCliFlags {
@@ -9,16 +11,29 @@ export interface RehearsalCliFlags {
   verbosity: RehearsalVerbosity;
   dryRun: boolean;
   write: boolean;
+  /** `try` only: keep the sample folder after a passing rehearsal. */
+  keep: boolean;
   plain: boolean;
   configPath: string | undefined;
+  receiptPath: string | undefined;
   confirmation: string | undefined;
   recordsPath: string | undefined;
   ledgerPath: string | undefined;
   assetsPath: string | undefined;
   target: string | undefined;
+  nativeIdentity: string | undefined;
+  sourceSha256: string | undefined;
+  candidateSha256: string | undefined;
   includeRuntime: boolean;
   includeImages: boolean;
+  imageIds: string[] | undefined;
+  imagesOnly: boolean;
   cleanupConfirmation: string | undefined;
+  stopConfirmation: string | undefined;
+  engineStopConfirmation: string | undefined;
+  workloadConfirmation: string | undefined;
+  managedConfirmation: string | undefined;
+  proposalPath: string | undefined;
   sourceAccessConfirmation: string | undefined;
   sourceRetirementConfirmation: string | undefined;
   refreshConfirmation: string | undefined;
@@ -33,9 +48,40 @@ export interface ParsedArguments {
   positionals: string[];
 }
 
+const capabilityOptionsError = (message: string) =>
+  new RehearsalError({
+    category: "configuration_invalid",
+    code: "CONFIGURATION_INVALID",
+    message,
+    refused: "No Rehearsal command was executed.",
+    suggestions: ["Run rehearsal --help to list supported options."],
+  });
+
 export const parseArguments = (
   arguments_: readonly string[],
 ): ParsedArguments => {
+  if (
+    arguments_.filter((argument) => !argument.startsWith("-")).join(" ") ===
+      "inspect capabilities" &&
+    arguments_.some(
+      (argument) =>
+        argument.startsWith("-") &&
+        ![
+          "--json",
+          "--plain",
+          "--verbose",
+          "--debug",
+          "--help",
+          "-h",
+          "--version",
+          "-V",
+        ].includes(argument) &&
+        !argument.startsWith("--receipt="),
+    )
+  )
+    throw capabilityOptionsError(
+      "Capabilities inspection accepts only output options and an explicit receipt selection.",
+    );
   const flags: RehearsalCliFlags = {
     json: false,
     help: false,
@@ -43,16 +89,28 @@ export const parseArguments = (
     verbosity: "normal",
     dryRun: false,
     write: false,
+    keep: false,
     plain: false,
     configPath: undefined,
+    receiptPath: undefined,
     confirmation: undefined,
     recordsPath: undefined,
     ledgerPath: undefined,
     assetsPath: undefined,
     target: undefined,
+    nativeIdentity: undefined,
+    sourceSha256: undefined,
+    candidateSha256: undefined,
     includeRuntime: false,
     includeImages: false,
+    imageIds: undefined,
+    imagesOnly: false,
     cleanupConfirmation: undefined,
+    stopConfirmation: undefined,
+    engineStopConfirmation: undefined,
+    workloadConfirmation: undefined,
+    managedConfirmation: undefined,
+    proposalPath: undefined,
     sourceAccessConfirmation: undefined,
     sourceRetirementConfirmation: undefined,
     refreshConfirmation: undefined,
@@ -71,13 +129,34 @@ export const parseArguments = (
     else if (argument === "--debug") flags.verbosity = "debug";
     else if (argument === "--dry-run") flags.dryRun = true;
     else if (argument === "--write") flags.write = true;
+    else if (argument === "--keep") flags.keep = true;
     else if (argument === "--plain") flags.plain = true;
-    else if (argument.startsWith("--config="))
+    else if (argument.startsWith("--receipt=")) {
+      if (flags.receiptPath !== undefined)
+        throw capabilityOptionsError(
+          "Receipt observation option must be provided once.",
+        );
+      flags.receiptPath = argument.slice("--receipt=".length);
+    } else if (argument.startsWith("--config="))
       flags.configPath = argument.slice("--config=".length);
     else if (argument.startsWith("--confirm-candidates="))
       flags.confirmation = argument.slice("--confirm-candidates=".length);
     else if (argument.startsWith("--confirm-cleanup="))
       flags.cleanupConfirmation = argument.slice("--confirm-cleanup=".length);
+    else if (argument.startsWith("--confirm-stop="))
+      flags.stopConfirmation = argument.slice("--confirm-stop=".length);
+    else if (argument.startsWith("--confirm-engine-stop="))
+      flags.engineStopConfirmation = argument.slice(
+        "--confirm-engine-stop=".length,
+      );
+    else if (argument.startsWith("--confirm-workloads="))
+      flags.workloadConfirmation = argument.slice(
+        "--confirm-workloads=".length,
+      );
+    else if (argument.startsWith("--confirm-managed="))
+      flags.managedConfirmation = argument.slice("--confirm-managed=".length);
+    else if (argument.startsWith("--proposal="))
+      flags.proposalPath = argument.slice("--proposal=".length);
     else if (argument.startsWith("--confirm-source-access="))
       flags.sourceAccessConfirmation = argument.slice(
         "--confirm-source-access=".length,
@@ -98,29 +177,65 @@ export const parseArguments = (
       flags.ledgerPath = argument.slice("--ledger=".length);
     else if (argument.startsWith("--assets="))
       flags.assetsPath = argument.slice("--assets=".length);
+    else if (argument.startsWith("--native-identity="))
+      flags.nativeIdentity = argument.slice("--native-identity=".length);
+    else if (argument.startsWith("--source-sha256="))
+      flags.sourceSha256 = argument.slice("--source-sha256=".length);
+    else if (argument.startsWith("--candidate-sha256="))
+      flags.candidateSha256 = argument.slice("--candidate-sha256=".length);
     else if (argument.startsWith("--target="))
       flags.target = argument.slice("--target=".length);
     else if (argument === "--include-runtime") flags.includeRuntime = true;
     else if (argument === "--include-images") flags.includeImages = true;
+    else if (argument === "--images-only") {
+      flags.imagesOnly = true;
+      flags.includeImages = true;
+    } else if (argument.startsWith("--image-id="))
+      (flags.imageIds ??= []).push(argument.slice("--image-id=".length));
     else if (argument.startsWith("--"))
-      throw new Error(`Unknown Rehearsal option: ${argument}.`);
+      throw new RehearsalError({
+        category: "configuration_invalid",
+        code: "CONFIGURATION_INVALID",
+        message: `Unknown Rehearsal option: ${argument}.`,
+        refused: "No Rehearsal command was executed.",
+        suggestions: ["Run rehearsal --help to list supported options."],
+      });
     else positionals.push(argument);
   }
+  if (
+    flags.receiptPath !== undefined &&
+    positionals.join(" ") !== "inspect capabilities"
+  )
+    throw capabilityOptionsError(
+      "Receipt observation is available only through inspect capabilities.",
+    );
   return { flags, positionals };
 };
 
 export const resetGuidedFlags = (flags: RehearsalCliFlags): void => {
   Object.assign(flags, {
     dryRun: false,
+    receiptPath: undefined,
     write: false,
+    keep: false,
     confirmation: undefined,
     recordsPath: undefined,
     ledgerPath: undefined,
     assetsPath: undefined,
     target: undefined,
+    nativeIdentity: undefined,
+    sourceSha256: undefined,
+    candidateSha256: undefined,
     includeRuntime: false,
     includeImages: false,
+    imageIds: undefined,
+    imagesOnly: false,
     cleanupConfirmation: undefined,
+    stopConfirmation: undefined,
+    engineStopConfirmation: undefined,
+    workloadConfirmation: undefined,
+    managedConfirmation: undefined,
+    proposalPath: undefined,
     sourceAccessConfirmation: undefined,
     sourceRetirementConfirmation: undefined,
     refreshConfirmation: undefined,
@@ -140,9 +255,12 @@ export const commandMutatesProject = ({
   guided: boolean;
 }): boolean => {
   if (guided) return true;
+  // Engine shutdown owns the shared lifecycle lease, not a project/config lock.
+  if (command === "engine status" || command === "engine stop") return false;
   if (["setup", "init", "baseline prepare", "privacy key"].includes(command))
     return flags.write;
-  if (command === "cleanup") return flags.write;
+  if (["cleanup", "cleanup containers"].includes(command)) return flags.write;
+  if (command === "stop-stale") return Boolean(flags.stopConfirmation);
   if (command === "source apply")
     return Boolean(flags.sourceAccessConfirmation);
   if (command === "source retire")
@@ -157,6 +275,7 @@ export const commandMutatesProject = ({
     "open",
     "start",
     "migrate",
+    "measure impact",
     "reset",
     "stop",
     "discard",

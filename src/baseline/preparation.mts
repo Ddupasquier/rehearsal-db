@@ -1,3 +1,17 @@
+import { readConfiguredPrisma8Source } from "../runtime/migrations/native/prisma8_source.mjs";
+import {
+  verifyPrisma8Ledger,
+  readPrisma8LedgerFile,
+} from "./producers/prisma8_ledger.mjs";
+import {
+  readDrizzleMigrationInventory,
+  verifyDrizzleMigrationLedger,
+} from "../runtime/migrations/native/drizzle/drizzle_history.mjs";
+import {
+  drizzleMigrationFiles,
+  type AnyMigrationFileEntry,
+  type MigrationCutoff,
+} from "../runtime/migrations/migration_identity.mjs";
 /**
  * Purpose: Inspect explicit local synthetic records and migration evidence, then
  * create a fail-closed sanitization-policy draft for human review.
@@ -7,11 +21,17 @@ import { createReadStream } from "node:fs";
 import { access, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadRehearsalConfig } from "../project/configuration.mjs";
 import {
   buildMigrationLedgerInventory,
   type MigrationLedgerEntry,
-} from "../runtime/migration_history.mjs";
+  type MigrationFileEntry,
+} from "../runtime/migrations/migration_history.mjs";
+import {
+  readPrismaMigrationInventory,
+  verifyPrismaMigrationLedger,
+} from "../runtime/migrations/native/prisma/prisma_history.mjs";
 
 const identifierPattern = /^[a-z][a-z0-9_]{0,62}$/u;
 const storageBucketPattern = /^[a-z0-9][a-z0-9.-]{0,99}$/u;
@@ -33,8 +53,8 @@ export interface BaselineInputInspection extends SyntheticRecordInspection {
   readonly recordsPath: string;
   readonly ledgerPath: string;
   readonly assetsPath?: string;
-  readonly migrationHistory: MigrationLedgerEntry[];
-  readonly migrationCutoff: string;
+  readonly migrationHistory: (MigrationLedgerEntry | AnyMigrationFileEntry)[];
+  readonly migrationCutoff: MigrationCutoff;
   readonly migrationCount: number;
   readonly assetCount: number;
 }
@@ -45,7 +65,7 @@ export interface BaselinePreparationPlan extends SyntheticRecordInspection {
   readonly destinationRelative: string;
   readonly recordsPath: string;
   readonly ledgerPath: string;
-  readonly migrationCutoff: string;
+  readonly migrationCutoff: MigrationCutoff;
   readonly migrationCount: number;
   readonly content: string;
 }
@@ -271,6 +291,13 @@ export const inspectBaselineInputFiles = async ({
     projectRoot,
     ...(configPath === undefined ? {} : { configPath }),
   });
+  if (
+    loaded.config.postgresql?.migrationTool &&
+    (assetsPath || loaded.config.preparation)
+  )
+    throw new Error(
+      "Native baseline preparation requires reviewed local records and ledger without hosted preparation or Storage assets.",
+    );
   const records = resolveProjectInput(
     loaded.projectRoot,
     recordsPath,
@@ -296,12 +323,59 @@ export const inspectBaselineInputFiles = async ({
       : []),
   ]);
   let ledgerRows;
-  try {
-    ledgerRows = JSON.parse(await readFile(ledger, "utf8"));
-  } catch (error) {
-    throw new Error("Migration ledger contains invalid JSON.", {
-      cause: error,
+  if (loaded.config.postgresql?.migrationTool?.kind === "prisma8")
+    ledgerRows = await readPrisma8LedgerFile(ledger, loaded.projectRoot);
+  else {
+    try {
+      ledgerRows = JSON.parse(await readFile(ledger, "utf8"));
+    } catch (error) {
+      throw new Error("Migration ledger contains invalid JSON.", {
+        cause: error,
+      });
+    }
+  }
+  let migrationHistory: (MigrationLedgerEntry | AnyMigrationFileEntry)[];
+  if (loaded.config.postgresql?.migrationTool?.kind === "prisma8") {
+    const source = await readConfiguredPrisma8Source(loaded);
+    verifyPrisma8Ledger({
+      value: ledgerRows,
+      entries: source.entries,
+      profileHash: source.binding.profileHash,
+      complete: true,
     });
+    migrationHistory = source.entries;
+  } else if (loaded.config.postgresql?.migrationTool?.kind === "drizzle") {
+    const inventory = await readDrizzleMigrationInventory(
+      pathToFileURL(`${loaded.paths.migrationDirectory}/`),
+    );
+    const history = verifyDrizzleMigrationLedger({
+      rows: ledgerRows,
+      entries: inventory.entries,
+    });
+    if (history.length !== inventory.entries.length)
+      throw new Error(
+        "Drizzle baseline requires the complete source journal applied; pending journal entries are not supported during baseline creation.",
+      );
+    migrationHistory = drizzleMigrationFiles(inventory.entries);
+  } else if (loaded.config.postgresql?.migrationTool) {
+    const inventory = await readPrismaMigrationInventory(
+      pathToFileURL(`${loaded.paths.migrationDirectory}/`),
+    );
+    const nativeLedger = verifyPrismaMigrationLedger({
+      rows: ledgerRows,
+      entries: inventory.entries,
+    });
+    // Preserve native path/checksum identities; never fabricate SQL statement receipts.
+    migrationHistory = inventory.entries.slice(0, nativeLedger.length);
+  } else {
+    migrationHistory = buildMigrationLedgerInventory(
+      ledgerRows,
+      "Synthetic migration ledger",
+    );
+  }
+  const latestMigration = migrationHistory.at(-1);
+  if (!latestMigration) {
+    throw new Error("Synthetic migration ledger is empty or unavailable.");
   }
   const [inspection, assetInspection] = await Promise.all([
     inspectSyntheticRecords(records),
@@ -309,21 +383,16 @@ export const inspectBaselineInputFiles = async ({
       ? inspectAssetManifest(assets, loaded.projectRoot)
       : Promise.resolve({ assetCount: 0 }),
   ]);
-  const migrationHistory = buildMigrationLedgerInventory(
-    ledgerRows,
-    "Synthetic migration ledger",
-  );
-  const latestMigration = migrationHistory.at(-1);
-  if (!latestMigration) {
-    throw new Error("Synthetic migration ledger is empty or unavailable.");
-  }
   return {
     projectRoot: loaded.projectRoot,
     recordsPath: relative(loaded.projectRoot, records),
     ledgerPath: relative(loaded.projectRoot, ledger),
     ...(assets ? { assetsPath: relative(loaded.projectRoot, assets) } : {}),
     migrationHistory,
-    migrationCutoff: latestMigration.version,
+    migrationCutoff:
+      "nativeIdentity" in latestMigration
+        ? latestMigration.nativeIdentity
+        : latestMigration.version,
     migrationCount: migrationHistory.length,
     rowCount: inspection.rowCount,
     tables: inspection.tables,
@@ -335,7 +404,7 @@ const renderPolicyDraft = ({
   migrationCutoff,
   tables,
 }: {
-  migrationCutoff: string;
+  migrationCutoff: MigrationCutoff;
   tables: readonly SyntheticTableInspection[];
 }): string =>
   `${JSON.stringify(
@@ -431,7 +500,7 @@ export const summarizeBaselinePreparation = (
   destination: string;
   recordsPath: string;
   ledgerPath: string;
-  migrationCutoff: string;
+  migrationCutoff: MigrationCutoff;
   migrationCount: number;
   rowCount: number;
   tables: readonly SyntheticTableInspection[];

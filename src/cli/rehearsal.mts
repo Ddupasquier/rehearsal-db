@@ -9,11 +9,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import * as prompts from "@clack/prompts";
-import {
-  normalizeRehearsalError,
-  renderHumanError,
-  serializeRehearsalError,
-} from "../shared/diagnostics.mjs";
+import { RehearsalError } from "../shared/diagnostics.mjs";
 import type { RehearsalConfigPathOptions } from "../project/configuration.mjs";
 import {
   acquireProjectOperation,
@@ -30,27 +26,39 @@ import {
   resetGuidedFlags,
 } from "./arguments.mjs";
 import type { RehearsalCliFlags } from "./arguments.mjs";
-import { usage } from "./basic_command_handlers.mjs";
-import { createCliCommandRegistry } from "./cli_commands.mjs";
+import { usage } from "./commands/basic_command_handlers.mjs";
+import { createCliCommandRegistry } from "./commands/cli_commands.mjs";
 import {
   createCliSessionState,
   resetCommandSessionState,
 } from "./command_contract.mjs";
-import { createCommandEmitter } from "./command_output.mjs";
+import { createCommandEmitter } from "./presentation/command_output.mjs";
+import { renderCliFailureOutput } from "./presentation/failure_output.mjs";
 import { createGuidedHome } from "./guided.mjs";
-import { createProjectCommands } from "./project_commands.mjs";
+import { createProjectCommands } from "./commands/project_commands.mjs";
 import {
   buildRuntimeStackPlan,
   createRuntimeCommands,
   runRuntimeStackDoctor,
   topologyCandidateSummary,
   topologyCommandEnvironment,
-} from "./runtime_commands.mjs";
+} from "./runtime/runtime_commands.mjs";
 import {
   buildRefreshWorkflowPlan,
   createRefreshWorkflow,
-} from "./source_commands.mjs";
-import { installGuidedExitShortcut, useStyledPrompts } from "./terminal.mjs";
+} from "./commands/source_commands.mjs";
+import {
+  installGuidedExitShortcut,
+  useStyledPrompts,
+} from "./presentation/terminal.mjs";
+import {
+  runWithOperationCancellation,
+  supportsOperationCancellation,
+} from "../shared/cancellation.mjs";
+import { withOperationProgress } from "../shared/operation_progress.mjs";
+import { assertSupportedHostPlatform } from "../shared/host_platform.mjs";
+
+import { notifyStartupUpdate } from "./updates/startup_updates.mjs";
 
 const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const projectRoot = process.cwd();
@@ -95,9 +103,6 @@ const runGuidedHome = createGuidedHome({
   session: state,
 });
 
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
 const executeCommand = async ({
   command,
   flags,
@@ -117,7 +122,13 @@ const executeCommand = async ({
     state,
   });
   if (!result) {
-    throw new Error(`Unknown Rehearsal command: ${command}.\n\n${usage()}`);
+    throw new RehearsalError({
+      category: "configuration_invalid",
+      code: "CONFIGURATION_INVALID",
+      message: `Unknown Rehearsal command: ${command}.\n\n${usage()}`,
+      refused: "No Rehearsal command was executed.",
+      suggestions: ["Run rehearsal --help to list supported commands."],
+    });
   }
   const exitCode = emitCommand({ command, flags, result });
   if (exitCode !== undefined) process.exitCode = exitCode;
@@ -136,101 +147,144 @@ const main = async () => {
     !flags.json &&
     process.stdin.isTTY &&
     process.stdout.isTTY;
-  const guided = command === "guide" || wantsAutomaticGuide;
-  const mutating = commandMutatesProject({ command, flags, guided });
-  const operation: ProjectOperation | null = mutating
-    ? await acquireProjectOperation({ projectRoot, command })
-    : null;
-  if (operation) {
-    activePackageFingerprint = createInstalledPackageFingerprint({
-      packageRoot,
-    });
+  const guided =
+    !flags.help &&
+    !flags.version &&
+    (command === "guide" || wantsAutomaticGuide);
+  await notifyStartupUpdate({ projectRoot, flags, command, guided });
+  if (
+    !flags.help &&
+    !flags.version &&
+    (guided ||
+      ![
+        "help",
+        "version",
+        "discover",
+        "inspect capabilities",
+        "doctor",
+        "engine status",
+        "engine stop",
+        // try checks the host against its own temporary folder, never the cwd.
+        "try",
+      ].includes(command))
+  ) {
+    await assertSupportedHostPlatform({ projectRoot });
   }
-  try {
-    if (!guided) {
-      await executeCommand({ command, flags, planOptions, guided: false });
-      return;
-    }
-    if (!process.stdin.isTTY || !process.stdout.isTTY) {
-      throw new Error(
-        "The guided home screen requires an interactive terminal. Run rehearsal --help to list scriptable commands.",
-      );
-    }
-    flags.guided = true;
-    const installExitShortcut = () =>
-      installGuidedExitShortcut(flags, {
-        beforeExit: () => operation?.releaseSync(),
+  const mutating =
+    !flags.help &&
+    !flags.version &&
+    commandMutatesProject({ command, flags, guided });
+  const operation: ProjectOperation | null = mutating
+    ? await acquireProjectOperation({
+        projectRoot,
+        command: guided ? "guide" : command,
+      })
+    : null;
+  const run = async () => {
+    if (operation) {
+      activePackageFingerprint = createInstalledPackageFingerprint({
+        packageRoot,
       });
-    let removeGuidedExitShortcut: (() => void) | null = installExitShortcut();
-    if (useStyledPrompts(flags)) {
-      prompts.intro("REHEARSAL · Safe local migration testing");
     }
     try {
-      while (true) {
-        resetGuidedFlags(flags);
-        resetCommandSessionState(state);
-        const selected = await runGuidedHome({ flags, planOptions });
-        if (!selected) break;
-        if (selected === "home") continue;
-        const opensApplication = selected === "open";
-        if (opensApplication) {
-          removeGuidedExitShortcut?.();
-          removeGuidedExitShortcut = null;
-        }
+      await withOperationProgress({
+        operation,
+        task: async () => {
+          if (!guided) {
+            await executeCommand({
+              command,
+              flags,
+              planOptions,
+              guided: false,
+            });
+            return;
+          }
+          if (!process.stdin.isTTY || !process.stdout.isTTY) {
+            throw new Error(
+              "The guided home screen requires an interactive terminal. Run rehearsal --help to list scriptable commands.",
+            );
+          }
+          flags.guided = true;
+          const installExitShortcut = () =>
+            installGuidedExitShortcut(flags, {
+              beforeExit: () => operation?.releaseSync(),
+            });
+          let removeGuidedExitShortcut: (() => void) | null =
+            installExitShortcut();
+          if (useStyledPrompts(flags)) {
+            prompts.intro("REHEARSAL · Safe local migration testing");
+          }
+          try {
+            while (true) {
+              resetGuidedFlags(flags);
+              resetCommandSessionState(state);
+              const selected = await runGuidedHome({ flags, planOptions });
+              if (!selected) break;
+              if (selected === "home") continue;
+              const opensApplication = selected === "open";
+              if (opensApplication) {
+                removeGuidedExitShortcut?.();
+                removeGuidedExitShortcut = null;
+              }
+              try {
+                const executeSelected = () =>
+                  executeCommand({
+                    command: selected,
+                    flags,
+                    planOptions,
+                    guided: true,
+                  });
+                if (opensApplication) {
+                  await runWithOperationCancellation({ task: executeSelected });
+                } else {
+                  await executeSelected();
+                }
+              } finally {
+                if (opensApplication) {
+                  removeGuidedExitShortcut = installExitShortcut();
+                }
+              }
+              if (flags.exitGuidedSession) break;
+            }
+          } finally {
+            removeGuidedExitShortcut?.();
+          }
+          if (useStyledPrompts(flags)) {
+            prompts.outro("See you at the next rehearsal.");
+          } else {
+            console.log("See you at the next rehearsal.");
+          }
+        },
+      });
+    } finally {
+      if (operation) {
         try {
-          await executeCommand({
-            command: selected,
-            flags,
-            planOptions,
-            guided: true,
+          assertInstalledPackageFingerprint({
+            packageRoot,
+            expected: activePackageFingerprint!,
           });
         } finally {
-          if (opensApplication) {
-            removeGuidedExitShortcut = installExitShortcut();
-          }
+          activePackageFingerprint = null;
+          await operation.release();
         }
-        if (flags.exitGuidedSession) break;
-      }
-    } finally {
-      removeGuidedExitShortcut?.();
-    }
-    if (useStyledPrompts(flags)) {
-      prompts.outro("See you at the next rehearsal.");
-    } else {
-      console.log("See you at the next rehearsal.");
-    }
-  } finally {
-    if (operation) {
-      try {
-        assertInstalledPackageFingerprint({
-          packageRoot,
-          expected: activePackageFingerprint!,
-        });
-      } finally {
-        activePackageFingerprint = null;
-        await operation.release();
       }
     }
+  };
+  if (operation && !guided && supportsOperationCancellation(command)) {
+    await runWithOperationCancellation({ task: run });
+  } else {
+    await run();
   }
 };
 
 try {
   await main();
 } catch (error) {
-  const failure = normalizeRehearsalError(error, {
-    expected: "a safe, versioned, local-only Rehearsal operation",
-    actual: errorMessage(error),
-    refused: "No further Rehearsal action was performed.",
-    suggestions: ["Run rehearsal doctor for actionable readiness checks."],
-  });
-  const wantsJson = process.argv.includes("--json");
-  const debug = process.argv.includes("--debug");
-  if (wantsJson) {
-    console.log(
-      JSON.stringify(serializeRehearsalError(failure, { debug }), null, 2),
-    );
+  const failure = renderCliFailureOutput(error, process.argv);
+  if (failure.json) {
+    console.log(failure.text);
   } else {
-    console.error(renderHumanError(failure, { debug }));
+    console.error(failure.text);
   }
   process.exitCode = failure.exitCode;
 }

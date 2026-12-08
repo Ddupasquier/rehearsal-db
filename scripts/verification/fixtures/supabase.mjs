@@ -4,7 +4,7 @@
  * Run: `npm run rehearsal:fixture:prove`. Uses only disposable local Docker state.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cp,
   mkdir,
@@ -18,23 +18,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { createCleanProcessEnvironment } from "../../../dist/src/shared/process_environment.mjs";
 import {
   readLocalSupabaseEnvironment,
   runLocalCommand,
-} from "../../../dist/src/targets/supabase_environment.mjs";
+} from "../../../dist/src/targets/supabase/supabase_environment.mjs";
 import { removeBaselineArtifactRoot } from "../../../dist/src/baseline/artifact.mjs";
 import { findAvailableRehearsalPorts } from "../../../dist/src/project/setup.mjs";
 import {
   buildRehearsalPlan,
   inspectRehearsalMigrations,
-} from "../../../dist/src/runtime/plan.mjs";
+} from "../../../dist/src/runtime/lifecycle/plan.mjs";
 import { streamApprovedSupabaseAssets } from "../../../dist/src/source/asset_transfer.mjs";
 import {
   installCandidateArtifact,
   prepareCandidateArtifact,
+  sha256Value,
 } from "../scenarios/artifact.mjs";
 import { executeInstalledCli } from "../scenarios/process.mjs";
+import { proveSupabaseMigrationImpact } from "./supabase_impact.mjs";
 import {
   cancelIdentityTerminalSession,
   connectIdentityTerminalSession,
@@ -162,6 +165,58 @@ const executeCliOrThrow = ({ cwd, args, label, environment }) => {
   return result;
 };
 
+// A completed default run closes its owned stack. Resume explicitly only for
+// this fixture's next active SQL/Storage/identity proof phase; never reset here.
+const resumeAfterDefaultRun = ({ cwd, runData, label }) => {
+  const lifecycle = runData?.lifecycle;
+  if (
+    lifecycle?.mode !== "stop-after-run" ||
+    lifecycle.runtimeState !== "stopped" ||
+    lifecycle.dataState !== "preserved" ||
+    lifecycle.stop?.action !== "stop"
+  ) {
+    throw new Error(
+      `${label} did not report the data-preserving bounded default.`,
+    );
+  }
+  const running = runLocalCommand(
+    "docker",
+    [
+      "ps",
+      "--filter",
+      `label=com.supabase.cli.project=${projectId}`,
+      "--format",
+      "{{.ID}}",
+    ],
+    { capture: true, cwd },
+  ).trim();
+  if (running) {
+    throw new Error(
+      `${label} left an owned Supabase container running after completion.`,
+    );
+  }
+  const volumes = runLocalCommand(
+    "docker",
+    [
+      "volume",
+      "ls",
+      "--filter",
+      `label=com.supabase.cli.project=${projectId}`,
+      "--format",
+      "{{.Name}}",
+    ],
+    { capture: true, cwd },
+  ).trim();
+  if (!volumes) {
+    throw new Error(`${label} did not preserve its owned runtime volumes.`);
+  }
+  executeCliOrThrow({
+    cwd,
+    args: ["start", "--json"],
+    label: `${label} resume for independent proofs`,
+  });
+};
+
 const runtimeExists = (runtimeWorkdir) =>
   stat(runtimeWorkdir)
     .then(() => true)
@@ -169,6 +224,349 @@ const runtimeExists = (runtimeWorkdir) =>
       if (error?.code === "ENOENT") return false;
       throw error;
     });
+
+const proveMigrationFailureRecovery = async ({
+  cwd,
+  temporaryRoot,
+  runtimeWorkdir,
+  invalidFilename,
+}) => {
+  const fail = (stage) => {
+    throw new Error(`Supabase migration diagnosis proof failed: ${stage}.`);
+  };
+  const record = (value) =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  const cli = (args, stage, failed = false) => {
+    const result = executeCli({ cwd, args });
+    if (result.error || (failed ? result.status !== 6 : result.status !== 0))
+      fail(`${stage} exit`);
+    let envelope;
+    try {
+      envelope = JSON.parse(result.stdout);
+    } catch {
+      fail(`${stage} JSON`);
+    }
+    if (
+      envelope?.schemaVersion !== 1 ||
+      envelope.status !== (failed ? "error" : "success")
+    )
+      fail(`${stage} envelope`);
+    const rendered = `${result.stdout}\n${result.stderr}`;
+    if (
+      /Synthetic Widget|this is not valid postgres|private_backfill_canary|alter table public\.widgets|At statement:|fixture-client-secret|postgres(?:ql)?:\/\//iu.test(
+        rendered,
+      )
+    )
+      fail(`${stage} private output`);
+    const value = failed ? envelope.error : envelope.data;
+    if (!record(value)) fail(`${stage} result shape`);
+    return value;
+  };
+  const baseline = cli(["inspect", "baseline", "--json"], "baseline control");
+  if (
+    baseline.rowCount !== 1 ||
+    baseline.tableCount !== 1 ||
+    baseline.verification !== "checksums_verified"
+  )
+    fail("baseline counts");
+  const sentinelPath = join(temporaryRoot, "migration-outside-sentinel.txt");
+  const sentinel = "outside the fixture's runtime ownership\n";
+  await writeFile(sentinelPath, sentinel);
+  const inputs = await Promise.all(
+    [
+      "rehearsal.config.mjs",
+      "rehearsal/sanitized-data.ndjson",
+      "rehearsal/sanitization-policy.json",
+      "supabase/migrations/20260101000000_create_widgets.sql",
+      "supabase/migrations/20260101000100_add_widget_description.sql",
+    ].map(async (path) => [path, await readFile(join(cwd, path))]),
+  );
+  const assertPreserved = async (stage) => {
+    if (
+      !isDeepStrictEqual(
+        cli(["inspect", "baseline", "--json"], `${stage} baseline`),
+        baseline,
+      ) ||
+      (await readFile(sentinelPath, "utf8")) !== sentinel
+    )
+      fail(`${stage} baseline or outside sentinel changed`);
+    for (const [path, bytes] of inputs)
+      if (!bytes.equals(await readFile(join(cwd, path))))
+        fail(`${stage} reviewed input changed`);
+  };
+  const assertRuntimeAbsent = async (stage) => {
+    let resources;
+    try {
+      resources = [
+        runLocalCommand(
+          "docker",
+          [
+            "ps",
+            "--all",
+            "--filter",
+            `label=com.supabase.cli.project=${projectId}`,
+            "--format",
+            "{{.ID}}",
+          ],
+          { capture: true, cwd },
+        ),
+        runLocalCommand(
+          "docker",
+          [
+            "volume",
+            "ls",
+            "--filter",
+            `label=com.supabase.cli.project=${projectId}`,
+            "--format",
+            "{{.Name}}",
+          ],
+          { capture: true, cwd },
+        ),
+      ];
+    } catch {
+      fail(`${stage} cleanup inspection unavailable`);
+    }
+    if (
+      (await runtimeExists(runtimeWorkdir)) ||
+      resources.some((value) => value.trim())
+    )
+      fail(`${stage} owned runtime remains`);
+  };
+  const observedFailures = new Map();
+  const assertActivity = (stage, expected) => {
+    const activity = cli(["activity", "--json"], `${stage} activity`);
+    if (
+      !isDeepStrictEqual(Object.keys(activity).sort(), [
+        "operation",
+        "recent",
+        "recentFailures",
+        "schemaVersion",
+        "state",
+      ]) ||
+      activity.schemaVersion !== 1 ||
+      activity.state !== "idle" ||
+      activity.operation !== null ||
+      !Array.isArray(activity.recent) ||
+      activity.recent.length > 20 ||
+      !Array.isArray(activity.recentFailures) ||
+      activity.recentFailures.length > 20 ||
+      new Set(activity.recentFailures.map((entry) => entry?.operationId))
+        .size !== activity.recentFailures.length
+    )
+      fail(`${stage} activity shape`);
+    for (const entry of activity.recentFailures) {
+      const receipt = activity.recent.find(
+        (item) => item?.progress?.operationId === entry?.operationId,
+      );
+      if (
+        !record(entry) ||
+        !isDeepStrictEqual(Object.keys(entry).sort(), [
+          "diagnostic",
+          "operationId",
+        ]) ||
+        !/^[a-f0-9]{64}$/u.test(entry.operationId) ||
+        !record(receipt) ||
+        !isDeepStrictEqual(Object.keys(receipt).sort(), [
+          "kind",
+          "progress",
+          "rehearsalVersion",
+        ]) ||
+        receipt.kind !== "run" ||
+        !record(receipt.progress) ||
+        !isDeepStrictEqual(Object.keys(receipt.progress).sort(), [
+          "completedStages",
+          "currentStage",
+          "elapsedMilliseconds",
+          "events",
+          "operationId",
+          "schemaVersion",
+          "startedAt",
+          "state",
+          "truncated",
+          "updatedAt",
+        ]) ||
+        receipt.progress.schemaVersion !== 1 ||
+        receipt.progress.state !== "failed" ||
+        !Array.isArray(receipt.progress.events) ||
+        receipt.progress.events.at(-1)?.code !== "operation.failed"
+      )
+        fail(`${stage} failure receipt binding`);
+      if (
+        !isDeepStrictEqual(entry.diagnostic, expected) &&
+        !isDeepStrictEqual(
+          entry.diagnostic,
+          observedFailures.get(entry.operationId),
+        )
+      )
+        fail(`${stage} unexpected diagnosis fields`);
+    }
+    if (expected) {
+      const matches = activity.recentFailures.filter(
+        (entry) =>
+          !observedFailures.has(entry.operationId) &&
+          isDeepStrictEqual(entry.diagnostic, expected),
+      );
+      if (matches.length !== 1)
+        fail(`${stage} native diagnosis was not retained`);
+      observedFailures.set(matches[0].operationId, expected);
+    }
+    for (const [operationId, diagnostic] of observedFailures)
+      if (
+        !activity.recentFailures.some(
+          (entry) =>
+            entry.operationId === operationId &&
+            isDeepStrictEqual(entry.diagnostic, diagnostic),
+        )
+      )
+        fail(`${stage} retained diagnosis changed`);
+  };
+  const cases = [
+    {
+      label: "syntax",
+      filename: invalidFilename,
+      sqlState: "42601",
+      classification: "syntax",
+      summary: "The database reported a SQL syntax error.",
+      suggestion:
+        "Review the candidate SQL for missing keywords, punctuation or malformed statements; then review the new exact plan before retrying.",
+      correctedSql: "select 1;\n",
+    },
+    {
+      label: "existing-row NOT NULL",
+      filename: "20260101000300_require_widget_description.sql",
+      sqlState: "23502",
+      classification: "constraint",
+      summary: "Rows do not satisfy a NOT NULL requirement.",
+      suggestion:
+        "Review existing NULL values and any new writes. Backfill or transform incompatible rows before enforcing NOT NULL.",
+      failingSql:
+        "alter table public.widgets alter column description set not null;\n",
+      correctedSql:
+        "update public.widgets set description = 'private_backfill_canary' where description is null;\nalter table public.widgets alter column description set not null;\n",
+    },
+  ];
+  for (const testCase of cases) {
+    const path = join(cwd, "supabase/migrations", testCase.filename);
+    if (testCase.failingSql) await writeFile(path, testCase.failingSql);
+    const before = cli(["explain", "--json"], `${testCase.label} plan`);
+    if (
+      !/^[a-f0-9]{64}$/u.test(before.migrations.candidateSha256) ||
+      before.migrations.candidates.find(
+        (entry) => entry.filename === testCase.filename,
+      )?.sha256 !== sha256Value(await readFile(path))
+    )
+      fail(`${testCase.label} reviewed candidate bytes`);
+    const failure = cli(
+      [
+        "run",
+        `--confirm-candidates=${before.migrations.candidateSha256}`,
+        "--json",
+      ],
+      `${testCase.label} failure`,
+      true,
+    );
+    const expected = {
+      schemaVersion: 1,
+      provider: "supabase",
+      classification: testCase.classification,
+      sqlState: testCase.sqlState,
+      evidence: "provider_sqlstate",
+      summary: testCase.summary,
+      suggestions: [
+        testCase.suggestion,
+        "No automatic SQL change or retry was performed. The failure itself does not prove rollback or cleanup; inspect runtime status before retrying.",
+      ],
+    };
+    if (
+      failure?.category !== "migration_candidate_failure" ||
+      failure.code !== "MANAGER_RUN_FAILED" ||
+      !isDeepStrictEqual(failure.context?.migrationFailure, expected)
+    )
+      fail(`${testCase.label} native diagnosis`);
+    assertActivity(testCase.label, expected);
+    await assertRuntimeAbsent(testCase.label);
+    await assertPreserved(testCase.label);
+    await writeFile(path, testCase.correctedSql);
+    const corrected = cli(
+      ["explain", "--json"],
+      `${testCase.label} correction plan`,
+    );
+    if (
+      !/^[a-f0-9]{64}$/u.test(corrected.migrations.candidateSha256) ||
+      corrected.migrations.candidateSha256 ===
+        before.migrations.candidateSha256 ||
+      corrected.migrations.candidates.find(
+        (entry) => entry.filename === testCase.filename,
+      )?.sha256 !== sha256Value(testCase.correctedSql)
+    )
+      fail(`${testCase.label} correction digest`);
+    const recovered = cli(
+      [
+        "run",
+        `--confirm-candidates=${corrected.migrations.candidateSha256}`,
+        "--json",
+      ],
+      `${testCase.label} correction run`,
+    );
+    if (
+      !recovered.applicationProof?.output?.includes(
+        "synthetic fixture proof passed",
+      )
+    )
+      fail(`${testCase.label} application proof`);
+    resumeAfterDefaultRun({
+      cwd,
+      runData: recovered,
+      label: `${testCase.label} corrected run`,
+    });
+    cli(["verify", "--json"], `${testCase.label} correction verify`);
+    assertActivity(`${testCase.label} correction`);
+    await assertPreserved(`${testCase.label} correction`);
+  }
+  let physical;
+  try {
+    physical = runPsql({
+      cwd,
+      sql: `select count(*) = 1
+and bool_and(id = 1 and name = 'Synthetic Widget' and created_at = timestamptz '2026-01-01T00:00:00Z' and description = 'private_backfill_canary')
+and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'widgets' and column_name = 'description' and is_nullable = 'NO')
+from public.widgets;`,
+    }).trim();
+  } catch {
+    fail("corrected physical query");
+  }
+  if (physical !== "t") fail("corrected physical data or constraint");
+  let assetMatches = false;
+  try {
+    const environment = readLocalSupabaseEnvironment({
+      cwd,
+      workdir: runtimeWorkdir,
+    });
+    const asset = await fetch(
+      `${environment.apiUrl}/storage/v1/object/fixture-assets/proof/exact-byte.txt`,
+      {
+        headers: {
+          apikey: environment.serviceRoleKey,
+          authorization: `Bearer ${environment.serviceRoleKey}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    assetMatches =
+      asset.ok &&
+      (await asset.text()) === "independent Rehearsal Storage proof\n";
+  } catch {
+    fail("corrected Storage query");
+  }
+  if (!assetMatches) fail("corrected exact Storage bytes");
+  cli(["discard", "--json"], "final discard");
+  await assertRuntimeAbsent("final discard");
+  await assertPreserved("final discard");
+  return {
+    sqlStates: cases.map((entry) => entry.sqlState),
+    retainedFailures: observedFailures.size,
+  };
+};
 
 const promoteActiveBaselineWithSchemaSnapshot = ({ cwd }) => {
   const script = `
@@ -260,6 +658,7 @@ const main = async () => {
   const packageOutput = join(temporaryRoot, "packed");
   const runtimeWorkdir = join(cwd, ".rehearsal/runtime");
   const validFilename = "20260101000100_add_widget_description.sql";
+  const slowFilename = "20260101000200_slow_candidate.sql";
   const invalidFilename = "20260101000200_invalid_candidate.sql";
   const timings = {};
   const commandsProven = [];
@@ -430,18 +829,49 @@ const main = async () => {
         `proofCommand: "npm run proof",\n    environmentFile: "${alternateArtifactDirectory}/runtime.env",`,
       );
     await writeFile(alternateConfigPath, alternateConfig);
+    const primaryStatus = executeCliOrThrow({
+      cwd,
+      args: ["status", "--config=rehearsal.config.mjs", "--json"],
+      label: "primary config status control",
+    });
+    const primaryRuntime = JSON.parse(primaryStatus.stdout).data.runtimeStatus;
+    if (
+      primaryRuntime?.projectId !== projectId ||
+      primaryRuntime?.baselineGenerationId !== baselineResult.data.generationId
+    )
+      throw new Error(
+        "The primary status control did not identify its verified baseline and configured runtime.",
+      );
     const alternateStatus = executeCli({
       cwd,
       args: ["status", "--config=rehearsal.alternate.config.mjs", "--json"],
     });
     if (
       alternateStatus.status === 0 ||
-      !alternateStatus.stdout.includes(alternateArtifactDirectory)
+      JSON.parse(alternateStatus.stdout).status !== "error"
     ) {
       throw new Error(
         `A lifecycle command did not stay isolated to its explicitly selected config: ${alternateStatus.stdout || alternateStatus.stderr}`,
       );
     }
+    // Diagnostics intentionally omit private filesystem paths. Prove selection by
+    // a successful primary control and refusal for the isolated, baseline-less
+    // alternate instead of requiring an absolute-path leak in its error message.
+    const primaryAfter = executeCliOrThrow({
+      cwd,
+      args: ["status", "--config=rehearsal.config.mjs", "--json"],
+      label: "primary config preservation control",
+    });
+    const primaryAfterRuntime = JSON.parse(primaryAfter.stdout).data
+      .runtimeStatus;
+    if (
+      primaryAfterRuntime?.projectId !== projectId ||
+      primaryAfterRuntime?.baselineGenerationId !==
+        primaryRuntime.baselineGenerationId
+    )
+      throw new Error(
+        "Inspecting the alternate config changed the primary baseline identity.",
+      );
     commandsProven.push("alternate config isolation");
 
     executeCliOrThrow({
@@ -536,7 +966,16 @@ const main = async () => {
         "--debug",
       ],
     });
-    commandsProven.push("run");
+    resumeAfterDefaultRun({
+      cwd,
+      runData: JSON.parse(validRun.stdout).data,
+      label: "default run",
+    });
+    commandsProven.push(
+      "run",
+      "default run stops owned containers and preserves volumes",
+      "start resumes before independent SQL proof",
+    );
     const validProof = runPsql({
       cwd,
       sql: `select count(*) = 1
@@ -553,6 +992,27 @@ from public.widgets;`,
         `The valid fixture migration did not preserve data and add its column; proof returned ${JSON.stringify(validProof)}.`,
       );
     }
+    const migrationImpact = await proveSupabaseMigrationImpact({
+      cwd,
+      artifact,
+      runSql: (sql) => runPsql({ cwd, sql }),
+      runtimeIdentity: () =>
+        sha256Value(
+          runLocalCommand(
+            "docker",
+            [
+              "inspect",
+              "--format",
+              '{"id":{{json .Id}},"image":{{json .Image}},"started":{{json .State.StartedAt}},"mounts":{{json .Mounts}},"ports":{{json .NetworkSettings.Ports}}}',
+              findContainer({ cwd }),
+            ],
+            { capture: true, cwd },
+          ),
+        ),
+    });
+    commandsProven.push(
+      "bounded Supabase current-sandbox impact and refusal controls",
+    );
     const fixtureEnvironment = readLocalSupabaseEnvironment({
       cwd,
       workdir: runtimeWorkdir,
@@ -900,11 +1360,155 @@ where bucket_id = 'fixture-assets'
       label: "migrate",
     });
     commandsProven.push("migrate");
+
+    const slowMigrationPath = join(cwd, "supabase/migrations", slowFilename);
+    await writeFile(slowMigrationPath, "select pg_sleep(30);\n");
+    const cancellationPlan = await buildRehearsalPlan({ projectRoot: cwd });
+    const cancellationChild = spawn(
+      join(cwd, "node_modules/.bin/rehearsal"),
+      [
+        "migrate",
+        `--confirm-candidates=${cancellationPlan.migrations.candidateSha256}`,
+        "--json",
+      ],
+      {
+        cwd,
+        env: createCleanProcessEnvironment(),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let cancellationStdout = "";
+    let cancellationStderr = "";
+    cancellationChild.stdout.on("data", (chunk) => {
+      cancellationStdout += chunk;
+    });
+    cancellationChild.stderr.on("data", (chunk) => {
+      cancellationStderr += chunk;
+    });
+    const cancellationExit = new Promise((resolve) =>
+      cancellationChild.once("exit", (status, signal) =>
+        resolve({ status, signal }),
+      ),
+    );
+    let slowMigrationObserved = false;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (cancellationChild.exitCode !== null) break;
+      const activity = JSON.parse(
+        executeCliOrThrow({
+          cwd,
+          args: ["activity", "--json"],
+          label: "Supabase cancellable migration activity",
+        }).stdout,
+      ).data;
+      if (activity.state === "busy" && activity.operation?.kind === "migrate") {
+        const active = runPsql({
+          cwd,
+          sql: "select exists(select 1 from pg_stat_activity where pid <> pg_backend_pid() and state = 'active' and query ilike '%pg_sleep(30)%');",
+        }).trim();
+        if (active === "t") {
+          slowMigrationObserved = true;
+          break;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!slowMigrationObserved) {
+      cancellationChild.kill("SIGTERM");
+      await cancellationExit;
+      throw new Error(
+        `The Supabase migration did not reach its controlled wait: ${cancellationStdout || cancellationStderr}`,
+      );
+    }
+    const cancellationRequestedAt = performance.now();
+    cancellationChild.kill("SIGTSTP");
+    cancellationChild.kill("SIGTSTP");
+    const cancelled = await cancellationExit;
+    const cancellationLatencyMs = performance.now() - cancellationRequestedAt;
+    if (cancelled.status !== 130 || cancellationLatencyMs > 10_000) {
+      throw new Error(
+        `The Supabase cancellation exited ${cancelled.status ?? cancelled.signal} after ${Math.round(cancellationLatencyMs)}ms: ${cancellationStdout || cancellationStderr}`,
+      );
+    }
+    const cancellationFailure = JSON.parse(cancellationStdout).error;
+    if (
+      cancellationFailure?.category !== "operation_cancelled" ||
+      cancellationFailure?.code !== "OPERATION_CANCELLED" ||
+      cancellationFailure?.context?.signal !== "SIGTSTP"
+    ) {
+      throw new Error(
+        `The Supabase migration returned an invalid cancellation envelope: ${cancellationStdout}`,
+      );
+    }
+    const postCancellationActivity = JSON.parse(
+      executeCliOrThrow({
+        cwd,
+        args: ["activity", "--json"],
+        label: "post-cancellation activity",
+      }).stdout,
+    ).data;
+    if (postCancellationActivity.state !== "idle") {
+      throw new Error(
+        "The cancelled Supabase migration did not release its operation lock.",
+      );
+    }
+    const remainingContainers = runLocalCommand(
+      "docker",
+      [
+        "ps",
+        "--all",
+        "--filter",
+        `label=com.supabase.cli.project=${projectId}`,
+        "--format",
+        "{{.Names}}",
+      ],
+      { capture: true, cwd },
+    ).trim();
+    const remainingVolumes = runLocalCommand(
+      "docker",
+      [
+        "volume",
+        "ls",
+        "--filter",
+        `label=com.supabase.cli.project=${projectId}`,
+        "--format",
+        "{{.Name}}",
+      ],
+      { capture: true, cwd },
+    ).trim();
+    if (remainingContainers || remainingVolumes) {
+      throw new Error(
+        "The cancelled Supabase migration left disposable runtime resources behind.",
+      );
+    }
+    await rm(slowMigrationPath);
+    commandsProven.push("prompt Supabase mutation cancellation");
     timings.validCliRunAndProofMs = Math.round(performance.now() - startedAt);
 
     startedAt = performance.now();
     executeCliOrThrow({ cwd, args: ["reset", "--json"], label: "reset" });
     commandsProven.push("reset");
+    const recoveredEnvironment = readLocalSupabaseEnvironment({
+      cwd,
+      workdir: runtimeWorkdir,
+    });
+    const recoveredAsset = await fetch(
+      `${recoveredEnvironment.apiUrl}/storage/v1/object/fixture-assets/proof/exact-byte.txt`,
+      {
+        headers: {
+          apikey: recoveredEnvironment.serviceRoleKey,
+          authorization: `Bearer ${recoveredEnvironment.serviceRoleKey}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (
+      !recoveredAsset.ok ||
+      (await recoveredAsset.text()) !== "independent Rehearsal Storage proof\n"
+    ) {
+      throw new Error(
+        "The reset after cancellation did not restore the verified Storage baseline.",
+      );
+    }
     executeCliOrThrow({ cwd, args: ["stop", "--json"], label: "stop" });
     commandsProven.push("stop");
     executeCliOrThrow({ cwd, args: ["start", "--json"], label: "start" });
@@ -945,31 +1549,19 @@ where bucket_id = 'fixture-assets'
       join(cwd, "broken", invalidFilename),
       join(cwd, "supabase/migrations", invalidFilename),
     );
-    const invalidPlan = await buildRehearsalPlan({ projectRoot: cwd });
     startedAt = performance.now();
-    const invalidRun = executeCli({
+    const migrationFailureRecovery = await proveMigrationFailureRecovery({
       cwd,
-      args: [
-        "run",
-        `--confirm-candidates=${invalidPlan.migrations.candidateSha256}`,
-        "--json",
-      ],
+      temporaryRoot,
+      runtimeWorkdir,
+      invalidFilename,
     });
-    if (invalidRun.status === 0) {
-      throw new Error(
-        "The deliberately invalid fixture migration unexpectedly passed.",
-      );
-    }
-    const invalidFailure = JSON.parse(invalidRun.stdout);
-    if (invalidFailure.error?.category !== "migration_candidate_failure") {
-      throw new Error(
-        `The invalid fixture failed with the wrong category: ${invalidRun.stdout || invalidRun.stderr}`,
-      );
-    }
-    if (await runtimeExists(runtimeWorkdir)) {
-      throw new Error("The failed fixture runtime was not discarded.");
-    }
-    timings.invalidCandidateRefusalMs = Math.round(
+    commandsProven.push(
+      "native Supabase syntax and existing-row constraint diagnosis",
+      "persisted strict migration explanations",
+      "reviewed migration corrections and preservation",
+    );
+    timings.migrationFailureRecoveryMs = Math.round(
       performance.now() - startedAt,
     );
 
@@ -983,6 +1575,8 @@ where bucket_id = 'fixture-assets'
           artifactSource: artifact.source,
           validCandidate: validFilename,
           invalidCandidate: invalidFilename,
+          migrationFailureRecovery,
+          migrationImpact,
           commandsProven,
           timings,
         },

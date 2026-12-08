@@ -21,6 +21,7 @@ export const REHEARSAL_EXIT_CODES = Object.freeze({
   application_proof_failure: 8,
   runtime_dependency_failure: 9,
   internal_failure: 10,
+  operation_cancelled: 130,
 });
 
 export type RehearsalErrorCategory = keyof typeof REHEARSAL_EXIT_CODES;
@@ -103,6 +104,9 @@ const redactString = (value: string): string =>
     .replace(SUPABASE_KEY_PATTERN, "[REDACTED_KEY]");
 
 export const redactDiagnosticValue = (value: unknown, key = ""): unknown => {
+  // A strictly false public privacy attestation contains no credential value.
+  // Other values (including true, null, objects, and strings) still fail closed.
+  if (key === "credentialsIncluded" && value === false) return false;
   if (SECRET_KEY_PATTERN.test(key)) return "[REDACTED]";
   if (typeof value === "string") return redactString(value);
   if (Array.isArray(value)) {
@@ -173,6 +177,19 @@ const errorMessage = (error: unknown): string =>
 
 const inferCategory = (error: unknown): RehearsalErrorCategory => {
   const message = errorMessage(error);
+  // Fixed driver phase precedes incidental words in safe remediation text.
+  if (
+    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase) migration failed \(/mu.test(
+      message,
+    )
+  )
+    return "baseline_invalid";
+  if (
+    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase) migration failed \(/mu.test(
+      message,
+    )
+  )
+    return "migration_candidate_failure";
   if (/checksum/iu.test(message)) return "baseline_checksum_mismatch";
   if (
     /container\b.*\b(?:is not ready|starting|unhealthy)|health(?:check)?\b.*\b(?:failed|starting|unhealthy)|out of memory|\boom\b|no space left|resource temporarily unavailable/iu.test(

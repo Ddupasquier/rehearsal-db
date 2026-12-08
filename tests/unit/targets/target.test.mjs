@@ -12,7 +12,11 @@ describe("Rehearsal runtime target", () => {
       id: "supabase",
       label: "Supabase",
     });
-    expect(REHEARSAL_RUNTIME_TARGETS).toEqual(["supabase", "postgresql"]);
+    expect(REHEARSAL_RUNTIME_TARGETS).toEqual([
+      "supabase",
+      "postgresql",
+      "sqlite",
+    ]);
   });
 
   it("fails closed instead of loading an unknown driver", () => {
@@ -31,6 +35,7 @@ describe("Rehearsal runtime target", () => {
       action: "migrate",
       configPath: "rehearsal.alternate.config.mjs",
       confirmation: "a".repeat(64),
+      structuredResult: true,
     });
 
     expect(arguments_).toEqual([
@@ -38,11 +43,13 @@ describe("Rehearsal runtime target", () => {
       "migrate",
       "--config=rehearsal.alternate.config.mjs",
       `--confirm-candidates=${"a".repeat(64)}`,
+      "--structured-result",
     ]);
     expect(parseRuntimeInvocation(arguments_.slice(1))).toEqual({
       action: "migrate",
       configPath: "rehearsal.alternate.config.mjs",
       confirmation: "a".repeat(64),
+      structuredResult: true,
     });
   });
 });

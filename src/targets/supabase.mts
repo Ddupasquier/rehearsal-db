@@ -1,25 +1,13 @@
-/**
- * Purpose: Restore and manage the disposable local Rehearsal Supabase runtime from
- * the active verified sanitized baseline.
- * Run: `npm run db:rehearsal:reset`, `npm run db:rehearsal:start`,
- * `npm run db:rehearsal:status`, or `npm run db:rehearsal:stop`.
- * Reset deletes only the dedicated local Rehearsal runtime and its Docker volumes.
- */
-
-import { spawn } from "node:child_process";
+import { requireTimestampMigrationFiles } from "../runtime/migrations/migration_identity.mjs";
+import { restoreCopyChunks } from "../runtime/resources/restore_cache.mjs";
+/** Restore and manage the disposable local Supabase runtime from its verified baseline.
+ * Reset deletes only this dedicated runtime and its Docker volumes. */
 import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { createReadStream } from "node:fs";
-import type { Writable } from "node:stream";
-import { once } from "node:events";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { verifyActiveBaseline } from "../baseline/artifact.mjs";
 import type { BaselineManifest } from "../baseline/artifact.mjs";
-import {
-  createCleanProcessEnvironment,
-  assertLoopbackUrl,
-} from "../shared/process_environment.mjs";
+import { assertLoopbackUrl } from "../shared/process_environment.mjs";
 import {
   localCommandSucceeds,
   readLocalSupabaseEnvironment,
@@ -27,37 +15,40 @@ import {
   runLocalCommand,
   startLocalSupabase,
   stopLocalSupabase,
-} from "./supabase_environment.mjs";
+  type LocalSupabaseEnvironment,
+} from "./supabase/supabase_environment.mjs";
 import {
   buildRestoreSqlPrefix,
   buildRestoreSqlSuffix,
-  encodeBaselineRecordForCopy,
-  summarizeRestoreError,
-} from "../runtime/restore.mjs";
+} from "../runtime/recovery/restore.mjs";
 import {
   buildMigrationLedgerInventory,
   compareSourceToReplay,
   createMigrationReplayReceipt,
   readMigrationFileInventory,
-} from "../runtime/migration_history.mjs";
-import type { MigrationFileEntry } from "../runtime/migration_history.mjs";
+} from "../runtime/migrations/migration_history.mjs";
+import type { MigrationFileEntry } from "../runtime/migrations/migration_history.mjs";
 import { loadRehearsalConfig } from "../project/configuration.mjs";
-import { readRehearsalServiceEnvironment } from "../runtime/service_environment.mjs";
+import { readRehearsalServiceEnvironment } from "../runtime/lifecycle/service_environment.mjs";
 import { applySupabaseAuthenticationProviders } from "../identity/provider_configuration.mjs";
-import type { LocalSupabaseEnvironment } from "./supabase_environment.mjs";
 import {
   captureLocalPublicSchema,
   compareProductionSchemaDumps,
 } from "../baseline/schema_snapshot.mjs";
+import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
 import { formatCount } from "../shared/human_output.mjs";
 import { parseRuntimeInvocation } from "./target.mjs";
+import {
+  guardRuntimeManagerAction,
+  createRuntimeManagerEnvironment,
+} from "../runtime/lifecycle/runtime_manager_guards.mjs";
 import {
   buildRuntimeFinalizationSql,
   buildRuntimePostSchemaSql,
   buildRuntimePrerequisiteSql,
   buildRuntimeVerificationSql,
   validateRuntimePolicy,
-} from "../runtime/policy.mjs";
+} from "../runtime/lifecycle/policy.mjs";
 import {
   assertCandidateConfirmation,
   readActiveRuntimeInput,
@@ -67,8 +58,13 @@ import {
   withOwnedRuntimeRollback,
   writeCandidateMigrationReceipt,
   writeRuntimeMarker,
-} from "../runtime/lifecycle_engine.mjs";
-import type { ActiveRuntimeInput } from "../runtime/lifecycle_engine.mjs";
+} from "../runtime/lifecycle/lifecycle_engine.mjs";
+import type { ActiveRuntimeInput } from "../runtime/lifecycle/lifecycle_engine.mjs";
+import { emitRuntimeStatusSnapshot } from "../runtime/lifecycle/status.mjs";
+import { inspectSupabaseRuntimeStatus } from "./supabase/supabase_status.mjs";
+import { getOperationCancellationSignal } from "../shared/cancellation.mjs";
+import { runOwnedRestore } from "../runtime/recovery/restore_process.mjs";
+import { runOwnedSupabaseMigration } from "./supabase/supabase_process.mjs";
 
 const repositoryRoot = process.cwd();
 const invocation = parseRuntimeInvocation();
@@ -79,6 +75,7 @@ const loadedConfiguration = await loadRehearsalConfig({
     : { configPath: invocation.configPath }),
 });
 const { config, paths: configuredPaths } = loadedConfiguration;
+await guardRuntimeManagerAction(loadedConfiguration, invocation.action);
 if (!config.supabase) {
   throw new Error("The Supabase runtime requires config.supabase.");
 }
@@ -119,7 +116,6 @@ interface ProjectRuntimeResult {
   readonly environmentVariables: Readonly<Record<string, string>>;
   readonly message: string;
 }
-
 interface RuntimeAdapter {
   prepareSchema?(input: { runSql: typeof runDatabaseSql }): { message: string };
   configureRuntime?(input: {
@@ -172,7 +168,6 @@ const pathExists = async (path: string): Promise<boolean> =>
         return false;
       throw error;
     });
-
 const hasProjectRuntimeResources = () => {
   const containers = runLocalCommand(
     "docker",
@@ -248,35 +243,23 @@ const findDatabaseContainer = () => {
   return names[0]!;
 };
 
-const writeChunk = async (
-  stream: Writable,
-  chunk: string,
-  completion: Promise<number | null>,
-): Promise<void> => {
-  if (stream.destroyed || stream.writableEnded) {
-    throw new Error("The Rehearsal restore connection closed early.");
-  }
-  if (!stream.write(chunk)) {
-    await Promise.race([once(stream, "drain"), completion]);
-    if (stream.destroyed || stream.writableEnded) {
-      throw new Error("The Rehearsal restore connection closed early.");
-    }
-  }
-};
-
 const restoreBaselineRows = async ({
   baseline,
   paths,
   manifest,
-}: ActiveRuntimeInput): Promise<void> => {
-  const child = spawn(
-    "docker",
-    [
+}: ActiveRuntimeInput): Promise<void> =>
+  runOwnedRestore({
+    args: [
       "exec",
       "--interactive",
+      "--env",
+      "PGCONNECT_TIMEOUT=5",
+      "--env",
+      "PGOPTIONS=-c statement_timeout=900000 -c lock_timeout=10000 -c idle_in_transaction_session_timeout=120000",
       findDatabaseContainer(),
       "psql",
       "--quiet",
+      "--no-psqlrc",
       "--set",
       "ON_ERROR_STOP=1",
       "--username",
@@ -284,61 +267,34 @@ const restoreBaselineRows = async ({
       "--dbname",
       "postgres",
     ],
-    {
-      cwd: repositoryRoot,
-      env: createCleanProcessEnvironment(),
-      stdio: ["pipe", "ignore", "pipe"],
-    },
-  );
-  let stderr = "";
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk) => {
-    stderr = `${stderr}${chunk}`.slice(-16_384);
+    cwd: repositoryRoot,
+    environment: createRuntimeManagerEnvironment(),
+    input: (signal) =>
+      (async function* () {
+        yield buildRestoreSqlPrefix();
+        const copy = await restoreCopyChunks({
+          artifactRoot,
+          dataPath: paths.dataPath,
+          generationId: baseline.generationId,
+          sourceSha256: baseline.files["sanitized-data.ndjson"]!.sha256,
+          sanitizationPolicySha256: baseline.sanitizationPolicySha256,
+          target: "supabase",
+          ...(config.resources.restoreCache
+            ? { policy: config.resources.restoreCache }
+            : {}),
+          signal,
+        });
+        for await (const chunk of copy.chunks) {
+          signal.throwIfAborted();
+          yield chunk;
+        }
+        console.log(`COPY encoding cache: ${copy.state}.`);
+        yield buildRestoreSqlSuffix({
+          manifest,
+          tableCounts: baseline.tableCounts,
+        });
+      })(),
   });
-  const completion = new Promise<number | null>((complete, reject) => {
-    child.once("error", reject);
-    child.once("close", complete);
-  });
-  child.stdin.on("error", () => undefined);
-  try {
-    await writeChunk(child.stdin, buildRestoreSqlPrefix(), completion);
-    const lines = createInterface({
-      input: createReadStream(paths.dataPath, { encoding: "utf8" }),
-      crlfDelay: Infinity,
-    });
-    for await (const line of lines) {
-      if (line) {
-        await writeChunk(
-          child.stdin,
-          `${encodeBaselineRecordForCopy(line)}\n`,
-          completion,
-        );
-      }
-    }
-    await writeChunk(
-      child.stdin,
-      buildRestoreSqlSuffix({
-        manifest,
-        tableCounts: baseline.tableCounts,
-      }),
-      completion,
-    );
-    child.stdin.end();
-    const exitCode = await completion;
-    if (exitCode !== 0) {
-      throw new Error(
-        `The local Rehearsal restore failed. ${summarizeRestoreError(stderr)}`,
-      );
-    }
-  } catch (error) {
-    if (child.exitCode === null) child.kill("SIGTERM");
-    await completion.catch(() => undefined);
-    throw new Error(
-      `The local Rehearsal restore failed. ${summarizeRestoreError(stderr)}`,
-      { cause: error },
-    );
-  }
-};
 
 const restoreBaselineAssets = async ({
   baseline,
@@ -385,6 +341,7 @@ const prepareRuntimeWorkdir = async ({
   paths,
 }: Pick<ActiveRuntimeInput, "baseline" | "paths">): Promise<void> => {
   assertRuntimePath();
+  ensureArtifactDirectory(artifactRoot);
   await mkdir(join(runtimeSupabaseDirectory, "migrations"), {
     recursive: true,
     mode: 0o700,
@@ -592,9 +549,10 @@ const resetRuntime = async () => {
       const environment = startLocalSupabase({
         cwd: repositoryRoot,
         workdir: runtimeWorkdir,
-        exclude: ["edge-runtime", "logflare", "vector", "realtime"],
+        serviceProfile: config.supabase!.serviceProfile,
         environment: serviceEnvironment,
-        autoStartColima: config.containerRuntime.autoStartColima,
+        containerRuntime: config.containerRuntime,
+        artifactDirectory: artifactRoot,
         projectId: config.runtime.projectId,
       });
       const structuralSchemaSha256 = await restoreProductionSchema(active);
@@ -621,6 +579,7 @@ const resetRuntime = async () => {
         path: runtimeMarkerPath,
         marker: {
           formatVersion: active.baseline.formatVersion,
+          target: "supabase",
           generationId: active.baseline.generationId,
           dataSha256: readBaselineDataSha256(active.baseline),
           schemaSha256:
@@ -655,9 +614,10 @@ const startRuntime = async () => {
   const environment = startLocalSupabase({
     cwd: repositoryRoot,
     workdir: runtimeWorkdir,
-    exclude: ["edge-runtime", "logflare", "vector", "realtime"],
+    serviceProfile: config.supabase!.serviceProfile,
     environment: serviceEnvironment,
-    autoStartColima: config.containerRuntime.autoStartColima,
+    containerRuntime: config.containerRuntime,
+    artifactDirectory: artifactRoot,
     projectId: config.runtime.projectId,
   });
   const projectRuntime = configureProjectRuntime({ environment, baseline });
@@ -668,7 +628,6 @@ const startRuntime = async () => {
   });
   return environment;
 };
-
 const readCandidateReceipt = (baseline: BaselineManifest) =>
   readCandidateMigrationPlan({
     baseline,
@@ -743,7 +702,7 @@ const verifyRuntime = async () => {
   const candidateReceipt = await readCandidateReceipt(baseline);
   const migrationComparison = await verifyRuntimeMigrationHistory({
     baseline,
-    currentFiles: candidateReceipt.currentFiles,
+    currentFiles: requireTimestampMigrationFiles(candidateReceipt.currentFiles),
   });
   let projectVerification;
   if (runtimePolicy) runDatabaseSql(buildRuntimeVerificationSql(runtimePolicy));
@@ -801,14 +760,14 @@ const migrateRuntime = async () => {
           join(runtimeSupabaseDirectory, "migrations", candidate.filename),
         );
       }
-      runLocalCommand(
-        "supabase",
-        ["migration", "up", "--local", "--workdir", runtimeWorkdir],
-        { cwd: repositoryRoot, environment: serviceEnvironment },
-      );
+      await runOwnedSupabaseMigration({
+        environment: serviceEnvironment,
+        repositoryRoot,
+        runtimeWorkdir,
+      });
       const comparison = await verifyRuntimeMigrationHistory({
         baseline,
-        currentFiles: receipt.currentFiles,
+        currentFiles: requireTimestampMigrationFiles(receipt.currentFiles),
       });
       if (
         comparison.candidates
@@ -837,6 +796,7 @@ const migrateRuntime = async () => {
 
 await runRuntimeLifecycle({
   action,
+  protected: config.runtime.protected,
   operations: {
     reset: resetRuntime,
     start: async () => {
@@ -846,28 +806,22 @@ await runRuntimeLifecycle({
     status: async () => {
       const baseline = await verifyActiveBaseline({ artifactRoot });
       const receipt = await readCandidateReceipt(baseline);
-      const serviceEnvironment = await readServiceEnvironment();
-      const runtimeIsRunning = localCommandSucceeds(
-        "supabase",
-        ["status", "--workdir", runtimeWorkdir],
-        { cwd: repositoryRoot, environment: serviceEnvironment },
-      );
-      if (runtimeIsRunning) {
-        const environment = readLocalSupabaseEnvironment({
+      emitRuntimeStatusSnapshot({
+        structured: invocation.structuredResult,
+        status: await inspectSupabaseRuntimeStatus({
           cwd: repositoryRoot,
-          workdir: runtimeWorkdir,
-          environment: serviceEnvironment,
-        });
-        console.log(
-          `Local Rehearsal Supabase: running at ${environment.apiUrl}`,
-        );
-      } else {
-        console.log("Local Rehearsal Supabase: stopped");
-      }
-      console.log(`Active sanitized baseline: ${baseline.generationId}`);
-      console.log(
-        `Candidate migrations (${receipt.candidateSha256}): ${receipt.candidates.map((candidate) => candidate.filename).join(", ") || "none"}`,
-      );
+          runtimeWorkdir,
+          projectId,
+          runtimeMarkerPath,
+          baselineDataSha256: readBaselineDataSha256(baseline),
+          baselineSchemaSha256:
+            baseline.files?.["production-schema.sql"]?.sha256 ?? null,
+          loadServiceEnvironment: readServiceEnvironment,
+          baselineGenerationId: baseline.generationId,
+          candidateSha256: receipt.candidateSha256,
+          candidates: receipt.candidates.map((candidate) => candidate.filename),
+        }),
+      });
     },
     candidates: async () => {
       const baseline = await verifyActiveBaseline({ artifactRoot });
@@ -880,6 +834,7 @@ await runRuntimeLifecycle({
     verify: verifyRuntime,
     stop: async () => {
       stopLocalSupabase({
+        projectId: config.runtime.projectId,
         cwd: repositoryRoot,
         workdir: runtimeWorkdir,
         environment: await readServiceEnvironment(),

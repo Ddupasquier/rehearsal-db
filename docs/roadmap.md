@@ -1,42 +1,75 @@
-# Next steps
+# Where Rehearsal is heading
 
-Rehearsal supports guided Supabase and ordinary PostgreSQL migration rehearsals. The
-current development track removes the need for consumer-owned Rehearsal engines while
-keeping application meaning and privacy decisions project-owned.
+The **[shipped-capability catalog](capabilities.md)** describes what you can install and
+use today. This page describes intended outcomes and their current availability.
 
-## Standalone workflow
+The MIT CLI and all included free Starter features stay free.
 
-The implementation sequence is dependency-driven:
+## Read the status, not a promise
 
-1. exact temporary source access and retirement;
-2. bounded coherent extraction and executable privacy rules;
-3. approved Storage assets and declarative restore prerequisites;
-4. verified local identity association;
-5. ordinary application launch and meaningful positive/negative proofs;
-6. onboarding, upgrade safety, and exact packaged-artifact acceptance.
+| Status       | What it means                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| **Queued**   | A defined enhancement has implementation work or a draft ready to continue; it is not released. |
+| **Planned**  | A product direction or integration is intended, with design or verification still ahead.        |
+| **Paused**   | Work is preserved but is not in active delivery.                                                |
+| **Research** | Feasibility and a support contract must be established before a product commitment.             |
 
-These capabilities stay behind separate review boundaries. Normal runtime commands never
-receive source credentials. Source-side writes, package publication, consumer cleanup,
-and real provider observation each require their own authorization.
+These are availability labels, not delivery dates. Release notes and the capability
+catalog are updated when a feature actually ships. The linked discussions and pull
+requests provide detail; a passing build or an open pull request is not a release.
 
-Track the full breakdown in
-[standalone roadmap issue #38](https://github.com/Ddupasquier/rehearsal-db/issues/38).
+## Intended improvements
 
-## Acceptance still required
+The current focus is reliable onboarding and feedback from early users. Prisma Migrate 7
+and the separate Prisma 8 RC profile are [released capabilities](capabilities.md).
+Command inspection and review without a ready engine are available in
+[Core 2.6 and Starter 1.1](capabilities.md). Other new feature expansion remains paused
+while developers try existing workflows; bug fixes and setup improvements continue.
 
-- Install the exact packed candidate in clean Supabase and PostgreSQL consumers.
-- Exercise two unrelated synthetic schemas, bounded large data, interruption, drift,
-  invalid migrations, identities, images, persistence, reset, and cleanup.
-- Run the released package in the real reporting consumer and record positives and
-  negatives.
-- Directly observe any claimed Google account-picker/callback. Record
-  unfamiliar-developer onboarding behavior when a tester is available; automation cannot
-  invent either kind of human evidence.
-- Remove consumer integration code only after its replacement passes and that deletion
-  is separately approved.
+Longer-term priorities are reliability, database targets, broader container support,
+then further ORM integrations. The statuses below describe availability, not a schedule.
 
-## Later database targets
+| Intended outcome                                                   | Status      | Follow the work                                                                                                          |
+| ------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                        |
+| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                        |
+| **Support Knex's native JavaScript migration workflow safely**     | **Paused**  | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                  |
+| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                  |
+| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                      |
+| **Offer optional Pro editor workflows**                            | **Planned** | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md) |
 
-After the PostgreSQL family is stable in real projects, evaluate individual PostgreSQL
-services. MySQL, MongoDB, and unrelated database families require different migration,
-restore, and safety behavior and remain out of scope.
+Use [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
+for supported environments and [Troubleshooting](troubleshooting.md) for known problems.
+
+## Efficient local execution and optional managed runs
+
+Local resource controls and essential safety remain part of the free workflow.
+Optional remote execution is a planned direction, not an available hosted service.
+The included [synthetic-only local prototype](commands.md#synthetic-managed-protocol-prototype)
+does not authorize customer-data uploads. A future service needs its own explicit
+consent, isolation, retention and spending boundaries.
+
+## Database and engine qualification
+
+Additional database, runtime, identity-provider and migration-tool integrations require
+their own reviewed capability contracts and independent acceptance. Research or a roadmap
+ticket is not a support claim. Beyond the released [SQLite workflow](sqlite.md),
+intended database work includes MongoDB, [MySQL](https://github.com/Ddupasquier/rehearsal-db/issues/161),
+[MariaDB](https://github.com/Ddupasquier/rehearsal-db/issues/162) and
+[SQL Server](https://github.com/Ddupasquier/rehearsal-db/issues/163). Each family needs
+its own [capability contract](https://github.com/Ddupasquier/rehearsal-db/issues/159)
+and evidence before it appears in the released catalog.
+
+Broader container support follows database targets and precedes further ORM expansion.
+Cross-platform behavior and measured resource use will guide engine choices; detecting
+a vendor alone does not establish compatibility or lower VM pressure.
+
+The current [standalone workflow](standalone-workflow.md) already covers the released
+source-to-sandbox journey. Its source-access, privacy, Storage, identity and application
+proof boundaries remain in force as future integrations are added.
+
+## Follow releases and shape the direction
+
+Use [Releases and updates](updating.md) to install or check changes. For a missing
+workflow, [open a feature request](https://github.com/Ddupasquier/rehearsal-db/issues)
+describing the outcome you need.

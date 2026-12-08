@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import {
   chmod,
@@ -13,8 +12,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { executePublicCli } from "../../helpers/public_cli.mjs";
 import {
   applyRehearsalSetup,
   assertSupportedRehearsalNodeRuntime,
@@ -26,7 +25,7 @@ import {
 } from "../../../dist/src/project/setup.mjs";
 
 const roots = [];
-const execute = promisify(execFile);
+const execute = executePublicCli;
 const cliPath = join(process.cwd(), "dist/src/cli/rehearsal.mjs");
 
 const makeProject = async () => {
@@ -178,6 +177,33 @@ describe("guided Rehearsal setup", () => {
     );
   });
 
+  it("uses one stable bounded Supabase identity in setup and both generated configs", async () => {
+    const ids = [];
+    for (const name of [
+      "a".repeat(30),
+      "a".repeat(31),
+      `${"a".repeat(52)}-one`,
+      `${"a".repeat(52)}-two`,
+    ]) {
+      const root = await makeProject();
+      await writeFile(join(root, "package.json"), JSON.stringify({ name }));
+      const options = { projectRoot: root, isPortAvailable: async () => true };
+      const plan = await planRehearsalSetup(options);
+      const repeated = await planRehearsalSetup(options);
+      expect(plan.projectId.length).toBeLessThanOrEqual(40);
+      expect(plan.projectId).toBe(repeated.projectId);
+      expect(
+        plan.files.find((file) => file.path === "rehearsal.config.mjs").content,
+      ).toContain(`projectId: "${plan.projectId}"`);
+      expect(
+        plan.files.find((file) => file.path.endsWith("config.toml")).content,
+      ).toContain(`project_id = "${plan.projectId}"`);
+      ids.push(plan.projectId);
+    }
+    expect(ids[0]).toBe(`${"a".repeat(30)}-rehearsal`);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it("creates minimal plain PostgreSQL scaffolding without Supabase files", async () => {
     const root = await makeProject();
     const plan = await planRehearsalSetup({
@@ -221,6 +247,7 @@ describe("guided Rehearsal setup", () => {
       (
         await execute(process.execPath, [cliPath, "setup", "--json"], {
           cwd: root,
+          diagnosticPhase: "setup-preview",
         })
       ).stdout,
     );
@@ -240,7 +267,7 @@ describe("guided Rehearsal setup", () => {
         await execute(
           process.execPath,
           [cliPath, "setup", "--write", "--json"],
-          { cwd: root },
+          { cwd: root, diagnosticPhase: "setup-first-write" },
         )
       ).stdout,
     );
@@ -255,7 +282,7 @@ describe("guided Rehearsal setup", () => {
         await execute(
           process.execPath,
           [cliPath, "setup", "--write", "--json"],
-          { cwd: root },
+          { cwd: root, diagnosticPhase: "setup-repeat-write" },
         )
       ).stdout,
     );

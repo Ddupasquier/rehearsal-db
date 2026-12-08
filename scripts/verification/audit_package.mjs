@@ -5,6 +5,7 @@
 
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { parseSinglePackage } from "./scenarios/npm_pack_result.mjs";
 
 const forbiddenPathPattern =
   /(?:^|\/)(?:\.env(?:\.|$)|\.rehearsal|baseline-manifest\.json|sanitized-data\.ndjson|sanitization-policy\.json|project-items\.json|test-results|coverage|logs?)(?:\/|$)/iu;
@@ -34,9 +35,9 @@ const run = (command, args) => {
 };
 
 const manifest = JSON.parse(await readFile("package.json", "utf8"));
-const packed = JSON.parse(
+const packed = parseSinglePackage(
   run("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"]),
-)[0];
+);
 const paths = packed.files.map(({ path }) => path).sort();
 
 const sourceMaps = paths.filter((path) => path.endsWith(".map"));
@@ -66,6 +67,7 @@ for (const repositoryOnly of [
   "scripts/verification/audit_package.mjs",
   "scripts/verification/fixtures/supabase.mjs",
   "scripts/verification/fixtures/postgresql.mjs",
+  "scripts/verification/fixtures/postgresql_impact.mjs",
   "scripts/verification/fixtures/dependent.mjs",
   "scripts/verification/fixtures/standalone.mjs",
   "scripts/verification/fixtures/privacy.mjs",

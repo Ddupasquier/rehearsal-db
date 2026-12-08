@@ -1,14 +1,62 @@
 # Getting started
 
-This guide sets up Rehearsal in an existing project. It creates a disposable database on
-your computer. Normal setup and rehearsal commands never connect to a hosted database.
+Set up Rehearsal in an existing project to test migrations against a disposable local
+database. Normal setup and rehearsal commands never connect to a hosted database.
 
-Want to experiment first? Use the [safe hands-on tutorial](tutorial.md).
+To see a complete rehearsal first, run `npx @rehearsal-db/core try`. It rehearses a
+bundled SQLite sample in a temporary folder, without your project or Docker
+([how it works](commands.md#try-a-sample-rehearsal)). The [synthetic tutorial](tutorial.md)
+is the full hands-on walkthrough.
+
+## OS-specific setup files (optional)
+
+Readable helpers are available for
+[Windows / WSL 2](https://github.com/Ddupasquier/rehearsal-db/tree/main/installers/windows),
+[macOS](https://github.com/Ddupasquier/rehearsal-db/tree/main/installers/macos) and
+[Linux](https://github.com/Ddupasquier/rehearsal-db/tree/main/installers/linux).
+They check prerequisites by default. Explicit install options use existing tools;
+helpers do not install Node/Docker or start a database. Read their
+[shared behavior](https://github.com/Ddupasquier/rehearsal-db/blob/main/installers/README.md)
+before using an install option.
+
+### Windows: use a WSL 2 Linux workspace
+
+Run Rehearsal inside **WSL 2**, using Linux Node, project files and Docker.
+Native Windows database execution is unsupported.
+
+1. Follow Microsoft's [WSL installation guide](https://learn.microsoft.com/en-us/windows/wsl/install)
+   to prepare a WSL 2 Linux distribution.
+2. Keep the project in the distribution's Linux filesystem, such as
+   `/home/your-name/projects/app`, rather than `/mnt/c` or a Windows-mounted drive.
+3. Install supported **Linux** Node/npm and configure a Docker-compatible Linux engine.
+   In the Linux terminal, check:
+
+   ```bash
+   node -p "process.platform"
+   pwd
+   docker info --format '{{.OSType}}'
+   ```
+
+   Both platform results must be `linux`; `pwd` must name a Linux-filesystem path.
+
+4. For VS Code, install Microsoft's **WSL** extension and run `code .` from that
+   directory. Confirm the window's **WSL** indicator, then install Rehearsal into the
+   Linux extension host.
+5. Continue below in that Linux terminal.
+
+WSL compatibility remains a preview. Its exact target and editor support boundaries
+are in [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md#operating-systems-and-execution-location).
+Do not substitute a hosted database to make setup pass.
+
+The following steps use PostgreSQL or Supabase. For other workflows, follow
+[SQLite setup](sqlite.md), [Prisma Migrate 7](configuration.md#native-prisma-migrations)
+or [Prisma 8 RC compiled PostgreSQL](configuration.md#native-prisma-8-migrations).
+These are separate profiles with their own requirements and limits.
 
 ## 1. Check the required tools
 
-You need Node.js 22, 24, or 26, npm, and a running Docker-compatible engine. Node.js 24
-LTS is the recommended default:
+Use Node.js 22, 24 or 26 and npm; Node.js 24 LTS is recommended. Start your
+Docker-compatible engine, then check:
 
 ```bash
 node --version
@@ -16,203 +64,158 @@ npm --version
 docker info
 ```
 
-`node --version` must begin with `v22`, `v24`, or `v26`. If `docker info` fails, start
-Docker Desktop, Colima, or your usual Docker engine.
+For **Supabase**, install the supported Supabase CLI version listed in
+[Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md).
+For **PostgreSQL**, download the reviewed local image once:
 
-Choose the extra requirement for your project:
+```bash
+docker pull postgres:17-alpine
+```
 
-- **Supabase:** install Supabase CLI 2.117.0 and run `supabase --version`.
-- **PostgreSQL:** download the local database image once:
-
-  ```bash
-  docker pull postgres:17-alpine
-  ```
-
-Rehearsal will use that image with downloads disabled.
+Rehearsal uses that image with downloads disabled during a rehearsal.
 
 ## 2. Install and open the guide
 
-Run these commands from the directory containing your project's `package.json`:
+From the directory containing your application's `package.json`:
 
 ```bash
 npm install --save-dev @rehearsal-db/core
-npx rehearsal
+npx @rehearsal-db/core
 ```
 
-With npm, a normal application install creates `rehearsal.config.mjs`, the dedicated
-local runtime config, and the required `.gitignore` entries when Rehearsal can prove the
-application root. It never replaces an existing file. Review the generated config,
-especially:
+Use the scoped name: a bare `npx rehearsal` can fetch an unrelated npm package called
+`rehearsal` when Rehearsal is not installed in that folder.
 
-- the migration directory;
-- the application start and proof commands;
-- the local ports.
+An ordinary npm install creates `rehearsal.config.mjs`, local runtime configuration
+and required ignore entries when the application root is unambiguous. Existing files
+are never replaced. Review the migration directory, application start/proof commands,
+ports and any `CHECK` markers.
 
-If a supported configuration already exists elsewhere—such as
-`infrastructure/rehearsal/rehearsal.config.mjs`—the installer reports that exact active
-path and does not generate a competing root file. Keep using it, or follow the explicit
-[root relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
+If install scripts were disabled or setup could not identify one application, choose
+**Set the stage** and approve its setup preview. If a supported nested config already
+exists, keep using the reported path or follow the explicit
+[relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 
-If lifecycle scripts were disabled, a global/cache install was used, or a workspace has
-more than one possible application, no project files are created automatically. Run
-`npx rehearsal` inside the intended application, choose **Set the stage**, select
-Supabase or PostgreSQL, and approve the same safe setup preview.
+Optional release checks contact npm only after your choice. **Not now** makes no
+request; see [update preferences](updating.md) to change that choice later.
 
-The proof command should check behavior changed by the migration. A test that only checks
-whether the home page loads is usually too weak.
-
-If the sandbox needs Google or GitHub sign-in, uncomment
-`supabase.authentication` in `rehearsal.config.mjs`. Add the named credentials to
-`.env.rehearsal-service.local`, run `chmod 600 .env.rehearsal-service.local`, and
-register the local callback printed in the config. See
-[Supabase authentication](configuration.md#supabase-authentication). Rehearsal keeps the
-values out of tracked files and generates the disposable provider configuration for you.
+Choose a proof command that tests the behavior affected by your migration. For local
+Google or GitHub sign-in, follow [Supabase authentication](configuration.md#supabase-authentication)
+to configure the ignored credential file and callback; keep credentials out of tracked files.
 
 ## 3. Prepare safe baseline inputs
 
-A **baseline** is the locked starting point restored before each rehearsal. Start with a
-small synthetic dataset. Do not use raw production data.
+A **baseline** is the locked starting point restored before each rehearsal. Start with
+small synthetic data, never raw production data.
 
-Rehearsal needs:
+| Input               | Purpose                                                 |
+| ------------------- | ------------------------------------------------------- |
+| Records             | Safe NDJSON rows, one JSON object per line              |
+| Migration ledger    | Historical migrations represented by those rows         |
+| Sanitization policy | A reviewed decision for every included table and column |
+| Storage manifest    | Optional approved Supabase Storage files                |
 
-| Input               | What it contains                                     |
-| ------------------- | ---------------------------------------------------- |
-| Records             | Safe rows in NDJSON format: one JSON object per line |
-| Migration ledger    | The historical migrations represented by those rows  |
-| Sanitization policy | A decision for every included table and column       |
-| Storage manifest    | Optional Supabase Storage files only                 |
-
-A record looks like this:
+For example:
 
 ```json
 { "table": "widgets", "row": { "id": 1, "name": "Synthetic Widget" } }
 ```
 
-Put your safe records and ledger inside the project. Conventional names such as
-`rehearsal/sanitized-data.ndjson` and `rehearsal/migration-ledger.json` are discovered
-automatically. The guide inspects their structure but does not print row values.
-
-Follow the guide's recommended actions:
+The guide discovers conventional project-local files such as
+`rehearsal/sanitized-data.ndjson` and `rehearsal/migration-ledger.json` without printing
+row values. Then:
 
 1. **Prepare the script** creates a draft sanitization policy.
-2. **Review the script** asks you to classify every table and column.
+2. **Review the script** asks you to classify every included table and column.
 3. **Create the baseline** validates and activates the reviewed inputs.
 
-Rehearsal will not activate a policy containing undecided fields.
-
-The ledger must describe the exact historical SQL included in the baseline. Do not type
-years of migration history by hand for a real project. Generate it through reviewed
-project tooling. The [tutorial](tutorial.md) contains a complete synthetic example, and
-[Baselines](baselines.md) explains the file formats.
+Undecided policy fields block activation. The ledger must match the exact historical
+SQL represented by the data; generate real-project history through reviewed project
+tooling. See [Baselines](baselines.md) for formats and the [tutorial](tutorial.md) for
+complete synthetic inputs.
 
 ## 4. Reach READY
 
-The guide displays four setup stages. Continue with its recommended action until all
-checks are complete and the project reports `READY`.
-
-You can run the same check directly:
+Follow the guide's recommended action through its four stages until it reports `READY`.
+The same prerequisite check is available directly:
 
 ```bash
-npx rehearsal doctor
+npx @rehearsal-db/core doctor
 ```
 
-If it reports `NOT READY`, fix the listed item and run it again. Do not bypass a check or
+If it reports `NOT READY`, fix the named problem and retry. Do not bypass checks or
 add a hosted connection string.
 
 ## 5. Run the rehearsal
 
-Choose **Run a rehearsal**. Rehearsal shows the exact candidate migrations and asks for
-confirmation before it changes the disposable runtime.
+Choose **Run a rehearsal**, review the exact candidate list and approve it.
+Rehearsal restores the baseline, applies only approved migrations, verifies the local
+database and runs your configured application proof. By default it then stops the
+app it launched and its database targets, retaining their data. The baseline is unchanged.
 
-A successful run:
-
-1. restores the baseline;
-2. applies only the migrations you approved;
-3. verifies the local database;
-4. launches the ordinary application when readiness is configured;
-5. runs the ordinary test command and declared positive/negative HTTP proofs;
-6. stops only the application process it launched.
-
-Your original baseline remains unchanged.
-
-If a source owner later approves a production-shaped copy, use the separate workflow in
-[Optional production-shaped preparation](production-source.md). Do not add source
-credentials to the normal config or runtime environment.
-
-Once temporary source access is ready, `npx rehearsal refresh` previews the safe
-replacement workflow. It means “get a newly verified copy.” By contrast, `reset` means
-“discard local edits and restore the copy I already have.”
+Production-shaped preparation is a [separate, explicitly approved workflow](production-source.md).
+Never place source credentials in the runtime configuration. In that workflow,
+`refresh` obtains a newly verified copy; `reset` restores the baseline you already have.
 
 ## 6. Use the sandbox and clean up
 
 Choose **Open the sandbox app**, or run:
 
 ```bash
-npx rehearsal open
+npx @rehearsal-db/core open
 ```
 
-Open the local URL printed by Rehearsal. The app stays available for hands-on testing
-until you press `Ctrl+C`. Only the app stops; your local database and Storage changes are
-kept. Run `npx rehearsal open` again to continue where you left off.
-
-Use the guide for normal runtime tasks:
+Use the printed local URL until you press `Ctrl+C`. By default the app and database
+targets then stop, retaining database and Storage edits for your next `open` session.
 
 - **Verify** checks the current runtime.
 - **Reset** discards runtime edits and restores the baseline.
-- **Stop** stops the runtime but keeps its local state.
+- **Stop** stops services while retaining local state.
 - **Discard** removes this project's disposable runtime and volume.
 
-Press `Ctrl+Z` at any prompt to exit the entire guide. It will not leave a suspended
-process behind.
+For retention settings, resource cleanup or interruption recovery, see
+[Runtime lifecycle](runtime-lifecycle.md). Press `Ctrl+Z` at a guided prompt to exit
+the whole session without leaving a suspended process.
 
 ## Command-line setup
 
-The guide is recommended for people. Scripts and CI can use explicit commands:
+Scripts and CI can use explicit commands:
 
 ```bash
-npx rehearsal setup --target=postgresql --write
-npx rehearsal doctor
-npx rehearsal candidates
-npx rehearsal run --confirm-candidates=PASTE_DIGEST_HERE
+npx @rehearsal-db/core setup --target=postgresql --write
+npx @rehearsal-db/core doctor
+npx @rehearsal-db/core candidates
+npx @rehearsal-db/core run --confirm-candidates=PASTE_DIGEST_HERE
 ```
 
-Replace `postgresql` with `supabase` when needed. See [CLI commands](commands.md) for the
-complete reference and [Troubleshooting](troubleshooting.md) when a check fails.
-
-Running setup again is safe: existing configuration and runtime files are reported as
-unchanged. Rehearsal only adds missing ignore entries. It never refreshes an existing
-config during an upgrade. After upgrading, run `npx rehearsal init` to see important
-optional settings you have not enabled and compare your file with the installed
-release's current template.
+Replace `postgresql` with `supabase` when needed. See [CLI commands](commands.md) for
+flags, confirmation digests and automation contracts.
 
 ### If setup or an upgrade is interrupted
 
-Do not delete `.rehearsal/` or your existing config. Start with:
+Keep your existing config and `.rehearsal/`. Start with:
 
 ```bash
-npx rehearsal doctor
-npx rehearsal init
+npx @rehearsal-db/core doctor
+npx @rehearsal-db/core init
 ```
 
-Use the reported problem to choose the smallest recovery:
+`setup --write` creates missing files and ignore entries without replacing existing
+configuration. An invalid config is left intact: back it up before generating a new
+one and copying your reviewed choices across. After an upgrade, `init` shows optional
+settings missing from your existing config.
 
-| Problem                             | Safe recovery                                                                                                                                                              |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A generated runtime file is missing | Run `npx rehearsal setup --write`. Existing files stay unchanged; only missing files are created.                                                                          |
-| A port is already in use            | Stop the conflicting local process or choose new dedicated ports, then rerun setup.                                                                                        |
-| The config is malformed             | Move it to a backup name, run `npx rehearsal setup --write`, then copy reviewed choices into the new file.                                                                 |
-| OAuth credentials are missing       | Create the ignored file named by `supabase.authentication.environmentFile`, add only the declared keys, and run `chmod 600` on it. Ambient shell credentials are not used. |
-| An npm upgrade fails                | Keep the existing config, baseline, and lockfile. Restore dependencies with your package manager, then run `npx rehearsal init` before retrying.                           |
-| Docker storage is low               | Run `npx rehearsal cleanup` for an exact preview. Rehearsal never performs a global Docker prune or silently removes volumes.                                              |
-
-`setup --write` and package installation never replace a config. If an existing file is
-invalid, Rehearsal fails closed and leaves it available for comparison.
+For a failed dependency update, preserve the config, baseline and lockfile while
+restoring dependencies with your package manager. For ports, credentials or low disk
+space, follow the matching [troubleshooting entry](troubleshooting.md).
 
 ## Files Rehearsal creates
 
 - `rehearsal.config.mjs` — reviewed project configuration
-- `.rehearsal/` — ignored baselines, runtime files, and receipts
+- `.rehearsal/` — ignored baselines, runtime files and receipts
+- `.rehearsal/.gitignore` — keeps everything in `.rehearsal/` out of Git
 - `.rehearsal/runtime.env` — generated local-only application variables
+- `.rehearsal/results/` — summaries of recent runs, shown by `rehearsal result`
 - `infrastructure/rehearsal/supabase/config.toml` — Supabase-only local configuration
 
-Keep `.rehearsal/` out of source control, even when its data is synthetic.
+Keep `.rehearsal/` out of source control, including synthetic data.

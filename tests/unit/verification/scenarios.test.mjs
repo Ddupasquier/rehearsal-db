@@ -5,6 +5,7 @@ import {
   prepareCandidateArtifact,
   sha256File,
 } from "../../../scripts/verification/scenarios/artifact.mjs";
+import { parseSinglePackage } from "../../../scripts/verification/scenarios/npm_pack_result.mjs";
 import {
   findVerificationScenario,
   verificationScenarios,
@@ -26,6 +27,7 @@ describe("installed-consumer scenario harness", () => {
       "onboarding",
       "typescript",
       "privacy",
+      "resources",
       "postgresql",
       "dependent-target",
       "standalone",
@@ -91,7 +93,7 @@ describe("installed-consumer scenario harness", () => {
         `${JSON.stringify({ name: "@rehearsal-db/core", version: "9.9.9" })}\n`,
       );
       await mkdir(workspace.packageOutput, { recursive: true });
-      const packed = JSON.parse(
+      const packed = parseSinglePackage(
         runScenarioCommand(
           "npm",
           [
@@ -103,7 +105,7 @@ describe("installed-consumer scenario harness", () => {
           ],
           { cwd: workspace.projectRoot, inheritEnvironment: true },
         ),
-      )[0];
+      );
       const artifactPath = join(workspace.packageOutput, packed.filename);
       const artifact = await prepareCandidateArtifact({
         repositoryRoot: workspace.projectRoot,

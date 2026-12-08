@@ -8,8 +8,8 @@ candidate migration, and two deliberately broken candidates.
 The fixture is data-safe and deterministic. Its files are copied into a disposable
 directory by tests; they are never linked to a hosted Supabase project.
 
-From the package repository, an unfamiliar developer can run the complete documented
-proof with Node.js 22, 24, or 26 and Docker:
+From the package repository, install the [supported tools](../../../docs/getting-started.md#1-check-the-required-tools),
+including Supabase CLI for this scenario, then run:
 
 ```bash
 npm run test:fixture

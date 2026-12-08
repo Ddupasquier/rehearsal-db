@@ -1,43 +1,56 @@
 # Contributing
 
-Thank you for helping make database migration rehearsal safer.
+Use Node.js 24 and install the locked dependencies with `npm ci`.
+The [repository architecture](docs/architecture.md) explains source and test ownership;
+[publishing](docs/releasing.md) owns release requirements.
 
-## Adaptive Codex workflow
+## Before opening a pull request
 
-Start future tasks with `dev-task "task"`, or run VS Code's global
-**dev-task: adaptive Codex** user task. Global defaults and the Rehearsal profile apply
-automatically; this repository needs no router installation or registration. Routing is
-automatic only through those entry points. Direct Codex CLI/sidebar use and sessions
-already running do not inherit per-task effort, and documentation cannot change an
-active session's reasoning setting.
+1. Keep the engine generic. Application table names, policies, credentials and private
+   fixtures belong in the consuming project.
+2. Preserve fail-closed behavior and add a regression test for safety changes.
+3. For public Markdown-only edits, run `npm run docs:check`. For runtime,
+   configuration, dependency, tooling or mixed changes, run focused checks during
+   development and `npm run check` before review.
+4. Run the relevant `test:fixture:*` scenario when runtime behavior changes. Before a
+   release, run `npm run release:verify` so every scenario installs one exact tarball.
+5. Update the owning documentation and changelog when behavior changes. Changes to
+   configuration, baseline formats, CLI/JSON behavior, verification order or exit codes
+   need compatibility review and a migration path when required.
 
-Authentication, permission, sanitization, and migration-source changes may be
-implemented locally at high reasoning effort. Destructive database operations,
-production work, deployment, commits, and pushes are restricted to read-only planning.
-Use the default interactive mode when approval prompts may be needed, or `--exec` for
-headless sandboxed work with escalation denied. For measurable validation, pass
-`--validate '["npm","test"]'`.
+Keep public copy focused on its reader's task. Put detailed contracts in their owning
+reference and link to them rather than repeating them. Check claims against current code
+and published availability. Keep private machine paths, internal trackers, recovery/test
+diaries, customer details and business-planning records out of public docs and artifacts.
+Preserve required safety, privacy, compatibility and license information.
 
-For a deliberate follow-up, review the existing changes first, then continue the exact
-session with `dev-task --resume SESSION_UUID --effort high "follow-up task"`. Do not
-repeat partially completed tasks or create automatic retry loops.
+Ordinary added or modified public Markdown receives documentation checks on Node 24
+in CI. Renames, deletions, executable files, site tooling, mixed changes and unknown
+comparisons retain full checks. Manual and release verification keep their full coverage.
+Documentation checks compare production help text and guides without launching the CLI;
+invalid-input process contracts remain in the runtime suite.
 
-Before opening a pull request:
+## Test isolation and evidence
 
-1. use Node.js 24 and install with `npm ci`;
-2. follow the placement rules in [Repository architecture](docs/architecture.md);
-3. keep the engine generic—project table names, policies, credentials, and fixtures do
-   not belong in the package;
-4. preserve fail-closed behavior and add a regression test for every safety change;
-5. run `npm run build` and `npm run typecheck` while developing, then `npm run check`
-   before review;
-6. run the relevant `test:fixture:*` scenario while developing; before a release, run
-   `npm run release:verify` so every scenario installs the same exact tarball;
-7. update public contracts and the changelog when behavior changes.
+The unit suite uses two workers. On a slow filesystem,
+`npm test -- --maxWorkers=1` runs the same checks serially without relaxing assertions
+or timeouts. Keep live database scenarios serial. Temporary fixtures must use the
+worker-provided `tmpdir()` or shared test-only directory helper, rather than creating
+children directly in the checkout's `test-results` directory.
 
-Never use real production data in an issue, test, fixture, or pull request. Use small
-synthetic examples. Security findings belong in private vulnerability reporting, not a
-public issue.
+Installed-consumer checks must use the exact packed artifact and preserve unrelated
+configuration, data, baselines and runtime identities. Test-only timing allowances do
+not change product deadlines. A client exit or cancellation is not proof of backend
+termination, rollback or resource cleanup: verify those outcomes independently.
+Keep provider output, SQL and row values out of failure reports. Preserve the original
+failure when cleanup also fails, and record unavailable or unclassified evidence honestly.
 
-Changes to configuration, baseline formats, CLI behavior, JSON envelopes, verification
-order, or exit codes are compatibility changes. Explain the migration path.
+Use public interfaces for independent Test Lab coverage. A private transport probe may
+test a narrower package contract, but cannot establish a public end-to-end deadline,
+production performance or acceptance on another provider or platform.
+
+## Reports and private data
+
+Use small synthetic reproductions. Never include production data, credentials,
+connection strings or real baselines in an issue, fixture or pull request.
+Security findings belong in [private vulnerability reporting](SECURITY.md).
