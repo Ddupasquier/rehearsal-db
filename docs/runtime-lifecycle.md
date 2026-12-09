@@ -240,6 +240,7 @@ and whether runtime data was preserved or removed.
 
 - `run` always stops its transient application proof process. Its configured lifecycle
   keeps the database target available, stops it with data preserved, or explicitly discards it.
+  After a failed `run`, its `Sandbox:` line says which of these happened.
 - `open` keeps the application and databases available until the application session is
   interrupted. Its configured lifecycle then keeps, stops or explicitly discards the database targets.
 - `stop` stops every configured Rehearsal target in reverse dependency order and retains
