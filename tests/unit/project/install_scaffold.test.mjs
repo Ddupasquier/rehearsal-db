@@ -184,6 +184,43 @@ describe("install-time project scaffolding", () => {
     );
   });
 
+  it("drafts a SQLite configuration for a new SQLite project without probing ports", async () => {
+    const root = await makeRoot();
+    await writeManifest(root, {
+      name: "new-sqlite-app",
+      devDependencies: { "@rehearsal-db/core": "2.7.0" },
+      scripts: { test: "node --test" },
+    });
+    await mkdir(join(root, "data"), { recursive: true });
+    await writeFile(
+      join(root, "data/development.sqlite"),
+      Buffer.concat([
+        Buffer.from("SQLite format 3\0", "latin1"),
+        Buffer.alloc(84),
+      ]),
+    );
+    const packageRoot = await installPackageLink(root);
+
+    const result = await createInstalledRehearsalScaffold({
+      packageRoot,
+      environment: { INIT_CWD: root, npm_config_local_prefix: root },
+      isPortAvailable: async () => {
+        throw new Error("SQLite needs no port probe.");
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: "ready",
+      target: "sqlite",
+      configurationPath: "rehearsal.config.mjs",
+      configurationAction: "create",
+    });
+    const source = await readFile(join(root, "rehearsal.config.mjs"), "utf8");
+    expect(source).toContain('target: "sqlite"');
+    expect(source).toContain('sourceDatabase: "data/development.sqlite"');
+    expect(source).not.toContain("supabase");
+  });
+
   it("preserves a supported custom config path instead of creating a second one", async () => {
     const root = await makeRoot();
     await writeManifest(root, {

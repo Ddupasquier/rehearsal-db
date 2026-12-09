@@ -3,11 +3,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
+  detectedMigrationHistory,
+  detectedRuntimeTarget,
   findRehearsalConfigPath,
   inspectDetectedProject,
   loadRehearsalConfig,
   renderDetectedConfig,
   renderDetectedPostgresqlConfig,
+  renderDetectedSqliteConfig,
 } from "../../project/configuration.mjs";
 
 interface InitFlags {
@@ -45,7 +48,11 @@ const findExistingConfig = async ({
 };
 
 export const runRehearsalInit = async ({ projectRoot, flags }: InitOptions) => {
-  const detected = await inspectDetectedProject({ projectRoot });
+  const inspected = await inspectDetectedProject({ projectRoot });
+  const detected = {
+    ...inspected,
+    migrationHistory: detectedMigrationHistory(inspected),
+  };
   const destination = join(projectRoot, "rehearsal.config.mjs");
   const existingPath = await findExistingConfig({
     projectRoot,
@@ -114,9 +121,13 @@ export const runRehearsalInit = async ({ projectRoot, flags }: InitOptions) => {
     };
   }
 
-  const source = detected.hasSupabaseConfig
-    ? renderDetectedConfig(detected)
-    : renderDetectedPostgresqlConfig(detected);
+  const target = detectedRuntimeTarget(detected);
+  const source =
+    target === "supabase"
+      ? renderDetectedConfig(detected)
+      : target === "sqlite"
+        ? renderDetectedSqliteConfig(detected)
+        : renderDetectedPostgresqlConfig(detected);
   if (flags.write) {
     await writeFile(destination, source, { flag: "wx", mode: 0o600 });
   }

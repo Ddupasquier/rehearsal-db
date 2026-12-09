@@ -8,6 +8,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { applyRehearsalSetup, planRehearsalSetup } from "./setup.mjs";
 import {
   findRehearsalConfigPath,
+  detectedRuntimeTarget,
   inspectDetectedProject,
   loadRehearsalConfig,
 } from "./configuration.mjs";
@@ -434,9 +435,7 @@ export const createInstalledRehearsalScaffold = async ({
   }
   const plan = await planRehearsalSetup({
     projectRoot: resolution.projectRoot,
-    ...(hasExistingConfig
-      ? {}
-      : { target: detected.hasSupabaseConfig ? "supabase" : "postgresql" }),
+    ...(hasExistingConfig ? {} : { target: detectedRuntimeTarget(detected) }),
     ...(isPortAvailable === undefined ? {} : { isPortAvailable }),
   });
   const result = await applyRehearsalSetup(plan);

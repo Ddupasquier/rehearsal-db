@@ -304,3 +304,92 @@ export default defineRehearsalConfig({
 	},
 });
 `.replaceAll("\t", "  ");
+
+/** Where a SQLite starter config found its source file and migration folder. */
+export interface SqliteStarterChoices {
+  readonly sourceDatabase: string | null;
+  readonly migrationDirectory: string | null;
+}
+
+/** Pick the SQLite source and plain-SQL migration folder from detection; never guess silently. */
+export const sqliteStarterChoices = (
+  detected: DetectedProject,
+): SqliteStarterChoices => ({
+  sourceDatabase: detected.sqliteDatabases[0] ?? null,
+  migrationDirectory: detected.hasPostgresqlMigrations
+    ? detected.postgresqlMigrationDirectory
+    : null,
+});
+
+export const renderDetectedSqliteConfig = (
+  detected: DetectedProject,
+  { applicationUrl = "http://localhost:5175" } = {},
+): string => {
+  const choices = sqliteStarterChoices(detected);
+  const otherDatabases = detected.sqliteDatabases.slice(1);
+  const ormMigrations = [
+    detected.prismaMigrationDirectory,
+    detected.drizzleMigrationDirectory,
+  ].filter((path): path is string => path !== null);
+  return `// @ts-check
+/**
+ * Rehearsal configuration for ${detected.projectName}.
+ * Generated from this project by \`npx @rehearsal-db/core\` and safe to commit.
+ * Review the CHECK comments. Keep passwords, tokens, and production paths out of this file.
+ * Docs: https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/sqlite.md
+ */
+import { defineRehearsalConfig } from "@rehearsal-db/core";
+
+export default defineRehearsalConfig({
+	// Configuration format. Rehearsal will explain if an upgrade is ever needed.
+	schemaVersion: 1,
+	// Stable local name used in Rehearsal labels and reports.
+	project: { name: ${JSON.stringify(detected.projectName)} },
+
+	// SQLite runs inside Node.js: no database server, Docker, or VM.
+	sqlite: {
+		// CHECK: ${
+      choices.sourceDatabase
+        ? `the local SQLite file Rehearsal snapshots. It is read, never used as the sandbox.${otherDatabases.length ? ` Other SQLite files found: ${otherDatabases.join(", ")}.` : ""}`
+        : "no SQLite file was found. Set the local development file Rehearsal should snapshot."
+    }
+		sourceDatabase: ${JSON.stringify(choices.sourceDatabase ?? "data/development.sqlite")},
+		// CHECK: ordered YYYYMMDDHHMMSS_name.sql files.${
+      ormMigrations.length
+        ? ` ${ormMigrations.join(" and ")} use a Prisma or Drizzle layout, which SQLite rehearsals do not read.`
+        : ""
+    }${choices.migrationDirectory ? "" : " No plain SQL migration folder was found."}
+		migrationDirectory: ${JSON.stringify(choices.migrationDirectory ?? "migrations")},
+		maximumBytes: 64 * 1024 * 1024, // Source and sandbox file budget; 64 MiB is the maximum.
+		timeoutSeconds: 10,
+	},
+
+	// Immutable local baseline files. Rehearsal never reads production on your behalf.
+	baseline: {
+		artifactDirectory: ".rehearsal",
+		// Lists every table and column with KEEP or REPLACE. See docs/sqlite.md#privacy-decisions.
+		sanitizationPolicy: "rehearsal/sqlite-policy.json",
+	},
+
+	application: {
+		requiredServices: ["database"],
+		// CHECK: commands detected from package.json. Change them if they are not correct.
+		startCommand: ${JSON.stringify(detected.applicationCommand)},
+		proofCommand: ${JSON.stringify(detected.verificationCommand)},
+		// Rehearsal writes SQLITE_DATABASE_PATH, the sandbox file, to this environment file.
+		environmentFile: ".rehearsal/runtime.env",
+		// CHECK: if your app reads its database file from another variable, map it here,
+		// or the app may open its usual file instead of the sandbox.
+		// environmentVariables: { DATABASE_PATH: "primary:SQLITE_DATABASE_PATH" },
+		// Required by \`rehearsal open\`; use a route that responds only when the app is ready.
+		readiness: { url: ${JSON.stringify(applicationUrl)}, expectedStatus: 200, timeoutSeconds: 30 },
+	},
+
+	runtime: {
+		target: "sqlite",
+		applicationUrl: ${JSON.stringify(applicationUrl)},
+		projectId: ${JSON.stringify(createRuntimeProjectId(detected.projectName, "sqlite", detected.projectIdSeed))},
+	},
+});
+`.replaceAll("\t", "  ");
+};
