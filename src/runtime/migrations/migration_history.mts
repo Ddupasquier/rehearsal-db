@@ -156,35 +156,63 @@ export const readMigrationSourceBundle = async ({
   return bundle;
 };
 
+const LEDGER_ROW_FORMAT =
+  'Each row is {"version": "YYYYMMDDHHMMSS", "name": "<migration name>", "statements": ["<applied SQL>", …]}.';
+
+/** Name the row (1-based) and the field, never statement text. */
+const invalidLedgerRow = (
+  label: string,
+  index: number,
+  row: unknown,
+): string | undefined => {
+  const at = `${label} row ${index + 1}`;
+  if (!row || typeof row !== "object" || Array.isArray(row))
+    return `${at} is not a JSON object. ${LEDGER_ROW_FORMAT}`;
+  if ("filename" in row && "sha256" in row && !("statements" in row))
+    return `${at} has "filename" and "sha256" like a SQLite ledger, but this ledger lists the applied SQL. ${LEDGER_ROW_FORMAT}`;
+  const version = "version" in row ? row.version : undefined;
+  if (
+    (typeof version !== "string" && typeof version !== "number") ||
+    !/^\d{14}$/u.test(String(version))
+  )
+    return `${at} needs "version" as 14 digits (YYYYMMDDHHMMSS). ${LEDGER_ROW_FORMAT}`;
+  if (!("name" in row) || typeof row.name !== "string")
+    return `${at} (migration ${String(version)}) needs "name" as text. ${LEDGER_ROW_FORMAT}`;
+  if (
+    !("statements" in row) ||
+    !Array.isArray(row.statements) ||
+    row.statements.length === 0
+  )
+    return `${at} (migration ${String(version)}) has no applied statements; "statements" must list the SQL that was applied, in order.`;
+  const statement = row.statements.findIndex(
+    (value: unknown) => typeof value !== "string",
+  );
+  if (statement !== -1)
+    return `${at} (migration ${String(version)}) statement ${statement + 1} is not text.`;
+  return undefined;
+};
+
 export const buildMigrationLedgerInventory = (
   rows: unknown,
   label = "Migration ledger",
 ): MigrationLedgerEntry[] => {
   if (!Array.isArray(rows) || rows.length === 0) {
-    throw new Error(`${label} is empty or unavailable.`);
+    throw new Error(
+      `${label} is empty or unavailable; it must be a non-empty JSON array in migration order. ${LEDGER_ROW_FORMAT}`,
+    );
   }
-  const entries = rows.map((row: unknown) => {
-    if (
-      !row ||
-      typeof row !== "object" ||
-      !("name" in row) ||
-      typeof row.name !== "string"
-    ) {
-      throw new Error(`${label} contains an invalid row.`);
-    }
-    if (
-      !("statements" in row) ||
-      !Array.isArray(row.statements) ||
-      row.statements.length === 0
-    ) {
-      throw new Error(
-        `${label} migration ${"version" in row ? String(row.version) : "unknown"} has no applied statements.`,
-      );
-    }
-    const statements = row.statements.map(normalizeStatement);
+  const entries = rows.map((row: unknown, index) => {
+    const problem = invalidLedgerRow(label, index, row);
+    if (problem) throw new Error(problem);
+    const valid = row as {
+      readonly version: string | number;
+      readonly name: string;
+      readonly statements: readonly unknown[];
+    };
+    const statements = valid.statements.map(normalizeStatement);
     return {
-      version: String("version" in row ? row.version : ""),
-      name: row.name,
+      version: String(valid.version),
+      name: valid.name,
       statementCount: statements.length,
       statementSha256: sha256(JSON.stringify(statements)),
     };
