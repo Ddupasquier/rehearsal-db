@@ -125,6 +125,12 @@ a Changelog, and published versions follow Semantic Versioning.
 - `discover` without `--json` lists what it detected, suggested and needs you to
   decide, with each value, confidence and question, and ends with the next command,
   instead of printing only three counts. `--json` is unchanged.
+- On a new project, `rehearsal doctor` names a missing file relative to the project,
+  such as `infrastructure/rehearsal/sanitization-policy.json does not exist.`, instead
+  of a raw `ENOENT` error with an absolute path. A missing baseline reads `No baseline
+has been created yet (.rehearsal/current does not exist).` `candidates`, `start`,
+  `status` and other commands that need a baseline now say no baseline has been created
+  yet and how to create one, instead of `ENOENT: no such file or directory, readlink`.
 
 ## [2.7.0] - 2026-12-07
 

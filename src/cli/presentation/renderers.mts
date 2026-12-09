@@ -374,6 +374,10 @@ export const renderInit = (result: {
     result.nextAction,
   ].join("\n");
 
+// Doctor reports a missing input as "<path> does not exist."; older or path-less
+// failures still carry the raw ENOENT text.
+const MISSING_INPUT_DETAIL = /ENOENT|no such file|does not exist\)?\.$/iu;
+
 const summarizeSetupReadinessChecks = (
   readiness: ReadinessReport,
 ): string[] => {
@@ -381,11 +385,11 @@ const summarizeSetupReadinessChecks = (
   const policyMissing = failures.some(
     (check) =>
       check.id === "sanitization-policy" &&
-      /ENOENT|no such file/iu.test(check.detail),
+      MISSING_INPUT_DETAIL.test(check.detail),
   );
   const baselineMissing = failures.some(
     (check) =>
-      check.id === "baseline" && /ENOENT|no such file/iu.test(check.detail),
+      check.id === "baseline" && MISSING_INPUT_DETAIL.test(check.detail),
   );
   const hidden = new Set([
     ...(policyMissing ? ["sanitization-policy"] : []),

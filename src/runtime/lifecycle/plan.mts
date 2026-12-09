@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { createConnection } from "node:net";
-import { join } from "node:path";
+import { basename, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import {
@@ -123,6 +123,53 @@ const verifyPath = async (path: string, kind: "directory" | "file") => {
   }
   return details;
 };
+
+/**
+ * A missing input is the usual first-run state: name it relative to the project
+ * instead of printing the raw ENOENT and its absolute path.
+ */
+const missingPathDetail = (
+  error: unknown,
+  { projectRoot, baselinePointer }: DoctorPaths,
+): string | undefined => {
+  if (!hasErrorCode(error, "ENOENT")) return undefined;
+  const path = (error as NodeJS.ErrnoException).path;
+  if (typeof path !== "string") return undefined;
+  const fromRoot = relative(projectRoot, path);
+  const shown =
+    fromRoot && !fromRoot.startsWith("..") && !isAbsolute(fromRoot)
+      ? fromRoot
+      : basename(path);
+  // The artifact root may be resolved through a symlink, so also accept its readlink.
+  const baseline =
+    path === baselinePointer ||
+    ((error as NodeJS.ErrnoException).syscall === "readlink" &&
+      basename(path) === basename(baselinePointer));
+  return baseline
+    ? `No baseline has been created yet (${shown} does not exist).`
+    : `${shown} does not exist.`;
+};
+
+interface DoctorPaths {
+  readonly projectRoot: string;
+  readonly baselinePointer: string;
+}
+
+/** Rethrows a missing-path failure with its plain detail; other failures pass through. */
+const withMissingPathDetail = (
+  definition: DoctorCheckDefinition,
+  paths: DoctorPaths,
+): DoctorCheckDefinition => ({
+  ...definition,
+  run: async () => {
+    try {
+      return await definition.run();
+    } catch (error) {
+      const detail = missingPathDetail(error, paths);
+      throw detail === undefined ? error : new Error(detail, { cause: error });
+    }
+  },
+});
 
 const resultCheck = async ({
   id,
@@ -967,7 +1014,14 @@ export const runRehearsalDoctor = async (
   ];
   const checks = [];
   for (const definition of checkDefinitions) {
-    checks.push(await resultCheck(definition));
+    checks.push(
+      await resultCheck(
+        withMissingPathDetail(definition, {
+          projectRoot,
+          baselinePointer: join(paths.artifactDirectory, "current"),
+        }),
+      ),
+    );
   }
   return {
     state: checks.every((check) => check.status === "pass")
