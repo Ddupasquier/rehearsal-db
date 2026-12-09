@@ -74,10 +74,13 @@ export const attachFailureOutcomeLine = (
     outcomeLines.set(error, line);
 };
 
+const UNCLASSIFIED_EXPECTATION =
+  "a safe, versioned, local-only Rehearsal operation";
+
 /** The exact failure the CLI reports, so saved results match terminal and JSON output. */
 export const normalizeReportedCliFailure = (error: unknown): RehearsalError =>
   normalizeCliFailure(error, {
-    expected: "a safe, versioned, local-only Rehearsal operation",
+    expected: UNCLASSIFIED_EXPECTATION,
     actual: error instanceof Error ? error.message : String(error),
     refused: "No further Rehearsal action was performed.",
     suggestions: ["Run rehearsal doctor for actionable readiness checks."],
@@ -95,7 +98,10 @@ export const renderCliFailureOutput = (
     text: json
       ? JSON.stringify(serializeRehearsalError(failure, { debug }), null, 2)
       : [
-          renderHumanError(failure, { debug }),
+          renderHumanError(failure, {
+            debug,
+            genericExpected: UNCLASSIFIED_EXPECTATION,
+          }),
           ...(error !== null &&
           typeof error === "object" &&
           outcomeLines.has(error)

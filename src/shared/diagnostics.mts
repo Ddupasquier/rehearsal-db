@@ -291,15 +291,24 @@ export const serializeRehearsalError = (
 const formatValue = (value: unknown): string =>
   typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
 
+/**
+ * Human output drops lines that restate the first one: an Actual equal to the message,
+ * and an Expected the caller marks as its generic placeholder. JSON keeps both fields.
+ */
 export const renderHumanError = (
   error: unknown,
-  { debug = false }: { debug?: boolean } = {},
+  {
+    debug = false,
+    genericExpected,
+  }: { debug?: boolean; genericExpected?: string } = {},
 ): string => {
   const { error: failure } = serializeRehearsalError(error, { debug });
+  const expected = failure.expected ? formatValue(failure.expected) : null;
+  const actual = failure.actual ? formatValue(failure.actual) : null;
   return [
     `Rehearsal stopped: ${failure.message}`,
-    failure.expected ? `Expected: ${formatValue(failure.expected)}` : null,
-    failure.actual ? `Actual: ${formatValue(failure.actual)}` : null,
+    expected && expected !== genericExpected ? `Expected: ${expected}` : null,
+    actual && actual !== failure.message ? `Actual: ${actual}` : null,
     failure.context ? `Context: ${formatValue(failure.context)}` : null,
     failure.refused ? `Refused: ${failure.refused}` : null,
     ...(failure.suggestions ?? []).map((value) => `Try: ${value}`),
