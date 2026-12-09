@@ -59,7 +59,7 @@ Create an explicit `rehearsal.config.mjs`. The source path names the original in
 Rehearsal never uses it as the application sandbox. Review every example path and
 command for your project.
 
-`rehearsal setup --target=sqlite` drafts this file in releases after Core 2.7.0. Without
+`rehearsal setup --target=sqlite` drafts this file from Core 2.8.0. Without
 `--target`, `setup` and `init` choose SQLite when they find a SQLite file in the
 project root or in `data/`, `db/`, `database/`, `prisma/`, `storage/` or `var/`, or
 when Prisma or Drizzle is configured for SQLite, and no Supabase or PostgreSQL

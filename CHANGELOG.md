@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-09
+
 ### Added
 
 - A GitHub Action (`github-action/`) rehearses a pull request's pending migrations on
@@ -50,7 +52,6 @@ a Changelog, and published versions follow Semantic Versioning.
   A dirty sandbox now says how to recover it. Other failed baseline attempts name the
   folder they keep, and `doctor` lists unfinished attempts. The new exit codes match
   the documented meanings; the earlier ones were misclassifications.
-
 - A failed application proof, dependent proof or preparation command no longer hides
   its output. Rehearsal saves the end of its stdout and stderr in an owner-only file in
   `.rehearsal/results/`, with connection strings, JWTs, bearer tokens and Supabase keys
@@ -98,7 +99,6 @@ a Changelog, and published versions follow Semantic Versioning.
   that did not run. A `Sandbox:` line then says whether the sandbox is still available,
   stopped with its data or discarded under `lifecycle.run`, with the command to use
   next. Terminal output only; `--json` output is unchanged.
-
 - `doctor` no longer reports a slow Supabase CLI as unavailable. The version probe
   now allows 10 seconds instead of 2, which covers a cold start of the npm `supabase`
   package. A failure says whether the CLI was not found, did not answer in time or

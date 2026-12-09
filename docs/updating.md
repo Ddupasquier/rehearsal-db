@@ -9,6 +9,23 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.8.0 candidate
+
+The 2.8.0 candidate adds a [GitHub Action](ci.md) that rehearses a pull request's
+pending migrations on a GitHub-hosted runner, and `rehearsal setup --target=sqlite`;
+`setup`, `init` and the guide now recognize SQLite, Prisma and Drizzle projects.
+Failures say what to fix: a failed run lists its progress and saves the proof's
+masked output privately, SQLite failures name the file, statement or constraint, a
+missing `docker` command is told apart from a stopped engine, and a mistyped command
+suggests the closest one. Existing configuration and baselines keep working.
+
+If a script checks exit codes, review the [changelog](https://github.com/Ddupasquier/rehearsal-db/blob/main/CHANGELOG.md)
+first. Failures that were reported as `internal_failure` (exit 10) or under the wrong
+category now use their documented ones: for example, another running operation is
+`operation_in_progress` (exit 11), a failed SQLite migration exits 6 instead of 7,
+and container-only commands on a SQLite project exit 2. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.7.0
 
 Core 2.7.0 adds [`rehearsal try`](commands.md#try-a-sample-rehearsal), a complete
