@@ -7,10 +7,8 @@ import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuratio
 import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
 import {
-  sqliteBaselineMissingError,
   sqliteError,
   sqliteFileIdentity,
-  sqlitePathExists,
   sqliteOwnedDirectory,
   sqliteProjectPath,
   sqliteSha256,
@@ -313,16 +311,6 @@ export const createSqliteBaseline = async (
 export const readSqliteBaseline = (
   loaded: Loaded,
 ): { manifest: SqliteBaselineManifest; database: string } => {
-  if (
-    !sqlitePathExists(
-      sqliteProjectPath(
-        loaded.projectRoot,
-        join(loaded.paths.artifactDirectory, "sqlite", "active.json"),
-        true,
-      ),
-    )
-  )
-    throw sqliteBaselineMissingError(loaded.config.sqlite?.sourceDatabase);
   const owner = sqliteOwnedDirectory(
     loaded.projectRoot,
     join(loaded.paths.artifactDirectory, "sqlite"),

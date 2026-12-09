@@ -153,20 +153,6 @@ describe.skipIf(!qualified)("first run on the bundled SQLite sample", () => {
     }
   });
 
-  it("says the baseline is missing, both in process and through the runtime manager", async () => {
-    const { run } = await sample();
-    // candidates inspects in the CLI process; status goes through the manager child.
-    for (const command of ["candidates", "status"]) {
-      const { status, error } = run([command]);
-      expect(status).toBe(4);
-      expect(error.code).toBe("SQLITE_BASELINE_MISSING");
-      expect(error.message).toBe("This SQLite project has no baseline yet.");
-      expect(error.suggestions[0]).toContain(
-        "rehearsal baseline create --records=data/library.sqlite --ledger=",
-      );
-    }
-  });
-
   it("gives the exact empty-set confirmation when no migration is pending", async () => {
     const { projectRoot, run } = await sample();
     const files = (await readdir(join(projectRoot, "migrations"))).sort();

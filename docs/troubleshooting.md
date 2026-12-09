@@ -191,20 +191,6 @@ as shared. If the directory is not ignored, add `.rehearsal/` to your `.gitignor
 A missing `.rehearsal/.gitignore` is recreated the next time Rehearsal writes there;
 Rehearsal never replaces a file you put in its place.
 
-## A SQLite command says the project has no baseline yet
-
-`candidates`, `run`, `status`, `verify`, `migrate`, `reset` and `discard` need an active SQLite
-baseline. Create it from the configured source and your reviewed ledger, then check
-readiness:
-
-```bash
-npx @rehearsal-db/core baseline create --records=data/development.sqlite --ledger=rehearsal/sqlite-ledger.json
-npx @rehearsal-db/core doctor
-```
-
-The refusal names your configured `sqlite.sourceDatabase` in its suggestion. See
-[SQLite migration history](sqlite.md#migration-history) for the ledger format.
-
 ## A Docker command refuses a SQLite project
 
 `cleanup`, `resources`, `environments` and `stop-stale` manage Docker containers, and a

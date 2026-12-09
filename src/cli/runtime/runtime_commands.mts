@@ -46,7 +46,6 @@ import {
   trackOperationStage,
 } from "../../shared/operation_progress.mjs";
 import { buildRuntimeManagerArguments } from "../../targets/target.mjs";
-import { sqliteBaselineMissingError } from "../../targets/sqlite/sqlite_files.mjs";
 import {
   parseRuntimeStatusSnapshot,
   renderRuntimeStatusSnapshot,
@@ -382,12 +381,10 @@ export const createRuntimeCommands = ({
         .trim();
       const sqliteCode =
         loaded.config.runtime.target === "sqlite"
-          ? /^(SQLITE_(?:BASELINE_MISSING|OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu.exec(
+          ? /^(SQLITE_(?:OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu.exec(
               completeOutput,
             )?.[1]
           : undefined;
-      if (sqliteCode === "SQLITE_BASELINE_MISSING")
-        throw sqliteBaselineMissingError(loaded.config.sqlite?.sourceDatabase);
       if (sqliteCode)
         throw new RehearsalError({
           category:

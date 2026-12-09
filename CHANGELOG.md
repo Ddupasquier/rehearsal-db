@@ -19,10 +19,6 @@ a Changelog, and published versions follow Semantic Versioning.
 
 - First-run refusals now name the cause and the next step instead of a raw file error
   or an internal failure:
-  - SQLite commands run before `baseline create` (`candidates`, `run`, `status`,
-    `verify`, `migrate`, `reset`, `discard`) stop with `SQLITE_BASELINE_MISSING`
-    (exit 4) and the `baseline create` command for the configured source. They used
-    to print a raw `ENOENT` or "private details were withheld".
   - `cleanup`, `resources`, `environments` and `stop-stale` on a SQLite project stop
     with `CONTAINER_TARGET_REQUIRED` (exit 2) and the SQLite commands to use, instead
     of `internal_failure` (exit 10).

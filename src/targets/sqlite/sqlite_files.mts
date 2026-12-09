@@ -21,21 +21,6 @@ export const sqliteError = (code: string, message: string): RehearsalError =>
       "Review this project's SQLite configuration and retained recovery evidence before retrying.",
     ],
   });
-const shellArgument = (value: string): string =>
-  /^[\w./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
-/** A first-run state, not a recovery hazard: name the baseline command to run. */
-export const sqliteBaselineMissingError = (
-  sourceDatabase: string | undefined,
-): RehearsalError =>
-  new RehearsalError({
-    category: "baseline_invalid",
-    code: "SQLITE_BASELINE_MISSING",
-    message: "This SQLite project has no baseline yet.",
-    refused: "Rehearsal did not create, change or remove any SQLite file.",
-    suggestions: [
-      `Create the baseline with rehearsal baseline create --records=${sourceDatabase ? shellArgument(sourceDatabase) : "<source.sqlite>"} --ledger=<ledger.json>, then run rehearsal doctor.`,
-    ],
-  });
 export interface SqliteFileIdentity {
   readonly dev: string;
   readonly ino: string;
