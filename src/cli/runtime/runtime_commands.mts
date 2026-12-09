@@ -42,6 +42,7 @@ import {
   startupOutputSaver,
   type ProjectCommandOutputStorage,
 } from "./project_command.mjs";
+import { sqliteManagerFailure } from "./sqlite_failure.mjs";
 import {
   getOwnedOperationProgressId,
   trackOperationStage,
@@ -402,34 +403,13 @@ export const createRuntimeCommands = ({
         .filter(Boolean)
         .join("\n")
         .trim();
-      const sqliteCode =
+      const sqliteFailure =
         loaded.config.runtime.target === "sqlite"
-          ? /^(SQLITE_(?:OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu.exec(
-              completeOutput,
-            )?.[1]
+          ? sqliteManagerFailure(completeOutput, {
+              sourceDatabase: loaded.config.sqlite?.sourceDatabase,
+            })
           : undefined;
-      if (sqliteCode)
-        throw new RehearsalError({
-          category:
-            sqliteCode === "SQLITE_BACKEND_UNAVAILABLE"
-              ? "runtime_dependency_failure"
-              : [
-                    "SQLITE_OWNERSHIP_UNPROVEN",
-                    "SQLITE_WORKER_CLEANUP_UNCONFIRMED",
-                  ].includes(sqliteCode)
-                ? "unsafe_environment"
-                : "migration_verification_failure",
-          code: sqliteCode,
-          message:
-            "The SQLite operation refused or failed; private details were withheld.",
-          refused:
-            "The source, unproven files, and any necessary recovery evidence were preserved.",
-          suggestions: [
-            sqliteCode === "SQLITE_WORKER_CLEANUP_UNCONFIRMED"
-              ? "Worker closure was not confirmed. Preserve recovery and establish that the owned worker has exited before reviewing reset or discard."
-              : "Inspect the exact SQLite runtime and retained evidence. Dirty migration state requires a reviewed reset.",
-          ],
-        });
+      if (sqliteFailure) throw sqliteFailure;
       const conciseOutput = summarizeRuntimeManagerFailure(completeOutput);
       const inferred = normalizeRehearsalError(
         new Error(conciseOutput || `Rehearsal ${action} failed.`),
