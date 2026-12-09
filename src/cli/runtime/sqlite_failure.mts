@@ -7,7 +7,7 @@ import {
 } from "../../targets/sqlite/sqlite_worker_contract.mjs";
 
 const CODE =
-  /^(SQLITE_(?:BASELINE_MISSING|OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|MIGRATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu;
+  /^(SQLITE_(?:BASELINE_MISSING|SANDBOX_MISSING|SANDBOX_STALE|OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|MIGRATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu;
 /** The manager's one detail line for a failed migration; see `src/targets/sqlite.mts`. */
 const MIGRATION =
   /^SQLITE_MIGRATION_FAILED: file=([A-Za-z0-9][A-Za-z0-9_.-]{0,250}\.sql) sha256=([a-f0-9]{64}) statement=(\d{1,7}) line=(\d{1,8}) code=(\d{1,5}) reason=([a-z-]{1,32})$/mu;
@@ -145,6 +145,28 @@ export const sqliteManagerFailure = (
     const failure = migrationFailure(output);
     if (failure) return failure;
   }
+  if (code === "SQLITE_SANDBOX_MISSING")
+    return new RehearsalError({
+      category: "runtime_dependency_failure",
+      code,
+      message:
+        "No SQLite sandbox exists yet. Rehearsal creates it from the baseline the first time you run or reset.",
+      refused: "Nothing was changed.",
+      suggestions: [
+        "Rehearse the pending migrations with `npx @rehearsal-db/core run`, or restore the baseline alone with `npx @rehearsal-db/core reset`.",
+      ],
+    });
+  if (code === "SQLITE_SANDBOX_STALE")
+    return new RehearsalError({
+      category: "migration_verification_failure",
+      code,
+      message:
+        "The SQLite sandbox was built from an earlier configuration, baseline or migration set, so Rehearsal will not use it as it is.",
+      refused: "The sandbox and the source database were left as they are.",
+      suggestions: [
+        "Rehearse again with `npx @rehearsal-db/core run`, which rebuilds the sandbox from the current baseline first, or rebuild it alone with `npx @rehearsal-db/core reset`.",
+      ],
+    });
   if (code === "SQLITE_RUNTIME_DIRTY")
     return new RehearsalError({
       category: "migration_verification_failure",

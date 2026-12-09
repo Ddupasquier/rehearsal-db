@@ -73,6 +73,16 @@ const DIRTY = () =>
     "SQLITE_RUNTIME_DIRTY",
     "The SQLite runtime requires an explicit reviewed reset before use.",
   );
+const MISSING = () =>
+  sqliteError(
+    "SQLITE_SANDBOX_MISSING",
+    "No SQLite sandbox exists yet; reset or run creates it from the baseline.",
+  );
+const STALE = () =>
+  sqliteError(
+    "SQLITE_SANDBOX_STALE",
+    "The SQLite sandbox was built from an earlier configuration, baseline or migration set.",
+  );
 const validIdentity = (value: unknown): value is SqliteFileIdentity =>
   !!value &&
   typeof value === "object" &&
@@ -223,9 +233,6 @@ const executeSqliteRuntimeInternal = async (
       marker.projectId !== loaded.config.runtime.projectId ||
       typeof marker.configurationSha256 !== "string" ||
       !/^[a-f0-9]{64}$/u.test(marker.configurationSha256) ||
-      (!recovery &&
-        (marker.configurationSha256 !== configurationSha256 ||
-          marker.baselineGenerationId !== initialPlan.baseline.generationId)) ||
       !validIdentity(marker.databaseIdentity) ||
       !Array.isArray(marker.history) ||
       marker.history.length > 1000 ||
@@ -236,14 +243,6 @@ const executeSqliteRuntimeInternal = async (
           typeof entry.sha256 !== "string" ||
           !/^[a-f0-9]{64}$/u.test(entry.sha256),
       ) ||
-      (!recovery &&
-        (!historyEqual(
-          marker.history,
-          initialPlan.files
-            .slice(0, marker.history.length)
-            .map(({ filename, sha256 }) => ({ filename, sha256 })),
-        ) ||
-          marker.history.length < initialPlan.baseline.history.length)) ||
       typeof marker.schemaSha256 !== "string" ||
       !/^[a-f0-9]{64}$/u.test(marker.schemaSha256) ||
       !["running", "stopped", "dirty"].includes(marker.state) ||
@@ -266,11 +265,29 @@ const executeSqliteRuntimeInternal = async (
       throw OWNERSHIP();
     assertSqliteFile(databasePath, marker.databaseIdentity);
     assertSqliteFile(markerPath, markerIdentity);
+    // An owned sandbox built from other reviewed inputs is out of date, not unsafe.
+    if (
+      !recovery &&
+      (marker.configurationSha256 !== configurationSha256 ||
+        marker.baselineGenerationId !== initialPlan.baseline.generationId ||
+        !historyEqual(
+          marker.history,
+          initialPlan.files
+            .slice(0, marker.history.length)
+            .map(({ filename, sha256 }) => ({ filename, sha256 })),
+        ) ||
+        marker.history.length < initialPlan.baseline.history.length)
+    )
+      throw STALE();
     markerWitnesses.set(marker, {
       identity: markerIdentity,
       sha256: sqliteSha256(markerBytes),
     });
     return marker;
+  };
+  // Lifecycle commands need the sandbox that reset or run creates.
+  const assertSandbox = () => {
+    if (!fs.existsSync(markerPath)) throw MISSING();
   };
   const withDirectory = async <T,>(
     task: (directory: ReturnType<typeof sqliteOwnedDirectory>) => Promise<T>,
@@ -536,6 +553,7 @@ const executeSqliteRuntimeInternal = async (
   };
   const start = async () => {
     await inputs();
+    assertSandbox();
     await withDirectory(async (directory) => {
       let marker = readMarker();
       assertLeaves(marker);
@@ -549,6 +567,7 @@ const executeSqliteRuntimeInternal = async (
   };
   const verify = async () => {
     await inputs();
+    assertSandbox();
     await withDirectory(async (directory) => {
       const marker = readMarker();
       assertLeaves(marker);
@@ -568,6 +587,7 @@ const executeSqliteRuntimeInternal = async (
   };
   const migrate = async () => {
     await inputs();
+    assertSandbox();
     if (invocation.confirmation !== initialPlan.candidateSha256)
       throw sqliteError(
         "SQLITE_OPERATION_FAILED",
@@ -685,6 +705,7 @@ const executeSqliteRuntimeInternal = async (
   };
   const stop = async () => {
     await inputs();
+    assertSandbox();
     await withDirectory(async (directory) => {
       const marker = readMarker();
       assertLeaves(marker);
@@ -698,6 +719,7 @@ const executeSqliteRuntimeInternal = async (
   };
   const discard = async () => {
     await inputs();
+    assertSandbox();
     if (invocation.confirmation !== initialPlan.candidateSha256)
       throw sqliteError(
         "SQLITE_OPERATION_FAILED",
@@ -724,7 +746,7 @@ const executeSqliteRuntimeInternal = async (
   let snapshot: RuntimeStatusSnapshot | undefined;
   const status = async () => {
     let marker: Marker | null = null;
-    if (fs.existsSync(rootPath))
+    if (fs.existsSync(markerPath))
       await withDirectory(async (directory) => {
         marker = readMarker();
         directory.assertOwned();
@@ -817,6 +839,8 @@ export const executeSqliteRuntime = async (
         "SQLITE_OPERATION_FAILED",
         "SQLITE_BACKEND_UNAVAILABLE",
         "SQLITE_BASELINE_MISSING",
+        "SQLITE_SANDBOX_MISSING",
+        "SQLITE_SANDBOX_STALE",
       ].includes(error.code)
     )
       throw error;

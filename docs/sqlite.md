@@ -224,6 +224,15 @@ migrations roll back together, and the next `run` restores the baseline first.
 | `reset --confirm-candidates=…`   | Replace only the proven sandbox with its verified baseline.              |
 | `discard --confirm-candidates=…` | Remove only the proven owned sandbox files. Baselines remain.            |
 
+The sandbox is created by the first `run` or `reset`. Before that, `start`, `stop`,
+`verify`, `migrate` and `discard` stop with `SQLITE_SANDBOX_MISSING` (exit code 9) and
+say how to create it; `status` reports it as stopped. A sandbox belongs to the
+configuration, baseline and migration files it was built from. After you edit
+`rehearsal.config.mjs`, create a new baseline, or change an already-applied migration,
+`status`, `start`, `stop`, `verify` and `migrate` stop with `SQLITE_SANDBOX_STALE`
+(exit code 7) and leave the old sandbox as it is. Run `run` or `reset` to rebuild it
+from the current baseline.
+
 Baselines, the sandbox file and the connection export all live under `.rehearsal/`.
 Whenever Rehearsal writes there, it adds `.rehearsal/.gitignore` with `*` if the file is
 missing, so Git ignores these files; `discard` leaves it in place with your baselines.

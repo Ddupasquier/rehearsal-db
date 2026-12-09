@@ -261,6 +261,37 @@ describe("SQLite manager failures in the CLI", () => {
       "Rehearse again with `npx @rehearsal-db/core run`, which restores the baseline first, or restore it alone with `npx @rehearsal-db/core reset`.",
     ]);
   });
+  it("says a sandbox does not exist yet and how to create one", () => {
+    const error = sqliteManagerFailure(
+      "SQLITE_SANDBOX_MISSING: SQLite operation refused or failed; private details withheld.",
+    );
+    expect(error).toMatchObject({
+      category: "runtime_dependency_failure",
+      code: "SQLITE_SANDBOX_MISSING",
+      message:
+        "No SQLite sandbox exists yet. Rehearsal creates it from the baseline the first time you run or reset.",
+      refused: "Nothing was changed.",
+    });
+    expect(error.suggestions.join(" ")).toContain(
+      "`npx @rehearsal-db/core reset`",
+    );
+  });
+  it("says an out-of-date sandbox is kept and how to rebuild it", () => {
+    const error = sqliteManagerFailure(
+      "SQLITE_SANDBOX_STALE: SQLite operation refused or failed; private details withheld.",
+    );
+    expect(error).toMatchObject({
+      category: "migration_verification_failure",
+      code: "SQLITE_SANDBOX_STALE",
+      refused: "The sandbox and the source database were left as they are.",
+    });
+    expect(error.message).toContain(
+      "earlier configuration, baseline or migration set",
+    );
+    expect(error.suggestions.join(" ")).toContain(
+      "`npx @rehearsal-db/core run`",
+    );
+  });
 });
 
 const project = async ({ rows, policyColumns, schema }) => {
