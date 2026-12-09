@@ -30,6 +30,13 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Changed
 
+- A mistyped command or option now names the closest supported one, or the subcommands
+  a word such as `inspect` or `baseline` needs, instead of printing the whole help. This
+  includes `--json` output. `--config path` and other value options written with a
+  space get a hint to use `--config=path`, and short options such as `-v` are refused
+  with the matching long options instead of being read as a command. The default
+  `--help` leaves out the paused managed-protocol prototype commands; `--help --verbose`
+  lists them.
 - SQLite failures now say what to fix. A privacy policy decision that breaks a
   constraint in the copied baseline is refused as `SQLITE_POLICY_CONSTRAINT` (exit
   code 2, previously `internal_failure`), naming the table, columns and constraint,

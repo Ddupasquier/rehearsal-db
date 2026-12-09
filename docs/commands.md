@@ -691,8 +691,13 @@ belonging to other projects are never included. This follows
 | `--write`                              | Apply a setup, policy, or cleanup preview.                                                      |
 
 Run `npx @rehearsal-db/core --help` to print the command list available in your installed version.
-Run `npx @rehearsal-db/core --version` to print only its version number. Add `--json` when a
+Add `--verbose` to also list the paused managed-protocol prototype commands. Run
+`npx @rehearsal-db/core --version` to print only its version number. Add `--json` when a
 script also needs the package name.
+
+Options that take a value are written as `--name=value`, with no space. A mistyped command
+or option exits with code 2 and suggests the closest supported one, or the subcommands a
+word such as `inspect` needs, instead of printing the whole help.
 
 When a project has more than one config, pass `--config=<path>` on every command for the
 non-default one. Rehearsal keeps that exact config selected through status, run, reset,
@@ -1046,7 +1051,8 @@ proof of production fidelity or runtime performance. See
 ## Synthetic managed-protocol prototype
 
 Development builds advertising `rehearsalContracts.managedPrototype: 1` expose a
-local protocol prototype. It accepts only its fixed generated 100-row synthetic
+local protocol prototype. It is paused, so the default `--help` leaves its commands out;
+`--help --verbose` lists them. It accepts only its fixed generated 100-row synthetic
 input. It is not a hosted service, a customer-data upload path, a network sandbox
 or proof of tenant isolation, hard memory limits or service cost.
 

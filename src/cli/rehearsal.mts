@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import * as prompts from "@clack/prompts";
-import { RehearsalError } from "../shared/diagnostics.mjs";
 import {
   redirectStdoutToStderr,
   writeStdoutResult,
@@ -30,7 +29,7 @@ import {
   resetGuidedFlags,
 } from "./arguments.mjs";
 import type { RehearsalCliFlags } from "./arguments.mjs";
-import { usage } from "./commands/basic_command_handlers.mjs";
+import { unknownCommandError } from "./command_suggestions.mjs";
 import { createCliCommandRegistry } from "./commands/cli_commands.mjs";
 import {
   createCliSessionState,
@@ -127,13 +126,7 @@ const executeCommand = async ({
     state,
   });
   if (!result) {
-    throw new RehearsalError({
-      category: "configuration_invalid",
-      code: "CONFIGURATION_INVALID",
-      message: `Unknown Rehearsal command: ${command}.\n\n${usage()}`,
-      refused: "No Rehearsal command was executed.",
-      suggestions: ["Run rehearsal --help to list supported commands."],
-    });
+    throw unknownCommandError(command);
   }
   const exitCode = emitCommand({ command, flags, result });
   if (exitCode !== undefined) process.exitCode = exitCode;
