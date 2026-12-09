@@ -56,6 +56,13 @@ a Changelog, and published versions follow Semantic Versioning.
   different CLI found through `npm run` or `npx` is visible. The PostgreSQL image check reports
   `docker image inspect` the same way.
 
+### Fixed
+
+- Installing or updating the package in a project that already has a SQLite
+  configuration no longer warns that Rehearsal "could not safely create project files".
+  The install step now leaves that project as it is and reports it ready; SQLite needs
+  no generated runtime files.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added

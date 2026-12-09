@@ -409,6 +409,29 @@ export const createInstalledRehearsalScaffold = async ({
       }
       throw error;
     });
+  if (hasExistingConfig) {
+    // An embedded target such as SQLite needs no generated runtime files, and
+    // container setup planning does not apply to it: leave the project as it is.
+    const existing = await loadRehearsalConfig({
+      projectRoot: resolution.projectRoot,
+    });
+    if (existing.config.runtime.target === "sqlite") {
+      return {
+        status: "ready",
+        projectRoot: resolution.projectRoot,
+        target: existing.config.runtime.target,
+        files: [],
+        configurationPath: relative(
+          resolution.projectRoot,
+          existing.configPath,
+        ),
+        configurationAction: "unchanged",
+        rootConfigGenerationSkipped:
+          relative(resolution.projectRoot, existing.configPath) !==
+          "rehearsal.config.mjs",
+      };
+    }
+  }
   const plan = await planRehearsalSetup({
     projectRoot: resolution.projectRoot,
     ...(hasExistingConfig
