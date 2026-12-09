@@ -1,0 +1,75 @@
+name: Action examples
+
+# Runs the GitHub Action's SQLite and PostgreSQL examples from docs/ci.md on
+# GitHub-hosted runners. Started by hand only: not a required branch check, and it
+# has no publishing permission or secrets.
+on:
+  # TEMPORARY: runs this branch's pushes until the examples pass; removed before merge.
+  push:
+    branches: [ci/action-examples]
+  workflow_dispatch:
+    inputs:
+      published_core:
+        description: Published Core version the action installs when the project has none
+        type: string
+        default: 2.7.0
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    name: ${{ matrix.target }} (Core ${{ matrix.core }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [sqlite, postgresql]
+        # published: the project has no Core and the action installs published_core.
+        # checkout: the project installs this commit's packed Core as a devDependency.
+        core: [published, checkout]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # SQLite runs on a Node.js release whose bundled SQLite Rehearsal qualifies.
+          node-version: ${{ matrix.target == 'sqlite' && '24.22.3' || '24' }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Pack this commit's Core
+        id: pack
+        if: matrix.core == 'checkout'
+        run: |
+          file=$(npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP")
+          echo "tarball=$RUNNER_TEMP/$file" >> "$GITHUB_OUTPUT"
+      - if: matrix.target == 'postgresql'
+        run: docker pull postgres:17-alpine
+      - name: Prepare the example project
+        id: prepare
+        env:
+          TARGET: ${{ matrix.target }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: node scripts/verification/action_example.mjs "$TARGET" ${TARBALL:+"$TARBALL"}
+      - name: Rehearse migrations
+        id: rehearse
+        uses: ./github-action
+        with:
+          working-directory: ${{ steps.prepare.outputs.project }}
+          records: ${{ matrix.target == 'sqlite' && 'data/library.sqlite' || 'rehearsal/sanitized-data.ndjson' }}
+          ledger: ${{ matrix.target == 'sqlite' && 'rehearsal/sqlite-ledger.json' || 'rehearsal/migration-ledger.json' }}
+          core-version: ${{ matrix.core == 'published' && (inputs.published_core || '2.7.0') || '' }}
+      - name: Check the action's outputs
+        env:
+          OUTCOME: ${{ steps.rehearse.outputs.outcome }}
+          COUNT: ${{ steps.rehearse.outputs.candidate-count }}
+          DIGEST: ${{ steps.rehearse.outputs.candidate-sha256 }}
+          LINE: ${{ steps.rehearse.outputs.result-line }}
+        run: |
+          printf 'outcome=%s count=%s digest=%s\n%s\n' "$OUTCOME" "$COUNT" "$DIGEST" "$LINE"
+          test "$OUTCOME" = passed
+          test "$COUNT" = 1
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
