@@ -48,6 +48,14 @@ jobs:
           echo "tarball=$RUNNER_TEMP/$file" >> "$GITHUB_OUTPUT"
       - if: matrix.target == 'postgresql'
         run: docker pull postgres:17-alpine
+      # TEMPORARY: times Core's Docker metadata probes (2 s limit each); removed before merge.
+      - name: Time Docker probes
+        if: matrix.target == 'postgresql'
+        run: |
+          for args in "context ls" "context show" "context inspect default" "info --format {{json .ID}}"; do
+            start=$(date +%s%N); docker $args >/dev/null 2>&1; code=$?
+            echo "docker $args: $(( ($(date +%s%N) - start) / 1000000 )) ms (exit $code)"
+          done
       - name: Prepare the example project
         id: prepare
         env:
