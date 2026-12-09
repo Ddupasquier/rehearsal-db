@@ -9,6 +9,11 @@ With scripts disabled, pnpm/Yarn, or an ambiguous workspace, run `npx @rehearsal
 the application for previewed setup. Review every `CHECK` line, especially the proof
 command. Keep secrets out of config. Unknown fields and unsupported versions are errors.
 
+Rehearsal evaluates the config in its own process. Anything the config prints to stdout
+while loading, such as dotenv 17's `injecting env` line from `import "dotenv/config"`,
+goes to stderr with a one-line warning, so command results stay readable. To silence
+dotenv, set `DOTENV_CONFIG_QUIET=true` or pass `{ quiet: true }`.
+
 The `.mjs` file works in CommonJS and ESM projects. `// @ts-check` and the public
 [TypeScript declarations](typescript.md) provide editor checking without renaming it to `.ts`.
 
@@ -820,9 +825,10 @@ database driver.
 
 Core 2.3.0 adds explicit `runtime.target: "sqlite"` and a
 `sqlite` configuration block. It uses a separate owned file without Docker or a
-database port. Configure the original source, SQL directory, reviewed privacy
-policy and application file-path mapping manually; existing setup templates do
-not infer those decisions. See the [SQLite guide](sqlite.md#configuration) for the
+database port. In releases after Core 2.7.0, `setup` and `init` detect a SQLite project and
+draft this block with CHECK comments; review the source file, SQL directory and
+application file-path mapping, and write the privacy policy yourself. See the
+[SQLite guide](sqlite.md#configuration) for the
 complete example and exact runtime limits. Confirm Core 2.3.0 publication in the
 [capability catalog](capabilities.md) before installing; older releases do not
 accept this configuration.
@@ -1095,6 +1101,12 @@ Supabase targets write validated loopback-only `DATABASE_URL`, `PGHOST`, `PGPORT
 `PGDATABASE`, `PGUSER`, and `PGPASSWORD` values into the ignored runtime environment.
 Package-owned identity commands use that same local connection; an adapter is not
 required to provide it.
+
+`proofOutput` controls what a failed proof shows. The default, `"private"`, saves the
+masked end of its output in `.rehearsal/results/` and names the file. `"print-tail"`
+also prints the last lines of stderr and stdout in the terminal. Set it only when the
+proof prints nothing sensitive; masking covers connection strings, JWTs, bearer tokens
+and Supabase keys, not other values. See [Run results](commands.md#run-results).
 
 `proofCommand` remains an ordinary project test command. Optional `httpProofs` add
 package-owned checks and must include real positive and negative expectations. A 200,

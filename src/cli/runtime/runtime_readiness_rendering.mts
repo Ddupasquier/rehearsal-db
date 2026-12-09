@@ -20,6 +20,12 @@ export interface ReadinessReport {
   readonly sourceControl?: {
     readonly warnings: readonly ArtifactSourceControlWarning[];
   };
+  /** SQLite: failed baseline attempts kept for review; they do not affect readiness. */
+  readonly baselineAttempts?: {
+    readonly folders: readonly string[];
+    readonly detail: string;
+    readonly remediation: string;
+  };
 }
 
 export const renderDoctor = (
@@ -47,6 +53,11 @@ export const renderDoctor = (
   for (const warning of doctor.sourceControl?.warnings ?? []) {
     lines.push(`! ${warning.detail}`, `  Try: ${warning.remediation}`);
   }
+  if (doctor.baselineAttempts)
+    lines.push(
+      `! ${doctor.baselineAttempts.detail}`,
+      `  Try: ${doctor.baselineAttempts.remediation}`,
+    );
   return [
     ...renderEngineOptions(doctor.containerEngines),
     ...lines,

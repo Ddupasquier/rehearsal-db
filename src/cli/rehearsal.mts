@@ -9,6 +9,10 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import * as prompts from "@clack/prompts";
+import {
+  redirectStdoutToStderr,
+  writeStdoutResult,
+} from "../shared/stdout_redirection.mjs";
 import type { RehearsalConfigPathOptions } from "../project/configuration.mjs";
 import {
   acquireProjectOperation,
@@ -92,6 +96,7 @@ const commandRegistry = createCliCommandRegistry({
 const emitCommand = createCommandEmitter({
   startedAt: new Date(),
   startedMs: performance.now(),
+  write: writeStdoutResult,
 });
 const runGuidedHome = createGuidedHome({
   projectRoot,
@@ -144,6 +149,9 @@ const main = async () => {
     !flags.help &&
     !flags.version &&
     (command === "guide" || wantsAutomaticGuide);
+  // A --json result must be the only thing on stdout. Project code, target
+  // progress lines, and libraries that log go to stderr instead.
+  if (flags.json && !guided) redirectStdoutToStderr();
   await notifyStartupUpdate({ projectRoot, flags, command, guided });
   if (
     !flags.help &&
@@ -275,7 +283,7 @@ try {
 } catch (error) {
   const failure = renderCliFailureOutput(error, process.argv);
   if (failure.json) {
-    console.log(failure.text);
+    writeStdoutResult(failure.text);
   } else {
     console.error(failure.text);
   }
