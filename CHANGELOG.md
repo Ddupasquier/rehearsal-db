@@ -5,6 +5,13 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `application.proofOutput: "print-tail"` prints the last 12 masked lines of a failed
+  proof's stderr and stdout in the terminal, for projects whose proof output is safe to
+  show. The default, `"private"`, keeps the output only in the saved file, and the
+  failure now suggests the setting.
+
 ### Changed
 
 - A failed application proof, dependent proof or preparation command no longer hides

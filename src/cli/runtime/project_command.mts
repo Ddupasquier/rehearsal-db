@@ -15,7 +15,11 @@ import {
 } from "../../shared/diagnostics.mjs";
 import { runOwnedProcess } from "../../shared/owned_process.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
-import { writeProofOutput } from "../results/proof_output.mjs";
+import {
+  renderProofOutputTail,
+  writeProofOutput,
+} from "../results/proof_output.mjs";
+import { attachFailureNotes } from "../presentation/failure_output.mjs";
 import { projectRelativePath } from "../results/run_result_storage.mjs";
 
 /** A clean project environment plus the runtime's declared additions. */
@@ -97,11 +101,14 @@ export const projectCommandFailureSuggestions = ({
   saved,
   lifecycle,
   started,
+  canPrintTail = false,
 }: {
   label: string;
   saved: { location: string | null; notSaved: string | null } | null;
   lifecycle?: string | undefined;
   started: boolean;
+  /** A proof whose project has not opted in to printing its output. */
+  canPrintTail?: boolean;
 }): string[] => {
   if (!started)
     return [
@@ -115,6 +122,10 @@ export const projectCommandFailureSuggestions = ({
   else if (saved?.notSaved)
     suggestions.push(
       `The ${label}'s output was not saved (${saved.notSaved}); run the command yourself against the sandbox to see it.`,
+    );
+  if (canPrintTail)
+    suggestions.push(
+      'If this proof\'s output is safe to show, set `application.proofOutput` to `"print-tail"` to print its last lines here.',
     );
   if (lifecycle !== "discard-after-run")
     suggestions.push(
@@ -134,6 +145,7 @@ export const runProjectCommand = async ({
   proof,
   environment = {},
   outputStorage,
+  printOutputTail = false,
 }: {
   source: string;
   configuredRoot: string;
@@ -146,6 +158,8 @@ export const runProjectCommand = async ({
   environment?: NodeJS.ProcessEnv;
   /** Where a failed command's output is kept; omitted means it is withheld. */
   outputStorage?: ProjectCommandOutputStorage;
+  /** The project declared this proof's output safe to show in the terminal. */
+  printOutputTail?: boolean;
 }) => {
   const [command, ...args] = parseApplicationCommand(
     source,
@@ -169,7 +183,7 @@ export const runProjectCommand = async ({
             output: { ...proof, command: source, ...result },
           })
         : null;
-    throw new RehearsalError({
+    const failure = new RehearsalError({
       category: "application_proof_failure",
       code: "PROJECT_COMMAND_FAILED",
       message: `The configured ${label} did not pass.`,
@@ -197,9 +211,16 @@ export const runProjectCommand = async ({
         saved,
         lifecycle: outputStorage?.runLifecycle,
         started: result.error === undefined,
+        canPrintTail:
+          !printOutputTail &&
+          proof.kind !== "preparation" &&
+          result.error === undefined,
       }),
       ...(result.error === undefined ? {} : { cause: result.error }),
     });
+    if (printOutputTail && result.error === undefined)
+      attachFailureNotes(failure, renderProofOutputTail(result));
+    throw failure;
   }
   return {
     command: source,

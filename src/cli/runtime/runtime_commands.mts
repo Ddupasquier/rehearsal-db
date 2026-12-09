@@ -535,6 +535,7 @@ export const createRuntimeCommands = ({
         runProjectCommand({
           source: config.application.proofCommand,
           configuredRoot,
+          printOutputTail: config.application.proofOutput === "print-tail",
           label: options.targetName
             ? `application proof for ${options.targetName}`
             : "application proof",

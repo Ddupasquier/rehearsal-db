@@ -63,6 +63,50 @@ export const renderProofOutput = (input: ProofOutputInput): string => {
   ].join("\n");
 };
 
+/** Lines and characters per line a printed proof tail may show for each stream. */
+export const PRINTED_TAIL_LINES = 12;
+export const PRINTED_TAIL_LINE_CHARACTERS = 240;
+// C0 controls other than tab, plus DEL and C1 controls, could restyle or move the terminal.
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu;
+
+/** The last masked lines of each stream, for a project that declared its proof output safe to show. */
+export const renderProofOutputTail = (
+  input: Pick<
+    ProofOutputInput,
+    "stdout" | "stderr" | "stdoutByteCount" | "stderrByteCount"
+  >,
+): string[] => {
+  const stream = (name: string, bytes: number, value: string): string[] => {
+    // Mask before splitting so a multi-line secret is matched whole.
+    const lines = String(redactDiagnosticValue(tail(value).text))
+      .replace(/\r\n?/gu, "\n")
+      .split("\n")
+      .map((line) => line.replace(CONTROL_CHARACTERS, "").trimEnd());
+    while (lines.length > 0 && lines.at(-1) === "") lines.pop();
+    if (lines.length === 0) return [];
+    const shown = lines.slice(-PRINTED_TAIL_LINES);
+    return [
+      shown.length === lines.length
+        ? `${name} (${bytes} bytes):`
+        : `${name} (${bytes} bytes), last ${shown.length} lines:`,
+      ...shown.map(
+        (line) =>
+          `  ${line.length > PRINTED_TAIL_LINE_CHARACTERS ? `${line.slice(0, PRINTED_TAIL_LINE_CHARACTERS)}…` : line}`,
+      ),
+    ];
+  };
+  const streams = [
+    ...stream("stderr", input.stderrByteCount, input.stderr),
+    ...stream("stdout", input.stdoutByteCount, input.stdout),
+  ];
+  return streams.length === 0
+    ? []
+    : [
+        "Proof output (connection strings, tokens and keys masked):",
+        ...streams.map((line) => `  ${line}`),
+      ];
+};
+
 /** Keep the newest outputs; one undeletable entry never fails a saved output. */
 const pruneProofOutputs = async (directory: string): Promise<void> => {
   const outputs = (await readdir(directory))

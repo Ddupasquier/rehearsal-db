@@ -13,8 +13,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   MAX_RETAINED_PROOF_OUTPUTS,
+  PRINTED_TAIL_LINE_CHARACTERS,
+  PRINTED_TAIL_LINES,
   PROOF_OUTPUT_TAIL_CHARACTERS,
   renderProofOutput,
+  renderProofOutputTail,
   writeProofOutput,
 } from "../../../../dist/src/cli/results/proof_output.mjs";
 import { ARTIFACT_IGNORE_CONTENT } from "../../../../dist/src/shared/artifact_directory.mjs";
@@ -76,6 +79,48 @@ describe("failed project command output", () => {
     expect(text).toContain("the actual failure");
     expect(text.length).toBeLessThan(PROOF_OUTPUT_TAIL_CHARACTERS + 2_000);
     expect(text).toContain("--- stderr (48 bytes) ---");
+  });
+
+  it("prints a short masked tail, stderr first, without terminal controls", () => {
+    expect(renderProofOutputTail(output())).toEqual([
+      "Proof output (connection strings, tokens and keys masked):",
+      "  stderr (48 bytes):",
+      "    AssertionError: expected 'paid' to equal 'open'",
+      "  stdout (36 bytes):",
+      "    not ok 1 - orders keep their status",
+    ]);
+    const lines = renderProofOutputTail(
+      output({
+        stdout: "",
+        stderr:
+          "\u001b[31mfailed\u001b[0m at postgresql://app:s3cret@127.0.0.1:54322/app\r\n\u0007bell\u009b2Jclear\n\n",
+      }),
+    );
+    expect(lines).toEqual([
+      "Proof output (connection strings, tokens and keys masked):",
+      "  stderr (48 bytes):",
+      "    failed at [REDACTED_CONNECTION_STRING]",
+      "    bell2Jclear",
+    ]);
+  });
+
+  it("bounds the printed tail by lines and line length", () => {
+    const stderr = Array.from(
+      { length: 30 },
+      (_, index) => `line ${index + 1}`,
+    ).join("\n");
+    const lines = renderProofOutputTail(
+      output({ stdout: "x".repeat(1_000), stderr }),
+    );
+    expect(lines).toContain(
+      `  stderr (48 bytes), last ${PRINTED_TAIL_LINES} lines:`,
+    );
+    expect(lines).toContain("    line 30");
+    expect(lines).not.toContain("    line 18");
+    expect(lines).toContain(`    ${"x".repeat(PRINTED_TAIL_LINE_CHARACTERS)}…`);
+    expect(renderProofOutputTail(output({ stdout: "", stderr: "\n" }))).toEqual(
+      [],
+    );
   });
 
   it("writes an owner-only file in an owner-only, Git-ignored results directory", async () => {

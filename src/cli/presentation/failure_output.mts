@@ -76,13 +76,14 @@ export const attachFailureOutcomeLine = (
 
 const failureNotes = new WeakMap<object, readonly string[]>();
 
-/** Attach human-only lines printed after the failure and before its outcome line. */
+/** Add human-only lines printed after the failure and before its outcome line; groups keep their order. */
 export const attachFailureNotes = (
   error: unknown,
   lines: readonly string[],
 ): void => {
-  if (error !== null && typeof error === "object" && lines.length > 0)
-    failureNotes.set(error, [...lines]);
+  if (error === null || typeof error !== "object" || lines.length === 0) return;
+  const existing = failureNotes.get(error);
+  failureNotes.set(error, existing ? [...existing, "", ...lines] : [...lines]);
 };
 
 /** The exact failure the CLI reports, so saved results match terminal and JSON output. */

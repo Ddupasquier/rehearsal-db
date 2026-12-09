@@ -134,6 +134,13 @@ command prints is kept as printed, so keep secrets out of proof output. Only the
 newest output files are kept. A command that could not start saves nothing, and
 `outputFile` is `null` when the file could not be written.
 
+When a config sets `application.proofOutput` to `"print-tail"`, a failed application or
+dependent proof from that config also prints the last 12 lines of its stderr and of its
+stdout, each cut to 240 characters, after the failure. The same masking applies and
+terminal control characters are removed. The file is still saved. This is terminal
+output only: `--json` output and preparation commands are unchanged. Without the
+setting, the failure suggests it.
+
 When the application's start command does not become ready, `run` and `open` stop it
 and fail with `APPLICATION_READINESS_TIMEOUT`, or `APPLICATION_EXITED_BEFORE_READY` if
 it exited first. Both use the `application_proof_failure` category (exit code 8). The
