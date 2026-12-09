@@ -306,6 +306,17 @@ describe("package-owned application sessions", () => {
       "exit 7; stdout 22 bytes; stderr 0 bytes; output withheld",
     );
     expect(summary).not.toContain("private stdout");
+    expect(
+      summarizeProjectCommandFailure({
+        status: 7,
+        stdout: "private stdout failure",
+        stderr: "",
+        outputLocation:
+          ".rehearsal/results/20261208T120000Z-proof-0123abcd.log",
+      }),
+    ).toBe(
+      "exit 7; stdout 22 bytes; stderr 0 bytes; output saved privately in .rehearsal/results/20261208T120000Z-proof-0123abcd.log",
+    );
   });
 
   it("maps only declared local runtime values and owns the launched process", async () => {

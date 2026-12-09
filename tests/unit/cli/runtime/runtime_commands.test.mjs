@@ -1,4 +1,11 @@
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -371,4 +378,134 @@ Swap: 0 0 0
       }
     },
   );
+});
+
+describe("failed application proof output", () => {
+  const failingProof = async (topologyFor, check, proofCommand) => {
+    const directory = await mkdtemp(join(tmpdir(), "rehearsal-proof-failure-"));
+    try {
+      await writeFile(
+        join(directory, "fail.mjs"),
+        [
+          'console.log("connecting to postgresql://app:s3cret@127.0.0.1:54322/app");',
+          'console.error("AssertionError: expected paid to equal open");',
+          "process.exitCode = 3;",
+        ].join("\n"),
+      );
+      await writeFile(
+        join(directory, "rehearsal.config.mjs"),
+        `export default ${JSON.stringify({
+          ...rehearsalFixture,
+          application: {
+            ...rehearsalFixture.application,
+            proofCommand: proofCommand ?? `"${process.execPath}" fail.mjs`,
+          },
+        })};\n`,
+      );
+      const commands = createRuntimeCommands({
+        packageRoot: directory,
+        projectRoot: directory,
+        managerPath: join(directory, "unused-manager.mjs"),
+        getActivePackageFingerprint: () => undefined,
+      });
+      const error = await commands
+        .proveRuntimeStack({
+          topology: topologyFor(directory),
+          planOptions: { projectRoot: directory },
+          environment: {},
+        })
+        .then(
+          () => null,
+          (failure) => failure,
+        );
+      expect(error).toMatchObject({
+        category: "application_proof_failure",
+        code: "PROJECT_COMMAND_FAILED",
+      });
+      await check(error, directory);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  };
+  const topology =
+    (run = "stop-after-run") =>
+    (directory) => ({
+      projectRoot: directory,
+      dependents: [],
+      targets: [{}],
+      primary: {
+        paths: { artifactDirectory: join(directory, ".rehearsal") },
+        config: { lifecycle: { run } },
+      },
+    });
+
+  it("saves the masked output privately and points to it and to open", async () => {
+    await failingProof(topology(), async (error, directory) => {
+      const location = error.context.proof.outputFile;
+      expect(location).toMatch(
+        /^\.rehearsal\/results\/\d{8}T\d{6}Z-proof-[a-f0-9]{8}\.log$/u,
+      );
+      expect(error.context.proof).toMatchObject({
+        kind: "application",
+        target: "primary",
+        exitCode: 3,
+      });
+      expect(error.actual).toBe(
+        `exit 3; stdout 58 bytes; stderr 44 bytes; output saved privately in ${location}`,
+      );
+      expect(error.suggestions).toEqual([
+        `Read the application proof's output in ${location}; connection strings, tokens and keys are masked.`,
+        "Inspect the migrated sandbox with `npx @rehearsal-db/core open`; it keeps the applied migrations and starts your application.",
+        "Fix the failure, then rehearse again with `npx @rehearsal-db/core run`.",
+      ]);
+      const path = join(directory, location);
+      expect((await stat(path)).mode & 0o777).toBe(0o600);
+      const saved = await readFile(path, "utf8");
+      expect(saved).toContain("AssertionError: expected paid to equal open");
+      expect(saved).toContain("[REDACTED_CONNECTION_STRING]");
+      expect(saved).not.toContain("s3cret");
+    });
+  });
+
+  it("does not suggest open after the run discarded the sandbox", async () => {
+    await failingProof(topology("discard-after-run"), async (error) => {
+      expect(error.suggestions).toHaveLength(2);
+      expect(error.suggestions.join("\n")).not.toContain("core open");
+    });
+  });
+
+  it("withholds output it cannot save and says why", async () => {
+    await failingProof(
+      (directory) => ({
+        ...topology()(directory),
+        primary: {
+          paths: { artifactDirectory: join(directory, "artifacts") },
+          config: { lifecycle: { run: "stop-after-run" } },
+        },
+      }),
+      async (error, directory) => {
+        expect(error.context.proof.outputFile).toBeNull();
+        expect(error.actual).toMatch(/; output withheld$/u);
+        expect(error.suggestions[0]).toMatch(
+          /^The application proof's output was not saved \(Run results stay inside a directory named \.rehearsal; nothing was written\); run the command yourself/u,
+        );
+        await expect(stat(join(directory, "artifacts"))).rejects.toThrow();
+      },
+    );
+  });
+
+  it("saves nothing when the command could not start", async () => {
+    await failingProof(
+      topology(),
+      async (error, directory) => {
+        expect(error.actual).toMatch(/^command could not start/u);
+        expect(error.context.proof).not.toHaveProperty("outputFile");
+        expect(error.suggestions).toEqual([
+          "Check that the command is installed and runs from the project directory, then try again.",
+        ]);
+        await expect(stat(join(directory, ".rehearsal"))).rejects.toThrow();
+      },
+      "rehearsal-missing-proof-command-for-test",
+    );
+  });
 });

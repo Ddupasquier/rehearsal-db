@@ -116,9 +116,18 @@ summary (schema version `1`): `resultId`, `command`, `outcome` (`passed`, `faile
 `filename` and `sha256`). Unknown schema versions and fields are refused.
 
 Summaries hold no row values, SQL, command output, environment values or connection
-strings, and messages pass the same redaction as terminal output. Rehearsal keeps no
-separate log files today, so summaries list none. A failed project command also
+strings, and messages pass the same redaction as terminal output. A failed project command also
 reports `error.context.proof` with its `kind`, `target`, `command` and `exitCode`.
+
+When a preparation command, dependent proof or application proof runs and fails,
+Rehearsal saves its output in the same directory as
+`<time>-proof-<id>.log`, an owner-only (`0600`) text file, and names it in the failure,
+in `error.context.proof.outputFile` and in the saved summary's suggestions. The file
+keeps the last 65,536 characters of stdout and of stderr, with terminal colors removed
+and connection strings, JWTs, bearer tokens and Supabase keys masked. Other text your
+command prints is kept as printed, so keep secrets out of proof output. Only the 20
+newest output files are kept. A command that could not start saves nothing, and
+`outputFile` is `null` when the file could not be written.
 
 ### SQLite commands in Core 2.3.0
 
