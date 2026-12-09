@@ -52,6 +52,18 @@ The guide checks Node before writing setup files. See
 [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
 for integration-specific runtime limits.
 
+## Doctor says a file or the baseline does not exist
+
+On a new project, doctor names each missing input relative to the project, for example
+`infrastructure/rehearsal/sanitization-policy.json does not exist.` Create the file the
+check names, or point `rehearsal.config.mjs` at its real location. Run `rehearsal setup`
+to preview the first-run files.
+
+`No baseline has been created yet` means `.rehearsal/current` is missing. Create a
+baseline with `rehearsal baseline create --records=<path> --ledger=<path>` (see
+[Baselines](baselines.md)), then run `rehearsal doctor` again. `candidates`, `start` and
+`status` report the same thing until a baseline exists.
+
 ## Doctor says Docker is unavailable
 
 Start Docker Desktop or Colima, confirm `docker info`, then rerun `rehearsal doctor`.
@@ -119,18 +131,6 @@ declared in `rehearsal.config.mjs`, then rerun Doctor:
 docker pull postgres:17-alpine
 npx @rehearsal-db/core doctor
 ```
-
-## Doctor says a file or the baseline does not exist
-
-On a new project, doctor names each missing input relative to the project, for example
-`infrastructure/rehearsal/sanitization-policy.json does not exist.` Create the file the
-check names, or point `rehearsal.config.mjs` at its real location. Run `rehearsal setup`
-to preview the first-run files.
-
-`No baseline has been created yet` means `.rehearsal/current` is missing. Create a
-baseline with `rehearsal baseline create --records=<path> --ledger=<path>` (see
-[Baselines](baselines.md)), then run `rehearsal doctor` again. `candidates`, `start` and
-`status` report the same thing until a baseline exists.
 
 ## A port is already in use or cannot be bound
 

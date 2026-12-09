@@ -170,10 +170,28 @@ interface DoctorPaths {
   readonly baselinePointer: string;
 }
 
-const resultCheck = async (
-  { id, label, run, remediation }: DoctorCheckDefinition,
+/** Rethrows a missing-path failure with its plain detail; other failures pass through. */
+const withMissingPathDetail = (
+  definition: DoctorCheckDefinition,
   paths: DoctorPaths,
-) => {
+): DoctorCheckDefinition => ({
+  ...definition,
+  run: async () => {
+    try {
+      return await definition.run();
+    } catch (error) {
+      const detail = missingPathDetail(error, paths);
+      throw detail === undefined ? error : new Error(detail, { cause: error });
+    }
+  },
+});
+
+const resultCheck = async ({
+  id,
+  label,
+  run,
+  remediation,
+}: DoctorCheckDefinition) => {
   const startedAt = performance.now();
   try {
     const detail = await run();
@@ -189,7 +207,7 @@ const resultCheck = async (
       id,
       label,
       status: "fail",
-      detail: missingPathDetail(error, paths) ?? errorMessage(error),
+      detail: errorMessage(error),
       remediation,
       durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
     };
@@ -1007,10 +1025,12 @@ export const runRehearsalDoctor = async (
   const checks = [];
   for (const definition of checkDefinitions) {
     checks.push(
-      await resultCheck(definition, {
-        projectRoot,
-        baselinePointer: join(paths.artifactDirectory, "current"),
-      }),
+      await resultCheck(
+        withMissingPathDetail(definition, {
+          projectRoot,
+          baselinePointer: join(paths.artifactDirectory, "current"),
+        }),
+      ),
     );
   }
   return {
