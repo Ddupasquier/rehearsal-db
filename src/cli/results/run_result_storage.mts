@@ -83,7 +83,7 @@ const assertPrivateDirectory = (details: Stats): void => {
  * The shared helper creates or adopts `.rehearsal` (owner-only, never through a
  * symbolic link) with its self-ignoring `.gitignore`, so results stay out of Git.
  */
-const ensureResultsDirectory = async (
+export const ensureResultsDirectory = async (
   artifactDirectory: string,
 ): Promise<string> => {
   const directory = runResultsDirectory(artifactDirectory);
@@ -96,7 +96,7 @@ const ensureResultsDirectory = async (
 };
 
 /** Write through an owner-only temporary file and an atomic rename. */
-const replaceAtomically = async (path: string, bytes: string) => {
+export const replaceAtomically = async (path: string, bytes: string) => {
   const temporary = join(
     resolve(path, ".."),
     `.${basename(path)}.${randomUUID()}.tmp`,

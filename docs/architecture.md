@@ -130,6 +130,9 @@ typed registry and produce the same result contract:
   the closed summary and line; `run_result_storage.mts` owns owner-only atomic files with
   bounded retention in `.rehearsal/results/`. Operation stages and progress stay with
   activity history, which a summary references by `operationId`.
+- `cli/results/proof_output.mts` saves a failed project command's masked output tail
+  next to those summaries, with its own bounded retention. `runtime_commands.mts`
+  writes it when a preparation command or proof fails and names it in the failure.
 - `try_command_handlers.mts` dispatches `rehearsal try`. `cli/try/try_sample.mts` copies
   the bundled `samples/sqlite-library` text files into a new owner-only temporary folder
   and builds its synthetic database; `try_rehearsal.mts` checks the host and SQLite

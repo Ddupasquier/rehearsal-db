@@ -5,6 +5,16 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- A failed application proof, dependent proof or preparation command no longer hides
+  its output. Rehearsal saves the end of its stdout and stderr in an owner-only file in
+  `.rehearsal/results/`, with connection strings, JWTs, bearer tokens and Supabase keys
+  masked, and names the file in the failure, in `error.context.proof.outputFile` and in
+  `rehearsal result`. The 20 newest files are kept. The failure now suggests
+  `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
+  of running the command directly against the source database.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added

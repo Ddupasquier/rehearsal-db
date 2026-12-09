@@ -215,7 +215,8 @@ space, follow the matching [troubleshooting entry](troubleshooting.md).
 - `.rehearsal/` — ignored baselines, runtime files and receipts
 - `.rehearsal/.gitignore` — keeps everything in `.rehearsal/` out of Git
 - `.rehearsal/runtime.env` — generated local-only application variables
-- `.rehearsal/results/` — summaries of recent runs, shown by `rehearsal result`
+- `.rehearsal/results/` — summaries of recent runs, shown by `rehearsal result`, and
+  the output of recent failed proofs
 - `infrastructure/rehearsal/supabase/config.toml` — Supabase-only local configuration
 
 Keep `.rehearsal/` out of source control, including synthetic data.

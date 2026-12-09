@@ -208,8 +208,12 @@ migration instead. Failure does not prove rollback or preservation of sandbox ed
 
 ## Application proof failed
 
-Run the project proof directly against the generated local environment. Fix the app,
-adapter, fixture expectation, or migration; do not weaken the proof to obtain a pass.
+The failure names a private file in `.rehearsal/results/` that holds the end of the
+proof's output, with connection strings and tokens masked. Read it first. To try the
+migrated sandbox by hand, run `npx @rehearsal-db/core open`; it keeps the applied
+migrations. This does not work when `lifecycle.run` is `discard-after-run`, because that
+mode removes the sandbox after a failure. Fix the app, adapter, fixture expectation or
+migration, then run `rehearsal run` again. Do not weaken the proof to obtain a pass.
 
 ## The local application loads a hosted value from `.env`
 

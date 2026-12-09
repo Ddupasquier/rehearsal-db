@@ -8,7 +8,6 @@ import * as prompts from "@clack/prompts";
 import {
   holdApplicationSession,
   startApplicationSession,
-  summarizeProjectCommandFailure,
 } from "../../application/session.mjs";
 import type { ApplicationSession } from "../../application/session.mjs";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
@@ -24,7 +23,6 @@ import {
   loadRuntimeTopology,
   selectRuntimeTargets,
 } from "../../runtime/lifecycle/topology.mjs";
-import type { RuntimeTopologyTarget } from "../../runtime/lifecycle/topology.mjs";
 import {
   RehearsalError,
   normalizeRehearsalError,
@@ -37,8 +35,12 @@ import {
   throwIfOperationCancelled,
 } from "../../shared/cancellation.mjs";
 import { runOwnedProcess } from "../../shared/owned_process.mjs";
-import { parseApplicationCommand } from "../../shared/application_command.mjs";
-import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
+import {
+  outputStorageFor,
+  projectCommandEnvironment,
+  runProjectCommand,
+  type ProjectCommandOutputStorage,
+} from "./project_command.mjs";
 import {
   getOwnedOperationProgressId,
   trackOperationStage,
@@ -80,11 +82,6 @@ import type { RehearsalErrorCategory } from "../../shared/diagnostics.mjs";
 import type { CliSessionState } from "../command_contract.mjs";
 
 type RuntimeTopology = Awaited<ReturnType<typeof loadRuntimeTopology>>;
-
-const projectCommandEnvironment = (
-  additional: NodeJS.ProcessEnv = {},
-): NodeJS.ProcessEnv =>
-  createCleanProcessEnvironment({ overrides: additional });
 
 const RUNTIME_STARTUP_FAILURE_PATTERN =
   /container\b.*\b(?:is not ready|starting|unhealthy)|health(?:check)?\b.*\b(?:failed|starting|unhealthy)|out of memory|\boom\b|no space left|resource temporarily unavailable/iu;
@@ -232,64 +229,6 @@ export const topologyEnvironmentFiles = (
     ]),
   ),
 });
-
-const runProjectCommand = async ({
-  source,
-  configuredRoot,
-  label,
-  project,
-  proof,
-  environment = {},
-}: {
-  source: string;
-  configuredRoot: string;
-  label: string;
-  project: string;
-  proof: Readonly<{
-    kind: "preparation" | "dependent" | "application";
-    target: string;
-  }>;
-  environment?: NodeJS.ProcessEnv;
-}) => {
-  const [command, ...args] = parseApplicationCommand(
-    source,
-    "Application proof command",
-  );
-  const cancellationSignal = getOperationCancellationSignal();
-  const result = await runOwnedProcess({
-    command,
-    args,
-    cwd: configuredRoot,
-    env: projectCommandEnvironment(environment),
-    stdin: "ignore",
-    ...(cancellationSignal ? { signal: cancellationSignal } : {}),
-  });
-  throwIfOperationCancelled();
-  if (result.error || result.status !== 0) {
-    throw new RehearsalError({
-      category: "application_proof_failure",
-      code: "PROJECT_COMMAND_FAILED",
-      message: `The configured ${label} did not pass.`,
-      expected: `${source} exits successfully`,
-      actual: summarizeProjectCommandFailure(result),
-      context: {
-        project,
-        label,
-        proof: { ...proof, command: source, exitCode: result.status ?? null },
-      },
-      refused:
-        "Rehearsal did not report the local runtime stack as fully verified.",
-      suggestions: [
-        "Run the command directly in the same project and correct the failure.",
-      ],
-      ...(result.error === undefined ? {} : { cause: result.error }),
-    });
-  }
-  return {
-    command: source,
-    output: String(redactDiagnosticValue(String(result.stdout ?? "").trim())),
-  };
-};
 
 export const createRuntimeCommands = ({
   packageRoot,
@@ -559,7 +498,11 @@ export const createRuntimeCommands = ({
 
   const runApplicationProof = async (
     planOptions: RehearsalConfigPathOptions,
-    options: { targetName?: string; environment?: NodeJS.ProcessEnv } = {},
+    options: {
+      targetName?: string;
+      environment?: NodeJS.ProcessEnv;
+      outputStorage?: ProjectCommandOutputStorage;
+    } = {},
   ) => {
     const { config, projectRoot: configuredRoot } =
       await loadRehearsalConfig(planOptions);
@@ -583,6 +526,9 @@ export const createRuntimeCommands = ({
           ...(options.environment === undefined
             ? {}
             : { environment: options.environment }),
+          ...(options.outputStorage === undefined
+            ? {}
+            : { outputStorage: options.outputStorage }),
         }),
     );
   };
@@ -614,6 +560,7 @@ export const createRuntimeCommands = ({
               project: topology.primary.config.project.name,
               proof: { kind: "preparation", target: target.name },
               environment,
+              ...outputStorageFor(topology),
             }),
         )),
       });
@@ -640,13 +587,18 @@ export const createRuntimeCommands = ({
         target: target.name,
         ...(await runApplicationProof(
           { ...planOptions, configPath: target.configPath },
-          { targetName: target.name, environment },
+          {
+            targetName: target.name,
+            environment,
+            ...outputStorageFor(topology),
+          },
         )),
       });
     }
     const applicationProof = await runApplicationProof(planOptions, {
       ...(topology.targets.length > 1 ? { targetName: "primary" } : {}),
       environment,
+      ...outputStorageFor(topology),
     });
     return { applicationProof, dependentProofs };
   };

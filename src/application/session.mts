@@ -182,6 +182,7 @@ export const summarizeProjectCommandFailure = ({
   stderr = "",
   stdoutByteCount,
   stderrByteCount,
+  outputLocation,
 }: {
   error?: NodeJS.ErrnoException;
   status: number | null;
@@ -190,6 +191,8 @@ export const summarizeProjectCommandFailure = ({
   stderr?: string;
   stdoutByteCount?: number;
   stderrByteCount?: number;
+  /** Where the masked output was saved privately; omitted means it was withheld. */
+  outputLocation?: string;
 }): string => {
   const stdoutBytes = stdoutByteCount ?? Buffer.byteLength(String(stdout));
   const stderrBytes = stderrByteCount ?? Buffer.byteLength(String(stderr));
@@ -202,7 +205,11 @@ export const summarizeProjectCommandFailure = ({
   const outcome = signal
     ? `signal ${signal}`
     : `exit ${Number.isInteger(status) ? status : "unknown"}`;
-  return `${outcome}; stdout ${stdoutBytes} bytes; stderr ${stderrBytes} bytes; output withheld`;
+  return `${outcome}; stdout ${stdoutBytes} bytes; stderr ${stderrBytes} bytes; ${
+    outputLocation === undefined
+      ? "output withheld"
+      : `output saved privately in ${outputLocation}`
+  }`;
 };
 
 const waitForReadiness = async ({
