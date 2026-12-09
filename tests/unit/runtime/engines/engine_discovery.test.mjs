@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inspectContainerEngineOptions } from "../../../../dist/src/runtime/engines/engine_discovery.mjs";
 import { DOCKER_CONTEXT_TLS_FORMAT } from "../../../../dist/src/runtime/engines/local_docker_context.mjs";
@@ -250,4 +253,44 @@ describe("machine-aware engine discovery", () => {
     });
     expect(f.calls.some((x) => x.args.includes("info"))).toBe(false);
   });
+
+  // A real docker child, not an injected runner, so the default probe limit applies.
+  it.skipIf(process.platform === "win32")(
+    "waits for a slow first docker info, as on a fresh CI runner",
+    async () => {
+      const bin = mkdtempSync(join(tmpdir(), "rehearsal-slow-docker-"));
+      const endpoint = "unix:///fixture/engine.sock";
+      writeFileSync(
+        join(bin, "docker"),
+        `#!/bin/sh
+case "$1 $2" in
+  "context show") echo default ;;
+  "context ls")
+    if [ "$4" = "{{.Name}}" ]; then echo default
+    else printf '{"Name":"default","Endpoint":"${endpoint}"}\\n'; fi ;;
+  "context inspect")
+    if [ "$4" = "{{json .Endpoints.docker.Host}}" ]; then printf '"${endpoint}"\\n'
+    else echo false; fi ;;
+  "--host ${endpoint}")
+    sleep 3
+    printf '{"ID":"fixture-daemon","ServerVersion":"28.0.0"}\\n' ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      try {
+        const discovery = await inspectContainerEngineOptions({
+          projectRoot: bin,
+          inheritedEnvironment: { PATH: `${bin}:/usr/bin:/bin` },
+          hostInspection: host(),
+        });
+        expect(discovery.state).toBe("ready");
+        expect(discovery.selected?.daemonId).toBe("fixture-daemon");
+      } finally {
+        rmSync(bin, { recursive: true, force: true });
+      }
+    },
+    20_000,
+  );
 });

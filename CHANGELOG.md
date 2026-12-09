@@ -106,6 +106,11 @@ a Changelog, and published versions follow Semantic Versioning.
   the version and the executable that answered (`--verbose` or `--json`), so a
   different CLI found through `npm run` or `npx` is visible. The PostgreSQL image check reports
   `docker image inspect` the same way.
+- A running Docker engine is no longer reported as unavailable when its first
+  `docker info` takes more than 2 seconds, as it can on a fresh GitHub-hosted runner
+  (3.5 to 4.2 seconds observed). `doctor` failed with "Docker-compatible runtime is
+  unavailable" about one time in three there. Docker context and engine probes now
+  wait up to 10 seconds.
 - Installing or updating the package in a project that already has a SQLite
   configuration no longer warns that Rehearsal "could not safely create project files".
   The install step now leaves that project as it is and reports it ready; SQLite needs

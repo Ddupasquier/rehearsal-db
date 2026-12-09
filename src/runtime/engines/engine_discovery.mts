@@ -6,6 +6,7 @@ import { inspectHostPlatform } from "../../shared/host_platform.mjs";
 import type { HostPlatformInspection } from "../../shared/host_platform.mjs";
 import {
   assertLocalDockerContext,
+  DOCKER_PROBE_TIMEOUT_MS,
   scopedDockerEnvironment,
   isLocalDockerEndpoint,
 } from "./local_docker_context.mjs";
@@ -79,7 +80,7 @@ const run: Runner = (command, args, cwd, env) =>
     cwd,
     env,
     encoding: "utf8",
-    timeout: 2000,
+    timeout: DOCKER_PROBE_TIMEOUT_MS,
     maxBuffer: 65536,
     stdio: ["ignore", "pipe", "pipe"],
   });

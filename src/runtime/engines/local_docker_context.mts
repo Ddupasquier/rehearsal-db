@@ -65,13 +65,19 @@ export const scopedDockerEnvironment = ({
   }
   return env;
 };
+/**
+ * Limit for one Docker metadata or `docker info` probe. A daemon's first
+ * `docker info` can take several seconds on a fresh CI runner (3.5–4.2 s seen on
+ * GitHub's Ubuntu runners); later calls answer in about 50 ms.
+ */
+export const DOCKER_PROBE_TIMEOUT_MS = 10_000;
 const run: DockerContextRunner = (command, args, cwd, environment) =>
   spawnSync(command, args, {
     cwd,
     encoding: "utf8",
     env: environment ?? createCleanProcessEnvironment(),
     maxBuffer: 1024 * 1024,
-    timeout: 2000,
+    timeout: DOCKER_PROBE_TIMEOUT_MS,
     stdio: ["ignore", "pipe", "pipe"],
   });
 export const isLocalDockerEndpoint = (value: unknown): boolean => {
