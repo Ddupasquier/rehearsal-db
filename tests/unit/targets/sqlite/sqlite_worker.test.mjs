@@ -313,7 +313,15 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
             migration(`ALTER TABLE items RENAME TO renamed_items; ${sql}`),
           ],
         }),
-      ).rejects.toThrow(/withheld/);
+      ).rejects.toMatchObject(
+        // A dormant trigger compiles; the schema check after the batch refuses it.
+        sql.startsWith("CREATE TRIGGER")
+          ? { code: "SQLITE_OPERATION_FAILED", refusal: undefined }
+          : {
+              code: "SQLITE_MIGRATION_FAILED",
+              refusal: { statement: 2, line: 1 },
+            },
+      );
       const after = await verify(f.databasePath);
       expect(after.rowCount).toBe(1);
       expect(after.history).toEqual([]);
@@ -493,7 +501,16 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
           ),
         ],
       }),
-    ).rejects.toThrow(/withheld/);
+    ).rejects.toMatchObject({
+      code: "SQLITE_MIGRATION_FAILED",
+      refusal: {
+        filename: "003_failure.sql",
+        statement: 1,
+        line: 1,
+        errorCode: 1555,
+        reason: "constraint",
+      },
+    });
     const db = new DatabaseSync(f.databasePath);
     expect(db.prepare("SELECT count(*) AS n FROM items").get().n).toBe(1);
     db.close();
@@ -514,7 +531,10 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
         maximumBytes: max,
         migrations: [migration(sql)],
       }),
-    ).rejects.toThrow(/withheld/);
+    ).rejects.toMatchObject({
+      code: "SQLITE_MIGRATION_FAILED",
+      refusal: { statement: 1 },
+    });
     expect((await verify(f.databasePath)).rowCount).toBe(1);
   });
   it("binds exact declared history and blocks direct or dormant trigger journal changes", async () => {
@@ -548,7 +568,18 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
           migrations: [migration(sql, "002_attempt.sql")],
           maximumBytes: max,
         }),
-      ).rejects.toThrow(/withheld/);
+      ).rejects.toMatchObject(
+        sql.startsWith("CREATE TRIGGER")
+          ? { code: "SQLITE_OPERATION_FAILED", refusal: undefined }
+          : {
+              code: "SQLITE_MIGRATION_FAILED",
+              refusal: {
+                filename: "002_attempt.sql",
+                statement: 1,
+                reason: "not-allowed",
+              },
+            },
+      );
       expect((await verify(f.destinationDatabase, history)).history).toEqual(
         history,
       );

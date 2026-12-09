@@ -131,9 +131,15 @@ export const renderRunResultLine = (
                 ? ""
                 : `, exit ${failedProof.exitCode}`
             })`
-          : `Rehearsal ${result.command} failed (${
-              CATEGORY_LABELS[result.failure?.category ?? "internal_failure"]
-            })`;
+          : result.failure?.code === "APPLICATION_READINESS_TIMEOUT"
+            ? "Application did not become ready"
+            : result.failure?.code === "APPLICATION_EXITED_BEFORE_READY"
+              ? "Application exited before it was ready"
+              : `Rehearsal ${result.command} failed (${
+                  CATEGORY_LABELS[
+                    result.failure?.category ?? "internal_failure"
+                  ]
+                })`;
   return `✗ ${subject} · ${
     unsaved === null
       ? `details in ${(saved as { location: string }).location}`

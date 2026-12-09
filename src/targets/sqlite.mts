@@ -31,11 +31,20 @@ try {
             "SQLITE_RUNTIME_DIRTY",
             "SQLITE_OPERATION_FAILED",
             "SQLITE_BACKEND_UNAVAILABLE",
+            "SQLITE_BASELINE_MISSING",
           ].includes(error.code)
         ? error.code
         : "SQLITE_OPERATION_FAILED";
+  const refusal =
+    error instanceof SqliteWorkerFailure &&
+    error.refusal?.sqliteWorkerFailure === "migration"
+      ? error.refusal
+      : undefined;
+  // One fixed line the CLI parses again; every field was checked against the job.
   process.stderr.write(
-    `${code}: SQLite operation refused or failed; private details withheld.\n`,
+    refusal
+      ? `${code}: file=${refusal.filename} sha256=${refusal.sha256} statement=${refusal.statement} line=${refusal.line} code=${refusal.errorCode} reason=${refusal.reason}\n`
+      : `${code}: SQLite operation refused or failed; private details withheld.\n`,
   );
   process.exitCode = 1;
 }

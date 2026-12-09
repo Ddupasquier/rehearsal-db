@@ -74,6 +74,18 @@ export const attachFailureOutcomeLine = (
     outcomeLines.set(error, line);
 };
 
+const failureNotes = new WeakMap<object, readonly string[]>();
+
+/** Add human-only lines printed after the failure and before its outcome line; groups keep their order. */
+export const attachFailureNotes = (
+  error: unknown,
+  lines: readonly string[],
+): void => {
+  if (error === null || typeof error !== "object" || lines.length === 0) return;
+  const existing = failureNotes.get(error);
+  failureNotes.set(error, existing ? [...existing, "", ...lines] : [...lines]);
+};
+
 const UNCLASSIFIED_EXPECTATION =
   "a safe, versioned, local-only Rehearsal operation";
 
@@ -102,6 +114,11 @@ export const renderCliFailureOutput = (
             debug,
             genericExpected: UNCLASSIFIED_EXPECTATION,
           }),
+          ...(error !== null &&
+          typeof error === "object" &&
+          failureNotes.has(error)
+            ? ["", ...failureNotes.get(error)!]
+            : []),
           ...(error !== null &&
           typeof error === "object" &&
           outcomeLines.has(error)

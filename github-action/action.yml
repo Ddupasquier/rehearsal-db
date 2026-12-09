@@ -1,0 +1,56 @@
+# Working name. The owner approves the published name and any GitHub
+# Marketplace listing before publication (RDB-262).
+name: Rehearse migrations
+description: >-
+  Rehearse a pull request's pending database migrations against a baseline built
+  from committed synthetic or sanitized records, with the free Rehearsal CLI.
+inputs:
+  records:
+    description: >-
+      Project-relative path to committed synthetic or sanitized records: an
+      NDJSON file, or a SQLite database file for SQLite projects.
+    required: true
+  ledger:
+    description: Project-relative path to the migration ledger those records represent.
+    required: true
+  working-directory:
+    description: Project folder that contains rehearsal.config.mjs.
+    required: false
+    default: .
+  config:
+    description: Optional project-relative config path, passed to Rehearsal as --config.
+    required: false
+    default: ""
+  core-version:
+    description: >-
+      Exact @rehearsal-db/core version, such as 2.7.0. If the project does not
+      install Core, the action installs this version without install scripts. If
+      it does, the installed version must match.
+    required: false
+    default: ""
+outputs:
+  outcome:
+    description: passed, failed, cancelled, or none when no migrations are pending.
+    value: ${{ steps.rehearse.outputs.outcome }}
+  result-line:
+    description: Rehearsal's one-line result.
+    value: ${{ steps.rehearse.outputs.result-line }}
+  candidate-sha256:
+    description: Digest of the candidate set that was rehearsed.
+    value: ${{ steps.rehearse.outputs.candidate-sha256 }}
+  candidate-count:
+    description: Number of pending migrations that were rehearsed.
+    value: ${{ steps.rehearse.outputs.candidate-count }}
+runs:
+  using: composite
+  steps:
+    - id: rehearse
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # Inputs reach the script as environment variables, never as shell text.
+      env:
+        REHEARSAL_ACTION_RECORDS: ${{ inputs.records }}
+        REHEARSAL_ACTION_LEDGER: ${{ inputs.ledger }}
+        REHEARSAL_ACTION_CONFIG: ${{ inputs.config }}
+        REHEARSAL_ACTION_CORE_VERSION: ${{ inputs.core-version }}
+      run: node "$GITHUB_ACTION_PATH/rehearse.mjs"

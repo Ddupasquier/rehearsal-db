@@ -5,7 +5,51 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- A GitHub Action (`github-action/`) rehearses a pull request's pending migrations on
+  a GitHub-hosted runner. It builds the baseline from committed synthetic or sanitized
+  records, checks readiness, confirms exactly the listed candidate digest, runs the
+  rehearsal and writes the one-line result to the job summary. It needs Core 2.7.0 or
+  later, `contents: read` and no secrets. See [Rehearse in CI](docs/ci.md).
+- `rehearsal setup --target=sqlite` drafts a SQLite `rehearsal.config.mjs`. Without
+  `--target`, `setup`, `init`, the guide and the install step now recognize a SQLite
+  project and stop proposing Supabase or PostgreSQL for it. Detection reads file
+  headers in common data folders, `prisma/schema.prisma` and `drizzle.config.*` as
+  text; it never runs project code. The draft names the detected source file and SQL
+  migration folder with CHECK comments, and points out Prisma or Drizzle migration
+  folders that SQLite rehearsals don't read. Privacy decisions and the migration
+  ledger are still written by hand.
+- `init` reports Prisma, Drizzle and plain SQL migration folders under "Detected
+  migrations" (`detected.migrationHistory` in JSON), not only `supabase/migrations`.
+  The guide counts Prisma and Drizzle migrations as migration history for PostgreSQL.
+- `application.proofOutput: "print-tail"` prints the last 12 masked lines of a failed
+  proof's stderr and stdout in the terminal, for projects whose proof output is safe to
+  show. The default, `"private"`, keeps the output only in the saved file, and the
+  failure now suggests the setting.
+
 ### Changed
+
+- A mistyped command or option now names the closest supported one, or the subcommands
+  a word such as `inspect` or `baseline` needs, instead of printing the whole help. This
+  includes `--json` output. `--config path` and other value options written with a
+  space get a hint to use `--config=path`, and short options such as `-v` are refused
+  with the matching long options instead of being read as a command. The default
+  `--help` leaves out the paused managed-protocol prototype commands; `--help --verbose`
+  lists them.
+- SQLite failures now say what to fix. A privacy policy decision that breaks a
+  constraint in the copied baseline is refused as `SQLITE_POLICY_CONSTRAINT` (exit
+  code 2, previously `internal_failure`), naming the table, columns and constraint,
+  never values, and the refused attempt removes its files. A failed migration is
+  reported as `SQLITE_MIGRATION_FAILED` (exit code 6, previously 7) with the file,
+  statement number, line, SQLite result code and a fixed reason; migrations now run
+  one statement at a time, as SQLite does, to know the position. Before the first
+  baseline, `candidates`, `explain`, `run`, `status`, `verify`, `reset` and `discard`
+  return `SQLITE_BASELINE_MISSING` (exit code 4, previously 9 or 7) with `doctor`'s
+  guidance instead of an internal file error or withheld details.
+  A dirty sandbox now says how to recover it. Other failed baseline attempts name the
+  folder they keep, and `doctor` lists unfinished attempts. The new exit codes match
+  the documented meanings; the earlier ones were misclassifications.
 
 - A failed application proof, dependent proof or preparation command no longer hides
   its output. Rehearsal saves the end of its stdout and stderr in an owner-only file in
@@ -14,9 +58,38 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal result`. The 20 newest files are kept. The failure now suggests
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
+- When the application does not become ready, `run` and `open` report it as an
+  application failure (`APPLICATION_READINESS_TIMEOUT` or
+  `APPLICATION_EXITED_BEFORE_READY`, exit code 8) instead of `internal_failure`. The
+  report gives the readiness URL, expected status, last response or connection error,
+  elapsed time and configured timeout, also in `error.context.readiness`. The start
+  command's masked output is saved privately as `.rehearsal/results/<time>-app-<id>.log`,
+  and the final line says "Application did not become ready".
+- When `run` fails after its sandbox is ready, it now lists its progress: each target's
+  restore and applied migrations, the stages that passed, the one that failed and those
+  that did not run. A `Sandbox:` line then says whether the sandbox is still available,
+  stopped with its data or discarded under `lifecycle.run`, with the command to use
+  next. Terminal output only; `--json` output is unchanged.
+
+- `doctor` no longer reports a slow Supabase CLI as unavailable. The version probe
+  now allows 10 seconds instead of 2, which covers a cold start of the npm `supabase`
+  package. A failure says whether the CLI was not found, did not answer in time or
+  exited with an error, with the time taken and guidance for that case. A pass names
+  the version and the executable that answered (`--verbose` or `--json`), so a
+  different CLI found through `npm run` or `npx` is visible. The PostgreSQL image check reports
+  `docker image inspect` the same way.
 
 ### Fixed
 
+- Installing or updating the package in a project that already has a SQLite
+  configuration no longer warns that Rehearsal "could not safely create project files".
+  The install step now leaves that project as it is and reports it ready; SQLite needs
+  no generated runtime files.
+- A `rehearsal.config.mjs` that prints to stdout, for example through
+  `import "dotenv/config"` with dotenv 17, no longer breaks `--json` output. Rehearsal
+  moves what the config prints while loading to stderr and warns once. With `--json`, the
+  JSON result is now the only output on stdout; progress lines and other stray output go
+  to stderr.
 - First-run refusals now name the cause and the next step instead of a raw file error
   or an internal failure:
   - `cleanup`, `resources`, `environments` and `stop-stale` on a SQLite project stop
