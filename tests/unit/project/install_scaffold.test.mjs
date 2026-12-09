@@ -2,6 +2,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
   symlink,
   writeFile,
@@ -134,6 +135,52 @@ describe("install-time project scaffolding", () => {
     );
     expect(await readFile(configPath, "utf8")).toBe(
       `${original}\n// user-owned marker\n`,
+    );
+  });
+
+  it("leaves an existing SQLite configuration alone without container setup", async () => {
+    const root = await makeRoot();
+    await writeManifest(root, {
+      name: "sqlite-app",
+      devDependencies: { "@rehearsal-db/core": "2.7.0" },
+      scripts: { test: "node --test" },
+    });
+    await mkdir(join(root, "migrations"), { recursive: true });
+    const config = await readFile(
+      join(sourceRoot, "samples/sqlite-library/rehearsal.config.mjs"),
+      "utf8",
+    );
+    await writeFile(join(root, "rehearsal.config.mjs"), config);
+    const packageRoot = await installPackageLink(root);
+    const before = (await readdir(root)).sort();
+
+    const result = await createInstalledRehearsalScaffold({
+      packageRoot,
+      environment: { INIT_CWD: root, npm_config_local_prefix: root },
+      isPortAvailable: async () => {
+        throw new Error("SQLite needs no port probe.");
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: "ready",
+      target: "sqlite",
+      files: [],
+      configurationPath: "rehearsal.config.mjs",
+      configurationAction: "unchanged",
+      rootConfigGenerationSkipped: false,
+    });
+    expect(renderInstalledRehearsalScaffold(result)).toBe(
+      [
+        "Rehearsal is ready in this project.",
+        "Configuration: rehearsal.config.mjs (existing)",
+        "  Existing Rehearsal files preserved.",
+        "Next: review rehearsal.config.mjs, then run npx @rehearsal-db/core.",
+      ].join("\n"),
+    );
+    expect((await readdir(root)).sort()).toEqual(before);
+    expect(await readFile(join(root, "rehearsal.config.mjs"), "utf8")).toBe(
+      config,
     );
   });
 

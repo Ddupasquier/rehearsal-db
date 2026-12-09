@@ -15,6 +15,13 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
 
+### Fixed
+
+- Installing or updating the package in a project that already has a SQLite
+  configuration no longer warns that Rehearsal "could not safely create project files".
+  The install step now leaves that project as it is and reports it ready; SQLite needs
+  no generated runtime files.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added
