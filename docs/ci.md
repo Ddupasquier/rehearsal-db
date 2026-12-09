@@ -19,8 +19,9 @@ code. When no migrations are pending, it succeeds without running.
 
 ## Before you add the workflow
 
-- Install `@rehearsal-db/core` 2.7.0 or later as a dev dependency, and commit
-  `rehearsal.config.mjs` and its sanitization policy.
+- Install `@rehearsal-db/core` 2.7.0 or later as a dev dependency (2.8.0 or later for
+  PostgreSQL: earlier releases can report a fresh runner's Docker engine as
+  unavailable), and commit `rehearsal.config.mjs` and its sanitization policy.
 - Commit the baseline inputs: records and a migration ledger. Use synthetic records, or
   sanitized records you have reviewed, as described in [Baselines](baselines.md). Never
   commit production data. For SQLite, the records are a small SQLite database file; see
@@ -33,7 +34,7 @@ and is removed with it.
 ## SQLite example
 
 SQLite needs no Docker. Pin a Node.js release whose bundled SQLite Rehearsal has
-[qualified](sqlite.md#requirements) on Ubuntu, such as Node.js 24.22.3 with Core 2.7.0.
+[qualified](sqlite.md#requirements) on Ubuntu, such as Node.js 24.22.3 with Core 2.8.0.
 
 ```yaml
 name: Rehearse migrations
@@ -54,11 +55,11 @@ jobs:
         with:
           node-version: 24.22.3
       - run: npm ci
-      - uses: Ddupasquier/rehearsal-db/github-action@<release-commit-sha> # Core 2.x
+      - uses: Ddupasquier/rehearsal-db/github-action@b6a76a656c72199ce0a39aae2404fae174de4d6e # v2.8.0
         with:
           records: rehearsal/synthetic.sqlite
           ledger: rehearsal/sqlite-ledger.json
-          core-version: 2.7.0
+          core-version: 2.8.0
 ```
 
 ## PostgreSQL example
@@ -85,11 +86,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - uses: Ddupasquier/rehearsal-db/github-action@<release-commit-sha> # Core 2.x
+      - uses: Ddupasquier/rehearsal-db/github-action@b6a76a656c72199ce0a39aae2404fae174de4d6e # v2.8.0
         with:
           records: rehearsal/synthetic-records.ndjson
           ledger: rehearsal/migration-ledger.json
-          core-version: 2.7.0
+          core-version: 2.8.0
 ```
 
 ## Inputs and outputs
