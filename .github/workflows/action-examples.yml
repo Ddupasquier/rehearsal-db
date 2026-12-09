@@ -52,10 +52,8 @@ jobs:
       - name: Time Docker probes
         if: matrix.target == 'postgresql'
         run: |
-          for args in "context ls" "context show" "context inspect default" "info --format {{json .ID}}"; do
-            start=$(date +%s%N); docker $args >/dev/null 2>&1; code=$?
-            echo "docker $args: $(( ($(date +%s%N) - start) / 1000000 )) ms (exit $code)"
-          done
+          t() { local start code=0; start=$(date +%s%N); docker "$@" >/dev/null 2>&1 || code=$?; echo "docker $*: $(( ($(date +%s%N) - start) / 1000000 )) ms (exit $code)"; }
+          t context ls; t context show; t info --format '{{json .ID}}'; t info --format '{{json .ID}}'
       - name: Prepare the example project
         id: prepare
         env:
