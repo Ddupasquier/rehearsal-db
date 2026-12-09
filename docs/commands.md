@@ -44,7 +44,11 @@ npx @rehearsal-db/core
 ```
 
 The guide reads the current project state and recommends the next useful action. It stays
-open after each action. Press `Ctrl+Z` at a prompt to exit the entire session.
+open after each action. An action holds the project lock only while it runs, so another
+terminal or the VS Code extension can use the project while the guide waits at its menu.
+Press `Ctrl+Z` at the guide's menus to exit the session. While an action runs, `Ctrl+C`
+or `Ctrl+Z` cancels it the same way as the typed command, and the guide then exits with
+code `130`.
 
 Use `npx @rehearsal-db/core guide` for the same screen or add `--plain` to use numbered menus
 without decorative terminal styling. When input or output is not an interactive terminal,
@@ -461,6 +465,7 @@ as the interface. Reject an unknown schema version. Do not infer state from pros
 | `8`   | Application proof failure                      |
 | `9`   | Runtime dependency failure                     |
 | `10`  | Internal failure                               |
+| `11`  | Another Rehearsal operation is running here    |
 | `130` | A supported mutating operation was cancelled   |
 
 An error result keeps `schemaVersion`, `rehearsalVersion`, and `status: "error"`, then
@@ -595,8 +600,8 @@ Clients should disable conflicting actions unless the state is `idle`.
 
 ### Cancelling a mutation
 
-`run`, `reset`, `migrate`, `measure impact`, confirmed `refresh`, and direct or guided `open` preparation support
-package-owned cancellation.
+`run`, `reset`, `migrate`, `measure impact`, confirmed `refresh`, and `open` preparation support
+package-owned cancellation, whether typed or chosen in the guide.
 Send `SIGINT`, `SIGTERM`, `SIGHUP`, or `SIGTSTP` to the Rehearsal CLI process. Rehearsal
 handles repeated delivery as one request, forwards it only to the detached process group
 it launched, waits for package rollback and child cleanup, releases the project lock, and

@@ -49,6 +49,15 @@ export const formatDuration = (durationMs: number): string =>
     ? `${Math.round(durationMs)}ms`
     : `${(durationMs / 1_000).toFixed(1)}s`;
 
+/**
+ * readline rejects Ctrl+C with an AbortError. Outside a cancelled operation that
+ * means "cancel this prompt", as it does for styled prompts.
+ */
+const plainPromptCancelled = (error: unknown): boolean =>
+  error instanceof Error &&
+  error.name === "AbortError" &&
+  getOperationCancellationSignal()?.aborted !== true;
+
 export const promptForChoice = async <Option extends ChoiceOption>({
   message,
   options,
@@ -103,6 +112,10 @@ export const promptForChoice = async <Option extends ChoiceOption>({
       }
       console.log(`Choose a number from 1 to ${options.length}.`);
     }
+  } catch (error) {
+    if (plainPromptCancelled(error))
+      return options.find((option) => option.command === "exit");
+    throw error;
   } finally {
     prompt.close();
   }
@@ -146,6 +159,9 @@ export async function promptForConfirmation(
       .trim()
       .toLowerCase();
     return answer === "y" || answer === "yes";
+  } catch (error) {
+    if (plainPromptCancelled(error)) return cancelValue;
+    throw error;
   } finally {
     try {
       prompt.close();
@@ -203,6 +219,9 @@ export const promptForPath = async ({
       if (value || optional) return value || undefined;
       console.log("Enter a project-relative path.");
     }
+  } catch (error) {
+    if (plainPromptCancelled(error)) return undefined;
+    throw error;
   } finally {
     prompt.close();
   }
@@ -323,6 +342,9 @@ export const promptForMultipleChoice = async ({
       }
       console.log(`Choose numbers from 1 to ${options.length}, all, or none.`);
     }
+  } catch (error) {
+    if (plainPromptCancelled(error)) return undefined;
+    throw error;
   } finally {
     prompt.close();
   }

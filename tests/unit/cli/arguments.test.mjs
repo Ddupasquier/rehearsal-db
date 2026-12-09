@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   commandMutatesProject,
+  guidedActionMutatesProject,
   parseArguments,
   resetGuidedFlags,
 } from "../../../dist/src/cli/arguments.mjs";
@@ -118,9 +119,30 @@ describe("CLI arguments", () => {
         flags: { ...flags, write: true },
       }),
     ).toBe(true);
-    expect(
-      commandMutatesProject({ command: "doctor", flags, guided: true }),
-    ).toBe(true);
+  });
+
+  it("locks every guided action that could change the project, whatever its flags", () => {
+    const flags = parseArguments([]).flags;
+    for (const command of [
+      "run",
+      "refresh",
+      "reset",
+      "open",
+      "setup",
+      "cleanup",
+    ])
+      expect(guidedActionMutatesProject(command)).toBe(true);
+    for (const command of [
+      "status",
+      "doctor",
+      "verify",
+      "candidates",
+      "explain",
+    ])
+      expect(guidedActionMutatesProject(command)).toBe(false);
+    // The guide sets refresh's confirmation while the action runs, so the
+    // flag-based rule alone would leave it unlocked.
+    expect(commandMutatesProject({ command: "refresh", flags })).toBe(false);
   });
 
   it("keeps stale-stop previews read-only and locks only an exact confirmed stop", () => {

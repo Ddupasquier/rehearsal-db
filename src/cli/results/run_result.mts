@@ -81,6 +81,7 @@ const CATEGORY_LABELS: Readonly<Record<RehearsalErrorCategory, string>> = {
   application_proof_failure: "application proof failure",
   runtime_dependency_failure: "runtime dependency failure",
   internal_failure: "internal failure",
+  operation_in_progress: "another operation in progress",
   operation_cancelled: "cancelled",
 };
 

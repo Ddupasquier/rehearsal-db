@@ -8,6 +8,7 @@ import {
   createInstalledPackageFingerprint,
   inspectProjectOperationLocks,
   inspectProjectOperationState,
+  projectOperationKind,
 } from "../../../dist/src/shared/operation_guard.mjs";
 
 const lockRoot = join(tmpdir(), "rehearsal-db-operation-locks");
@@ -53,6 +54,51 @@ describe("project operation guard", () => {
     });
   });
 
+  it("records guided steps under their own command, or the guide when unlisted", () => {
+    expect(projectOperationKind("run")).toBe("run");
+    expect(projectOperationKind("baseline prepare")).toBe("baseline prepare");
+    expect(projectOperationKind("cleanup containers")).toBe("guide");
+  });
+
+  it("names a guided session holding the lock", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rehearsal-guide-lock-"));
+    roots.push(root);
+    const guide = await acquireProjectOperation({
+      projectRoot: root,
+      command: "guide",
+    });
+    try {
+      await expect(
+        acquireProjectOperation({ projectRoot: root, command: "run" }),
+      ).rejects.toThrow(
+        `already running for this project: a guided session (PID ${process.pid})`,
+      );
+    } finally {
+      await guide.release();
+    }
+  });
+
+  it("tells the user to close a running open session before retrying", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rehearsal-open-lock-"));
+    roots.push(root);
+    const session = await acquireProjectOperation({
+      projectRoot: root,
+      command: "open",
+    });
+    try {
+      const refusal = await acquireProjectOperation({
+        projectRoot: root,
+        command: "stop",
+      }).catch((error) => error);
+      expect(refusal.message).toContain("rehearsal open (PID");
+      expect(refusal.suggestions).toEqual([
+        "Close that rehearsal open session with Ctrl+C in its terminal, then retry.",
+      ]);
+    } finally {
+      await session.release();
+    }
+  });
+
   it("allows one project mutation at a time and releases it exactly", async () => {
     const root = await mkdtemp(join(tmpdir(), "rehearsal-operation-test-"));
     roots.push(root);
@@ -60,9 +106,23 @@ describe("project operation guard", () => {
       projectRoot: root,
       command: "run",
     });
-    await expect(
-      acquireProjectOperation({ projectRoot: root, command: "discard" }),
-    ).rejects.toThrow("already running");
+    const refusal = await acquireProjectOperation({
+      projectRoot: root,
+      command: "discard",
+    }).catch((error) => error);
+    expect(refusal).toMatchObject({
+      category: "operation_in_progress",
+      code: "PROJECT_OPERATION_IN_PROGRESS",
+      exitCode: 11,
+      context: {
+        operation: "run",
+        pid: process.pid,
+        startedAt: first.startedAt,
+      },
+    });
+    expect(refusal.message).toBe(
+      `Another Rehearsal operation is already running for this project: rehearsal run (PID ${process.pid}), started ${first.startedAt}.`,
+    );
     first.releaseSync();
     const second = await acquireProjectOperation({
       projectRoot: root,

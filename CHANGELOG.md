@@ -58,6 +58,26 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal result`. The 20 newest files are kept. The failure now suggests
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
+- When another Rehearsal operation holds the project lock, the refusal names its command
+  and start time and uses the new `operation_in_progress` category with exit code `11`,
+  instead of `internal_failure` (exit `10`).
+
+### Fixed
+
+- `Ctrl+C` or `Ctrl+Z` during a guided `run`, `reset` or `refresh` now cancels the
+  action the same way as the typed command: Rehearsal stops the processes it launched,
+  such as a running application proof, saves a cancelled result and exits with code
+  `130`. Before, `Ctrl+C` ended the guide without cleanup and `Ctrl+Z` exited with code
+  `0`, and in both cases the proof kept running.
+- The guide holds the project lock only while an action runs, not for the whole session,
+  so `rehearsal run` from another terminal or the VS Code extension works while the
+  guide waits at its menu. `Ctrl+Z` exits the guide only from its menus.
+- `Ctrl+C` at a `--plain` guided prompt cancels that prompt, as it does with styled
+  prompts, instead of failing with `Aborted with Ctrl+C` as an internal failure.
+- In a styled terminal, `Ctrl+C` while a progress spinner was showing exited with code
+  `0`, typed or guided, leaving launched processes running, no saved result and a stale
+  project lock. The spinner no longer reads the keyboard, so cancellable commands such
+  as `run` now cancel with code `130` there as well.
 - When the application does not become ready, `run` and `open` report it as an
   application failure (`APPLICATION_READINESS_TIMEOUT` or
   `APPLICATION_EXITED_BEFORE_READY`, exit code 8) instead of `internal_failure`. The
@@ -78,9 +98,6 @@ a Changelog, and published versions follow Semantic Versioning.
   the version and the executable that answered (`--verbose` or `--json`), so a
   different CLI found through `npm run` or `npx` is visible. The PostgreSQL image check reports
   `docker image inspect` the same way.
-
-### Fixed
-
 - Installing or updating the package in a project that already has a SQLite
   configuration no longer warns that Rehearsal "could not safely create project files".
   The install step now leaves that project as it is and reports it ready; SQLite needs

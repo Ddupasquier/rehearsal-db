@@ -4,7 +4,7 @@ import type { SpawnSyncReturns } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import * as prompts from "@clack/prompts";
+import { createProgressSpinner } from "../presentation/progress_spinner.mjs";
 import {
   holdApplicationSession,
   startApplicationSession,
@@ -78,7 +78,6 @@ import {
   isHumanTerminal,
   promptForConfirmation,
   terminalStyle,
-  useStyledPrompts,
 } from "../presentation/terminal.mjs";
 import type { RehearsalCliFlags } from "../arguments.mjs";
 import type { RehearsalErrorCategory } from "../../shared/diagnostics.mjs";
@@ -341,7 +340,7 @@ export const createRuntimeCommands = ({
     const describedAction = targetName
       ? `${actionDescription} for ${targetName}`
       : actionDescription;
-    const spinner = useStyledPrompts(flags) ? prompts.spinner() : null;
+    const spinner = createProgressSpinner(flags);
     if (spinner) {
       spinner.start(`${describedAction}. This can take a moment.`);
     } else if (isHumanTerminal(flags)) {
