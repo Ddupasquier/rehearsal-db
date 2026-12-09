@@ -54,6 +54,24 @@ afterEach(async () => {
 });
 
 describe("Rehearsal baseline artifacts", () => {
+  it("names a missing baseline plainly while keeping the ENOENT contract", async () => {
+    const artifactRoot = await createArtifactRoot();
+    const failure = await verifyActiveBaseline({ artifactRoot }).catch(
+      (error) => error,
+    );
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure.message).toBe(
+      "No Rehearsal baseline has been created yet. Create one with rehearsal baseline create --records=<records> --ledger=<ledger>, then run rehearsal doctor.",
+    );
+    expect(failure).toMatchObject({
+      code: "ENOENT",
+      syscall: "readlink",
+      path: join(artifactRoot, "current"),
+    });
+    // Kept off Node's printed error so the plain message stands alone.
+    expect(Object.keys(failure)).toEqual([]);
+  });
+
   it("creates a path-safe generation identifier for arbitrary milliseconds", () => {
     expect(
       createBaselineGenerationId({ now: new Date("2026-09-12T12:00:00.321Z") }),

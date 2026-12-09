@@ -5,6 +5,15 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- On a new project, `rehearsal doctor` names a missing file relative to the project,
+  such as `infrastructure/rehearsal/sanitization-policy.json does not exist.`, instead
+  of a raw `ENOENT` error with an absolute path. A missing baseline reads `No baseline
+has been created yet (.rehearsal/current does not exist).` `candidates`, `start`,
+  `status` and other commands that need a baseline now say no baseline has been created
+  yet and how to create one, instead of `ENOENT: no such file or directory, readlink`.
+
 ### Changed
 
 - A failed application proof, dependent proof or preparation command no longer hides
