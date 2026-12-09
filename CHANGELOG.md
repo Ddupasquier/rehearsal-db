@@ -15,6 +15,12 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
 
+### Fixed
+
+- `discover` without `--json` lists what it detected, suggested and needs you to
+  decide, with each value, confidence and question, and ends with the next command,
+  instead of printing only three counts. `--json` is unchanged.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added
