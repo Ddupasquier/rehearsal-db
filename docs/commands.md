@@ -380,6 +380,15 @@ override in macOS/Linux/WSL shells to review another engine without changing the
 global context. Changing engines never migrates retained database volumes. See
 [engine selection](runtime-lifecycle.md#machine-aware-engine-selection).
 
+For a Supabase target, `doctor` runs `supabase --version` once, with a 10-second
+limit, and reports the version and which executable answered, such as
+`2.119.0 at node_modules/.bin/supabase` (shown with `--verbose` and in `--json`).
+`npm run` and `npx` put the project's
+`node_modules/.bin` first on `PATH`, so they can find a different CLI than a direct
+call. A failed probe says whether the CLI was not found, did not answer in time, or
+exited with an error, with the time it took. The PostgreSQL image check reports
+`docker image inspect` the same way.
+
 Inside a Git work tree, `doctor` also checks each target's `.rehearsal` directory with
 bounded, read-only `git` commands. When Git tracks files there or does not ignore the
 directory, it prints a `!` warning with the fix, and `--json` adds

@@ -120,6 +120,23 @@ docker pull postgres:17-alpine
 npx @rehearsal-db/core doctor
 ```
 
+If Doctor says Docker did not answer within 10 s, check that your local engine responds
+with `docker info`, then rerun Doctor.
+
+## Doctor reports a Supabase CLI problem
+
+Doctor names the CLI it ran, for example `at node_modules/.bin/supabase`. Through
+`npm run` or `npx`, the project's own CLI comes first on `PATH`.
+
+- **Not found on PATH**: install the supported Supabase CLI version listed in
+  [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md),
+  in the project or on `PATH`.
+- **Did not answer within 10 s**: the CLI is installed but slow to start, often the
+  first time after a restart. Run `supabase --version` the same way you ran Doctor,
+  then rerun Doctor.
+- **Exited with code N** or **was stopped by a signal**: run the executable Doctor
+  names with `--version` to see its own error, then repair or reinstall it.
+
 ## A port is already in use or cannot be bound
 
 Rerun `rehearsal setup` to select a different available block. Setup checks both active

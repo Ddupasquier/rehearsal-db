@@ -39,6 +39,11 @@ import {
 } from "../../shared/node_runtime.mjs";
 import { readRehearsalServiceEnvironment } from "./service_environment.mjs";
 import {
+  checkPostgresqlImage,
+  checkSupabaseCli,
+  DoctorCheckFailure,
+} from "./doctor_command_checks.mjs";
+import {
   readBoundRuntimeSanitizationPolicy,
   validateRuntimeSanitizationPolicy,
 } from "../../baseline/sanitization_policy.mjs";
@@ -77,27 +82,6 @@ const hasErrorCode = (error: unknown, code: string): boolean =>
   error !== null &&
   "code" in error &&
   error.code === code;
-
-const commandAvailable = (
-  command: string,
-  args: readonly string[] = ["--version"],
-  environment: NodeJS.ProcessEnv = createCleanProcessEnvironment(),
-): Readonly<{ available: boolean; version: string | null }> => {
-  const result = spawnSync(command, args, {
-    encoding: "utf8",
-    env: environment,
-    timeout: 2000,
-    maxBuffer: 65536,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return {
-    available: result.status === 0,
-    version:
-      result.status === 0
-        ? String(result.stdout || result.stderr).trim()
-        : null,
-  };
-};
 
 const isPortAvailable = (port: number): Promise<boolean> =>
   new Promise<boolean>((resolveAvailability) => {
@@ -161,7 +145,8 @@ const resultCheck = async ({
       label,
       status: "fail",
       detail: errorMessage(error),
-      remediation,
+      remediation:
+        error instanceof DoctorCheckFailure ? error.remediation : remediation,
       durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
     };
   }
@@ -686,25 +671,18 @@ export const runRehearsalDoctor = async (
           ? "Supabase CLI"
           : "PostgreSQL image",
       run: async () => {
-        if (config.runtime.target === "supabase") {
-          const result = commandAvailable("supabase");
-          if (!result.available)
-            throw new Error("Supabase CLI is unavailable.");
-          return result.version;
-        }
+        if (config.runtime.target === "supabase")
+          return checkSupabaseCli({
+            projectRoot,
+            environment: createCleanProcessEnvironment(),
+          });
         const postgresql = requirePostgresqlConfig();
         const { selected, environment } = selectedDocker();
-        const result = commandAvailable(
-          "docker",
-          ["--host", selected.endpoint, "image", "inspect", postgresql.image],
+        return checkPostgresqlImage({
+          image: postgresql.image,
+          endpoint: selected.endpoint,
           environment,
-        );
-        if (!result.available) {
-          throw new Error(
-            `PostgreSQL image ${postgresql.image} is unavailable locally.`,
-          );
-        }
-        return postgresql.image;
+        });
       },
       remediation:
         config.runtime.target === "supabase"
