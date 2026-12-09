@@ -56,7 +56,8 @@ without decorative terminal styling. When input or output is not an interactive 
 | -------------------------------------------------------------------------- | ------------------------------------------------------ |
 | `npx @rehearsal-db/core setup --target=supabase`                           | Preview Supabase setup files.                          |
 | `npx @rehearsal-db/core setup --target=postgresql`                         | Preview PostgreSQL setup files.                        |
-| Add `--write` to either setup command                                      | Create the previewed files without overwriting.        |
+| `npx @rehearsal-db/core setup --target=sqlite`                             | Preview SQLite setup files.                            |
+| Add `--write` to any setup command                                         | Create the previewed files without overwriting.        |
 | `npx @rehearsal-db/core init`                                              | Preview the current config template without writing.   |
 | `npx @rehearsal-db/core init --write`                                      | Create only `rehearsal.config.mjs`.                    |
 | `npx @rehearsal-db/core baseline prepare --records=<path> --ledger=<path>` | Preview a sanitization-policy draft.                   |

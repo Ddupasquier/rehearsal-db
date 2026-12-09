@@ -57,8 +57,17 @@ Core 2.7.0 and Starter 1.1.1 or later.
 
 Create an explicit `rehearsal.config.mjs`. The source path names the original input;
 Rehearsal never uses it as the application sandbox. Review every example path and
-command for your project. Existing container setup templates do not generate SQLite
-source or privacy decisions.
+command for your project.
+
+`rehearsal setup --target=sqlite` drafts this file in releases after Core 2.7.0. Without
+`--target`, `setup` and `init` choose SQLite when they find a SQLite file in the
+project root or in `data/`, `db/`, `database/`, `prisma/`, `storage/` or `var/`, or
+when Prisma or Drizzle is configured for SQLite, and no Supabase or PostgreSQL
+configuration is present. The draft has CHECK comments for the source file, the SQL
+migration folder and the variable your application reads for its database path.
+Prisma and Drizzle migration folders are named but not used, because SQLite
+rehearsals read only plain SQL files. Privacy decisions and the migration ledger are
+not generated.
 
 ```js
 export default {

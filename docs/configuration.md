@@ -820,9 +820,10 @@ database driver.
 
 Core 2.3.0 adds explicit `runtime.target: "sqlite"` and a
 `sqlite` configuration block. It uses a separate owned file without Docker or a
-database port. Configure the original source, SQL directory, reviewed privacy
-policy and application file-path mapping manually; existing setup templates do
-not infer those decisions. See the [SQLite guide](sqlite.md#configuration) for the
+database port. In releases after Core 2.7.0, `setup` and `init` detect a SQLite project and
+draft this block with CHECK comments; review the source file, SQL directory and
+application file-path mapping, and write the privacy policy yourself. See the
+[SQLite guide](sqlite.md#configuration) for the
 complete example and exact runtime limits. Confirm Core 2.3.0 publication in the
 [capability catalog](capabilities.md) before installing; older releases do not
 accept this configuration.

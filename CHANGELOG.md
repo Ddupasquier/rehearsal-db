@@ -7,6 +7,17 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- `rehearsal setup --target=sqlite` drafts a SQLite `rehearsal.config.mjs`. Without
+  `--target`, `setup`, `init`, the guide and the install step now recognize a SQLite
+  project and stop proposing Supabase or PostgreSQL for it. Detection reads file
+  headers in common data folders, `prisma/schema.prisma` and `drizzle.config.*` as
+  text; it never runs project code. The draft names the detected source file and SQL
+  migration folder with CHECK comments, and points out Prisma or Drizzle migration
+  folders that SQLite rehearsals don't read. Privacy decisions and the migration
+  ledger are still written by hand.
+- `init` reports Prisma, Drizzle and plain SQL migration folders under "Detected
+  migrations" (`detected.migrationHistory` in JSON), not only `supabase/migrations`.
+  The guide counts Prisma and Drizzle migrations as migration history for PostgreSQL.
 - `application.proofOutput: "print-tail"` prints the last 12 masked lines of a failed
   proof's stderr and stdout in the terminal, for projects whose proof output is safe to
   show. The default, `"private"`, keeps the output only in the saved file, and the
