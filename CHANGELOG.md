@@ -7,6 +7,11 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- A GitHub Action (`github-action/`) rehearses a pull request's pending migrations on
+  a GitHub-hosted runner. It builds the baseline from committed synthetic or sanitized
+  records, checks readiness, confirms exactly the listed candidate digest, runs the
+  rehearsal and writes the one-line result to the job summary. It needs Core 2.7.0 or
+  later, `contents: read` and no secrets. See [Rehearse in CI](docs/ci.md).
 - `rehearsal setup --target=sqlite` drafts a SQLite `rehearsal.config.mjs`. Without
   `--target`, `setup`, `init`, the guide and the install step now recognize a SQLite
   project and stop proposing Supabase or PostgreSQL for it. Detection reads file
