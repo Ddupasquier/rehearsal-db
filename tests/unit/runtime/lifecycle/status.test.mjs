@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { afterEach, vi } from "vitest";
 import {
+  emitRuntimeStatusSnapshot,
   parseRuntimeStatusSnapshot,
   renderRuntimeStatusSnapshot,
 } from "../../../../dist/src/runtime/lifecycle/status.mjs";
@@ -33,6 +35,9 @@ describe("structured runtime status", () => {
     expect(renderRuntimeStatusSnapshot(status)).toContain(
       "not a database daemon",
     );
+    expect(
+      renderRuntimeStatusSnapshot(status, { availabilityNote: false }),
+    ).not.toContain("not a database daemon");
     expect(() =>
       parseRuntimeStatusSnapshot({ ...sqlite, schemaVersion: 1 }),
     ).toThrow("schema version");
@@ -165,5 +170,28 @@ describe("structured runtime status", () => {
         runtimeTarget: "postgresql",
       }),
     ).toThrow("endpoint does not match");
+  });
+});
+
+describe("human runtime status after an action", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("explains SQLite file availability on status only", () => {
+    const status = parseRuntimeStatusSnapshot({
+      ...runningSupabase,
+      schemaVersion: 2,
+      runtimeTarget: "sqlite",
+      endpoint: { kind: "embedded-file", bindingSha256: "b".repeat(64) },
+    });
+    const printed = (action) => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      emitRuntimeStatusSnapshot({ status, structured: false, action });
+      const text = log.mock.calls.map((call) => call.join(" ")).join("\n");
+      log.mockRestore();
+      return text;
+    };
+    for (const action of ["status", undefined])
+      expect(printed(action)).toContain("not a database daemon");
+    for (const action of ["start", "run", "verify", "reset", "stop"])
+      expect(printed(action)).not.toContain("not a database daemon");
   });
 });

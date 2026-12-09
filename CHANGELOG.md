@@ -119,6 +119,9 @@ a Changelog, and published versions follow Semantic Versioning.
   unsupported or ambiguous". PostgreSQL startup now reports `engine_unavailable`
   evidence, as Supabase already did, instead of `unknown`, and both suggest starting
   the engine instead of looking for a resource shortage.
+- SQLite `run`, `start`, `verify`, `reset` and `stop` no longer repeat "File
+  availability is not a database daemon or a count of application connections." after
+  their status lines. `status` still prints it.
 
 ## [2.7.0] - 2026-12-07
 
