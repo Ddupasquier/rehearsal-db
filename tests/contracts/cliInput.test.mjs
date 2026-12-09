@@ -10,16 +10,24 @@ const cli = join(root, "dist/src/cli/rehearsal.mjs");
 
 describe("CLI input contract", () => {
   it.each([
-    { args: ["not-a-rehearsal-command"], unknownCommand: true },
-    { args: ["checksum"], unknownCommand: true },
-    { args: ["candidate"], unknownCommand: true },
-    { args: ["baseline"], unknownCommand: true },
-    { args: ["doctor", "--checksum"], unknownCommand: false },
-    { args: ["doctor", "--candidate"], unknownCommand: false },
-    { args: ["doctor", "--baseline"], unknownCommand: false },
+    { args: ["not-a-rehearsal-command"], unknownCommand: true, hint: null },
+    { args: ["checksum"], unknownCommand: true, hint: null },
+    {
+      args: ["candidate"],
+      unknownCommand: true,
+      hint: "Did you mean rehearsal candidates?",
+    },
+    {
+      args: ["baseline"],
+      unknownCommand: true,
+      hint: "rehearsal baseline needs one of: create, prepare, refresh.",
+    },
+    { args: ["doctor", "--checksum"], unknownCommand: false, hint: null },
+    { args: ["doctor", "--candidate"], unknownCommand: false, hint: null },
+    { args: ["doctor", "--baseline"], unknownCommand: false, hint: null },
   ])(
     "reports invalid CLI input $args with exit 2",
-    async ({ args, unknownCommand }) => {
+    async ({ args, unknownCommand, hint }) => {
       let failure;
       try {
         await execute(process.execPath, [cli, ...args, "--json", "--plain"], {
@@ -47,13 +55,11 @@ describe("CLI input contract", () => {
         `Unknown Rehearsal ${unknownCommand ? "command" : "option"}:`,
       );
       expect(result.error.suggestions).toEqual([
+        ...(hint ? [hint] : []),
         `Run rehearsal --help to list supported ${unknownCommand ? "commands" : "options"}.`,
       ]);
-      if (unknownCommand) {
-        expect(result.error.message).toContain(
-          "Usage: rehearsal <command> [options]",
-        );
-      }
+      // A mistyped command names the closest match instead of printing the help.
+      expect(result.error.message).not.toContain("Usage:");
     },
     25_000,
   );

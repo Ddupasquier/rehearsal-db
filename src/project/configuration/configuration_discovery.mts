@@ -2,6 +2,7 @@
 
 import { access } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { RehearsalError } from "../../shared/diagnostics.mjs";
 
 export const CONFIG_FILENAMES = Object.freeze([
   "rehearsal.config.mjs",
@@ -46,7 +47,13 @@ export const findRehearsalConfigPath = async ({
       if (!hasErrorCode(error, "ENOENT")) throw error;
     }
   }
-  throw new Error(
-    `No Rehearsal configuration was found. Checked: ${CONFIG_FILENAMES.join(", ")}.`,
-  );
+  throw new RehearsalError({
+    category: "configuration_invalid",
+    code: "CONFIGURATION_NOT_FOUND",
+    message: `No Rehearsal configuration was found. Checked: ${CONFIG_FILENAMES.join(", ")}.`,
+    refused: "No further Rehearsal action was performed.",
+    suggestions: [
+      "Run rehearsal setup to preview first-run files for this project, or pass --config=<path> if the configuration is elsewhere.",
+    ],
+  });
 };
