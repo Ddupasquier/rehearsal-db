@@ -15,6 +15,12 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
 
+### Fixed
+
+- SQLite `run`, `start`, `verify`, `reset` and `stop` no longer repeat "File
+  availability is not a database daemon or a count of application connections." after
+  their status lines. `status` still prints it.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added

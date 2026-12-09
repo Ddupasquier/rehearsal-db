@@ -17,6 +17,7 @@ try {
   emitRuntimeStatusSnapshot({
     status,
     structured: invocation.structuredResult,
+    action: invocation.action,
   });
 } catch (error) {
   const code =
