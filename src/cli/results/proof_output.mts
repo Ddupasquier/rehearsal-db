@@ -1,4 +1,4 @@
-/** Keep a failed project command's output privately in `.rehearsal/results/`. */
+/** Keep a failed project command's or application start's output privately in `.rehearsal/results/`. */
 import { randomBytes } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,11 +11,12 @@ import {
 export const MAX_RETAINED_PROOF_OUTPUTS = 20;
 /** Characters kept from the end of each stream; earlier output is dropped. */
 export const PROOF_OUTPUT_TAIL_CHARACTERS = 64 * 1024;
-const PROOF_OUTPUT_FILE = /^\d{8}T\d{6}Z-proof-[a-f0-9]{8}\.log$/u;
+const PROOF_OUTPUT_FILE = /^\d{8}T\d{6}Z-(?:proof|app)-[a-f0-9]{8}\.log$/u;
 const TERMINAL_ESCAPE = /\u001b\[[0-?]*[ -/]*[@-~]/gu;
 
 export interface ProofOutputInput {
-  readonly kind: "preparation" | "dependent" | "application";
+  /** `startup` is the application's own start command, which failed to become ready. */
+  readonly kind: "preparation" | "dependent" | "application" | "startup";
   readonly target: string;
   readonly command: string;
   readonly status: number | null;
@@ -48,9 +49,11 @@ export const renderProofOutput = (input: ProofOutputInput): string => {
     ? `signal ${input.signal}`
     : `exit ${Number.isInteger(input.status) ? input.status : "unknown"}`;
   return [
-    "Rehearsal project command output",
+    input.kind === "startup"
+      ? "Rehearsal application startup output"
+      : "Rehearsal project command output",
     `Command: ${String(redactDiagnosticValue(input.command))}`,
-    `Kind: ${input.kind}`,
+    `Kind: ${input.kind === "startup" ? "application start command" : input.kind}`,
     `Target: ${input.target}`,
     `Outcome: ${outcome}`,
     "Connection strings, JWTs, bearer tokens and Supabase keys are masked.",
@@ -87,9 +90,10 @@ export const writeProofOutput = async ({
     .toISOString()
     .replace(/[-:]/gu, "")
     .replace(/\.\d{3}Z$/u, "Z");
+  const prefix = output.kind === "startup" ? "app" : "proof";
   const path = join(
     directory,
-    `${stamp}-proof-${randomBytes(4).toString("hex")}.log`,
+    `${stamp}-${prefix}-${randomBytes(4).toString("hex")}.log`,
   );
   await replaceAtomically(path, renderProofOutput(output));
   await pruneProofOutputs(directory);

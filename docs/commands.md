@@ -129,6 +129,14 @@ command prints is kept as printed, so keep secrets out of proof output. Only the
 newest output files are kept. A command that could not start saves nothing, and
 `outputFile` is `null` when the file could not be written.
 
+When the application's start command does not become ready, `run` and `open` stop it
+and fail with `APPLICATION_READINESS_TIMEOUT`, or `APPLICATION_EXITED_BEFORE_READY` if
+it exited first. Both use the `application_proof_failure` category (exit code 8). The
+failure reports the readiness URL, expected status, last response or connection error,
+elapsed time and configured timeout, and `error.context.readiness` holds the same
+values. The start command's output is saved the same way, as `<time>-app-<id>.log`,
+and named in `outputFile`.
+
 ### SQLite commands in Core 2.3.0
 
 These additions require Core 2.3.0; Core 2.2.1 does not include them. Confirm

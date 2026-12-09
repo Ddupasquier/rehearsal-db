@@ -22,6 +22,7 @@ import type {
   CommandResult,
 } from "../command_contract.mjs";
 import {
+  startTopologyApplication,
   topologyCommandEnvironment,
   topologyEnvironmentFiles,
 } from "../runtime/runtime_commands.mjs";
@@ -173,11 +174,9 @@ const executeRuntimeAction = async (
         applicationSession = await trackOperationStage(
           { phase: "application-start", target: "primary" },
           () =>
-            startApplicationSession({
-              command: applicationConfig.startCommand,
-              cwd: topology.projectRoot,
-              files: topologyEnvironmentFiles(topology),
-              mappings: applicationConfig.environmentVariables,
+            startTopologyApplication({
+              topology,
+              application: applicationConfig,
               readiness,
             }),
         );

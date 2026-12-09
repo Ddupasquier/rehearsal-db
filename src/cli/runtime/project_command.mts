@@ -1,5 +1,8 @@
 /** Run a project-owned preparation command or proof and report its failure usefully. */
-import { summarizeProjectCommandFailure } from "../../application/session.mjs";
+import {
+  summarizeProjectCommandFailure,
+  type SaveApplicationStartupOutput,
+} from "../../application/session.mjs";
 import type { RuntimeTopologyTarget } from "../../runtime/lifecycle/topology.mjs";
 import { parseApplicationCommand } from "../../shared/application_command.mjs";
 import {
@@ -70,6 +73,21 @@ export const outputStorageFor = (topology: {
       projectRoot: topology.projectRoot,
       ...(runLifecycle === undefined ? {} : { runLifecycle }),
     },
+  };
+};
+
+/** Save a failed application start's output next to run results, when possible. */
+export const startupOutputSaver = (
+  topology: Parameters<typeof outputStorageFor>[0],
+): { saveStartupOutput?: SaveApplicationStartupOutput } => {
+  const { outputStorage } = outputStorageFor(topology);
+  if (!outputStorage) return {};
+  return {
+    saveStartupOutput: (output) =>
+      saveProjectCommandOutput({
+        storage: outputStorage,
+        output: { kind: "startup", target: "primary", ...output },
+      }),
   };
 };
 

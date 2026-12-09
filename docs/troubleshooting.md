@@ -223,6 +223,21 @@ starts. Give the configured `startCommand` or framework test mode an explicit sa
 override for the affected value. Do not delete or rewrite a developer's normal `.env`
 file as part of a rehearsal.
 
+## The application did not become ready
+
+`run` and `open` wait for `application.readiness` before running proofs. When the
+application misses it, the failure names the URL, the expected status, the last
+response or connection error, how long Rehearsal waited and the configured timeout,
+plus a private file in `.rehearsal/results/` with the start command's output.
+
+- `no connection (ECONNREFUSED)`: nothing listened on that address. Check the port and
+  host your start command uses, or read its output for a startup error.
+- `last response HTTP 503` or another status: the application answered, but not with
+  the expected status within the time allowed.
+- If it was still starting, raise `application.readiness.timeoutSeconds`. A first
+  rehearsal can be slower than a normal start because the database was just restored
+  and migrated.
+
 ## `rehearsal open` cannot start the app
 
 `open` requires `application.readiness` in `rehearsal.config.mjs`. Confirm that its URL

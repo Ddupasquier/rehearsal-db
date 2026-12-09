@@ -14,6 +14,13 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal result`. The 20 newest files are kept. The failure now suggests
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
+- When the application does not become ready, `run` and `open` report it as an
+  application failure (`APPLICATION_READINESS_TIMEOUT` or
+  `APPLICATION_EXITED_BEFORE_READY`, exit code 8) instead of `internal_failure`. The
+  report gives the readiness URL, expected status, last response or connection error,
+  elapsed time and configured timeout, also in `error.context.readiness`. The start
+  command's masked output is saved privately as `.rehearsal/results/<time>-app-<id>.log`,
+  and the final line says "Application did not become ready".
 
 ## [2.7.0] - 2026-12-07
 

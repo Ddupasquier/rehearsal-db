@@ -98,6 +98,29 @@ describe("failed project command output", () => {
     );
   });
 
+  it("names application startup output separately", async () => {
+    const { artifacts } = await project();
+    const path = await writeProofOutput({
+      artifactDirectory: artifacts,
+      output: output({
+        kind: "startup",
+        command: "npm run dev",
+        status: null,
+        signal: "SIGTERM",
+      }),
+      now: new Date("2026-12-08T12:00:00.000Z"),
+    });
+    expect(path).toMatch(/\/20261208T120000Z-app-[a-f0-9]{8}\.log$/u);
+    const text = await readFile(path, "utf8");
+    expect(text.split("\n").slice(0, 5)).toEqual([
+      "Rehearsal application startup output",
+      "Command: npm run dev",
+      "Kind: application start command",
+      "Target: primary",
+      "Outcome: signal SIGTERM",
+    ]);
+  });
+
   it("keeps the newest outputs and leaves run results alone", async () => {
     const { artifacts } = await project();
     await mkdir(join(artifacts, "results"), { recursive: true, mode: 0o700 });

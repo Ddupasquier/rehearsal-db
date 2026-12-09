@@ -39,6 +39,7 @@ import {
   outputStorageFor,
   projectCommandEnvironment,
   runProjectCommand,
+  startupOutputSaver,
   type ProjectCommandOutputStorage,
 } from "./project_command.mjs";
 import {
@@ -229,6 +230,28 @@ export const topologyEnvironmentFiles = (
     ]),
   ),
 });
+
+/** Start the configured application against the stack; a missed readiness keeps its output privately. */
+export const startTopologyApplication = ({
+  topology,
+  application,
+  readiness,
+}: {
+  topology: RuntimeTopology;
+  application: Readonly<{
+    startCommand: string;
+    environmentVariables: Readonly<Record<string, string>>;
+  }>;
+  readiness: Parameters<typeof startApplicationSession>[0]["readiness"];
+}) =>
+  startApplicationSession({
+    command: application.startCommand,
+    cwd: topology.projectRoot,
+    files: topologyEnvironmentFiles(topology),
+    mappings: application.environmentVariables,
+    readiness,
+    ...startupOutputSaver(topology),
+  });
 
 export const createRuntimeCommands = ({
   packageRoot,
@@ -676,14 +699,7 @@ export const createRuntimeCommands = ({
     });
     const applicationSession = await trackOperationStage(
       { phase: "application-start", target: "primary" },
-      () =>
-        startApplicationSession({
-          command: application.startCommand,
-          cwd: topology.projectRoot,
-          files: topologyEnvironmentFiles(topology),
-          mappings: application.environmentVariables,
-          readiness,
-        }),
+      () => startTopologyApplication({ topology, application, readiness }),
     );
     try {
       throwIfOperationCancelled();
