@@ -5,6 +5,13 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `application.proofOutput: "print-tail"` prints the last 12 masked lines of a failed
+  proof's stderr and stdout in the terminal, for projects whose proof output is safe to
+  show. The default, `"private"`, keeps the output only in the saved file, and the
+  failure now suggests the setting.
+
 ### Changed
 
 - SQLite failures now say what to fix. A privacy policy decision that breaks a
@@ -28,6 +35,18 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal result`. The 20 newest files are kept. The failure now suggests
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
+- When the application does not become ready, `run` and `open` report it as an
+  application failure (`APPLICATION_READINESS_TIMEOUT` or
+  `APPLICATION_EXITED_BEFORE_READY`, exit code 8) instead of `internal_failure`. The
+  report gives the readiness URL, expected status, last response or connection error,
+  elapsed time and configured timeout, also in `error.context.readiness`. The start
+  command's masked output is saved privately as `.rehearsal/results/<time>-app-<id>.log`,
+  and the final line says "Application did not become ready".
+- When `run` fails after its sandbox is ready, it now lists its progress: each target's
+  restore and applied migrations, the stages that passed, the one that failed and those
+  that did not run. A `Sandbox:` line then says whether the sandbox is still available,
+  stopped with its data or discarded under `lifecycle.run`, with the command to use
+  next. Terminal output only; `--json` output is unchanged.
 
 ## [2.7.0] - 2026-12-07
 

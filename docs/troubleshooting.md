@@ -209,7 +209,9 @@ migration instead. Failure does not prove rollback or preservation of sandbox ed
 ## Application proof failed
 
 The failure names a private file in `.rehearsal/results/` that holds the end of the
-proof's output, with connection strings and tokens masked. Read it first. To try the
+proof's output, with connection strings and tokens masked. Read it first, or set
+`application.proofOutput` to `"print-tail"` to print its last lines in the terminal when
+that output is safe to show. To try the
 migrated sandbox by hand, run `npx @rehearsal-db/core open`; it keeps the applied
 migrations. This does not work when `lifecycle.run` is `discard-after-run`, because that
 mode removes the sandbox after a failure. Fix the app, adapter, fixture expectation or
@@ -222,6 +224,21 @@ frameworks such as Vite may independently read project `.env` files after the pr
 starts. Give the configured `startCommand` or framework test mode an explicit safe local
 override for the affected value. Do not delete or rewrite a developer's normal `.env`
 file as part of a rehearsal.
+
+## The application did not become ready
+
+`run` and `open` wait for `application.readiness` before running proofs. When the
+application misses it, the failure names the URL, the expected status, the last
+response or connection error, how long Rehearsal waited and the configured timeout,
+plus a private file in `.rehearsal/results/` with the start command's output.
+
+- `no connection (ECONNREFUSED)`: nothing listened on that address. Check the port and
+  host your start command uses, or read its output for a startup error.
+- `last response HTTP 503` or another status: the application answered, but not with
+  the expected status within the time allowed.
+- If it was still starting, raise `application.readiness.timeoutSeconds`. A first
+  rehearsal can be slower than a normal start because the database was just restored
+  and migrated.
 
 ## `rehearsal open` cannot start the app
 
