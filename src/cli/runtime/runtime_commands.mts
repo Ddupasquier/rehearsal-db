@@ -39,8 +39,10 @@ import {
   outputStorageFor,
   projectCommandEnvironment,
   runProjectCommand,
+  startupOutputSaver,
   type ProjectCommandOutputStorage,
 } from "./project_command.mjs";
+import { sqliteManagerFailure } from "./sqlite_failure.mjs";
 import {
   getOwnedOperationProgressId,
   trackOperationStage,
@@ -231,6 +233,28 @@ export const topologyEnvironmentFiles = (
   ),
 });
 
+/** Start the configured application against the stack; a missed readiness keeps its output privately. */
+export const startTopologyApplication = ({
+  topology,
+  application,
+  readiness,
+}: {
+  topology: RuntimeTopology;
+  application: Readonly<{
+    startCommand: string;
+    environmentVariables: Readonly<Record<string, string>>;
+  }>;
+  readiness: Parameters<typeof startApplicationSession>[0]["readiness"];
+}) =>
+  startApplicationSession({
+    command: application.startCommand,
+    cwd: topology.projectRoot,
+    files: topologyEnvironmentFiles(topology),
+    mappings: application.environmentVariables,
+    readiness,
+    ...startupOutputSaver(topology),
+  });
+
 export const createRuntimeCommands = ({
   packageRoot,
   projectRoot,
@@ -380,34 +404,13 @@ export const createRuntimeCommands = ({
         .filter(Boolean)
         .join("\n")
         .trim();
-      const sqliteCode =
+      const sqliteFailure =
         loaded.config.runtime.target === "sqlite"
-          ? /^(SQLITE_(?:OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu.exec(
-              completeOutput,
-            )?.[1]
+          ? sqliteManagerFailure(completeOutput, {
+              sourceDatabase: loaded.config.sqlite?.sourceDatabase,
+            })
           : undefined;
-      if (sqliteCode)
-        throw new RehearsalError({
-          category:
-            sqliteCode === "SQLITE_BACKEND_UNAVAILABLE"
-              ? "runtime_dependency_failure"
-              : [
-                    "SQLITE_OWNERSHIP_UNPROVEN",
-                    "SQLITE_WORKER_CLEANUP_UNCONFIRMED",
-                  ].includes(sqliteCode)
-                ? "unsafe_environment"
-                : "migration_verification_failure",
-          code: sqliteCode,
-          message:
-            "The SQLite operation refused or failed; private details were withheld.",
-          refused:
-            "The source, unproven files, and any necessary recovery evidence were preserved.",
-          suggestions: [
-            sqliteCode === "SQLITE_WORKER_CLEANUP_UNCONFIRMED"
-              ? "Worker closure was not confirmed. Preserve recovery and establish that the owned worker has exited before reviewing reset or discard."
-              : "Inspect the exact SQLite runtime and retained evidence. Dirty migration state requires a reviewed reset.",
-          ],
-        });
+      if (sqliteFailure) throw sqliteFailure;
       const conciseOutput = summarizeRuntimeManagerFailure(completeOutput);
       const inferred = normalizeRehearsalError(
         new Error(conciseOutput || `Rehearsal ${action} failed.`),
@@ -518,6 +521,7 @@ export const createRuntimeCommands = ({
         runProjectCommand({
           source: config.application.proofCommand,
           configuredRoot,
+          printOutputTail: config.application.proofOutput === "print-tail",
           label: options.targetName
             ? `application proof for ${options.targetName}`
             : "application proof",
@@ -682,14 +686,7 @@ export const createRuntimeCommands = ({
     });
     const applicationSession = await trackOperationStage(
       { phase: "application-start", target: "primary" },
-      () =>
-        startApplicationSession({
-          command: application.startCommand,
-          cwd: topology.projectRoot,
-          files: topologyEnvironmentFiles(topology),
-          mappings: application.environmentVariables,
-          readiness,
-        }),
+      () => startTopologyApplication({ topology, application, readiness }),
     );
     try {
       throwIfOperationCancelled();
@@ -898,7 +895,9 @@ export const createRuntimeCommands = ({
         refused:
           "Rehearsal did not reset, start, or modify the disposable runtime.",
         suggestions: [
-          "Run rehearsal candidates, review every file, then pass the current digest with --confirm-candidates=.",
+          summary.candidateCount === 0
+            ? `No candidate migrations are pending, so there is nothing to review. Confirm the empty set with rehearsal ${command} --confirm-candidates=${summary.candidateSha256}.`
+            : "Run rehearsal candidates, review every file, then pass the current digest with --confirm-candidates=.",
         ],
       });
     }

@@ -4,7 +4,17 @@ import { REHEARSAL_VERSION } from "../../shared/diagnostics.mjs";
 import { exactCommands, textCommand } from "../command_contract.mjs";
 import type { CommandDefinition } from "../command_contract.mjs";
 
-export const usage = () => `Usage: rehearsal <command> [options]
+/** Paused synthetic prototype commands, listed only by `--help --verbose`. */
+const PAUSED_COMMANDS = `
+Paused prototype commands:
+  managed example            Print a synthetic-only managed protocol request
+  managed plan --proposal=    Review synthetic request, quota and consent digest
+  managed prototype --proposal= --confirm-managed= Exercise bounded local worker and cleanup
+  managed recover --proposal= --confirm-managed= Recover one exactly owned quarantined synthetic workspace`;
+
+export const usage = ({
+  includePaused = false,
+} = {}) => `Usage: rehearsal <command> [options]
 
 Commands:
   version                     Print the installed Rehearsal version
@@ -33,10 +43,6 @@ Commands:
   activity                   Report idle, busy, stale, or invalid operation state
   environments               List owned runtimes and Docker capacity without starting it
   resources                  Browse individual images, volumes, and other local resources
-  managed example            Print a synthetic-only managed protocol request
-  managed plan --proposal=    Review synthetic request, quota and consent digest
-  managed prototype --proposal= --confirm-managed= Exercise bounded local worker and cleanup
-  managed recover --proposal= --confirm-managed= Recover one exactly owned quarantined synthetic workspace
   workloads                  Inspect participating local lifecycle queue metadata
   workloads recover --confirm-workloads= Recover reviewed dead-holder metadata only
   explain                    Show the immutable execution plan
@@ -73,7 +79,9 @@ Options: --help, -h --version, -V --json --verbose --debug --plain
          --config=<path> --target=<provider for setup; configured name for runtime>
          --confirm-candidates=<whole-plan digest for run, migrate, or measure impact>
          --confirm-source-access=<digest> --confirm-source-retirement=<digest>
-         --confirm-refresh=<digest> --confirm-engine-stop=<reviewed digest>`;
+         --confirm-refresh=<digest> --confirm-engine-stop=<reviewed digest>${
+           includePaused ? `\n${PAUSED_COMMANDS}` : ""
+         }`;
 
 export const createBasicCommandHandlers = (): readonly CommandDefinition[] => [
   {
@@ -91,7 +99,9 @@ export const createBasicCommandHandlers = (): readonly CommandDefinition[] => [
       ),
   },
   {
-    ...exactCommands("help", ["help"], async () => textCommand(usage())),
+    ...exactCommands("help", ["help"], async ({ flags }) =>
+      textCommand(usage({ includePaused: flags.verbosity !== "normal" })),
+    ),
     matches: ({ command, flags }) => command === "help" || flags.help,
   },
 ];

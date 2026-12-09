@@ -6,9 +6,14 @@ import { fileURLToPath } from "node:url";
 import { runOwnedProcess } from "../../shared/owned_process.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
 import { isQualifiedSqliteVersion } from "./sqlite_qualification.mjs";
-import { SQLITE_WORKER_MAXIMUM_INPUT_BYTES } from "./sqlite_worker_contract.mjs";
+import {
+  SQLITE_CONSTRAINT_NAMES,
+  SQLITE_MIGRATION_FAILURE_REASONS,
+  SQLITE_WORKER_MAXIMUM_INPUT_BYTES,
+} from "./sqlite_worker_contract.mjs";
 import type {
   SqliteWorkerJob,
+  SqliteWorkerRefusal,
   SqliteWorkerResult,
   SqliteHistoryEntry,
 } from "./sqlite_worker_contract.mjs";
@@ -28,6 +33,8 @@ export type SqliteWorkerFailureKind =
   | "transport"
   | "output-limit"
   | "operation"
+  | "migration"
+  | "policy-constraint"
   | "result"
   | "input";
 const failureCodes = {
@@ -40,6 +47,8 @@ const failureCodes = {
   transport: "SQLITE_WORKER_TRANSPORT_FAILED",
   "output-limit": "SQLITE_WORKER_OUTPUT_LIMIT",
   operation: "SQLITE_OPERATION_FAILED",
+  migration: "SQLITE_MIGRATION_FAILED",
+  "policy-constraint": "SQLITE_POLICY_CONSTRAINT",
   result: "SQLITE_WORKER_RESULT_INVALID",
   input: "SQLITE_WORKER_INPUT_INVALID",
 } as const;
@@ -50,23 +59,90 @@ export class SqliteWorkerFailure extends Error {
     readonly kind: SqliteWorkerFailureKind,
     readonly cancelled = false,
     readonly deadlineExceeded = false,
+    /** For `migration` and `policy-constraint`: checked against the job that ran. */
+    readonly refusal?: SqliteWorkerRefusal,
   ) {
     super(
       kind === "operation"
         ? "SQLite worker refused or failed; private diagnostics withheld; recovery retained."
-        : kind === "cancelled"
-          ? "SQLite worker cancelled; recovery retained."
-          : kind === "deadline"
-            ? "SQLite worker interrupted by its deadline; recovery retained."
-            : kind === "input"
-              ? "Invalid SQLite worker deadline or bounded input."
-              : `SQLite worker ${kind}; private diagnostics withheld; recovery retained.`,
+        : kind === "migration"
+          ? "A SQLite migration statement failed; the transaction was rolled back."
+          : kind === "policy-constraint"
+            ? "The SQLite privacy policy breaks a constraint in the copied baseline."
+            : kind === "cancelled"
+              ? "SQLite worker cancelled; recovery retained."
+              : kind === "deadline"
+                ? "SQLite worker interrupted by its deadline; recovery retained."
+                : kind === "input"
+                  ? "Invalid SQLite worker deadline or bounded input."
+                  : `SQLite worker ${kind}; private diagnostics withheld; recovery retained.`,
     );
     this.name = "SqliteWorkerFailure";
     this.code = failureCodes[kind];
     this.cleanupUnconfirmed = kind === "cleanup-unconfirmed";
   }
 }
+const MIGRATION_REFUSAL_KEYS =
+  "errorCode,filename,line,reason,sha256,sqliteWorkerFailure,statement";
+const POLICY_REFUSAL_KEYS = "columns,errorCode,sqliteWorkerFailure,table";
+const positiveCount = (value: unknown, maximum: number) =>
+  Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= maximum;
+
+/** Accept a worker refusal only when every name in it came from this job. */
+export const readSqliteWorkerRefusal = (
+  job: SqliteWorkerJob,
+  stdout: string,
+): SqliteWorkerRefusal | undefined => {
+  if (stdout.length > 16 * 1024) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
+  const report = value as Record<string, unknown>;
+  const keys = Object.keys(report).sort().join(",");
+  if (
+    job.operation === "migrate" &&
+    report.sqliteWorkerFailure === "migration" &&
+    keys === MIGRATION_REFUSAL_KEYS &&
+    job.migrations.some(
+      (migration) =>
+        migration.filename === report.filename &&
+        migration.sha256 === report.sha256,
+    ) &&
+    positiveCount(report.statement, 1_000_000) &&
+    positiveCount(report.line, 10_000_000) &&
+    Number.isSafeInteger(report.errorCode) &&
+    Number(report.errorCode) >= 0 &&
+    Number(report.errorCode) <= 0xffff &&
+    (SQLITE_MIGRATION_FAILURE_REASONS as readonly unknown[]).includes(
+      report.reason,
+    )
+  )
+    return report as SqliteWorkerRefusal;
+  const rule =
+    job.operation === "snapshot"
+      ? job.policy.tables.find((table) => table.name === report.table)
+      : undefined;
+  if (
+    rule &&
+    report.sqliteWorkerFailure === "policy-constraint" &&
+    keys === POLICY_REFUSAL_KEYS &&
+    Array.isArray(report.columns) &&
+    report.columns.length <= 16 &&
+    report.columns.every((column) =>
+      rule.columns.some((declared) => declared.name === column),
+    ) &&
+    typeof report.errorCode === "number" &&
+    Object.hasOwn(SQLITE_CONSTRAINT_NAMES, report.errorCode)
+  )
+    return report as SqliteWorkerRefusal;
+  return undefined;
+};
+
 export const runSqliteWorkerJob = async (
   job: SqliteWorkerJob,
   {
@@ -171,6 +247,17 @@ export const runSqliteWorkerJob = async (
       result.stdout === '{"sqliteWorkerFailure":"memory-limit"}'
     )
       throw failure("memory-limit");
+    const refusal =
+      result.status === 1 && result.stderrByteCount === 0
+        ? readSqliteWorkerRefusal(job, result.stdout)
+        : undefined;
+    if (refusal)
+      throw new SqliteWorkerFailure(
+        refusal.sqliteWorkerFailure,
+        false,
+        false,
+        refusal,
+      );
     if (
       result.error ||
       result.status !== 0 ||

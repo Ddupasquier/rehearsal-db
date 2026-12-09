@@ -16,11 +16,13 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import {
+  detectedRuntimeTarget,
   findRehearsalConfigPath,
   inspectDetectedProject,
   loadRehearsalConfig,
   renderDetectedConfig,
   renderDetectedPostgresqlConfig,
+  renderDetectedSqliteConfig,
 } from "./configuration.mjs";
 import {
   resolveRuntimeTarget,
@@ -81,10 +83,11 @@ export interface RehearsalSetupPlan {
   configurationPath: string;
   project: string;
   projectId: string;
-  target: "supabase" | "postgresql";
+  target: "supabase" | "postgresql" | "sqlite";
   applicationUrl: string;
   detected: DetectedProject;
-  ports: Record<string, number> & { database: number };
+  /** Container targets reserve local ports; SQLite runs in Node.js and has none. */
+  ports: Record<string, number>;
   requiresAvailablePorts: boolean;
   isPortAvailable: PortAvailability;
   files: SetupFile[];
@@ -391,16 +394,26 @@ export const planRehearsalSetup = async ({
       })
     : null;
   const requestedTarget = resolveRuntimeTarget(
-    target ?? existing?.config.runtime.target ?? "supabase",
+    target ??
+      existing?.config.runtime.target ??
+      // Container setup historically defaults to Supabase; a SQLite project must not.
+      (detectedRuntimeTarget(detected) === "sqlite" ? "sqlite" : "supabase"),
   ).id;
-  const runtimeTarget = requireContainerTarget(
-    existing?.config.runtime.target ?? requestedTarget,
-  );
-  if (existing && target && runtimeTarget !== requestedTarget) {
+  const configuredTarget = existing?.config.runtime.target ?? requestedTarget;
+  if (existing && target && configuredTarget !== requestedTarget) {
     throw new Error(
-      `The existing Rehearsal configuration targets ${runtimeTarget}; setup will not replace it with ${requestedTarget}.`,
+      `The existing Rehearsal configuration targets ${configuredTarget}; setup will not replace it with ${requestedTarget}.`,
     );
   }
+  if (configuredTarget === "sqlite")
+    return planSqliteSetup({
+      root,
+      detected,
+      existingConfigPath,
+      existing,
+      ...(isPortAvailable === undefined ? {} : { isPortAvailable }),
+    });
+  const runtimeTarget = requireContainerTarget(configuredTarget);
   const ports = existing
     ? runtimeTarget === "supabase"
       ? deriveSupabasePorts(existing.config.runtime.ports)
@@ -525,6 +538,76 @@ export const planRehearsalSetup = async ({
   };
 };
 
+const planSqliteSetup = async ({
+  root,
+  detected,
+  existingConfigPath,
+  existing,
+  isPortAvailable,
+}: {
+  root: string;
+  detected: DetectedProject;
+  existingConfigPath: string | null;
+  existing: Awaited<ReturnType<typeof loadRehearsalConfig>> | null;
+  isPortAvailable?: PortAvailability;
+}): Promise<RehearsalSetupPlan> => {
+  const applicationUrl =
+    existing?.config.runtime.applicationUrl ?? "http://localhost:5175";
+  const originalGitignore = await readOptionalFile(join(root, GITIGNORE_PATH));
+  const nextGitignore = appendRehearsalGitignoreEntries(originalGitignore);
+  const configurationPath = existingConfigPath
+    ? relative(root, existingConfigPath)
+    : CONFIG_PATH;
+  return {
+    projectRoot: root,
+    configurationPath,
+    project: detected.projectName,
+    projectId:
+      existing?.config.runtime.projectId ??
+      createRuntimeProjectId(
+        detected.projectName,
+        "sqlite",
+        detected.projectIdSeed,
+      ),
+    target: "sqlite",
+    applicationUrl,
+    detected,
+    ports: {},
+    requiresAvailablePorts: false,
+    isPortAvailable: isPortAvailable ?? isRehearsalPortAvailable,
+    files: [
+      {
+        path: configurationPath,
+        absolutePath: existingConfigPath ?? join(root, CONFIG_PATH),
+        action: existingConfigPath ? "unchanged" : "create",
+        mode: 0o600,
+        content: existingConfigPath
+          ? null
+          : renderDetectedSqliteConfig(detected, { applicationUrl }),
+      },
+      {
+        path: GITIGNORE_PATH,
+        absolutePath: join(root, GITIGNORE_PATH),
+        action:
+          nextGitignore === (originalGitignore ?? "")
+            ? "unchanged"
+            : originalGitignore === null
+              ? "create"
+              : "update",
+        mode: 0o644,
+        originalContent: originalGitignore,
+        content: nextGitignore,
+      },
+    ],
+    safety: [
+      "hosted access remains disabled",
+      "SQLite runs inside Node.js with no database server, container, or VM",
+      "the source file is only read to build a sanitized baseline; the sandbox is a separate file Rehearsal owns",
+      "configuration files are never overwritten and .gitignore updates are concurrency-checked",
+    ],
+  };
+};
+
 export const applyRehearsalSetup = async (plan: RehearsalSetupPlan) => {
   assertSupportedRehearsalNodeRuntime();
   const unavailablePorts = plan.requiresAvailablePorts
@@ -576,10 +659,10 @@ export const summarizeRehearsalSetup = (
   rootConfigGenerationSkipped: boolean;
   project: string;
   projectId: string;
-  target: "supabase" | "postgresql";
+  target: "supabase" | "postgresql" | "sqlite";
   applicationUrl: string;
   detected: RehearsalSetupPlan["detected"];
-  ports: Readonly<Record<string, number>> & { readonly database: number };
+  ports: Readonly<Record<string, number>>;
   files: readonly { path: string; action: "create" | "update" | "unchanged" }[];
   safety: readonly string[];
   nextAction: string;
@@ -599,14 +682,18 @@ export const summarizeRehearsalSetup = (
     plan.target === "supabase"
       ? {
           api: plan.ports.api!,
-          database: plan.ports.database,
+          database: plan.ports.database!,
           studio: plan.ports.studio!,
         }
-      : { database: plan.ports.database },
+      : plan.target === "postgresql"
+        ? { database: plan.ports.database! }
+        : {},
   files: plan.files.map((file) => ({ path: file.path, action: file.action })),
   safety: plan.safety,
   nextAction:
     mode === "written"
-      ? `Review ${plan.configurationPath}, including its commands and sanitization policy path, then run rehearsal doctor.`
+      ? plan.target === "sqlite"
+        ? `Review ${plan.configurationPath}, especially its CHECK comments for the SQLite file, migration folder and the variable your app reads, then run rehearsal doctor.`
+        : `Review ${plan.configurationPath}, including its commands and sanitization policy path, then run rehearsal doctor.`
       : "Review this plan, then rerun rehearsal setup --write to create it.",
 });

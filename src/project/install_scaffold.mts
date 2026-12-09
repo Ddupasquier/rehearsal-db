@@ -8,6 +8,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { applyRehearsalSetup, planRehearsalSetup } from "./setup.mjs";
 import {
   findRehearsalConfigPath,
+  detectedRuntimeTarget,
   inspectDetectedProject,
   loadRehearsalConfig,
 } from "./configuration.mjs";
@@ -409,11 +410,32 @@ export const createInstalledRehearsalScaffold = async ({
       }
       throw error;
     });
+  if (hasExistingConfig) {
+    // An embedded target such as SQLite needs no generated runtime files, and
+    // container setup planning does not apply to it: leave the project as it is.
+    const existing = await loadRehearsalConfig({
+      projectRoot: resolution.projectRoot,
+    });
+    if (existing.config.runtime.target === "sqlite") {
+      return {
+        status: "ready",
+        projectRoot: resolution.projectRoot,
+        target: existing.config.runtime.target,
+        files: [],
+        configurationPath: relative(
+          resolution.projectRoot,
+          existing.configPath,
+        ),
+        configurationAction: "unchanged",
+        rootConfigGenerationSkipped:
+          relative(resolution.projectRoot, existing.configPath) !==
+          "rehearsal.config.mjs",
+      };
+    }
+  }
   const plan = await planRehearsalSetup({
     projectRoot: resolution.projectRoot,
-    ...(hasExistingConfig
-      ? {}
-      : { target: detected.hasSupabaseConfig ? "supabase" : "postgresql" }),
+    ...(hasExistingConfig ? {} : { target: detectedRuntimeTarget(detected) }),
     ...(isPortAvailable === undefined ? {} : { isPortAvailable }),
   });
   const result = await applyRehearsalSetup(plan);

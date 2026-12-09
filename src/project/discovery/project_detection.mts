@@ -1,7 +1,9 @@
 /** Inspect project-local files used to render a conservative starter config. */
 
-import { readFile, stat } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { constants } from "node:fs";
+import { open, readFile, readdir, stat } from "node:fs/promises";
+import { basename, dirname, extname, join, posix, resolve } from "node:path";
+import { RehearsalError } from "../../shared/diagnostics.mjs";
 
 export interface DetectedProject {
   projectName: string;
@@ -14,13 +16,241 @@ export interface DetectedProject {
   postgresqlMigrationDirectory: string;
   applicationCommand: string;
   verificationCommand: string;
+  /**
+   * SQLite files with a valid header in common data folders, plus the file a Prisma
+   * SQLite datasource names; project-relative, at most five.
+   */
+  sqliteDatabases: readonly string[];
+  /** Prisma or Drizzle configuration naming SQLite as the database. */
+  sqliteTools: readonly ("prisma" | "drizzle")[];
+  /** Prisma or Drizzle configuration naming PostgreSQL as the database. */
+  postgresqlTools: readonly ("prisma" | "drizzle")[];
+  /** Migration folders kept by Prisma or Drizzle, when they exist. */
+  prismaMigrationDirectory: string | null;
+  drizzleMigrationDirectory: string | null;
 }
+
+/** The database a project without Rehearsal configuration most likely uses. */
+export const detectedRuntimeTarget = (
+  detected: DetectedProject,
+): "supabase" | "postgresql" | "sqlite" =>
+  detected.hasSupabaseConfig
+    ? "supabase"
+    : detected.sqliteTools.length > 0 ||
+        (detected.sqliteDatabases.length > 0 &&
+          detected.postgresqlTools.length === 0)
+      ? "sqlite"
+      : "postgresql";
+
+/** Whether any supported layout holds migration files for this project. */
+export const detectedMigrationHistory = (detected: DetectedProject): boolean =>
+  detected.hasMigrations ||
+  detected.hasPostgresqlMigrations ||
+  detected.prismaMigrationDirectory !== null ||
+  detected.drizzleMigrationDirectory !== null;
+
+const SQLITE_HEADER = Buffer.from("SQLite format 3\0", "latin1");
+const SQLITE_EXTENSIONS = new Set([".sqlite", ".sqlite3", ".db"]);
+const SQLITE_FOLDERS = [
+  ".",
+  "data",
+  "db",
+  "database",
+  "prisma",
+  "storage",
+  "var",
+];
+const MAXIMUM_FOLDER_ENTRIES = 500;
+const MAXIMUM_DETECTED_DATABASES = 5;
+const MAXIMUM_TOOL_CONFIG_BYTES = 256 * 1024;
+const DRIZZLE_CONFIGS = ["ts", "mts", "cts", "js", "mjs", "cjs"].map(
+  (extension) => `drizzle.config.${extension}`,
+);
+const MISSING = new Set(["ENOENT", "ENOTDIR", "ELOOP", "EACCES", "EPERM"]);
 
 const hasErrorCode = (error: unknown, code: string): boolean =>
   typeof error === "object" &&
   error !== null &&
   "code" in error &&
   error.code === code;
+
+const missing = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  MISSING.has(String(error.code));
+
+/** Opens a regular file without following links; FIFOs and devices are skipped. */
+const readRegularFile = async (
+  path: string,
+  maximumBytes: number,
+): Promise<Buffer | null> => {
+  let handle;
+  try {
+    handle = await open(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+  } catch (error) {
+    if (missing(error)) return null;
+    throw error;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) return null;
+    const bytes = Buffer.alloc(Math.min(info.size, maximumBytes));
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+    return bytes.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+};
+
+const readToolConfig = async (path: string): Promise<string | null> => {
+  const bytes = await readRegularFile(path, MAXIMUM_TOOL_CONFIG_BYTES + 1);
+  return bytes && bytes.length <= MAXIMUM_TOOL_CONFIG_BYTES
+    ? bytes
+        .toString("utf8")
+        .replace(/\/\*[\s\S]*?\*\//gu, "")
+        .replace(/(^|[^:])\/\/.*$/gmu, "$1")
+    : null;
+};
+
+const projectRelative = (from: string, path: string): string | null => {
+  const normalized = posix.normalize(posix.join(from, path));
+  return normalized === ".." ||
+    normalized.startsWith("../") ||
+    posix.isAbsolute(normalized) ||
+    normalized.includes("\0")
+    ? null
+    : normalized.replace(/\/$/u, "");
+};
+
+const findSqliteDatabases = async (root: string): Promise<string[]> => {
+  const found: string[] = [];
+  for (const folder of SQLITE_FOLDERS) {
+    let entries;
+    try {
+      entries = await readdir(join(root, folder), { withFileTypes: true });
+    } catch (error) {
+      if (missing(error)) continue;
+      throw error;
+    }
+    for (const entry of entries
+      .filter(
+        (candidate) =>
+          candidate.isFile() &&
+          SQLITE_EXTENSIONS.has(extname(candidate.name).toLowerCase()),
+      )
+      .map((candidate) => candidate.name)
+      .sort()
+      .slice(0, MAXIMUM_FOLDER_ENTRIES)) {
+      const path = folder === "." ? entry : `${folder}/${entry}`;
+      const header = await readRegularFile(
+        join(root, path),
+        SQLITE_HEADER.length,
+      );
+      if (header?.equals(SQLITE_HEADER)) found.push(path);
+      if (found.length === MAXIMUM_DETECTED_DATABASES) return found;
+    }
+  }
+  return found;
+};
+
+const inspectOrmTools = async (
+  root: string,
+  hasPath: (path: string) => Promise<boolean>,
+) => {
+  const sqliteTools: ("prisma" | "drizzle")[] = [];
+  const postgresqlTools: ("prisma" | "drizzle")[] = [];
+  const sqliteDatabases: string[] = [];
+  const prismaSchema = await readToolConfig(join(root, "prisma/schema.prisma"));
+  const datasource = prismaSchema?.match(
+    /\bdatasource\s+\w+\s*\{([^}]*)\}/u,
+  )?.[1];
+  const provider = datasource?.match(/\bprovider\s*=\s*"([a-z]+)"/u)?.[1];
+  if (provider === "sqlite") {
+    sqliteTools.push("prisma");
+    const file = datasource?.match(/\burl\s*=\s*"file:([^"?]+)/u)?.[1];
+    const path = file ? projectRelative("prisma", file) : null;
+    if (path) sqliteDatabases.push(path);
+  } else if (provider === "postgresql" || provider === "postgres")
+    postgresqlTools.push("prisma");
+  let drizzleMigrationDirectory: string | null = null;
+  for (const name of DRIZZLE_CONFIGS) {
+    const config = await readToolConfig(join(root, name));
+    if (config === null) continue;
+    const dialect = config.match(/\bdialect\s*:\s*["'`]([a-z]+)["'`]/u)?.[1];
+    if (dialect === "sqlite" || dialect === "turso")
+      sqliteTools.push("drizzle");
+    else if (dialect === "postgresql") postgresqlTools.push("drizzle");
+    const out = projectRelative(
+      ".",
+      config.match(/\bout\s*:\s*["'`]([^"'`]+)["'`]/u)?.[1] ?? "drizzle",
+    );
+    if (out && (await hasPath(out))) drizzleMigrationDirectory = out;
+    break;
+  }
+  return {
+    sqliteTools,
+    postgresqlTools,
+    prismaSqliteDatabases: sqliteDatabases,
+    prismaMigrationDirectory: (await hasPath("prisma/migrations"))
+      ? "prisma/migrations"
+      : null,
+    drizzleMigrationDirectory,
+  };
+};
+
+const RUN_FROM_PACKAGE_ROOT =
+  "Run Rehearsal from the folder that holds your project's package.json, usually the repository root. Rehearsal reads it to choose the package manager and the application commands.";
+
+/** A missing or unreadable package.json is a project-location problem, not a fault. */
+interface PackageManifest {
+  readonly name?: unknown;
+  readonly scripts?: Readonly<Record<string, unknown>>;
+}
+
+const readPackageJson = async (path: string): Promise<PackageManifest> => {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (!hasErrorCode(error, "ENOENT")) throw error;
+    throw new RehearsalError({
+      category: "configuration_invalid",
+      code: "PACKAGE_JSON_NOT_FOUND",
+      message: "No package.json was found in this folder.",
+      context: { projectRoot: dirname(path) },
+      refused: "Rehearsal did not inspect or write project files.",
+      suggestions: [RUN_FROM_PACKAGE_ROOT],
+      cause: error,
+    });
+  }
+  let parsed: unknown;
+  let cause: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    cause = error;
+  }
+  if (
+    cause !== undefined ||
+    parsed === null ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed)
+  )
+    throw new RehearsalError({
+      category: "configuration_invalid",
+      code: "PACKAGE_JSON_INVALID",
+      message: "This folder's package.json is not a valid JSON object.",
+      context: { projectRoot: dirname(path) },
+      refused: "Rehearsal did not inspect or write project files.",
+      suggestions: ["Fix the JSON in package.json, then rerun."],
+      cause,
+    });
+  return parsed;
+};
 
 export const inspectDetectedProject = async ({
   projectRoot = process.cwd(),
@@ -29,7 +259,7 @@ export const inspectDetectedProject = async ({
 } = {}): Promise<DetectedProject> => {
   const root = resolve(projectRoot);
   const packageJsonPath = join(root, "package.json");
-  const packageJson = JSON.parse(await readFile(packageJsonPath, "utf8"));
+  const packageJson = await readPackageJson(packageJsonPath);
   const hasPath = async (path: string): Promise<boolean> =>
     stat(join(root, path))
       .then(() => true)
@@ -54,6 +284,14 @@ export const inspectDetectedProject = async ({
     .toLowerCase()
     .replace(/[^a-z0-9-]+/gu, "-")
     .replace(/^-|-$/gu, "");
+  const tools = await inspectOrmTools(root, hasPath);
+  const sqliteDatabases = [
+    ...new Set([
+      ...(await findSqliteDatabases(root)),
+      // A Prisma SQLite file is named even before its first migration creates it.
+      ...tools.prismaSqliteDatabases,
+    ]),
+  ].slice(0, MAXIMUM_DETECTED_DATABASES);
   const projectName =
     normalizedProjectName.slice(0, 52).replace(/-$/u, "") ||
     "rehearsal-project";
@@ -75,5 +313,10 @@ export const inspectDetectedProject = async ({
       ["verify:feature", "test", "check"]
         .find((name) => typeof scripts[name] === "string")
         ?.replace(/^/u, `${packageManager} run `) ?? `${packageManager} test`,
+    sqliteDatabases,
+    sqliteTools: tools.sqliteTools,
+    postgresqlTools: tools.postgresqlTools,
+    prismaMigrationDirectory: tools.prismaMigrationDirectory,
+    drizzleMigrationDirectory: tools.drizzleMigrationDirectory,
   };
 };
