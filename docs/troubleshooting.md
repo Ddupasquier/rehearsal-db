@@ -36,6 +36,13 @@ using pnpm or Yarn. Existing supported configs stay in place; run
 `npx @rehearsal-db/core init --json` and inspect `data.destination` to find the active path.
 To move it, follow the [config relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 
+## No `package.json` was found in this folder
+
+Setup and init read `package.json` to choose the package manager and the
+application commands. Run Rehearsal from the folder that holds it, usually the
+repository root. If the file exists but is reported as invalid, it is not a JSON
+object; fix its syntax and rerun.
+
 ## Setup says this Node.js version is unsupported
 
 Use a supported Node 22, 24 or 26 release; Node 24 LTS is recommended. With nvm,
@@ -201,6 +208,14 @@ as shared. If the directory is not ignored, add `.rehearsal/` to your `.gitignor
 A missing `.rehearsal/.gitignore` is recreated the next time Rehearsal writes there;
 Rehearsal never replaces a file you put in its place.
 
+## A Docker command refuses a SQLite project
+
+`cleanup`, `resources`, `environments` and `stop-stale` manage Docker containers, and a
+SQLite project runs none, so they stop with `CONTAINER_TARGET_REQUIRED` (exit 2) before
+inspecting Docker. Use `status` to see the sandbox, `stop` to retire its connection
+export and `discard --confirm-candidates=…` to remove it. See
+[Keep or remove data](sqlite.md#keep-or-remove-data).
+
 ## Baseline checksum mismatch
 
 Do not edit the checksum or manifest. The artifact is no longer the reviewed input.
@@ -215,6 +230,8 @@ Renaming edited history into the candidate suffix does not repair lineage.
 
 Run `rehearsal candidates` again. Review every filename, then confirm the new digest only
 if the exact set is intended.
+When no migration is pending there is nothing to review, and the refusal prints the
+exact `--confirm-candidates=` value for the empty set.
 
 ## Migration failed
 

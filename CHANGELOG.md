@@ -90,6 +90,19 @@ a Changelog, and published versions follow Semantic Versioning.
   moves what the config prints while loading to stderr and warns once. With `--json`, the
   JSON result is now the only output on stdout; progress lines and other stray output go
   to stderr.
+- First-run refusals now name the cause and the next step instead of a raw file error
+  or an internal failure:
+  - `cleanup`, `resources`, `environments` and `stop-stale` on a SQLite project stop
+    with `CONTAINER_TARGET_REQUIRED` (exit 2) and the SQLite commands to use, instead
+    of `internal_failure` (exit 10).
+  - `setup` and `init` in a folder without a valid `package.json` stop with
+    `PACKAGE_JSON_NOT_FOUND` or `PACKAGE_JSON_INVALID` (exit 2).
+  - A folder without a Rehearsal configuration stops with `CONFIGURATION_NOT_FOUND`
+    and suggests `rehearsal setup`.
+  - A missing candidate confirmation with no pending migration prints the exact
+    empty-set `--confirm-candidates=` value instead of asking to review every file.
+- Human failure output no longer repeats the message as `Actual:` or prints the generic
+  `Expected:` line for unclassified failures. JSON output is unchanged.
 
 ## [2.7.0] - 2026-12-07
 

@@ -889,7 +889,9 @@ export const createRuntimeCommands = ({
         refused:
           "Rehearsal did not reset, start, or modify the disposable runtime.",
         suggestions: [
-          "Run rehearsal candidates, review every file, then pass the current digest with --confirm-candidates=.",
+          summary.candidateCount === 0
+            ? `No candidate migrations are pending, so there is nothing to review. Confirm the empty set with rehearsal ${command} --confirm-candidates=${summary.candidateSha256}.`
+            : "Run rehearsal candidates, review every file, then pass the current digest with --confirm-candidates=.",
         ],
       });
     }
