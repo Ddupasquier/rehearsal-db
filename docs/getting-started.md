@@ -174,7 +174,7 @@ targets then stop, retaining database and Storage edits for your next `open` ses
 - **Discard** removes this project's disposable runtime and volume.
 
 For retention settings, resource cleanup or interruption recovery, see
-[Runtime lifecycle](runtime-lifecycle.md). Press `Ctrl+Z` at a guided prompt to exit
+[Runtime lifecycle](runtime-lifecycle.md). Press `Ctrl+Z` at the guide's menu to exit
 the whole session without leaving a suspended process.
 
 ## Command-line setup

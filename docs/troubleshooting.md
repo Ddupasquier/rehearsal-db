@@ -271,8 +271,17 @@ state, but runtime removal or a failed migration discards untrusted state.
 
 ## `Ctrl+Z` exits instead of suspending
 
-This is intentional inside the guided interface. It exits the entire Rehearsal session
-and restores the terminal. Choose **Exit** for the same result.
+This is intentional at the guide's menus. It exits the entire Rehearsal session and
+restores the terminal. Choose **Exit** for the same result. While a guided action runs,
+`Ctrl+Z` and `Ctrl+C` cancel that action instead, then the guide exits with code `130`.
+
+## Another Rehearsal operation is already running
+
+Only one Rehearsal operation changes a project at a time. The refusal names the command
+holding the lock and when it started, and exits with code `11` (`operation_in_progress`).
+Wait for it to finish; `rehearsal activity` shows its progress. A guide waiting at its
+menu does not hold the lock. If the named process no longer exists, the next command
+recovers the lock automatically.
 
 Use `--debug` only after ordinary output is insufficient. Diagnostics are redacted, but
 you should still review output before sharing it publicly.

@@ -13,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
-import { REHEARSAL_VERSION } from "./diagnostics.mjs";
+import { REHEARSAL_VERSION, RehearsalError } from "./diagnostics.mjs";
 import type { MigrationFailureDiagnostic } from "../runtime/migrations/migration_failure.mjs";
 import {
   refreshLiveOperationProgress,
@@ -57,6 +57,33 @@ const OPERATION_KINDS = new Set([
   "start",
   "stop",
 ]);
+
+/** The lock kind for a command; any other guided step records the session kind. */
+export const projectOperationKind = (command: string): string =>
+  OPERATION_KINDS.has(command) ? command : "guide";
+
+const operationInProgressError = (owner: LockOwner): RehearsalError => {
+  const holder =
+    owner.command === "guide"
+      ? "a guided session"
+      : `rehearsal ${owner.command}`;
+  return new RehearsalError({
+    category: "operation_in_progress",
+    code: "PROJECT_OPERATION_IN_PROGRESS",
+    message: `Another Rehearsal operation is already running for this project: ${holder} (PID ${owner.pid}), started ${owner.startedAt}.`,
+    expected: "no other Rehearsal operation changing this project",
+    actual: `${holder} holds the project lock`,
+    context: {
+      operation: owner.command,
+      pid: owner.pid,
+      startedAt: owner.startedAt,
+    },
+    refused: "This command did not start, so nothing was changed.",
+    suggestions: [
+      "Wait for that operation to finish, or let a guided session return to its menu, then retry. rehearsal activity shows its progress.",
+    ],
+  });
+};
 
 export interface InstalledPackageFingerprint {
   readonly files: number;
@@ -337,11 +364,7 @@ export const acquireProjectOperation = async ({
           "Another Rehearsal operation owns this project, or its lock is incomplete.",
         );
       }
-      if (processIsAlive(current.pid)) {
-        throw new Error(
-          `Another Rehearsal operation is already running for this project (PID ${current.pid}).`,
-        );
-      }
+      if (processIsAlive(current.pid)) throw operationInProgressError(current);
       const staleDirectory = `${lockDirectory}.stale-${token}`;
       try {
         await rename(lockDirectory, staleDirectory);

@@ -245,18 +245,47 @@ export const resetGuidedFlags = (flags: RehearsalCliFlags): void => {
   });
 };
 
+/** Commands that can change project state with some flags; the guide locks these per action. */
+const PROJECT_CHANGING_COMMANDS = new Set([
+  "setup",
+  "init",
+  "baseline prepare",
+  "privacy key",
+  "cleanup",
+  "cleanup containers",
+  "stop-stale",
+  "source apply",
+  "source retire",
+  "refresh",
+  "identity claim",
+  "identity connect",
+  "run",
+  "baseline create",
+  "baseline refresh",
+  "open",
+  "start",
+  "migrate",
+  "measure impact",
+  "reset",
+  "stop",
+  "discard",
+]);
+
+/**
+ * A guided action's confirmations are collected while it runs, so lock every
+ * action that could change the project rather than reading its flags up front.
+ */
+export const guidedActionMutatesProject = (command: string): boolean =>
+  PROJECT_CHANGING_COMMANDS.has(command);
+
 export const commandMutatesProject = ({
   command,
   flags,
-  guided,
 }: {
   command: string;
   flags: RehearsalCliFlags;
-  guided: boolean;
 }): boolean => {
-  if (guided) return true;
-  // Engine shutdown owns the shared lifecycle lease, not a project/config lock.
-  if (command === "engine status" || command === "engine stop") return false;
+  if (!PROJECT_CHANGING_COMMANDS.has(command)) return false;
   if (["setup", "init", "baseline prepare", "privacy key"].includes(command))
     return flags.write;
   if (["cleanup", "cleanup containers"].includes(command)) return flags.write;
@@ -267,17 +296,6 @@ export const commandMutatesProject = ({
     return Boolean(flags.sourceRetirementConfirmation);
   if (command === "refresh") return Boolean(flags.refreshConfirmation);
   if (command === "identity claim") return Boolean(flags.identityConfirmation);
-  if (command === "identity connect") return true;
   if (command === "run") return !flags.dryRun;
-  return [
-    "baseline create",
-    "baseline refresh",
-    "open",
-    "start",
-    "migrate",
-    "measure impact",
-    "reset",
-    "stop",
-    "discard",
-  ].includes(command);
+  return true;
 };

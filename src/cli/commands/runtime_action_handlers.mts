@@ -1,6 +1,6 @@
 /** Database runtime action handlers shared by guided and scripted CLI flows. */
 
-import * as prompts from "@clack/prompts";
+import { createProgressSpinner } from "../presentation/progress_spinner.mjs";
 import {
   buildApplicationEnvironment,
   runHttpProofs,
@@ -32,7 +32,6 @@ import {
   formatDuration,
   isHumanTerminal,
   terminalStyle,
-  useStyledPrompts,
 } from "../presentation/terminal.mjs";
 
 export type RuntimeAction =
@@ -157,7 +156,7 @@ const executeRuntimeAction = async (
       topology.targets.length > 1
         ? "project-owned dependent and application proofs"
         : "project-owned application proof";
-    const proofSpinner = useStyledPrompts(flags) ? prompts.spinner() : null;
+    const proofSpinner = createProgressSpinner(flags);
     if (proofSpinner) {
       proofSpinner.start(`Running the ${proofLabel}.`);
     } else if (isHumanTerminal(flags)) {
@@ -198,7 +197,7 @@ const executeRuntimeAction = async (
         );
       }
     } catch (error) {
-      if (proofSpinner) proofSpinner.stop("A project proof failed.");
+      if (proofSpinner) proofSpinner.stop("Project proofs did not pass.");
       throw error;
     } finally {
       const ownedSession = applicationSession;

@@ -174,12 +174,20 @@ const reviewColumn = async ({
   return { action, generated, identity, foreignKey };
 };
 
+/** Runs a project-changing step from the home menu under the project lock. */
+export type GuidedExclusiveStep = <Value>(
+  command: string,
+  task: () => Promise<Value>,
+) => Promise<Value>;
+
 const reviewPolicyInteractively = async ({
   state,
   flags,
+  runExclusive,
 }: {
   state: GuidedState;
   flags: RehearsalCliFlags;
+  runExclusive: GuidedExclusiveStep;
 }): Promise<boolean> => {
   if (!state.policyAbsolutePath) {
     throw new Error("The policy path is unavailable.");
@@ -277,11 +285,10 @@ const reviewPolicyInteractively = async ({
     flags,
   );
   if (!accepted) return false;
-  await applyReviewedPolicy({
-    path: state.policyAbsolutePath,
-    originalSource: source,
-    policy,
-  });
+  const policyPath = state.policyAbsolutePath;
+  await runExclusive("baseline prepare", () =>
+    applyReviewedPolicy({ path: policyPath, originalSource: source, policy }),
+  );
   const result = `${formatCount(totalColumns, "column")} classified (${formatCount(defaultedColumns, "safe default")}; ${formatCount(individuallyReviewed, "individual review")}).`;
   if (useStyledPrompts(flags)) {
     prompts.log.success(`${result} The policy is ready for baseline creation.`);
@@ -676,6 +683,7 @@ const guideBaseline = async ({
 
 export const createGuidedHome = ({
   projectRoot,
+  runExclusive,
   topologyCandidateSummary,
   buildRefreshWorkflowPlan,
   planRuntimeStackCleanup,
@@ -683,6 +691,7 @@ export const createGuidedHome = ({
   session,
 }: {
   projectRoot: string;
+  runExclusive: GuidedExclusiveStep;
   topologyCandidateSummary: (
     options: RehearsalConfigPathOptions,
   ) => Promise<TopologySummary>;
@@ -741,7 +750,7 @@ export const createGuidedHome = ({
     }
     if (selected.command === "policy-review") {
       try {
-        await reviewPolicyInteractively({ state, flags });
+        await reviewPolicyInteractively({ state, flags, runExclusive });
       } catch (error) {
         if (errorMessage(error) !== "Policy review was cancelled.") {
           throw error;
