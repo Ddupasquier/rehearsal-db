@@ -14,6 +14,7 @@ const fixture = ({
   info = true,
   names,
   environment = {},
+  stderr = "",
 } = {}) => {
   const calls = [];
   const runner = (_command, args, _cwd, env) => {
@@ -47,7 +48,7 @@ const fixture = ({
         ID: "fixture-daemon",
         ServerVersion: "28.0.0",
       });
-    else return { status: 1, stdout: "", stderr: "" };
+    else return { status: 1, stdout: "", stderr };
     return { status: 0, stdout, stderr: "" };
   };
   return {
@@ -196,8 +197,45 @@ describe("machine-aware engine discovery", () => {
     expect(await f.inspect({ hasTool: () => false })).toMatchObject({
       state: "unavailable",
       selected: null,
+      unavailableReason: "cli_missing",
     });
     expect(f.calls).toEqual([]);
+  });
+  it("names an installed engine that did not answer, and nothing it cannot recognize", async () => {
+    const stopped = fixture({
+      info: false,
+      stderr:
+        "Cannot connect to the Docker daemon at unix:///fixture/engine.sock. Is the docker daemon running?",
+    });
+    expect(await stopped.inspect()).toMatchObject({
+      state: "selection-required",
+      selected: null,
+      unavailableReason: "engine_not_running",
+    });
+    const unrecognized = await fixture({
+      info: false,
+      stderr: "permission denied",
+    }).inspect();
+    expect(unrecognized.state).toBe("selection-required");
+    expect(unrecognized).not.toHaveProperty("unavailableReason");
+    expect(await fixture().inspect()).not.toHaveProperty("unavailableReason");
+  });
+  it("names a docker command that vanished after the PATH check", async () => {
+    const report = await inspectContainerEngineOptions({
+      projectRoot: "/fixture",
+      inheritedEnvironment: {},
+      runner: () => ({
+        status: null,
+        stdout: null,
+        stderr: null,
+        error: Object.assign(new Error("spawn docker ENOENT"), {
+          code: "ENOENT",
+        }),
+      }),
+      hasTool: (tool) => tool === "docker",
+      hostInspection: host(),
+    });
+    expect(report.unavailableReason).toBe("cli_missing");
   });
   it("malformed or unbounded context metadata is not a successful discovery", async () => {
     const f = fixture({

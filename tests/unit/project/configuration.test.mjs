@@ -191,6 +191,29 @@ describe("Rehearsal configuration", () => {
     );
   });
 
+  it("keeps proof output private, and existing config hashes unchanged, unless the project opts in", async () => {
+    const root = await makeProject();
+    const config = join(root, "rehearsal.config.mjs");
+    const application = (extra) =>
+      configSource().replace(
+        'application: { startCommand: "npm run dev", proofCommand: "npm test" },',
+        `application: { startCommand: "npm run dev", proofCommand: "npm test"${extra} },`,
+      );
+    await writeFile(config, application(""));
+    expect(
+      (await loadRehearsalConfig({ projectRoot: root })).config.application,
+    ).not.toHaveProperty("proofOutput");
+    await writeFile(config, application(', proofOutput: "print-tail"'));
+    expect(
+      (await loadRehearsalConfig({ projectRoot: root })).config.application
+        .proofOutput,
+    ).toBe("print-tail");
+    await writeFile(config, application(', proofOutput: "print-all"'));
+    await expect(loadRehearsalConfig({ projectRoot: root })).rejects.toThrow(
+      "config.application.proofOutput must be one of: private, print-tail.",
+    );
+  });
+
   it("loads declarative local OAuth providers and derives their credential allowlist", async () => {
     const root = await makeProject();
     await writeFile(

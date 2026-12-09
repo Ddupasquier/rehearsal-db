@@ -39,6 +39,11 @@ import {
 } from "../../shared/node_runtime.mjs";
 import { readRehearsalServiceEnvironment } from "./service_environment.mjs";
 import {
+  checkPostgresqlImage,
+  checkSupabaseCli,
+  DoctorCheckFailure,
+} from "./doctor_command_checks.mjs";
+import {
   readBoundRuntimeSanitizationPolicy,
   validateRuntimeSanitizationPolicy,
 } from "../../baseline/sanitization_policy.mjs";
@@ -54,6 +59,7 @@ import {
   assertLocalDockerContext,
   scopedDockerEnvironment,
 } from "../engines/local_docker_context.mjs";
+import { DOCKER_UNAVAILABLE_GUIDANCE } from "../engines/docker_availability.mjs";
 
 type LoadedRehearsalConfig = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 type RuntimeReceipt = Readonly<{
@@ -77,27 +83,6 @@ const hasErrorCode = (error: unknown, code: string): boolean =>
   error !== null &&
   "code" in error &&
   error.code === code;
-
-const commandAvailable = (
-  command: string,
-  args: readonly string[] = ["--version"],
-  environment: NodeJS.ProcessEnv = createCleanProcessEnvironment(),
-): Readonly<{ available: boolean; version: string | null }> => {
-  const result = spawnSync(command, args, {
-    encoding: "utf8",
-    env: environment,
-    timeout: 2000,
-    maxBuffer: 65536,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return {
-    available: result.status === 0,
-    version:
-      result.status === 0
-        ? String(result.stdout || result.stderr).trim()
-        : null,
-  };
-};
 
 const isPortAvailable = (port: number): Promise<boolean> =>
   new Promise<boolean>((resolveAvailability) => {
@@ -208,7 +193,8 @@ const resultCheck = async ({
       label,
       status: "fail",
       detail: errorMessage(error),
-      remediation,
+      remediation:
+        error instanceof DoctorCheckFailure ? error.remediation : remediation,
       durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
     };
   }
@@ -654,10 +640,15 @@ export const runRehearsalDoctor = async (
   const { config, paths, projectRoot } = loaded;
   // Resolve the original selectors again rather than overriding an explicit host
   // with the discovery context. Never verify occupied ports on another engine.
+  const engineUnavailable = containerEngines.unavailableReason
+    ? DOCKER_UNAVAILABLE_GUIDANCE[containerEngines.unavailableReason]
+    : undefined;
   const selectedDocker = () => {
     if (!containerEngines.selected)
       throw new Error(
-        "Select a verified local engine before inspecting its runtime.",
+        engineUnavailable
+          ? "Needs a running Docker engine; see Docker-compatible runtime."
+          : "Select a verified local engine before inspecting its runtime.",
       );
     const selected = assertLocalDockerContext({
       cwd: projectRoot,
@@ -733,40 +724,39 @@ export const runRehearsalDoctor = async (
           ? "Supabase CLI"
           : "PostgreSQL image",
       run: async () => {
-        if (config.runtime.target === "supabase") {
-          const result = commandAvailable("supabase");
-          if (!result.available)
-            throw new Error("Supabase CLI is unavailable.");
-          return result.version;
-        }
+        if (config.runtime.target === "supabase")
+          return checkSupabaseCli({
+            projectRoot,
+            environment: createCleanProcessEnvironment(),
+          });
         const postgresql = requirePostgresqlConfig();
         const { selected, environment } = selectedDocker();
-        const result = commandAvailable(
-          "docker",
-          ["--host", selected.endpoint, "image", "inspect", postgresql.image],
+        return checkPostgresqlImage({
+          image: postgresql.image,
+          endpoint: selected.endpoint,
           environment,
-        );
-        if (!result.available) {
-          throw new Error(
-            `PostgreSQL image ${postgresql.image} is unavailable locally.`,
-          );
-        }
-        return postgresql.image;
+        });
       },
       remediation:
         config.runtime.target === "supabase"
           ? "Install the Supabase CLI in the project and retry."
-          : `Pull and review ${requirePostgresqlConfig().image}, then retry.`,
+          : engineUnavailable
+            ? "Fix the Docker-compatible runtime item first, then run rehearsal doctor again."
+            : `Pull and review ${requirePostgresqlConfig().image}, then retry.`,
     },
     {
       id: "docker",
       label: "Docker-compatible runtime",
       run: async () => {
         if (!containerEngines.selected)
-          throw new Error("Docker-compatible runtime is unavailable.");
+          throw new Error(
+            engineUnavailable?.detail ??
+              "Docker-compatible runtime is unavailable.",
+          );
         return `Docker ${containerEngines.selected.serverVersion}; local context ${containerEngines.selected.context}`;
       },
       remediation:
+        engineUnavailable?.remediation ??
         "Review the detected local engine options, select your intended Docker context, and start that engine explicitly. No automatic engine switch or data migration occurs.",
     },
     {

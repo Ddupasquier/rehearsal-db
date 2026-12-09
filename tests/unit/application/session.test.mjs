@@ -801,8 +801,117 @@ setInterval(() => {}, 1000);
           timeoutSeconds: 0.2,
         },
       }),
-    ).rejects.toThrow("timed out");
+    ).rejects.toMatchObject({
+      category: "application_proof_failure",
+      code: "APPLICATION_READINESS_TIMEOUT",
+      message: "The application did not become ready within 0.2 s.",
+    });
     expect(await readFile(join(root, "stopped.txt"), "utf8")).toBe("yes");
+  });
+
+  it("reports readiness evidence and saves the startup output privately", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rehearsal-application-"));
+    roots.push(root);
+    const port = await availablePort();
+    const environmentPath = join(root, "runtime.env");
+    await writeFile(environmentPath, "LOCAL_VALUE=ready\n", { mode: 0o600 });
+    await writeFile(
+      join(root, "slow.mjs"),
+      [
+        'console.log("booting with postgresql://app:s3cret@127.0.0.1:5432/app");',
+        'console.error("still compiling");',
+        "setInterval(() => {}, 1000);",
+      ].join("\n"),
+    );
+    await writeFile(
+      join(root, "crash.mjs"),
+      'console.error("Error: Cannot find module ./server.js");\nprocess.exit(1);\n',
+    );
+    const saved = [];
+    const saveStartupOutput = async (output) => {
+      saved.push(output);
+      return { location: ".rehearsal/results/app.log", notSaved: null };
+    };
+    const start = (command, readiness, fetchImplementation) =>
+      startApplicationSession({
+        command,
+        cwd: root,
+        files: { primary: environmentPath },
+        mappings: {},
+        readiness: { url: `http://127.0.0.1:${port}/health`, ...readiness },
+        saveStartupOutput,
+        ...(fetchImplementation ? { fetchImplementation } : {}),
+      }).then(
+        () => null,
+        (error) => error,
+      );
+
+    const refused = await start("node slow.mjs", {
+      expectedStatus: 200,
+      timeoutSeconds: 0.6,
+    });
+    expect(refused).toMatchObject({
+      category: "application_proof_failure",
+      code: "APPLICATION_READINESS_TIMEOUT",
+      expected: `http://127.0.0.1:${port}/health returns HTTP 200 within 0.6 s`,
+      context: {
+        command: "node slow.mjs",
+        readiness: {
+          url: `http://127.0.0.1:${port}/health`,
+          expectedStatus: 200,
+          timeoutSeconds: 0.6,
+          lastStatus: null,
+          lastError: "ECONNREFUSED",
+          outputFile: ".rehearsal/results/app.log",
+        },
+      },
+    });
+    expect(refused.actual).toMatch(
+      /^no connection \(ECONNREFUSED\) after 0\.\d s; stdout 56 bytes; stderr 16 bytes; output saved privately in \.rehearsal\/results\/app\.log$/u,
+    );
+    expect(refused.suggestions).toEqual([
+      "Read the application's output in .rehearsal/results/app.log; connection strings, tokens and keys are masked.",
+      "If the application needs longer to start, raise application.readiness.timeoutSeconds (now 0.6).",
+      `Check that node slow.mjs serves http://127.0.0.1:${port}/health with HTTP 200 once it is ready.`,
+    ]);
+    expect(saved[0]).toMatchObject({
+      command: "node slow.mjs",
+      stdout: "booting with postgresql://app:s3cret@127.0.0.1:5432/app\n",
+      stderr: "still compiling\n",
+      stdoutByteCount: 56,
+      stderrByteCount: 16,
+    });
+
+    const wrongStatus = await start(
+      "node slow.mjs",
+      { expectedStatus: 200, timeoutSeconds: 0.4 },
+      async () => ({ status: 503 }),
+    );
+    expect(wrongStatus.context.readiness).toMatchObject({
+      lastStatus: 503,
+      lastError: null,
+    });
+    expect(wrongStatus.actual).toMatch(/^last response HTTP 503 after /u);
+
+    const crashed = await start("node crash.mjs", {
+      expectedStatus: 200,
+      timeoutSeconds: 5,
+    });
+    expect(crashed).toMatchObject({
+      category: "application_proof_failure",
+      code: "APPLICATION_EXITED_BEFORE_READY",
+      message: "The application exited before becoming ready.",
+    });
+    expect(crashed.actual).toMatch(
+      /^exit 1 after \d+\.\d s; stdout 0 bytes; stderr 38 bytes; output saved privately in /u,
+    );
+    expect(crashed.suggestions.at(-1)).toBe(
+      `Fix the start command (node crash.mjs) so it keeps running and serves http://127.0.0.1:${port}/health, then rehearse again.`,
+    );
+    expect(saved.at(-1)).toMatchObject({
+      status: 1,
+      stderr: "Error: Cannot find module ./server.js\n",
+    });
   });
 
   it("stops the owned child when application startup is interrupted", async () => {

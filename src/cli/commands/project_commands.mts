@@ -73,11 +73,13 @@ export const createProjectCommands = ({
     session,
   }: ProjectCommandInput): Promise<unknown> => {
     const setupTarget =
-      flags.target === "supabase" || flags.target === "postgresql"
+      flags.target === "supabase" ||
+      flags.target === "postgresql" ||
+      flags.target === "sqlite"
         ? flags.target
         : undefined;
     if (flags.target !== undefined && setupTarget === undefined) {
-      throw new Error("--target must be supabase or postgresql.");
+      throw new Error("--target must be supabase, postgresql or sqlite.");
     }
     const plan =
       (session?.setupPlan as RehearsalSetupPlan | undefined) ??
@@ -95,7 +97,13 @@ export const createProjectCommands = ({
     if (!flags.write)
       return {
         ...result,
-        containerEngines: await inspectContainerEngineOptions({ projectRoot }),
+        ...(result.target === "sqlite"
+          ? {}
+          : {
+              containerEngines: await inspectContainerEngineOptions({
+                projectRoot,
+              }),
+            }),
       };
     const readiness = await runRehearsalDoctor(planOptions);
     const needsBaselinePolicy = readiness.checks.some(
@@ -112,11 +120,13 @@ export const createProjectCommands = ({
         `Review ${result.configurationPath}.`,
         readiness.state === "READY"
           ? "Next: run rehearsal explain to review the migration plan."
-          : needsBaselinePolicy
-            ? flags.guided
-              ? "Next: choose Prepare the script to create a reviewable policy draft."
-              : "Next: run rehearsal again and choose Prepare a reviewable baseline policy draft."
-            : "Next: complete the remaining readiness items shown above.",
+          : result.target === "sqlite"
+            ? "Next: write the SQLite privacy policy and migration ledger (docs/sqlite.md#privacy-decisions), then run rehearsal baseline create with --records and --ledger."
+            : needsBaselinePolicy
+              ? flags.guided
+                ? "Next: choose Prepare the script to create a reviewable policy draft."
+                : "Next: run rehearsal again and choose Prepare a reviewable baseline policy draft."
+              : "Next: complete the remaining readiness items shown above.",
       ].join("\n"),
     };
   };

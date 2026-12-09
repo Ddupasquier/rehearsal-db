@@ -1,6 +1,7 @@
 /** Parse and classify the stable Rehearsal command-line contract. */
 
 import { RehearsalError } from "../shared/diagnostics.mjs";
+import { unknownOptionError } from "./command_suggestions.mjs";
 
 export type RehearsalVerbosity = "normal" | "verbose" | "debug";
 
@@ -192,14 +193,7 @@ export const parseArguments = (
       flags.includeImages = true;
     } else if (argument.startsWith("--image-id="))
       (flags.imageIds ??= []).push(argument.slice("--image-id=".length));
-    else if (argument.startsWith("--"))
-      throw new RehearsalError({
-        category: "configuration_invalid",
-        code: "CONFIGURATION_INVALID",
-        message: `Unknown Rehearsal option: ${argument}.`,
-        refused: "No Rehearsal command was executed.",
-        suggestions: ["Run rehearsal --help to list supported options."],
-      });
+    else if (argument.startsWith("-")) throw unknownOptionError(argument);
     else positionals.push(argument);
   }
   if (

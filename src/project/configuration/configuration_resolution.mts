@@ -7,10 +7,36 @@ import {
   type RehearsalConfigPathOptions,
 } from "./configuration_discovery.mjs";
 import { normalizeRehearsalConfig } from "./configuration_normalization.mjs";
+import { redirectStdoutToStderr } from "../../shared/stdout_redirection.mjs";
 
 export type NormalizedRehearsalConfig = ReturnType<
   typeof normalizeRehearsalConfig
 >;
+
+const warnedConfigPaths = new Set<string>();
+
+/**
+ * Evaluate the project's config module with its stdout output moved to
+ * stderr, so a config that logs (for example `import "dotenv/config"`) cannot
+ * corrupt a --json result. Warn once per config path and process.
+ */
+const importConfigModule = async (
+  path: string,
+): Promise<{ default?: unknown }> => {
+  const redirection = redirectStdoutToStderr();
+  try {
+    return await import(`${pathToFileURL(path).href}?loaded=${Date.now()}`);
+  } finally {
+    redirection.restore();
+    const bytes = redirection.redirectedBytes();
+    if (bytes > 0 && !warnedConfigPaths.has(path)) {
+      warnedConfigPaths.add(path);
+      process.stderr.write(
+        `Warning: ${basename(path)} printed ${bytes} ${bytes === 1 ? "byte" : "bytes"} to stdout while loading. Rehearsal moved that output to stderr so its own result stays readable. Remove console output from the config; for dotenv, set DOTENV_CONFIG_QUIET=true or pass { quiet: true }.\n`,
+      );
+    }
+  }
+};
 
 export const loadRehearsalConfig = async ({
   projectRoot = process.cwd(),
@@ -21,9 +47,7 @@ export const loadRehearsalConfig = async ({
     projectRoot: root,
     ...(configPath === undefined ? {} : { configPath }),
   });
-  const module = await import(
-    `${pathToFileURL(path).href}?loaded=${Date.now()}`
-  );
+  const module = await importConfigModule(path);
   const config = normalizeRehearsalConfig(module.default);
   const resolveOwnedPath = (value: string): string => {
     const resolved = resolve(root, value);

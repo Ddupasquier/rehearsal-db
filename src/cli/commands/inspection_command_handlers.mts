@@ -15,6 +15,7 @@ import {
 import {
   renderBaseline,
   renderCandidates,
+  renderDiscovery,
   renderDoctor,
   renderMigrations,
   renderPlan,
@@ -69,16 +70,7 @@ export const createInspectionCommandHandlers =
       });
       return renderedCommand({
         data,
-        render: (result) =>
-          [
-            `PROJECT PROFILE — READ ONLY`,
-            `Detected: ${result.detected.length}`,
-            `Suggested: ${result.suggested.length}`,
-            `Your decision: ${result.decisions.length}`,
-            `Configuration: ${result.configuration.state.replaceAll("_", " ")}`,
-            "",
-            "Run rehearsal discover --json for evidence and proposed configuration fields.",
-          ].join("\n"),
+        render: renderDiscovery,
       });
     }),
     exactCommands("activity", ["activity"], async ({ planOptions }) => {

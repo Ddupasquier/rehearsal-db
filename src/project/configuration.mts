@@ -18,7 +18,11 @@ export { findRehearsalConfigPath } from "./configuration/configuration_discovery
 export type { RehearsalConfigPathOptions } from "./configuration/configuration_discovery.mjs";
 export { loadRehearsalConfig } from "./configuration/configuration_resolution.mjs";
 export type { NormalizedRehearsalConfig } from "./configuration/configuration_resolution.mjs";
-export { inspectDetectedProject } from "./discovery/project_detection.mjs";
+export {
+  detectedMigrationHistory,
+  detectedRuntimeTarget,
+  inspectDetectedProject,
+} from "./discovery/project_detection.mjs";
 export type { DetectedProject } from "./discovery/project_detection.mjs";
 export {
   discoverProjectProfile,
@@ -39,4 +43,6 @@ export type {
 export {
   renderDetectedConfig,
   renderDetectedPostgresqlConfig,
+  renderDetectedSqliteConfig,
+  sqliteStarterChoices,
 } from "./configuration/configuration_rendering.mjs";

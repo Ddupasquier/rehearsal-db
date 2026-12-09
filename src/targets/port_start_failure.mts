@@ -1,4 +1,5 @@
 import type { SpawnSyncReturns } from "node:child_process";
+import { DOCKER_ENGINE_UNREACHABLE_PATTERN } from "../runtime/engines/docker_availability.mjs";
 
 export type PortStartupFailure = "port_in_use" | "port_unavailable";
 type StartupCommandResult = Pick<
@@ -59,6 +60,11 @@ export const assertPostgresqlStartupResult = (
     `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
   );
   const processCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
+  const engineEvidence = DOCKER_ENGINE_UNREACHABLE_PATTERN.test(
+    `${result.stdout ?? ""}\n${result.stderr ?? ""}`.slice(0, 128 * 1024),
+  )
+    ? "engine_unavailable"
+    : null;
   const processEvidence =
     processCode === "ENOENT"
       ? "docker_unavailable"
@@ -70,7 +76,7 @@ export const assertPostgresqlStartupResult = (
   throw new Error(
     [
       `PostgreSQL startup failed (${Number.isInteger(result.status) ? `exit ${result.status}` : "process failure"}).`,
-      `Reported startup evidence: ${portFailure ?? processEvidence ?? "unknown; provider supplied no recognized safe failure detail"}.`,
+      `Reported startup evidence: ${portFailure ?? engineEvidence ?? processEvidence ?? "unknown; provider supplied no recognized safe failure detail"}.`,
       ...(portFailure ? [portStartupGuidance(portFailure, "postgresql")] : []),
       "Provider logs, command arguments, paths, environment values and connection URLs are omitted. This summary does not establish the underlying cause.",
     ].join("\n"),
