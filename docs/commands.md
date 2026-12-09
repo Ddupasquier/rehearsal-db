@@ -372,6 +372,11 @@ collections:
 - `decisions` contains privacy, security, destructive, or genuinely ambiguous choices
   that Rehearsal refuses to settle automatically.
 
+Without `--json`, `discover` lists each item under Detected, Suggested (with its
+confidence and review note) and Your decision (with its question), then the
+configuration state and the next command: `setup` when no configuration exists,
+`doctor` otherwise.
+
 The result also includes proposed configuration-field states and the detected config
 paths. A present JavaScript or TypeScript configuration is reported as
 `present_unvalidated`: discovery never imports it just to inspect the project. The

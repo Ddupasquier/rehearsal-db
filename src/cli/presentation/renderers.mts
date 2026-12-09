@@ -21,6 +21,10 @@ import type {
 } from "../runtime/runtime_readiness_rendering.mjs";
 export { renderDoctor } from "../runtime/runtime_readiness_rendering.mjs";
 import type { BaselineShapeEvidence } from "../../source/shaping/shape_contract.mjs";
+import type {
+  DiscoveryValue,
+  ProjectDiscoveryResult,
+} from "../../project/discovery/project_discovery_contract.mjs";
 
 type Verbosity = "normal" | "verbose";
 type RenderFlags = Readonly<{ plain?: boolean; json?: boolean }>;
@@ -779,3 +783,43 @@ export const renderIdentityPlan = ({
         ]
       : ["The verified local identity now owns the declared copied graph."]),
   ].join("\n");
+
+const discoveryValue = (value: DiscoveryValue): string =>
+  Array.isArray(value)
+    ? value.join(", ") || "none"
+    : String(value as string | number | boolean);
+
+/** Name every finding instead of counting them; `--json` keeps the evidence. */
+export const renderDiscovery = (result: ProjectDiscoveryResult): string => {
+  const section = (title: string, lines: readonly string[]) =>
+    lines.length ? ["", title, ...lines.map((line) => `  ${line}`)] : [];
+  const configuration = result.configuration;
+  return [
+    "PROJECT PROFILE — READ ONLY",
+    ...section(
+      "Detected",
+      result.detected.map(
+        (item) => `${item.label}: ${discoveryValue(item.value)}`,
+      ),
+    ),
+    ...section(
+      "Suggested (review before using)",
+      result.suggested.map(
+        (item) =>
+          `${item.label}: ${discoveryValue(item.value)} (${item.confidence} confidence). ${item.review}`,
+      ),
+    ),
+    ...section(
+      "Your decision",
+      result.decisions.map((item) => `${item.label}: ${item.question}`),
+    ),
+    "",
+    `Configuration: ${configuration.state.replaceAll("_", " ")}${configuration.activePath ? ` (${configuration.activePath})` : ""}`,
+    "",
+    configuration.state === "missing"
+      ? "Next: run rehearsal setup to preview a configuration for this project. Use rehearsal discover --json for the evidence behind each item."
+      : configuration.state === "ambiguous"
+        ? `Next: keep one of ${configuration.discoveredPaths.join(", ")}, then run rehearsal doctor.`
+        : "Next: run rehearsal doctor to check this configuration. Use rehearsal discover --json for the evidence behind each item.",
+  ].join("\n");
+};

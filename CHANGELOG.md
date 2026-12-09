@@ -122,6 +122,9 @@ a Changelog, and published versions follow Semantic Versioning.
 - SQLite `run`, `start`, `verify`, `reset` and `stop` no longer repeat "File
   availability is not a database daemon or a count of application connections." after
   their status lines. `status` still prints it.
+- `discover` without `--json` lists what it detected, suggested and needs you to
+  decide, with each value, confidence and question, and ends with the next command,
+  instead of printing only three counts. `--json` is unchanged.
 
 ## [2.7.0] - 2026-12-07
 
