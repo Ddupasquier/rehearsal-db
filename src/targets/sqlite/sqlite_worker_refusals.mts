@@ -1,0 +1,237 @@
+/** Inside the SQLite worker: turn a native failure into a report with no SQL text or row values. */
+import {
+  SQLITE_CONSTRAINT_NAMES,
+  type SQLitePrivacyPolicy,
+  type SqliteMigrationFailureReason,
+  type SqliteWorkerRefusal,
+} from "./sqlite_worker_contract.mjs";
+
+type Value = null | string | number | bigint | Uint8Array;
+interface Statement {
+  readonly sourceSQL: string;
+  all(...args: Value[]): Record<string, Value>[];
+  get(...args: Value[]): Record<string, Value> | undefined;
+  iterate(...args: Value[]): Iterable<Record<string, Value>>;
+  setReadBigInts(value: boolean): void;
+}
+interface Database {
+  prepare(sql: string): Statement;
+}
+
+/** The worker writes `report` to stdout; its fields are checked again by the parent. */
+export class ReportedRefusal extends Error {
+  constructor(readonly report: SqliteWorkerRefusal) {
+    super("SQLite job refused.");
+  }
+}
+
+const errorCode = (error: unknown): number =>
+  typeof error === "object" &&
+  error !== null &&
+  "errcode" in error &&
+  Number.isSafeInteger(error.errcode)
+    ? Number(error.errcode)
+    : 0;
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : "";
+const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
+/** Classify by SQLite's result code first, then by its fixed message prefixes. */
+const migrationReason = (
+  code: number,
+  message: string,
+): SqliteMigrationFailureReason => {
+  const primary = code & 0xff;
+  if (primary === 19) return "constraint";
+  if (primary === 23 || /^not authorized\b/u.test(message))
+    return "not-allowed";
+  if (primary === 13) return "size-limit";
+  if (primary === 20) return "type-mismatch";
+  if (/^no such table:/u.test(message)) return "missing-table";
+  if (/^no such column:/u.test(message)) return "missing-column";
+  if (/^no such index:/u.test(message)) return "missing-index";
+  if (/^duplicate column name:/u.test(message)) return "duplicate-column";
+  if (/ already exists$/u.test(message)) return "already-exists";
+  if (/syntax error$|^incomplete input$|^unrecognized token:/u.test(message))
+    return "syntax";
+  if (/^Cannot add a |^cannot drop /iu.test(message)) return "alter-limitation";
+  return "other";
+};
+
+/** 1-based line of the first token after `offset`, skipping what SQLite skips. */
+export const statementLine = (sql: string, offset: number): number => {
+  let index = offset;
+  for (;;) {
+    while (index < sql.length && " \t\n\f\r".includes(sql[index]!)) index += 1;
+    if (sql.startsWith("--", index)) {
+      const end = sql.indexOf("\n", index);
+      index = end < 0 ? sql.length : end + 1;
+    } else if (sql.startsWith("/*", index)) {
+      const end = sql.indexOf("*/", index + 2);
+      index = end < 0 ? sql.length : end + 2;
+    } else break;
+  }
+  let line = 1;
+  for (let at = 0; at < Math.min(index, sql.length); at += 1)
+    if (sql.charCodeAt(at) === 10) line += 1;
+  return line;
+};
+
+const PREPARE_WINDOW = 64 * 1024;
+const isEmptyInput = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === "ERR_INVALID_ARG_VALUE";
+
+/**
+ * Run a migration as sqlite3_exec does: prepare the first statement of the rest,
+ * step it to completion, continue after it. Doing it here records the position.
+ * Each prepare sees a bounded window so a long file is not re-read per statement;
+ * a statement that may continue past its window is prepared again with more text.
+ */
+export const runMigrationStatements = (
+  db: Database,
+  migration: {
+    readonly filename: string;
+    readonly sql: string;
+    readonly sha256: string;
+  },
+  refuseInput: () => never,
+): void => {
+  const { sql } = migration;
+  const refuse = (error: unknown, statement: number, start: number): never => {
+    const code = errorCode(error);
+    // Memory exhaustion keeps the worker's own memory-limit report.
+    if ((code & 0xff) === 7) throw error;
+    throw new ReportedRefusal({
+      sqliteWorkerFailure: "migration",
+      filename: migration.filename,
+      sha256: migration.sha256,
+      statement,
+      line: statementLine(sql, start),
+      errorCode: code,
+      reason: migrationReason(code, errorText(error)),
+    });
+  };
+  let offset = 0;
+  let statement = 0;
+  while (offset < sql.length) {
+    let size = Math.min(sql.length - offset, PREPARE_WINDOW);
+    let prepared: Statement | undefined;
+    while (prepared === undefined) {
+      const whole = offset + size >= sql.length;
+      const widen = () => {
+        size = Math.min(sql.length - offset, size * 2);
+      };
+      let candidate: Statement;
+      try {
+        candidate = db.prepare(sql.slice(offset, offset + size));
+      } catch (error) {
+        // The window may end inside a statement, string or trigger body.
+        if (!whole) {
+          widen();
+          continue;
+        }
+        // Only comments and whitespace remain. SQLite stops reading at NUL, so
+        // text after one would be skipped silently; refuse it instead.
+        if (isEmptyInput(error)) {
+          if (sql.includes("\0", offset)) refuseInput();
+          return;
+        }
+        return refuse(error, statement + 1, offset);
+      }
+      // A statement that reaches the window's end may continue past it.
+      if (!whole && candidate.sourceSQL.length >= size) widen();
+      else prepared = candidate;
+    }
+    const consumed = prepared.sourceSQL.length;
+    if (consumed < 1) refuseInput();
+    statement += 1;
+    try {
+      prepared.setReadBigInts(true);
+      // Step every row, as sqlite3_exec does; run() would stop at the first.
+      for (const row of prepared.iterate()) void row;
+    } catch (error) {
+      refuse(error, statement, offset);
+    }
+    offset += consumed;
+  }
+};
+
+/** A constraint broken while copying approved rows, named only by policy-declared names. */
+export const constraintRefusal = (
+  error: unknown,
+  policy: SQLitePrivacyPolicy,
+  table: string | null,
+): ReportedRefusal | undefined => {
+  const code = errorCode(error);
+  if (!Object.hasOwn(SQLITE_CONSTRAINT_NAMES, code)) return undefined;
+  const message = errorText(error);
+  // SQLite names `table.column` in these messages; other text is never reported.
+  const named =
+    message
+      .match(/^(?:UNIQUE|NOT NULL) constraint failed: (.+)$/u)?.[1]
+      ?.split(", ") ??
+    message
+      .match(/^cannot store [A-Z]+ value in [A-Z]+ column (.+)$/u)?.[1]
+      ?.split(", ") ??
+    [];
+  let reported = table;
+  const columns: string[] = [];
+  for (const name of named) {
+    const rule = policy.tables.find(
+      (candidate) =>
+        (reported === null || candidate.name === reported) &&
+        name.startsWith(`${candidate.name}.`) &&
+        candidate.columns.some(
+          (column) => column.name === name.slice(candidate.name.length + 1),
+        ),
+    );
+    if (!rule) continue;
+    reported = rule.name;
+    columns.push(name.slice(rule.name.length + 1));
+  }
+  return reported === null ||
+    !policy.tables.some((rule) => rule.name === reported)
+    ? undefined
+    : new ReportedRefusal({
+        sqliteWorkerFailure: "policy-constraint",
+        table: reported,
+        columns: columns.slice(0, 16),
+        errorCode: code,
+      });
+};
+
+/** A deferred foreign key fails at COMMIT; name its table and columns from the schema. */
+export const foreignKeyRefusal = (
+  db: Database,
+  policy: SQLitePrivacyPolicy,
+): ReportedRefusal | undefined => {
+  const check = db.prepare("PRAGMA foreign_key_check");
+  check.setReadBigInts(true);
+  const violation = check.get();
+  const table = violation?.table;
+  const rule =
+    typeof table === "string"
+      ? policy.tables.find((candidate) => candidate.name === table)
+      : undefined;
+  if (!rule) return undefined;
+  const keys = db.prepare(`PRAGMA foreign_key_list(${quote(rule.name)})`);
+  keys.setReadBigInts(true);
+  const columns = keys
+    .all()
+    .filter((key) => key.id === violation!.fkid)
+    .map((key) => key.from)
+    .filter(
+      (column): column is string =>
+        typeof column === "string" &&
+        rule.columns.some((declared) => declared.name === column),
+    );
+  return new ReportedRefusal({
+    sqliteWorkerFailure: "policy-constraint",
+    table: rule.name,
+    columns: columns.slice(0, 16),
+    errorCode: 787,
+  });
+};

@@ -1,0 +1,175 @@
+/** Turn the SQLite manager's fixed failure lines into actionable errors; no other output crosses. */
+import { RehearsalError } from "../../shared/diagnostics.mjs";
+import {
+  SQLITE_MIGRATION_FAILURE_REASONS,
+  type SqliteMigrationFailureReason,
+} from "../../targets/sqlite/sqlite_worker_contract.mjs";
+
+const CODE =
+  /^(SQLITE_(?:OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|MIGRATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu;
+/** The manager's one detail line for a failed migration; see `src/targets/sqlite.mts`. */
+const MIGRATION =
+  /^SQLITE_MIGRATION_FAILED: file=([A-Za-z0-9][A-Za-z0-9_.-]{0,250}\.sql) sha256=([a-f0-9]{64}) statement=(\d{1,7}) line=(\d{1,8}) code=(\d{1,5}) reason=([a-z-]{1,32})$/mu;
+
+const PRIMARY_CODES: Readonly<Record<number, string>> = {
+  1: "SQLITE_ERROR",
+  5: "SQLITE_BUSY",
+  6: "SQLITE_LOCKED",
+  8: "SQLITE_READONLY",
+  9: "SQLITE_INTERRUPT",
+  10: "SQLITE_IOERR",
+  11: "SQLITE_CORRUPT",
+  13: "SQLITE_FULL",
+  18: "SQLITE_TOOBIG",
+  19: "SQLITE_CONSTRAINT",
+  20: "SQLITE_MISMATCH",
+  23: "SQLITE_AUTH",
+  25: "SQLITE_RANGE",
+};
+const EXTENDED_CODES: Readonly<Record<number, string>> = {
+  275: "SQLITE_CONSTRAINT_CHECK",
+  787: "SQLITE_CONSTRAINT_FOREIGNKEY",
+  1299: "SQLITE_CONSTRAINT_NOTNULL",
+  1555: "SQLITE_CONSTRAINT_PRIMARYKEY",
+  1811: "SQLITE_CONSTRAINT_TRIGGER",
+  2067: "SQLITE_CONSTRAINT_UNIQUE",
+  2579: "SQLITE_CONSTRAINT_ROWID",
+  3091: "SQLITE_CONSTRAINT_DATATYPE",
+};
+/** SQLite's documented name for an extended result code. */
+export const sqliteResultCodeName = (code: number): string =>
+  EXTENDED_CODES[code] ?? PRIMARY_CODES[code & 0xff] ?? `SQLite code ${code}`;
+
+const REASONS: Readonly<
+  Record<SqliteMigrationFailureReason, readonly [string, string]>
+> = {
+  "missing-table": [
+    "it refers to a table that does not exist at that point",
+    "Check the table name, and that the baseline or an earlier migration creates it; candidates run in filename order.",
+  ],
+  "missing-column": [
+    "it refers to a column that does not exist at that point",
+    "Check the column name, and that the baseline or an earlier migration adds it.",
+  ],
+  "missing-index": [
+    "it refers to an index that does not exist",
+    "Check the index name, and that the baseline or an earlier migration creates it.",
+  ],
+  syntax: [
+    "SQLite could not parse it",
+    "Check the statement against SQLite's SQL dialect; syntax from other databases is not accepted.",
+  ],
+  "already-exists": [
+    "it creates something that already exists",
+    "Check whether the baseline or an earlier migration already creates it.",
+  ],
+  "duplicate-column": [
+    "it adds a column that already exists",
+    "Check whether the baseline or an earlier migration already adds it.",
+  ],
+  "alter-limitation": [
+    "SQLite's ALTER TABLE cannot make this change",
+    "Rebuild the table instead: create the new table, copy the rows, drop the old table and rename the new one.",
+  ],
+  "not-allowed": [
+    "Rehearsal does not run this kind of statement",
+    "Migrations may change only the main database. They cannot attach other databases, load extensions, create temporary objects or edit Rehearsal's history table.",
+  ],
+  constraint: [
+    "rows do not satisfy a constraint",
+    "Check existing rows and the values the migration writes against the constraint; transform incompatible rows first.",
+  ],
+  "size-limit": [
+    "the database grew past `sqlite.maximumBytes`",
+    "Raise `sqlite.maximumBytes` if this growth is expected, or reduce what the migration writes.",
+  ],
+  "type-mismatch": [
+    "a value does not match its column's type",
+    "Check the values the statement writes against the column types.",
+  ],
+  other: [
+    "SQLite reported an error",
+    "Run the statement against a copy of the database to see SQLite's own message; Rehearsal does not print it because it can contain values.",
+  ],
+};
+
+const rerun =
+  "Then rehearse again with `npx @rehearsal-db/core run`; it restores the baseline first.";
+
+const migrationFailure = (output: string): RehearsalError | undefined => {
+  const match = MIGRATION.exec(output);
+  const reason = match?.[6] as SqliteMigrationFailureReason | undefined;
+  if (
+    !match ||
+    !reason ||
+    !(SQLITE_MIGRATION_FAILURE_REASONS as readonly string[]).includes(reason)
+  )
+    return undefined;
+  const [, filename, sha256, statement, line, code] = match;
+  const resultCode = sqliteResultCodeName(Number(code));
+  const [summary, advice] = REASONS[reason];
+  return new RehearsalError({
+    category: "migration_candidate_failure",
+    code: "SQLITE_MIGRATION_FAILED",
+    message: `Migration ${filename} failed at statement ${statement} (line ${line}): ${summary}.`,
+    expected: "every statement in the candidate migrations runs",
+    actual: `statement ${statement} on line ${line} of ${filename}: ${resultCode}`,
+    context: {
+      migration: {
+        filename,
+        sha256,
+        statement: Number(statement),
+        line: Number(line),
+        resultCode,
+        reason,
+      },
+    },
+    refused:
+      "The run's migrations were rolled back together, so none of them was recorded. SQL text and values are not shown.",
+    suggestions: [advice, `Fix ${filename}. ${rerun}`],
+  });
+};
+
+/** An error for SQLite manager output, or undefined when it is not a SQLite failure. */
+export const sqliteManagerFailure = (
+  output: string,
+): RehearsalError | undefined => {
+  const code = CODE.exec(output)?.[1];
+  if (!code) return undefined;
+  if (code === "SQLITE_MIGRATION_FAILED") {
+    const failure = migrationFailure(output);
+    if (failure) return failure;
+  }
+  if (code === "SQLITE_RUNTIME_DIRTY")
+    return new RehearsalError({
+      category: "migration_verification_failure",
+      code,
+      message:
+        "The SQLite sandbox did not finish its last change, such as a failed migration, so Rehearsal will not use it as it is.",
+      refused: "The sandbox and the source database were left as they are.",
+      suggestions: [
+        "Rehearse again with `npx @rehearsal-db/core run`, which restores the baseline first, or restore it alone with `npx @rehearsal-db/core reset`.",
+      ],
+    });
+  return new RehearsalError({
+    category:
+      code === "SQLITE_BACKEND_UNAVAILABLE"
+        ? "runtime_dependency_failure"
+        : [
+              "SQLITE_OWNERSHIP_UNPROVEN",
+              "SQLITE_WORKER_CLEANUP_UNCONFIRMED",
+            ].includes(code)
+          ? "unsafe_environment"
+          : "migration_verification_failure",
+    code,
+    message:
+      "The SQLite operation refused or failed; private details were withheld.",
+    refused:
+      "The source, unproven files, and any necessary recovery evidence were preserved.",
+    suggestions: [
+      code === "SQLITE_WORKER_CLEANUP_UNCONFIRMED"
+        ? "Worker closure was not confirmed. Preserve recovery and establish that the owned worker has exited before reviewing reset or discard."
+        : "Inspect the exact SQLite runtime and retained evidence. Dirty migration state requires a reviewed reset.",
+    ],
+  });
+};

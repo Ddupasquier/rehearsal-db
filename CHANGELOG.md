@@ -7,6 +7,19 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Changed
 
+- SQLite failures now say what to fix. A privacy policy decision that breaks a
+  constraint in the copied baseline is refused as `SQLITE_POLICY_CONSTRAINT` (exit
+  code 2, previously `internal_failure`), naming the table, columns and constraint,
+  never values, and the refused attempt removes its files. A failed migration is
+  reported as `SQLITE_MIGRATION_FAILED` (exit code 6, previously 7) with the file,
+  statement number, line, SQLite result code and a fixed reason; migrations now run
+  one statement at a time, as SQLite does, to know the position. Before the first
+  baseline, `candidates`, `explain` and `run` return `SQLITE_BASELINE_MISSING` (exit
+  code 4, previously 9) with `doctor`'s guidance instead of an internal file error.
+  A dirty sandbox now says how to recover it. Other failed baseline attempts name the
+  folder they keep, and `doctor` lists unfinished attempts. The new exit codes match
+  the documented meanings; the earlier ones were misclassifications.
+
 - A failed application proof, dependent proof or preparation command no longer hides
   its output. Rehearsal saves the end of its stdout and stderr in an owner-only file in
   `.rehearsal/results/`, with connection strings, JWTs, bearer tokens and Supabase keys

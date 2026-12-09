@@ -11,6 +11,7 @@ import { inspectHostPlatform } from "../../shared/host_platform.mjs";
 import {
   readSqliteBaseline,
   sqliteCandidatePlan,
+  unfinishedSqliteAttempts,
 } from "../../baseline/producers/sqlite_baseline.mjs";
 import { sqliteSha256 } from "./sqlite_files.mjs";
 import {
@@ -335,10 +336,23 @@ export const runSqliteDoctor = async (loaded: Loaded) => {
         "Review the source, exhaustive SQLite privacy policy and current-file ledger, then create the SQLite baseline.",
     });
   }
+  const attempts = unfinishedSqliteAttempts(loaded);
   return {
     backend: "native" as const,
     state: checks.every((c) => c.status === "pass") ? "READY" : "NOT READY",
     checks,
+    ...(attempts.length
+      ? {
+          baselineAttempts: {
+            folders: attempts,
+            detail: `${attempts.length === 1 ? "1 unfinished SQLite baseline attempt is" : `${attempts.length} unfinished SQLite baseline attempts are`} kept for review: ${attempts.slice(0, 3).join(", ")}${attempts.length > 3 ? ` and ${attempts.length - 3} more` : ""}. ${attempts.length === 1 ? "It" : "They"} can hold a private copy of the source database.`,
+            remediation:
+              attempts.length === 1
+                ? "Delete it when you no longer need it; no rehearsal uses it. If a Rehearsal command is still running, let it finish first."
+                : "Delete them when you no longer need them; no rehearsal uses them. If a Rehearsal command is still running, let it finish first.",
+          },
+        }
+      : {}),
     databaseCapabilities: capabilities,
     ambientHostedVariables: {
       presentButQuarantined: [],
