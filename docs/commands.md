@@ -264,7 +264,9 @@ obsolete placeholder key.
 | `npx @rehearsal-db/core result`                                                                                  | Show the saved result of the last run, verify, or reset.                |
 
 State-reporting commands accept `--json` for scripts. Scripts should use the JSON fields
-and process exit code, not parse human-facing text.
+and process exit code, not parse human-facing text. With `--json`, the JSON result is the
+only output on stdout: progress lines, prompts, and anything `rehearsal.config.mjs` or the
+code it imports prints go to stderr.
 
 `explain --json` includes the validated application start, proof, and readiness settings,
 the lifecycle modes, and the retained-baseline count. These are safe configuration facts

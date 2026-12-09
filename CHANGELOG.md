@@ -15,6 +15,14 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
 
+### Fixed
+
+- A `rehearsal.config.mjs` that prints to stdout, for example through
+  `import "dotenv/config"` with dotenv 17, no longer breaks `--json` output. Rehearsal
+  moves what the config prints while loading to stderr and warns once. With `--json`, the
+  JSON result is now the only output on stdout; progress lines and other stray output go
+  to stderr.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added
