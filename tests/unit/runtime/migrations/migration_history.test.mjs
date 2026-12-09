@@ -73,6 +73,61 @@ describe("Rehearsal migration history", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+  it("names the ledger row, the field and the expected format, never statement text", () => {
+    const valid = {
+      version: "20260101000000",
+      name: "create_widgets",
+      statements: ["create table secret_widgets(id bigint)"],
+    };
+    const format =
+      'Each row is {"version": "YYYYMMDDHHMMSS", "name": "<migration name>", "statements": ["<applied SQL>", …]}.';
+    const cases = [
+      [
+        [],
+        `Ledger is empty or unavailable; it must be a non-empty JSON array in migration order. ${format}`,
+      ],
+      [[valid, "x"], `Ledger row 2 is not a JSON object. ${format}`],
+      [
+        [
+          {
+            filename: "20260101000000_create_widgets.sql",
+            sha256: "a".repeat(64),
+          },
+        ],
+        `Ledger row 1 has "filename" and "sha256" like a SQLite ledger, but this ledger lists the applied SQL. ${format}`,
+      ],
+      [
+        [valid, { ...valid, version: "2026" }],
+        `Ledger row 2 needs "version" as 14 digits (YYYYMMDDHHMMSS). ${format}`,
+      ],
+      [
+        [{ ...valid, name: 7 }],
+        `Ledger row 1 (migration 20260101000000) needs "name" as text. ${format}`,
+      ],
+      [
+        [{ ...valid, statements: [] }],
+        'Ledger row 1 (migration 20260101000000) has no applied statements; "statements" must list the SQL that was applied, in order.',
+      ],
+      [
+        [{ ...valid, statements: [valid.statements[0], 5] }],
+        "Ledger row 1 (migration 20260101000000) statement 2 is not text.",
+      ],
+    ];
+    for (const [rows, message] of cases) {
+      let error;
+      try {
+        buildMigrationLedgerInventory(rows, "Ledger");
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error?.message).toBe(message);
+      expect(error.message).not.toContain("secret_widgets");
+    }
+    expect(
+      buildMigrationLedgerInventory([{ ...valid, version: 20260101000000 }]),
+    ).toMatchObject([{ version: "20260101000000", statementCount: 1 }]);
+  });
+
   it("accepts an exact source prefix and identifies the candidate suffix", () => {
     const ledger = buildMigrationLedgerInventory(rows);
     const receipt = createMigrationReplayReceipt({ files, ledger });

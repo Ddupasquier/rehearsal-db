@@ -116,6 +116,35 @@ describe("PostgreSQL startup failure boundary", () => {
       expect(failure.message).not.toContain(canary);
   });
 
+  it("reports a stopped engine and a missing docker command as their own evidence", () => {
+    const failure = (result) => {
+      try {
+        assertPostgresqlStartupResult(result);
+      } catch (error) {
+        return error.message;
+      }
+      throw new Error("expected a startup failure");
+    };
+    expect(
+      failure({
+        status: 1,
+        stdout: "",
+        stderr:
+          "docker: Cannot connect to the Docker daemon at unix:///private/engine.sock. Is the docker daemon running?",
+      }),
+    ).toContain("Reported startup evidence: engine_unavailable.");
+    expect(
+      failure({
+        status: null,
+        stdout: "",
+        stderr: "",
+        error: Object.assign(new Error("spawn docker ENOENT"), {
+          code: "ENOENT",
+        }),
+      }),
+    ).toContain("Reported startup evidence: docker_unavailable.");
+  });
+
   it("does not reinterpret success or swallow runner cancellation", () => {
     expect(() =>
       assertPostgresqlStartupResult({

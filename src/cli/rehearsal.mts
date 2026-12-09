@@ -9,7 +9,10 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import * as prompts from "@clack/prompts";
-import { RehearsalError } from "../shared/diagnostics.mjs";
+import {
+  redirectStdoutToStderr,
+  writeStdoutResult,
+} from "../shared/stdout_redirection.mjs";
 import type { RehearsalConfigPathOptions } from "../project/configuration.mjs";
 import {
   acquireProjectOperation,
@@ -26,7 +29,7 @@ import {
   resetGuidedFlags,
 } from "./arguments.mjs";
 import type { RehearsalCliFlags } from "./arguments.mjs";
-import { usage } from "./commands/basic_command_handlers.mjs";
+import { unknownCommandError } from "./command_suggestions.mjs";
 import { createCliCommandRegistry } from "./commands/cli_commands.mjs";
 import {
   createCliSessionState,
@@ -93,6 +96,7 @@ const commandRegistry = createCliCommandRegistry({
 const emitCommand = createCommandEmitter({
   startedAt: new Date(),
   startedMs: performance.now(),
+  write: writeStdoutResult,
 });
 const runGuidedHome = createGuidedHome({
   projectRoot,
@@ -122,13 +126,7 @@ const executeCommand = async ({
     state,
   });
   if (!result) {
-    throw new RehearsalError({
-      category: "configuration_invalid",
-      code: "CONFIGURATION_INVALID",
-      message: `Unknown Rehearsal command: ${command}.\n\n${usage()}`,
-      refused: "No Rehearsal command was executed.",
-      suggestions: ["Run rehearsal --help to list supported commands."],
-    });
+    throw unknownCommandError(command);
   }
   const exitCode = emitCommand({ command, flags, result });
   if (exitCode !== undefined) process.exitCode = exitCode;
@@ -151,6 +149,9 @@ const main = async () => {
     !flags.help &&
     !flags.version &&
     (command === "guide" || wantsAutomaticGuide);
+  // A --json result must be the only thing on stdout. Project code, target
+  // progress lines, and libraries that log go to stderr instead.
+  if (flags.json && !guided) redirectStdoutToStderr();
   await notifyStartupUpdate({ projectRoot, flags, command, guided });
   if (
     !flags.help &&
@@ -282,7 +283,7 @@ try {
 } catch (error) {
   const failure = renderCliFailureOutput(error, process.argv);
   if (failure.json) {
-    console.log(failure.text);
+    writeStdoutResult(failure.text);
   } else {
     console.error(failure.text);
   }

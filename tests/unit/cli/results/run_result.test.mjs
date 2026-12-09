@@ -119,6 +119,28 @@ describe("run result one-line outcome", () => {
         saved,
       ),
     ).toMatch(/^✗ Proof failed \(npm test, exit 1\) · details in /u);
+    for (const [code, subject] of [
+      ["APPLICATION_READINESS_TIMEOUT", "Application did not become ready"],
+      [
+        "APPLICATION_EXITED_BEFORE_READY",
+        "Application exited before it was ready",
+      ],
+    ])
+      expect(
+        renderRunResultLine(
+          {
+            ...failed,
+            failure: failure({
+              category: "application_proof_failure",
+              code,
+              exitCode: 8,
+            }),
+          },
+          saved,
+        ),
+      ).toBe(
+        `✗ ${subject} · details in .rehearsal/results/20261205T120000Z-run-0123abcd.json`,
+      );
     expect(
       renderRunResultLine(
         {
