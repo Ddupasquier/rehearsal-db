@@ -88,7 +88,12 @@ existing config.
 
 ### Run results
 
-`run`, `verify` and `reset` end with one line that says what happened:
+`run`, `verify` and `reset` end with one line that says what happened. When `run` fails
+after its sandbox is ready, the lines before it list the progress: each target's
+restore and applied migrations, the stages that passed, the one that failed and those
+that did not run. A `Sandbox:` line then says whether the sandbox is still available,
+stopped with its data or discarded under `lifecycle.run`, and which command to use next.
+These lines are terminal output only; `--json` output is unchanged.
 
 ```text
 ✓ Rehearsed 1 migration · proof passed (npm test) · 2.1s

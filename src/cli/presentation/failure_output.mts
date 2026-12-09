@@ -74,6 +74,17 @@ export const attachFailureOutcomeLine = (
     outcomeLines.set(error, line);
 };
 
+const failureNotes = new WeakMap<object, readonly string[]>();
+
+/** Attach human-only lines printed after the failure and before its outcome line. */
+export const attachFailureNotes = (
+  error: unknown,
+  lines: readonly string[],
+): void => {
+  if (error !== null && typeof error === "object" && lines.length > 0)
+    failureNotes.set(error, [...lines]);
+};
+
 /** The exact failure the CLI reports, so saved results match terminal and JSON output. */
 export const normalizeReportedCliFailure = (error: unknown): RehearsalError =>
   normalizeCliFailure(error, {
@@ -96,6 +107,11 @@ export const renderCliFailureOutput = (
       ? JSON.stringify(serializeRehearsalError(failure, { debug }), null, 2)
       : [
           renderHumanError(failure, { debug }),
+          ...(error !== null &&
+          typeof error === "object" &&
+          failureNotes.has(error)
+            ? ["", ...failureNotes.get(error)!]
+            : []),
           ...(error !== null &&
           typeof error === "object" &&
           outcomeLines.has(error)

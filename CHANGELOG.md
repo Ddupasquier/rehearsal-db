@@ -21,6 +21,11 @@ a Changelog, and published versions follow Semantic Versioning.
   elapsed time and configured timeout, also in `error.context.readiness`. The start
   command's masked output is saved privately as `.rehearsal/results/<time>-app-<id>.log`,
   and the final line says "Application did not become ready".
+- When `run` fails after its sandbox is ready, it now lists its progress: each target's
+  restore and applied migrations, the stages that passed, the one that failed and those
+  that did not run. A `Sandbox:` line then says whether the sandbox is still available,
+  stopped with its data or discarded under `lifecycle.run`, with the command to use
+  next. Terminal output only; `--json` output is unchanged.
 
 ## [2.7.0] - 2026-12-07
 
