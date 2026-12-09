@@ -1,6 +1,6 @@
 {
   "name": "@rehearsal-db/core",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "private": false,
   "description": "Rehearse PostgreSQL, Supabase and SQLite migrations locally, including Prisma 7.10.1, Prisma 8 RC and Drizzle.",
   "repository": {
