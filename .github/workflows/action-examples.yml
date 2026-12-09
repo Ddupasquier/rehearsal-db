@@ -4,9 +4,6 @@ name: Action examples
 # GitHub-hosted runners. Started by hand only: not a required branch check, and it
 # has no publishing permission or secrets.
 on:
-  # TEMPORARY: runs this branch's pushes until the examples pass; removed before merge.
-  push:
-    branches: [ci/action-examples]
   workflow_dispatch:
     inputs:
       published_core:
@@ -61,7 +58,7 @@ jobs:
           working-directory: ${{ steps.prepare.outputs.project }}
           records: ${{ matrix.target == 'sqlite' && 'data/library.sqlite' || 'rehearsal/sanitized-data.ndjson' }}
           ledger: ${{ matrix.target == 'sqlite' && 'rehearsal/sqlite-ledger.json' || 'rehearsal/migration-ledger.json' }}
-          core-version: ${{ matrix.core == 'published' && (inputs.published_core || '2.7.0') || '' }}
+          core-version: ${{ matrix.core == 'published' && inputs.published_core || '' }}
       - name: Check the action's outputs
         env:
           OUTCOME: ${{ steps.rehearse.outputs.outcome }}
