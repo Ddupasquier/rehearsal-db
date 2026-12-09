@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ActionInputError,
   candidateSet,
@@ -386,19 +386,32 @@ describe("GitHub Action flow", () => {
         },
       },
     });
-    expect(
-      await runAction({
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let exitCode;
+    let logged;
+    try {
+      exitCode = await runAction({
         environment: files.environment(),
         projectRoot: root,
         run: core.run,
-      }),
-    ).toBe(1);
+      });
+    } finally {
+      logged = log.mock.calls.map(([line]) => line);
+      log.mockRestore();
+    }
+    expect(exitCode).toBe(1);
     expect(core.calls.map((args) => args[0])).toEqual(["baseline", "doctor"]);
     const summary = await files.summary();
     expect(summary).toContain("Rehearsal is not ready to run in this job.");
     expect(summary).toContain(
-      "- Container engine: Docker is not running.: Start Docker.",
+      "- Container engine: Docker is not running. Start Docker.",
     );
+    // The job log names the failing check too, not only the summary.
+    expect(logged).toEqual([
+      "Rehearsal is not ready to run in this job.",
+      "- Container engine: Docker is not running. Start Docker.",
+      "::error title=Rehearsal::Rehearsal is not ready to run in this job.",
+    ]);
     expect((await files.outputs()).outcome).toBe("failed");
   });
 

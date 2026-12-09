@@ -338,6 +338,10 @@ export const runAction = async ({
     const message = line || problem?.title;
     if (message) {
       console.log(message);
+      // The same details as the job summary, one line each; "- " keeps a detail
+      // from starting a workflow command.
+      for (const detail of problem?.details ?? [])
+        console.log(`- ${String(detail).replace(/[\r\n]+/gu, " ")}`);
       if (exitCode !== 0)
         console.log(`::error title=Rehearsal::${workflowCommandText(message)}`);
     }
@@ -395,7 +399,10 @@ export const runAction = async ({
             ? doctor.envelope.data.checks
                 .filter((check) => check?.status === "fail")
                 .map((check) =>
-                  [check.label, check.detail, check.remediation]
+                  [
+                    check.label,
+                    [check.detail, check.remediation].filter(Boolean).join(" "),
+                  ]
                     .filter(Boolean)
                     .join(": "),
                 )

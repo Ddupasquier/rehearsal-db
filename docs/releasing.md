@@ -200,6 +200,20 @@ authorization. Reports retained after failure are failure evidence, not approval
 This is an execution option for the same release requirements, not a substitute for
 consumer acceptance, supported-platform observations or human publication approval.
 
+### GitHub Action examples
+
+The manual-only **Action examples** workflow runs the SQLite and PostgreSQL examples
+from [Rehearse in CI](ci.md) on GitHub-hosted Ubuntu runners. Each example runs twice:
+once with the project installing the branch's packed Core as a devDependency, and once
+with the action installing the published Core named by `published_core`.
+
+```bash
+gh workflow run action-examples.yml --ref YOUR_BRANCH -f published_core=2.7.0
+```
+
+Use it to check a change to `github-action/` or Docker engine selection on a real
+runner. It adds no required branch check and has no secrets or publishing permission.
+
 The workflow publishes beta and release-candidate versions under the `beta` dist-tag.
 While Rehearsal has no stable release, it also moves `latest` to the same reviewed
 prerelease. This keeps the npm package page and the ordinary
