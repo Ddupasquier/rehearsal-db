@@ -14,8 +14,9 @@ a Changelog, and published versions follow Semantic Versioning.
   reported as `SQLITE_MIGRATION_FAILED` (exit code 6, previously 7) with the file,
   statement number, line, SQLite result code and a fixed reason; migrations now run
   one statement at a time, as SQLite does, to know the position. Before the first
-  baseline, `candidates`, `explain` and `run` return `SQLITE_BASELINE_MISSING` (exit
-  code 4, previously 9) with `doctor`'s guidance instead of an internal file error.
+  baseline, `candidates`, `explain`, `run`, `status`, `verify`, `reset` and `discard`
+  return `SQLITE_BASELINE_MISSING` (exit code 4, previously 9 or 7) with `doctor`'s
+  guidance instead of an internal file error or withheld details.
   A dirty sandbox now says how to recover it. Other failed baseline attempts name the
   folder they keep, and `doctor` lists unfinished attempts. The new exit codes match
   the documented meanings; the earlier ones were misclassifications.

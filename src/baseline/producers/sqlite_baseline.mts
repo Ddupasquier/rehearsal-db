@@ -465,8 +465,13 @@ const unfinishedAttemptError = (
     ],
   });
 
-/** Before the first baseline, say so and how to create it, as `doctor` does. */
-const missingSqliteBaseline = (loaded: Loaded): RehearsalError =>
+/**
+ * Before the first baseline, say so and how to create it, as `doctor` does. The CLI
+ * rebuilds it from the runtime manager's fixed line, so it takes only the configured path.
+ */
+export const missingSqliteBaseline = (
+  sourceDatabase: string | undefined,
+): RehearsalError =>
   new RehearsalError({
     category: "baseline_invalid",
     code: "SQLITE_BASELINE_MISSING",
@@ -476,7 +481,7 @@ const missingSqliteBaseline = (loaded: Loaded): RehearsalError =>
     refused: "Nothing was read from the source or changed.",
     suggestions: [
       "Review the source, exhaustive SQLite privacy policy and current-file ledger, then create the SQLite baseline.",
-      `Create it with \`npx @rehearsal-db/core baseline create --records=${loaded.config.sqlite?.sourceDatabase ?? "<source database>"} --ledger=<ledger file>\`; \`npx @rehearsal-db/core doctor\` checks these inputs first.`,
+      `Create it with \`npx @rehearsal-db/core baseline create --records=${sourceDatabase ?? "<source database>"} --ledger=<ledger file>\`; \`npx @rehearsal-db/core doctor\` checks these inputs first.`,
     ],
   });
 
@@ -488,7 +493,7 @@ export const readSqliteBaseline = (
     !sqlitePathExists(ownerPath) ||
     !sqlitePathExists(join(ownerPath, "active.json"))
   )
-    throw missingSqliteBaseline(loaded);
+    throw missingSqliteBaseline(loaded.config.sqlite?.sourceDatabase);
   const owner = sqliteOwnedDirectory(
     loaded.projectRoot,
     ownerPath,

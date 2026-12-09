@@ -12,6 +12,7 @@ import {
 } from "../../../../dist/src/targets/sqlite/sqlite_worker_refusals.mjs";
 import { readSqliteWorkerRefusal } from "../../../../dist/src/targets/sqlite/sqlite_worker_process.mjs";
 import { sqliteManagerFailure } from "../../../../dist/src/cli/runtime/sqlite_failure.mjs";
+import { executeSqliteRuntime } from "../../../../dist/src/targets/sqlite/sqlite_manager.mjs";
 import { renderDoctor } from "../../../../dist/src/cli/runtime/runtime_readiness_rendering.mjs";
 import { loadRehearsalConfig } from "../../../../dist/src/project/configuration.mjs";
 import {
@@ -235,6 +236,22 @@ describe("SQLite manager failures in the CLI", () => {
     expect(sqliteManagerFailure("unrelated output")).toBeUndefined();
   });
 
+  it("rebuilds the missing-baseline guidance from the manager's fixed line", () => {
+    const error = sqliteManagerFailure(
+      "SQLITE_BASELINE_MISSING: SQLite operation refused or failed; private details withheld.",
+      { sourceDatabase: "data/app.sqlite" },
+    );
+    expect(error).toMatchObject({
+      category: "baseline_invalid",
+      code: "SQLITE_BASELINE_MISSING",
+      exitCode: 4,
+      message: "No SQLite baseline exists yet.",
+    });
+    expect(error.suggestions[1]).toContain(
+      "baseline create --records=data/app.sqlite --ledger=<ledger file>",
+    );
+  });
+
   it("tells the user how to recover a dirty sandbox", () => {
     expect(
       sqliteManagerFailure(
@@ -308,6 +325,26 @@ describe.skipIf(!qualified)("SQLite baseline refusals", () => {
     expect(JSON.stringify(serializeRehearsalError(failure))).not.toContain(
       root,
     );
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
+  });
+
+  it("keeps the missing-baseline code through the runtime manager used by status and verify", async () => {
+    const { root, loaded } = await project({
+      schema: "CREATE TABLE items(id INTEGER PRIMARY KEY);",
+      rows: "",
+      policyColumns: [
+        { name: "items", columns: [{ name: "id", action: "KEEP" }] },
+      ],
+    });
+    for (const action of ["status", "verify"])
+      await expect(
+        executeSqliteRuntime(loaded, {
+          action,
+          configPath: undefined,
+          confirmation: undefined,
+          structuredResult: true,
+        }),
+      ).rejects.toMatchObject({ code: "SQLITE_BASELINE_MISSING" });
     expect(existsSync(join(root, ".rehearsal"))).toBe(false);
   });
 

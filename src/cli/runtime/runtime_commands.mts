@@ -382,7 +382,9 @@ export const createRuntimeCommands = ({
         .trim();
       const sqliteFailure =
         loaded.config.runtime.target === "sqlite"
-          ? sqliteManagerFailure(completeOutput)
+          ? sqliteManagerFailure(completeOutput, {
+              sourceDatabase: loaded.config.sqlite?.sourceDatabase,
+            })
           : undefined;
       if (sqliteFailure) throw sqliteFailure;
       const conciseOutput = summarizeRuntimeManagerFailure(completeOutput);

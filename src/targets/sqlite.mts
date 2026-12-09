@@ -31,6 +31,7 @@ try {
             "SQLITE_RUNTIME_DIRTY",
             "SQLITE_OPERATION_FAILED",
             "SQLITE_BACKEND_UNAVAILABLE",
+            "SQLITE_BASELINE_MISSING",
           ].includes(error.code)
         ? error.code
         : "SQLITE_OPERATION_FAILED";

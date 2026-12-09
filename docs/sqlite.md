@@ -178,8 +178,9 @@ rehearsal explain
 rehearsal candidates --json
 ```
 
-Before the first baseline exists, `candidates`, `explain` and `run` stop with
-`SQLITE_BASELINE_MISSING` (exit code 4) and the same guidance as `doctor`.
+Before the first baseline exists, `candidates`, `explain`, `run`, `status`, `verify`,
+`reset` and `discard` stop with `SQLITE_BASELINE_MISSING` (exit code 4) and the same
+guidance as `doctor`.
 
 Review the returned candidate digest and exact files. Pass that digest explicitly:
 

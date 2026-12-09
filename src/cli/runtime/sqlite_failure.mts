@@ -1,12 +1,13 @@
 /** Turn the SQLite manager's fixed failure lines into actionable errors; no other output crosses. */
 import { RehearsalError } from "../../shared/diagnostics.mjs";
+import { missingSqliteBaseline } from "../../baseline/producers/sqlite_baseline.mjs";
 import {
   SQLITE_MIGRATION_FAILURE_REASONS,
   type SqliteMigrationFailureReason,
 } from "../../targets/sqlite/sqlite_worker_contract.mjs";
 
 const CODE =
-  /^(SQLITE_(?:OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|MIGRATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu;
+  /^(SQLITE_(?:BASELINE_MISSING|OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|MIGRATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu;
 /** The manager's one detail line for a failed migration; see `src/targets/sqlite.mts`. */
 const MIGRATION =
   /^SQLITE_MIGRATION_FAILED: file=([A-Za-z0-9][A-Za-z0-9_.-]{0,250}\.sql) sha256=([a-f0-9]{64}) statement=(\d{1,7}) line=(\d{1,8}) code=(\d{1,5}) reason=([a-z-]{1,32})$/mu;
@@ -133,9 +134,13 @@ const migrationFailure = (output: string): RehearsalError | undefined => {
 /** An error for SQLite manager output, or undefined when it is not a SQLite failure. */
 export const sqliteManagerFailure = (
   output: string,
+  { sourceDatabase }: { readonly sourceDatabase?: string | undefined } = {},
 ): RehearsalError | undefined => {
   const code = CODE.exec(output)?.[1];
   if (!code) return undefined;
+  // status and verify read the baseline in the manager, not in this process.
+  if (code === "SQLITE_BASELINE_MISSING")
+    return missingSqliteBaseline(sourceDatabase);
   if (code === "SQLITE_MIGRATION_FAILED") {
     const failure = migrationFailure(output);
     if (failure) return failure;
