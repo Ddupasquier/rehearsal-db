@@ -73,6 +73,11 @@ a Changelog, and published versions follow Semantic Versioning.
   configuration no longer warns that Rehearsal "could not safely create project files".
   The install step now leaves that project as it is and reports it ready; SQLite needs
   no generated runtime files.
+- A `rehearsal.config.mjs` that prints to stdout, for example through
+  `import "dotenv/config"` with dotenv 17, no longer breaks `--json` output. Rehearsal
+  moves what the config prints while loading to stderr and warns once. With `--json`, the
+  JSON result is now the only output on stdout; progress lines and other stray output go
+  to stderr.
 
 ## [2.7.0] - 2026-12-07
 

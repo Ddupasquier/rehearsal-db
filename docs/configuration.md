@@ -9,6 +9,11 @@ With scripts disabled, pnpm/Yarn, or an ambiguous workspace, run `npx @rehearsal
 the application for previewed setup. Review every `CHECK` line, especially the proof
 command. Keep secrets out of config. Unknown fields and unsupported versions are errors.
 
+Rehearsal evaluates the config in its own process. Anything the config prints to stdout
+while loading, such as dotenv 17's `injecting env` line from `import "dotenv/config"`,
+goes to stderr with a one-line warning, so command results stay readable. To silence
+dotenv, set `DOTENV_CONFIG_QUIET=true` or pass `{ quiet: true }`.
+
 The `.mjs` file works in CommonJS and ESM projects. `// @ts-check` and the public
 [TypeScript declarations](typescript.md) provide editor checking without renaming it to `.ts`.
 
