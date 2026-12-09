@@ -33,6 +33,8 @@ try {
             "SQLITE_OPERATION_FAILED",
             "SQLITE_BACKEND_UNAVAILABLE",
             "SQLITE_BASELINE_MISSING",
+            "SQLITE_SANDBOX_MISSING",
+            "SQLITE_SANDBOX_STALE",
           ].includes(error.code)
         ? error.code
         : "SQLITE_OPERATION_FAILED";

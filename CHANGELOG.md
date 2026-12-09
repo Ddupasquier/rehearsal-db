@@ -64,6 +64,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- SQLite `start`, `stop`, `verify`, `migrate` and `discard` before the first `run` or
+  `reset` now say that no sandbox exists yet and how to create one
+  (`SQLITE_SANDBOX_MISSING`, exit code 9), and `status` reports it as stopped. After an
+  edit to the configuration, a new baseline or a changed applied migration, `status`,
+  `start`, `stop`, `verify` and `migrate` say the sandbox is out of date and that `run`
+  or `reset` rebuilds it (`SQLITE_SANDBOX_STALE`, exit code 7). Both used to report "The
+  SQLite operation refused or failed; private details were withheld", and the second
+  was classified as an unsafe environment.
 - `Ctrl+C` or `Ctrl+Z` during a guided `run`, `reset` or `refresh` now cancels the
   action the same way as the typed command: Rehearsal stops the processes it launched,
   such as a running application proof, saves a cancelled result and exits with code

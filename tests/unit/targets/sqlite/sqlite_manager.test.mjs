@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { EventEmitter } from "node:events";
-import { openSync, readSync, closeSync, lstatSync } from "node:fs";
+import { openSync, readSync, closeSync, lstatSync, existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { runWithOperationCancellation } from "../../../../dist/src/shared/cancellation.mjs";
 import { DatabaseSync } from "node:sqlite";
@@ -233,13 +233,64 @@ describe.skipIf(!qualified)("owned SQLite manager", () => {
       ledgerPath: "ledger.json",
     });
     await expect(f.invoke("start")).rejects.toMatchObject({
-      code: "SQLITE_OWNERSHIP_UNPROVEN",
+      code: "SQLITE_SANDBOX_STALE",
     });
     expect(await readFile(f.database)).toEqual(old);
     await f.invoke("reset");
     const restored = new DatabaseSync(f.database);
     expect(restored.prepare("SELECT count(*) AS n FROM items").get().n).toBe(2);
     restored.close();
+  });
+  it("names a missing sandbox until reset creates one", async () => {
+    const f = await fixture();
+    for (const action of ["start", "stop", "verify", "migrate", "discard"])
+      await expect(f.invoke(action)).rejects.toMatchObject({
+        code: "SQLITE_SANDBOX_MISSING",
+      });
+    expect(existsSync(f.marker)).toBe(false);
+    expect(existsSync(f.database)).toBe(false);
+    expect(await f.invoke("status")).toMatchObject({
+      state: "stopped",
+      verifiedRuntimeAvailable: false,
+    });
+    await f.invoke("reset");
+    await f.invoke("start");
+    expect(await f.invoke("stop")).toMatchObject({ state: "stopped" });
+  });
+  it("reports a sandbox from an earlier configuration as out of date and keeps it for reset", async () => {
+    const f = await fixture();
+    await f.invoke("reset");
+    const database = await readFile(f.database),
+      marker = await readFile(f.marker);
+    const configPath = join(f.root, "rehearsal.config.mjs");
+    await writeFile(
+      configPath,
+      (await readFile(configPath, "utf8")).replace(
+        "migrationDirectory:'migrations'",
+        "migrationDirectory:'migrations',timeoutSeconds:11",
+      ),
+    );
+    const changed = await loadRehearsalConfig({ projectRoot: f.root });
+    const invoke = (action) =>
+      executeSqliteRuntime(
+        changed,
+        {
+          action,
+          configPath: undefined,
+          confirmation: sqliteCandidatePlan(changed).candidateSha256,
+          structuredResult: true,
+        },
+        { assertOperationOwner: async () => {} },
+      );
+    for (const action of ["status", "start", "stop", "verify", "migrate"])
+      await expect(invoke(action)).rejects.toMatchObject({
+        code: "SQLITE_SANDBOX_STALE",
+      });
+    expect(await readFile(f.database)).toEqual(database);
+    expect(await readFile(f.marker)).toEqual(marker);
+    await invoke("reset");
+    await invoke("start");
+    expect(await invoke("status")).toMatchObject({ state: "running" });
   });
   it("recovers a witnessed real hot journal only after confirmed worker cancellation", async () => {
     const f = await fixture();
