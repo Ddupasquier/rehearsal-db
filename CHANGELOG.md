@@ -48,6 +48,14 @@ a Changelog, and published versions follow Semantic Versioning.
   stopped with its data or discarded under `lifecycle.run`, with the command to use
   next. Terminal output only; `--json` output is unchanged.
 
+- `doctor` no longer reports a slow Supabase CLI as unavailable. The version probe
+  now allows 10 seconds instead of 2, which covers a cold start of the npm `supabase`
+  package. A failure says whether the CLI was not found, did not answer in time or
+  exited with an error, with the time taken and guidance for that case. A pass names
+  the version and the executable that answered (`--verbose` or `--json`), so a
+  different CLI found through `npm run` or `npx` is visible. The PostgreSQL image check reports
+  `docker image inspect` the same way.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added
