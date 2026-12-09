@@ -24,7 +24,9 @@ The current focus is reliable onboarding and feedback from early users. Prisma M
 and the separate Prisma 8 RC profile are [released capabilities](capabilities.md).
 Command inspection and review without a ready engine are available in
 [Core 2.6 and Starter 1.1](capabilities.md), and Core 2.7 adds a first sample rehearsal
-with `rehearsal try` and a one-line result for each run. Other new feature expansion
+with `rehearsal try` and a one-line result for each run. Core 2.8 adds a
+[GitHub Action](ci.md) for pull requests and SQLite setup, and Starter 1.2 rehearses a
+migration from the editor. Other new feature expansion
 remains paused while developers try existing workflows; bug fixes and setup improvements
 continue.
 

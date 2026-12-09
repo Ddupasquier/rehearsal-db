@@ -9,9 +9,9 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
-### Core 2.8.0 candidate
+### Core 2.8.0
 
-The 2.8.0 candidate adds a [GitHub Action](ci.md) that rehearses a pull request's
+Core 2.8.0 adds a [GitHub Action](ci.md) that rehearses a pull request's
 pending migrations on a GitHub-hosted runner, and `rehearsal setup --target=sqlite`;
 `setup`, `init` and the guide now recognize SQLite, Prisma and Drizzle projects.
 Failures say what to fix: a failed run lists its progress and saves the proof's
@@ -71,11 +71,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.7.0
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.8.0
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.7.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.8.0
 npx --no-install @rehearsal-db/core --version
 ```
 
