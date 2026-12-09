@@ -36,6 +36,13 @@ using pnpm or Yarn. Existing supported configs stay in place; run
 `npx @rehearsal-db/core init --json` and inspect `data.destination` to find the active path.
 To move it, follow the [config relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 
+## No `package.json` was found in this folder
+
+Setup and init read `package.json` to choose the package manager and the
+application commands. Run Rehearsal from the folder that holds it, usually the
+repository root. If the file exists but is reported as invalid, it is not a JSON
+object; fix its syntax and rerun.
+
 ## Setup says this Node.js version is unsupported
 
 Use a supported Node 22, 24 or 26 release; Node 24 LTS is recommended. With nvm,
@@ -52,10 +59,33 @@ The guide checks Node before writing setup files. See
 [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
 for integration-specific runtime limits.
 
+## Doctor says a file or the baseline does not exist
+
+On a new project, doctor names each missing input relative to the project, for example
+`infrastructure/rehearsal/sanitization-policy.json does not exist.` Create the file the
+check names, or point `rehearsal.config.mjs` at its real location. Run `rehearsal setup`
+to preview the first-run files.
+
+`No baseline has been created yet` means `.rehearsal/current` is missing. Create a
+baseline with `rehearsal baseline create --records=<path> --ledger=<path>` (see
+[Baselines](baselines.md)), then run `rehearsal doctor` again. `candidates`, `start` and
+`status` report the same thing until a baseline exists.
+
 ## Doctor says Docker is unavailable
 
-Start Docker Desktop or Colima, confirm `docker info`, then rerun `rehearsal doctor`.
-Restarting the computer is rarely necessary.
+Doctor tells two cases apart:
+
+- **The docker command was not found on PATH** (`Engine: docker command not found.`,
+  `DOCKER_CLI_MISSING` from runtime commands). Install a Docker-compatible engine
+  (Docker Desktop, Colima, OrbStack or Rancher Desktop on macOS; Docker Engine on
+  Linux), open a new terminal so `docker` is on `PATH`, then rerun `rehearsal doctor`.
+- **Docker is installed, but the selected engine is not running or not reachable**
+  (`Engine: installed but not running.`, startup evidence `engine_unavailable`). Start
+  Docker Desktop or run `colima start`, confirm `docker info`, then rerun
+  `rehearsal doctor`.
+
+Other selection problems, such as an ambiguous or remote context, keep the general
+message. Restarting the computer is rarely necessary.
 
 For an unexpected Colima start or stop, inspect `npx @rehearsal-db/core environments` and
 review the [runtime ownership settings](runtime-lifecycle.md). Read-only commands never
@@ -119,6 +149,23 @@ declared in `rehearsal.config.mjs`, then rerun Doctor:
 docker pull postgres:17-alpine
 npx @rehearsal-db/core doctor
 ```
+
+If Doctor says Docker did not answer within 10 s, check that your local engine responds
+with `docker info`, then rerun Doctor.
+
+## Doctor reports a Supabase CLI problem
+
+Doctor names the CLI it ran, for example `at node_modules/.bin/supabase`. Through
+`npm run` or `npx`, the project's own CLI comes first on `PATH`.
+
+- **Not found on PATH**: install the supported Supabase CLI version listed in
+  [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md),
+  in the project or on `PATH`.
+- **Did not answer within 10 s**: the CLI is installed but slow to start, often the
+  first time after a restart. Run `supabase --version` the same way you ran Doctor,
+  then rerun Doctor.
+- **Exited with code N** or **was stopped by a signal**: run the executable Doctor
+  names with `--version` to see its own error, then repair or reinstall it.
 
 ## A port is already in use or cannot be bound
 
@@ -184,6 +231,14 @@ as shared. If the directory is not ignored, add `.rehearsal/` to your `.gitignor
 A missing `.rehearsal/.gitignore` is recreated the next time Rehearsal writes there;
 Rehearsal never replaces a file you put in its place.
 
+## A Docker command refuses a SQLite project
+
+`cleanup`, `resources`, `environments` and `stop-stale` manage Docker containers, and a
+SQLite project runs none, so they stop with `CONTAINER_TARGET_REQUIRED` (exit 2) before
+inspecting Docker. Use `status` to see the sandbox, `stop` to retire its connection
+export and `discard --confirm-candidates=…` to remove it. See
+[Keep or remove data](sqlite.md#keep-or-remove-data).
+
 ## Baseline checksum mismatch
 
 Do not edit the checksum or manifest. The artifact is no longer the reviewed input.
@@ -198,6 +253,8 @@ Renaming edited history into the candidate suffix does not repair lineage.
 
 Run `rehearsal candidates` again. Review every filename, then confirm the new digest only
 if the exact set is intended.
+When no migration is pending there is nothing to review, and the refusal prints the
+exact `--confirm-candidates=` value for the empty set.
 
 ## Migration failed
 
@@ -209,7 +266,9 @@ migration instead. Failure does not prove rollback or preservation of sandbox ed
 ## Application proof failed
 
 The failure names a private file in `.rehearsal/results/` that holds the end of the
-proof's output, with connection strings and tokens masked. Read it first. To try the
+proof's output, with connection strings and tokens masked. Read it first, or set
+`application.proofOutput` to `"print-tail"` to print its last lines in the terminal when
+that output is safe to show. To try the
 migrated sandbox by hand, run `npx @rehearsal-db/core open`; it keeps the applied
 migrations. This does not work when `lifecycle.run` is `discard-after-run`, because that
 mode removes the sandbox after a failure. Fix the app, adapter, fixture expectation or
@@ -222,6 +281,21 @@ frameworks such as Vite may independently read project `.env` files after the pr
 starts. Give the configured `startCommand` or framework test mode an explicit safe local
 override for the affected value. Do not delete or rewrite a developer's normal `.env`
 file as part of a rehearsal.
+
+## The application did not become ready
+
+`run` and `open` wait for `application.readiness` before running proofs. When the
+application misses it, the failure names the URL, the expected status, the last
+response or connection error, how long Rehearsal waited and the configured timeout,
+plus a private file in `.rehearsal/results/` with the start command's output.
+
+- `no connection (ECONNREFUSED)`: nothing listened on that address. Check the port and
+  host your start command uses, or read its output for a startup error.
+- `last response HTTP 503` or another status: the application answered, but not with
+  the expected status within the time allowed.
+- If it was still starting, raise `application.readiness.timeoutSeconds`. A first
+  rehearsal can be slower than a normal start because the database was just restored
+  and migrated.
 
 ## `rehearsal open` cannot start the app
 

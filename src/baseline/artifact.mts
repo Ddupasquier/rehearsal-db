@@ -865,7 +865,25 @@ export const resolveActiveBaselinePaths = async ({
   artifactRoot: string;
 }): Promise<ActiveBaselinePaths> => {
   const root = assertArtifactRoot(artifactRoot);
-  const currentTarget = await readlink(join(root, currentLinkName));
+  const pointer = join(root, currentLinkName);
+  let currentTarget: string;
+  try {
+    currentTarget = await readlink(pointer);
+  } catch (error) {
+    if (!hasErrorCode(error, "ENOENT")) throw error;
+    // Callers treat ENOENT as "no baseline"; keep the code and replace only the raw
+    // text. Non-enumerable fields stay out of Node's printed error.
+    throw Object.defineProperties(
+      new Error(
+        "No Rehearsal baseline has been created yet. Create one with rehearsal baseline create --records=<records> --ledger=<ledger>, then run rehearsal doctor.",
+      ),
+      {
+        code: { value: "ENOENT" },
+        syscall: { value: "readlink" },
+        path: { value: pointer },
+      },
+    );
+  }
   const generationDirectory = resolve(root, currentTarget);
   assertInsideRoot(root, generationDirectory);
   if (dirname(generationDirectory) !== join(root, generationsDirectoryName)) {

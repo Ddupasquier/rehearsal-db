@@ -57,7 +57,7 @@ The ledger is a JSON array in migration order:
 ```
 
 Each entry must match the version, name, order, and SQL represented by the historical
-migration. Equivalent-looking SQL is not enough. Generate this evidence with reviewed
+migration. A malformed entry is refused with its row number and the field to fix. Equivalent-looking SQL is not enough. Generate this evidence with reviewed
 project tooling for a real migration history; do not reconstruct a large ledger by hand.
 
 ### Sanitization policy

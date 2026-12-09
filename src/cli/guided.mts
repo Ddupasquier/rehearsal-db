@@ -11,6 +11,10 @@ import {
   renderSqliteBaselineHelp,
 } from "./presentation/guided_help.mjs";
 import { renderCleanup } from "./presentation/cleanup_rendering.mjs";
+import {
+  detectedMigrationHistory,
+  detectedRuntimeTarget,
+} from "../project/configuration.mjs";
 import type { RehearsalConfigPathOptions } from "../project/configuration.mjs";
 import type { RehearsalCliFlags } from "./arguments.mjs";
 import type { CliSessionState } from "./command_contract.mjs";
@@ -426,8 +430,8 @@ const showGuidedStatus = ({
     complete ? terminalStyle(flags, "32", "✓") : terminalStyle(flags, "2", "○");
   const statusLines = [
     `${marker(state.node.supported)} Node.js ${state.node.version}${state.node.supported ? "" : ` (${REHEARSAL_NODE_LABEL} required)`}`,
-    `${marker(state.target === "sqlite" ? state.config === "valid" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations)} ${state.target === "sqlite" ? "SQLite" : state.target === "supabase" ? "Supabase" : "PostgreSQL"} project detected`,
-    `${marker(state.target === "sqlite" ? state.baseline : state.target === "supabase" ? state.detected.hasMigrations : state.detected.hasPostgresqlMigrations)} ${state.target === "sqlite" ? "Declared SQL prefix verified" : "Migration history detected"}`,
+    `${marker(state.target === "sqlite" ? state.config === "valid" || detectedRuntimeTarget(state.detected) === "sqlite" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations || state.detected.postgresqlTools.length > 0)} ${state.target === "sqlite" ? "SQLite" : state.target === "supabase" ? "Supabase" : "PostgreSQL"} project detected`,
+    `${marker(state.target === "sqlite" ? state.baseline : state.target === "supabase" ? state.detected.hasMigrations : detectedMigrationHistory(state.detected))} ${state.target === "sqlite" ? "Declared SQL prefix verified" : "Migration history detected"}`,
     `${marker(state.config === "valid")} Rehearsal configuration${state.config === "invalid" ? " needs attention" : ""}`,
     ...(state.dependentCount
       ? [
@@ -835,16 +839,25 @@ export const createGuidedHome = ({
           ? [
               { label: "Supabase", command: "supabase" },
               { label: "PostgreSQL", command: "postgresql" },
+              { label: "SQLite", command: "sqlite" },
             ]
-          : [
-              { label: "PostgreSQL", command: "postgresql" },
-              { label: "Supabase", command: "supabase" },
-            ],
+          : state.target === "sqlite"
+            ? [
+                { label: "SQLite", command: "sqlite" },
+                { label: "PostgreSQL", command: "postgresql" },
+                { label: "Supabase", command: "supabase" },
+              ]
+            : [
+                { label: "PostgreSQL", command: "postgresql" },
+                { label: "Supabase", command: "supabase" },
+                { label: "SQLite", command: "sqlite" },
+              ],
     });
     if (!targetChoice) return "home";
     if (
       targetChoice.command !== "supabase" &&
-      targetChoice.command !== "postgresql"
+      targetChoice.command !== "postgresql" &&
+      targetChoice.command !== "sqlite"
     ) {
       throw new Error("Unsupported guided runtime target.");
     }

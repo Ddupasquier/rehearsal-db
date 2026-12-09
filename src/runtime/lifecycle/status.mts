@@ -200,13 +200,22 @@ export const parseRuntimeStatusSnapshot = (
   });
 };
 
+/**
+ * The SQLite availability caveat answers "is it running?", so only `status` prints it;
+ * other actions print the same block after their work without repeating it.
+ */
 export const renderRuntimeStatusSnapshot = (
   status: RuntimeStatusSnapshot,
+  { availabilityNote = true }: { readonly availabilityNote?: boolean } = {},
 ): string => {
   if (status.runtimeTarget === "sqlite")
     return [
       `Local Rehearsal SQLite: ${status.state === "running" ? "owned file available" : status.state}`,
-      "File availability is not a database daemon or a count of application connections.",
+      ...(availabilityNote
+        ? [
+            "File availability is not a database daemon or a count of application connections.",
+          ]
+        : []),
       `Verified runtime receipt: ${status.verifiedRuntimeAvailable ? "available" : "not available"}`,
       `Active sanitized baseline: ${status.baselineGenerationId}`,
       `Candidate migrations (${status.candidateSha256}): ${status.candidates.join(", ") || "none"}`,
@@ -237,11 +246,18 @@ export const renderRuntimeStatusSnapshot = (
 export const emitRuntimeStatusSnapshot = ({
   status,
   structured,
+  action,
 }: {
   status: RuntimeStatusSnapshot;
   structured: boolean;
+  /** The manager action that produced the snapshot; omitted means `status`. */
+  action?: string;
 }): void => {
   console.log(
-    structured ? JSON.stringify(status) : renderRuntimeStatusSnapshot(status),
+    structured
+      ? JSON.stringify(status)
+      : renderRuntimeStatusSnapshot(status, {
+          availabilityNote: action === undefined || action === "status",
+        }),
   );
 };

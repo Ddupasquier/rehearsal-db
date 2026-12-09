@@ -21,6 +21,7 @@ import { createReadStream } from "node:fs";
 import { access, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { RehearsalError } from "../shared/diagnostics.mjs";
 import { pathToFileURL } from "node:url";
 import { loadRehearsalConfig } from "../project/configuration.mjs";
 import {
@@ -445,6 +446,18 @@ export const planBaselinePreparation = async ({
     projectRoot,
     ...(configPath === undefined ? {} : { configPath }),
   });
+  // The draft reads NDJSON records and a SQL-statement ledger; SQLite uses neither.
+  if (loaded.config.runtime.target === "sqlite")
+    throw new RehearsalError({
+      category: "configuration_invalid",
+      code: "BASELINE_PREPARE_TARGET_UNSUPPORTED",
+      message:
+        "baseline prepare drafts a policy from NDJSON records for PostgreSQL and Supabase projects; it does not support SQLite yet.",
+      refused: "Rehearsal did not read the records or ledger, or write a file.",
+      suggestions: [
+        `Write the SQLite privacy policy at ${relative(loaded.projectRoot, loaded.paths.sanitizationPolicy)} and the checksum ledger as described in https://ddupasquier.github.io/rehearsal-db/sqlite/, then run rehearsal baseline create --records=<source.sqlite> --ledger=<ledger.json>.`,
+      ],
+    });
   const inspection = await inspectBaselineInputFiles({
     projectRoot: loaded.projectRoot,
     ...(configPath === undefined ? {} : { configPath }),

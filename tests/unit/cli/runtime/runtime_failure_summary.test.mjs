@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { summarizeRuntimeManagerFailure } from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
-import { runtimePortFailureGuidance } from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
+import {
+  runtimeEngineFailureGuidance,
+  runtimePortFailureGuidance,
+} from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
+import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../../../dist/src/runtime/engines/docker_availability.mjs";
 import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/runtime_commands.mjs";
 import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import {
@@ -11,6 +15,30 @@ import {
 } from "../../../../dist/src/runtime/migrations/migration_failure.mjs";
 
 describe("runtime manager failure summary", () => {
+  it("turns engine evidence from a provider startup summary into its fixed fix", () => {
+    const summary = (provider, evidence) =>
+      `${provider} startup failed (exit 1).\nReported startup evidence: ${evidence}.\nProvider logs are omitted.`;
+    expect(
+      runtimeEngineFailureGuidance(summary("PostgreSQL", "engine_unavailable")),
+    ).toEqual([DOCKER_UNAVAILABLE_GUIDANCE.engine_not_running.remediation]);
+    expect(
+      runtimeEngineFailureGuidance(
+        summary("Supabase", "out_of_memory, engine_unavailable"),
+      ),
+    ).toEqual([DOCKER_UNAVAILABLE_GUIDANCE.engine_not_running.remediation]);
+    expect(
+      runtimeEngineFailureGuidance(summary("PostgreSQL", "docker_unavailable")),
+    ).toEqual([DOCKER_UNAVAILABLE_GUIDANCE.cli_missing.remediation]);
+    expect(
+      runtimeEngineFailureGuidance(summary("PostgreSQL", "port_in_use")),
+    ).toEqual([]);
+    expect(
+      runtimeEngineFailureGuidance(
+        "Reported startup evidence: engine_unavailable.",
+      ),
+    ).toEqual([]);
+  });
+
   it("reconstructs only validated source frames and keeps bounded cleanup guidance for long paths", () => {
     const source = {
       schemaVersion: 1,

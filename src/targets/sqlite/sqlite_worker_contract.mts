@@ -57,6 +57,57 @@ export interface SqliteWorkerResult {
   readonly schemaSha256: string;
   readonly history: readonly SqliteHistoryEntry[];
 }
+/** Fixed words for why a migration statement failed; never SQL text or values. */
+export const SQLITE_MIGRATION_FAILURE_REASONS = Object.freeze([
+  "missing-table",
+  "missing-column",
+  "missing-index",
+  "syntax",
+  "already-exists",
+  "duplicate-column",
+  "alter-limitation",
+  "not-allowed",
+  "constraint",
+  "size-limit",
+  "type-mismatch",
+  "other",
+] as const);
+export type SqliteMigrationFailureReason =
+  (typeof SQLITE_MIGRATION_FAILURE_REASONS)[number];
+/** Extended result codes a privacy policy decision can violate in the copied baseline. */
+export const SQLITE_CONSTRAINT_NAMES: Readonly<Record<number, string>> =
+  Object.freeze({
+    275: "CHECK",
+    787: "FOREIGN KEY",
+    1299: "NOT NULL",
+    1555: "PRIMARY KEY",
+    2067: "UNIQUE",
+    2579: "ROWID",
+    3091: "column type",
+  });
+/**
+ * A refusal the worker may report. Every field is a fixed word, a number, or a
+ * file, table or column name the job itself supplied; the parent checks that.
+ */
+export type SqliteWorkerRefusal =
+  | {
+      readonly sqliteWorkerFailure: "migration";
+      readonly filename: string;
+      readonly sha256: string;
+      /** 1-based, counting statements as SQLite reads them. */
+      readonly statement: number;
+      /** 1-based line of the statement's first token. */
+      readonly line: number;
+      /** SQLite's extended result code. */
+      readonly errorCode: number;
+      readonly reason: SqliteMigrationFailureReason;
+    }
+  | {
+      readonly sqliteWorkerFailure: "policy-constraint";
+      readonly table: string;
+      readonly columns: readonly string[];
+      readonly errorCode: number;
+    };
 export const SQLITE_WORKER_MAXIMUM_INPUT_BYTES = 8 * 1024 * 1024;
 export const SQLITE_WORKER_MAXIMUM_ROWS = 100_000;
 export const SQLITE_WORKER_MAXIMUM_TABLES = 256;

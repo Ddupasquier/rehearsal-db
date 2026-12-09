@@ -21,6 +21,10 @@ import type {
 } from "../runtime/runtime_readiness_rendering.mjs";
 export { renderDoctor } from "../runtime/runtime_readiness_rendering.mjs";
 import type { BaselineShapeEvidence } from "../../source/shaping/shape_contract.mjs";
+import type {
+  DiscoveryValue,
+  ProjectDiscoveryResult,
+} from "../../project/discovery/project_discovery_contract.mjs";
 
 type Verbosity = "normal" | "verbose";
 type RenderFlags = Readonly<{ plain?: boolean; json?: boolean }>;
@@ -336,6 +340,10 @@ export const renderInit = (result: {
     packageManager: string;
     hasSupabaseConfig: boolean;
     hasMigrations: boolean;
+    /** Any supported migration layout, including Prisma and Drizzle folders. */
+    migrationHistory?: boolean;
+    sqliteDatabases?: readonly string[];
+    sqliteTools?: readonly string[];
   };
   availableOptions?: readonly { path: string; summary: string }[];
   source?: string | null;
@@ -346,7 +354,13 @@ export const renderInit = (result: {
     `Destination: ${result.destination}`,
     `Detected package manager: ${result.detected.packageManager}`,
     `Detected Supabase config: ${result.detected.hasSupabaseConfig ? "yes" : "no"}`,
-    `Detected migrations: ${result.detected.hasMigrations ? "yes" : "no"}`,
+    ...(result.detected.sqliteDatabases?.length ||
+    result.detected.sqliteTools?.length
+      ? [
+          `Detected SQLite: ${[...(result.detected.sqliteDatabases ?? []), ...(result.detected.sqliteTools ?? []).map((tool) => `${tool === "prisma" ? "Prisma" : "Drizzle"} configuration`)].join(", ")}`,
+        ]
+      : []),
+    `Detected migrations: ${(result.detected.migrationHistory ?? result.detected.hasMigrations) ? "yes" : "no"}`,
     ...(result.availableOptions?.length
       ? [
           "",
@@ -360,6 +374,10 @@ export const renderInit = (result: {
     result.nextAction,
   ].join("\n");
 
+// Doctor reports a missing input as "<path> does not exist."; older or path-less
+// failures still carry the raw ENOENT text.
+const MISSING_INPUT_DETAIL = /ENOENT|no such file|does not exist\)?\.$/iu;
+
 const summarizeSetupReadinessChecks = (
   readiness: ReadinessReport,
 ): string[] => {
@@ -367,11 +385,11 @@ const summarizeSetupReadinessChecks = (
   const policyMissing = failures.some(
     (check) =>
       check.id === "sanitization-policy" &&
-      /ENOENT|no such file/iu.test(check.detail),
+      MISSING_INPUT_DETAIL.test(check.detail),
   );
   const baselineMissing = failures.some(
     (check) =>
-      check.id === "baseline" && /ENOENT|no such file/iu.test(check.detail),
+      check.id === "baseline" && MISSING_INPUT_DETAIL.test(check.detail),
   );
   const hidden = new Set([
     ...(policyMissing ? ["sanitization-policy"] : []),
@@ -412,10 +430,14 @@ export const renderSetup = (result: {
   configurationPath: string;
   configurationAction: "create" | "update" | "unchanged";
   rootConfigGenerationSkipped?: boolean;
-  target: "postgresql" | "supabase";
+  target: "postgresql" | "supabase" | "sqlite";
   projectId: string;
   applicationUrl: string;
-  ports: Readonly<Record<string, number>> & { readonly database: number };
+  ports: Readonly<Record<string, number>>;
+  detected?: {
+    readonly sqliteDatabases?: readonly string[];
+    readonly sqliteTools?: readonly string[];
+  };
   files: readonly {
     action: "create" | "update" | "unchanged";
     path: string;
@@ -444,13 +466,30 @@ export const renderSetup = (result: {
           "Root config: not created because the existing supported configuration remains active.",
         ]
       : []),
-    `Database: ${result.target === "postgresql" ? "PostgreSQL" : "Supabase"}`,
+    `Database: ${result.target === "postgresql" ? "PostgreSQL" : result.target === "sqlite" ? "SQLite" : "Supabase"}`,
+    ...(result.target === "sqlite" && result.detected
+      ? [
+          `Detected SQLite: ${
+            [
+              ...(result.detected.sqliteDatabases ?? []),
+              ...(result.detected.sqliteTools ?? []).map(
+                (tool) =>
+                  `${tool === "prisma" ? "Prisma" : "Drizzle"} configuration`,
+              ),
+            ].join(", ") || "none; set the source file in the configuration"
+          }`,
+        ]
+      : []),
     `Runtime ID: ${result.projectId}`,
     `Application: ${result.applicationUrl}`,
-    ...renderEngineOptions(result.containerEngines),
-    result.target === "postgresql"
-      ? `Port: database ${result.ports.database}`
-      : `Ports: API ${result.ports.api}, database ${result.ports.database}, Studio ${result.ports.studio}`,
+    ...(result.target === "sqlite"
+      ? ["Runtime: inside Node.js; no ports, container engine, or VM"]
+      : [
+          ...renderEngineOptions(result.containerEngines),
+          result.target === "postgresql"
+            ? `Port: database ${result.ports.database}`
+            : `Ports: API ${result.ports.api}, database ${result.ports.database}, Studio ${result.ports.studio}`,
+        ]),
     "",
     "Files",
     ...result.files.map(
@@ -748,3 +787,43 @@ export const renderIdentityPlan = ({
         ]
       : ["The verified local identity now owns the declared copied graph."]),
   ].join("\n");
+
+const discoveryValue = (value: DiscoveryValue): string =>
+  Array.isArray(value)
+    ? value.join(", ") || "none"
+    : String(value as string | number | boolean);
+
+/** Name every finding instead of counting them; `--json` keeps the evidence. */
+export const renderDiscovery = (result: ProjectDiscoveryResult): string => {
+  const section = (title: string, lines: readonly string[]) =>
+    lines.length ? ["", title, ...lines.map((line) => `  ${line}`)] : [];
+  const configuration = result.configuration;
+  return [
+    "PROJECT PROFILE — READ ONLY",
+    ...section(
+      "Detected",
+      result.detected.map(
+        (item) => `${item.label}: ${discoveryValue(item.value)}`,
+      ),
+    ),
+    ...section(
+      "Suggested (review before using)",
+      result.suggested.map(
+        (item) =>
+          `${item.label}: ${discoveryValue(item.value)} (${item.confidence} confidence). ${item.review}`,
+      ),
+    ),
+    ...section(
+      "Your decision",
+      result.decisions.map((item) => `${item.label}: ${item.question}`),
+    ),
+    "",
+    `Configuration: ${configuration.state.replaceAll("_", " ")}${configuration.activePath ? ` (${configuration.activePath})` : ""}`,
+    "",
+    configuration.state === "missing"
+      ? "Next: run rehearsal setup to preview a configuration for this project. Use rehearsal discover --json for the evidence behind each item."
+      : configuration.state === "ambiguous"
+        ? `Next: keep one of ${configuration.discoveredPaths.join(", ")}, then run rehearsal doctor.`
+        : "Next: run rehearsal doctor to check this configuration. Use rehearsal discover --json for the evidence behind each item.",
+  ].join("\n");
+};

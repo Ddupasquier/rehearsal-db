@@ -38,6 +38,7 @@ exact migrations you approve, and runs your application's own proof.
   [supported profile and limits](docs/configuration.md#native-prisma-8-migrations).
 - Run your application tests, HTTP checks and hands-on sandbox sessions, each ending
   with a one-line [result](docs/commands.md#run-results).
+- Rehearse pull requests [in CI](docs/ci.md) with committed synthetic records.
 - Inspect [command requirements](docs/commands.md#command-capabilities-and-recorded-receipts), migration risks and local resources.
 - Use the CLI or a [free VS Code workbench](docs/vscode.md).
 
