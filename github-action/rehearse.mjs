@@ -86,6 +86,18 @@ export const markdownText = (value) =>
     .replace(/[\r\n]+/gu, " ")
     .replace(/[\\`*_[\]<>|]/gu, (character) => `\\${character}`);
 
+/**
+ * Escape Core's prose for the summary, keeping its `command` spans as inline code.
+ * A span holds no backtick or line break, so it cannot close early, and GitHub shows
+ * code span text literally. An unmatched backtick is escaped with the other text.
+ */
+export const markdownProse = (value) =>
+  String(value)
+    .replace(/[\r\n]+/gu, " ")
+    .split(/(`[^`]+`)/u)
+    .map((part, index) => (index % 2 === 1 ? part : markdownText(part)))
+    .join("");
+
 /** One inline code span; Core's filenames and digests never contain backticks. */
 export const codeSpan = (value) =>
   `\`${String(value)
@@ -122,11 +134,11 @@ export const renderSummary = ({
   problem,
 }) => {
   const lines = ["## Rehearsal", ""];
-  if (line) lines.push(`**${markdownText(line)}**`, "");
+  if (line) lines.push(`**${markdownProse(line)}**`, "");
   if (problem) {
-    lines.push(`**${markdownText(problem.title)}**`, "");
+    lines.push(`**${markdownProse(problem.title)}**`, "");
     for (const detail of problem.details ?? [])
-      lines.push(`- ${markdownText(detail)}`);
+      lines.push(`- ${markdownProse(detail)}`);
     if (problem.details?.length) lines.push("");
   }
   if (outcome === "none")

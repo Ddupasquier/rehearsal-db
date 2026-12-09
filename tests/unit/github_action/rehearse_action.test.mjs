@@ -18,6 +18,7 @@ import {
   candidateSet,
   codeSpan,
   formatOutputs,
+  markdownProse,
   markdownText,
   readInputs,
   renderSummary,
@@ -174,6 +175,45 @@ describe("GitHub Action output formatting", () => {
     expect(workflowCommandText("50% done\r\nnext")).toBe(
       "50%25 done%0D%0Anext",
     );
+  });
+
+  it("keeps Core's command spans as code and escapes everything else", () => {
+    expect(
+      markdownProse(
+        "Fix a_b.sql. Then rehearse again with `npx @rehearsal-db/core run`; it restores the baseline first.",
+      ),
+    ).toBe(
+      "Fix a\\_b.sql. Then rehearse again with `npx @rehearsal-db/core run`; it restores the baseline first.",
+    );
+    // Markup inside a span stays literal code; markup outside it is escaped.
+    expect(markdownProse("`<img src=x>` and <b>*bold*</b>")).toBe(
+      "`<img src=x>` and \\<b\\>\\*bold\\*\\</b\\>",
+    );
+    // A line break cannot carry a span across lines, and a lone backtick is escaped.
+    expect(markdownProse("`a\nb` then ` lone")).toBe("`a b` then \\` lone");
+    expect(markdownProse("empty `` span")).toBe("empty \\`\\` span");
+  });
+
+  it("renders a failure's suggestions with their commands as code", () => {
+    const summary = renderSummary({
+      coreVersion: "2.7.0",
+      outcome: "failed",
+      line: "✗ 20260103000000_broken.sql failed · details in .rehearsal/results/run.json",
+      candidates: null,
+      problem: {
+        title: "The rehearsal did not pass.",
+        details: [
+          "Fix 20260103000000_broken.sql. Then rehearse again with `npx @rehearsal-db/core run`; it restores the baseline first.",
+        ],
+      },
+    });
+    expect(summary).toContain(
+      "**✗ 20260103000000\\_broken.sql failed · details in .rehearsal/results/run.json**",
+    );
+    expect(summary).toContain(
+      "- Fix 20260103000000\\_broken.sql. Then rehearse again with `npx @rehearsal-db/core run`; it restores the baseline first.",
+    );
+    expect(summary).not.toContain("\\`");
   });
 
   it("summarizes the rehearsed set with its digest", () => {
