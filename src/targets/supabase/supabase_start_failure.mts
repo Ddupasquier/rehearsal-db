@@ -3,6 +3,7 @@ import {
   classifyPortStartupFailure,
   portStartupGuidance,
 } from "../port_start_failure.mjs";
+import { DOCKER_ENGINE_UNREACHABLE_PATTERN } from "../../runtime/engines/docker_availability.mjs";
 
 const SERVICE_NAMES: Readonly<Record<string, string>> = Object.freeze({
   db: "database",
@@ -26,10 +27,7 @@ const REASONS = Object.freeze([
   ["disk_full", /no space left on device|disk quota exceeded/iu],
   ["image_architecture", /exec format error/iu],
   ["image_pull", /failed to pull|pull access denied|manifest unknown/iu],
-  [
-    "engine_unavailable",
-    /cannot connect to (?:the )?docker daemon|docker daemon is not running/iu,
-  ],
+  ["engine_unavailable", DOCKER_ENGINE_UNREACHABLE_PATTERN],
   [
     "health_check",
     /container is not (?:ready|running)|health.?check.*(?:failed|timeout|timed out)|unexpected status [1-5][0-9]{2}/iu,

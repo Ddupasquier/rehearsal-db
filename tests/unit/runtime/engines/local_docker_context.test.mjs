@@ -181,6 +181,29 @@ describe("explicit Docker selection", () => {
     default: "unix:///tmp/default.sock",
     personal: "unix:///tmp/personal.sock",
   };
+  it("names a missing docker command instead of an ambiguous selection", () => {
+    let failure;
+    try {
+      assertLocalDockerContext({
+        inheritedEnvironment: {},
+        runner: () => ({
+          status: null,
+          stdout: null,
+          stderr: null,
+          error: Object.assign(new Error("spawn docker ENOENT"), {
+            code: "ENOENT",
+          }),
+        }),
+      });
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toMatchObject({
+      category: "runtime_dependency_failure",
+      code: "DOCKER_CLI_MISSING",
+      message: "The docker command was not found on PATH.",
+    });
+  });
   it("honors context over host without leaking selectors or credentials", () => {
     const calls = [];
     const result = assertLocalDockerContext({

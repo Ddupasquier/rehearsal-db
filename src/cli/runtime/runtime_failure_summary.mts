@@ -5,6 +5,7 @@ import {
   renderMigrationFailureDiagnostic,
 } from "../../runtime/migrations/migration_failure.mjs";
 import { portStartupGuidance } from "../../targets/port_start_failure.mjs";
+import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../runtime/engines/docker_availability.mjs";
 
 export const runtimePortFailureGuidance = (
   output: string,
@@ -24,6 +25,27 @@ export const runtimePortFailureGuidance = (
         provider === "PostgreSQL" ? "postgresql" : "supabase",
       ).split("\n")
     : [];
+};
+
+/** A stopped engine or a missing CLI has a fixed fix; other evidence keeps the generic advice. */
+export const runtimeEngineFailureGuidance = (
+  output: string,
+): readonly string[] => {
+  if (
+    !/^(?:Error:\s*)?(?:PostgreSQL|Supabase) startup failed \((?:exit -?\d+|process failure)\)\.$/mu.test(
+      output,
+    )
+  )
+    return [];
+  const evidence =
+    output
+      .match(/^Reported startup evidence: ([a-z_, ]+)\.$/mu)?.[1]
+      ?.split(/,\s*/u) ?? [];
+  if (evidence.includes("engine_unavailable"))
+    return [DOCKER_UNAVAILABLE_GUIDANCE.engine_not_running.remediation];
+  if (evidence.includes("docker_unavailable"))
+    return [DOCKER_UNAVAILABLE_GUIDANCE.cli_missing.remediation];
+  return [];
 };
 
 export const summarizeRuntimeManagerFailure = (output: string): string => {

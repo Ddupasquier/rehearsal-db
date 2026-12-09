@@ -54,8 +54,19 @@ for integration-specific runtime limits.
 
 ## Doctor says Docker is unavailable
 
-Start Docker Desktop or Colima, confirm `docker info`, then rerun `rehearsal doctor`.
-Restarting the computer is rarely necessary.
+Doctor tells two cases apart:
+
+- **The docker command was not found on PATH** (`Engine: docker command not found.`,
+  `DOCKER_CLI_MISSING` from runtime commands). Install a Docker-compatible engine
+  (Docker Desktop, Colima, OrbStack or Rancher Desktop on macOS; Docker Engine on
+  Linux), open a new terminal so `docker` is on `PATH`, then rerun `rehearsal doctor`.
+- **Docker is installed, but the selected engine is not running or not reachable**
+  (`Engine: installed but not running.`, startup evidence `engine_unavailable`). Start
+  Docker Desktop or run `colima start`, confirm `docker info`, then rerun
+  `rehearsal doctor`.
+
+Other selection problems, such as an ambiguous or remote context, keep the general
+message. Restarting the computer is rarely necessary.
 
 For an unexpected Colima start or stop, inspect `npx @rehearsal-db/core environments` and
 review the [runtime ownership settings](runtime-lifecycle.md). Read-only commands never

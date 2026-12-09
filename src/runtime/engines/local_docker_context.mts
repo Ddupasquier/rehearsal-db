@@ -5,6 +5,10 @@ import { createHash } from "node:crypto";
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
+import {
+  dockerUnavailableError,
+  dockerUnavailableReason,
+} from "./docker_availability.mjs";
 export type DockerSelectionEnvironment = Readonly<
   Record<string, string | undefined>
 >;
@@ -129,6 +133,9 @@ export const assertLocalDockerContext = ({
   const query = (args: readonly string[]) => {
     if (Date.now() > deadline) throw selectionError();
     const result = runner("docker", args, cwd, environment);
+    // Context metadata never contacts the engine, so only a missing CLI is named here.
+    if (dockerUnavailableReason(result) === "cli_missing")
+      throw dockerUnavailableError("cli_missing");
     if (
       result.status !== 0 ||
       result.error ||

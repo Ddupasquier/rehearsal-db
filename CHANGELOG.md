@@ -15,6 +15,18 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
 
+### Fixed
+
+- A missing `docker` command and an installed engine that is not running now get
+  separate messages, each with its fix. `doctor` names the case in its
+  Docker-compatible runtime check, its `Engine:` line and
+  `containerEngines.unavailableReason` (`cli_missing` or `engine_not_running`), and the
+  PostgreSQL image check points to it instead of asking to pull the image. Runtime
+  commands stop with `DOCKER_CLI_MISSING` instead of "Docker engine selection is
+  unsupported or ambiguous". PostgreSQL startup now reports `engine_unavailable`
+  evidence, as Supabase already did, instead of `unknown`, and both suggest starting
+  the engine instead of looking for a resource shortage.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added

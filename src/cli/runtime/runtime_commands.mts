@@ -62,6 +62,7 @@ import {
 } from "./runtime_stack_runner.mjs";
 import {
   summarizeRuntimeManagerFailure,
+  runtimeEngineFailureGuidance,
   runtimePortFailureGuidance,
 } from "./runtime_failure_summary.mjs";
 import { readManagerMigrationFailure } from "../../runtime/migrations/migration_failure.mjs";
@@ -419,10 +420,14 @@ export const createRuntimeCommands = ({
       const startupFailure = category === "runtime_dependency_failure";
       const migrationFailure = readManagerMigrationFailure(completeOutput);
       const portGuidance = runtimePortFailureGuidance(conciseOutput);
-      const engineCapacity =
-        startupFailure && portGuidance.length === 0
-          ? inspectEngineCapacity(engineSelection ?? undefined)
-          : undefined;
+      const engineGuidance = runtimeEngineFailureGuidance(conciseOutput);
+      const genericStartup =
+        startupFailure &&
+        portGuidance.length === 0 &&
+        engineGuidance.length === 0;
+      const engineCapacity = genericStartup
+        ? inspectEngineCapacity(engineSelection ?? undefined)
+        : undefined;
       throw new RehearsalError({
         category,
         code: `MANAGER_${action.toUpperCase()}_FAILED`,
@@ -439,8 +444,9 @@ export const createRuntimeCommands = ({
         suggestions: [
           ...(migrationFailure?.suggestions ?? []),
           ...portGuidance,
+          ...engineGuidance,
           "Review the concise failure above, then rerun rehearsal doctor before retrying.",
-          ...(startupFailure && portGuidance.length === 0
+          ...(genericStartup
             ? [
                 "If startup evidence confirms a resource shortage, stop only stacks you own or increase Docker/Colima capacity, then retry. Rehearsal will not change engine settings or bypass service health checks.",
                 "Run docker stats --no-stream to identify active containers using the shared engine.",
