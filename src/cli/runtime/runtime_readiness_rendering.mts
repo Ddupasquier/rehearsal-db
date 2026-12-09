@@ -78,7 +78,11 @@ export const renderEngineOptions = (
         `Machine: ${engines.host.kind}`,
         engines.selected
           ? `Engine: ${engines.selected.context} (selected local Docker context)`
-          : "Engine: no supported local selection is ready; choose/start your intended engine.",
+          : engines.unavailableReason === "cli_missing"
+            ? "Engine: docker command not found."
+            : engines.unavailableReason === "engine_not_running"
+              ? "Engine: installed but not running."
+              : "Engine: no supported local selection is ready; choose/start your intended engine.",
         ...engines.options
           .filter(
             (option) =>

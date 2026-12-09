@@ -59,6 +59,7 @@ import {
   assertLocalDockerContext,
   scopedDockerEnvironment,
 } from "../engines/local_docker_context.mjs";
+import { DOCKER_UNAVAILABLE_GUIDANCE } from "../engines/docker_availability.mjs";
 
 type LoadedRehearsalConfig = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 type RuntimeReceipt = Readonly<{
@@ -592,10 +593,15 @@ export const runRehearsalDoctor = async (
   const { config, paths, projectRoot } = loaded;
   // Resolve the original selectors again rather than overriding an explicit host
   // with the discovery context. Never verify occupied ports on another engine.
+  const engineUnavailable = containerEngines.unavailableReason
+    ? DOCKER_UNAVAILABLE_GUIDANCE[containerEngines.unavailableReason]
+    : undefined;
   const selectedDocker = () => {
     if (!containerEngines.selected)
       throw new Error(
-        "Select a verified local engine before inspecting its runtime.",
+        engineUnavailable
+          ? "Needs a running Docker engine; see Docker-compatible runtime."
+          : "Select a verified local engine before inspecting its runtime.",
       );
     const selected = assertLocalDockerContext({
       cwd: projectRoot,
@@ -687,17 +693,23 @@ export const runRehearsalDoctor = async (
       remediation:
         config.runtime.target === "supabase"
           ? "Install the Supabase CLI in the project and retry."
-          : `Pull and review ${requirePostgresqlConfig().image}, then retry.`,
+          : engineUnavailable
+            ? "Fix the Docker-compatible runtime item first, then run rehearsal doctor again."
+            : `Pull and review ${requirePostgresqlConfig().image}, then retry.`,
     },
     {
       id: "docker",
       label: "Docker-compatible runtime",
       run: async () => {
         if (!containerEngines.selected)
-          throw new Error("Docker-compatible runtime is unavailable.");
+          throw new Error(
+            engineUnavailable?.detail ??
+              "Docker-compatible runtime is unavailable.",
+          );
         return `Docker ${containerEngines.selected.serverVersion}; local context ${containerEngines.selected.context}`;
       },
       remediation:
+        engineUnavailable?.remediation ??
         "Review the detected local engine options, select your intended Docker context, and start that engine explicitly. No automatic engine switch or data migration occurs.",
     },
     {
