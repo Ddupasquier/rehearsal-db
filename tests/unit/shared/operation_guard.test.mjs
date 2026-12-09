@@ -78,6 +78,27 @@ describe("project operation guard", () => {
     }
   });
 
+  it("tells the user to close a running open session before retrying", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rehearsal-open-lock-"));
+    roots.push(root);
+    const session = await acquireProjectOperation({
+      projectRoot: root,
+      command: "open",
+    });
+    try {
+      const refusal = await acquireProjectOperation({
+        projectRoot: root,
+        command: "stop",
+      }).catch((error) => error);
+      expect(refusal.message).toContain("rehearsal open (PID");
+      expect(refusal.suggestions).toEqual([
+        "Close that rehearsal open session with Ctrl+C in its terminal, then retry.",
+      ]);
+    } finally {
+      await session.release();
+    }
+  });
+
   it("allows one project mutation at a time and releases it exactly", async () => {
     const root = await mkdtemp(join(tmpdir(), "rehearsal-operation-test-"));
     roots.push(root);

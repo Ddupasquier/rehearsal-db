@@ -80,7 +80,11 @@ const operationInProgressError = (owner: LockOwner): RehearsalError => {
     },
     refused: "This command did not start, so nothing was changed.",
     suggestions: [
-      "Wait for that operation to finish, or let a guided session return to its menu, then retry. rehearsal activity shows its progress.",
+      owner.command === "open"
+        ? "Close that rehearsal open session with Ctrl+C in its terminal, then retry."
+        : owner.command === "guide"
+          ? "Let that guided session finish its current action or exit it, then retry."
+          : "Wait for that operation to finish, then retry. rehearsal activity shows its progress.",
     ],
   });
 };
