@@ -6,6 +6,8 @@ import type { EventEmitter } from "node:events";
 import { readFile, stat } from "node:fs/promises";
 import { parseEnv } from "node:util";
 import { performance } from "node:perf_hooks";
+import { StringDecoder } from "node:string_decoder";
+import { RehearsalError } from "../shared/diagnostics.mjs";
 import { parseApplicationCommand } from "../shared/application_command.mjs";
 import {
   createCleanProcessEnvironment,
@@ -50,6 +52,80 @@ export interface ApplicationDiagnostics {
   readonly stdoutBytes: number;
   readonly stderrBytes: number;
 }
+
+/** A failed startup's output for private storage; never printed or serialized. */
+export interface ApplicationStartupOutput {
+  readonly command: string;
+  readonly status: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly stdoutByteCount: number;
+  readonly stderrByteCount: number;
+}
+
+/** Saves startup output privately; `location` is shown, `notSaved` says why not. */
+export type SaveApplicationStartupOutput = (
+  output: ApplicationStartupOutput,
+) => Promise<Readonly<{ location: string | null; notSaved: string | null }>>;
+
+/** Characters kept from the end of each startup stream for a failure report. */
+export const STARTUP_OUTPUT_TAIL_CHARACTERS = 64 * 1024;
+
+const createOutputTail = () => {
+  const decoder = new StringDecoder("utf8");
+  let text = "";
+  return {
+    push: (chunk: Buffer | string) => {
+      text += typeof chunk === "string" ? chunk : decoder.write(chunk);
+      if (text.length > STARTUP_OUTPUT_TAIL_CHARACTERS * 2)
+        text = text.slice(-STARTUP_OUTPUT_TAIL_CHARACTERS);
+    },
+    text: () => (text + decoder.end()).slice(-STARTUP_OUTPUT_TAIL_CHARACTERS),
+  };
+};
+
+interface ReadinessObservation {
+  readonly url: string;
+  readonly expectedStatus: number;
+  readonly timeoutSeconds: number;
+  readonly elapsedMilliseconds: number;
+  readonly lastStatus: number | null;
+  readonly lastError: string | null;
+}
+
+/** Internal signal from the readiness loop; startup turns it into a reported failure. */
+class ApplicationNotReady extends Error {
+  constructor(
+    readonly reason: "timeout" | "exited",
+    readonly observation: ReadinessObservation,
+  ) {
+    super(
+      reason === "exited"
+        ? "The application exited before becoming ready."
+        : "Application readiness timed out.",
+    );
+  }
+}
+
+/** A connection failure's safe code, without host or message text. */
+const readinessErrorCode = (error: unknown): string => {
+  const cause =
+    error !== null && typeof error === "object" && "cause" in error
+      ? (error as { cause?: unknown }).cause
+      : undefined;
+  const code =
+    cause !== null && typeof cause === "object" && "code" in cause
+      ? String((cause as { code?: unknown }).code)
+      : "";
+  if (/^[A-Z][A-Z0-9_]{1,40}$/u.test(code)) return code;
+  if (error instanceof Error && error.name === "TimeoutError")
+    return "no response within 2 s";
+  return "request failed";
+};
+
+const seconds = (milliseconds: number): string =>
+  `${(Math.max(0, milliseconds) / 1_000).toFixed(1)} s`;
 
 interface ChildExit {
   readonly status: number | null;
@@ -225,27 +301,127 @@ const waitForReadiness = async ({
     throw new Error("Application readiness must use a loopback URL.");
   }
   const expected = readiness.expectedStatus ?? 200;
-  const deadline = Date.now() + (readiness.timeoutSeconds ?? 30) * 1_000;
+  const timeoutSeconds = readiness.timeoutSeconds ?? 30;
+  const started = performance.now();
+  const deadline = Date.now() + timeoutSeconds * 1_000;
   let lastStatus: number | null = null;
+  let lastError: string | null = null;
+  const observation = (): ReadinessObservation => ({
+    url: readiness.url,
+    expectedStatus: expected,
+    timeoutSeconds,
+    elapsedMilliseconds: Math.round(performance.now() - started),
+    lastStatus,
+    lastError,
+  });
   while (Date.now() < deadline) {
     if (childHasExited(child))
-      throw new Error("Application exited before becoming ready.");
+      throw new ApplicationNotReady("exited", observation());
     try {
       const response = await fetchImplementation(readiness.url, {
         redirect: "manual",
         signal: AbortSignal.timeout(2_000),
       });
       lastStatus = response.status;
+      lastError = null;
       if (response.status === expected)
         return { url: readiness.url, status: response.status };
-    } catch {
+    } catch (error) {
       // A bounded retry is expected while the local process starts.
+      lastError = readinessErrorCode(error);
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error(
-    `Application readiness timed out${lastStatus === null ? "" : ` after HTTP ${lastStatus}`}.`,
-  );
+  throw new ApplicationNotReady("timeout", observation());
+};
+
+/** Turn a readiness failure into an application failure with its evidence. */
+const reportApplicationNotReady = async ({
+  failure,
+  command,
+  child,
+  stdout,
+  stderr,
+  stdoutByteCount,
+  stderrByteCount,
+  saveStartupOutput,
+}: {
+  failure: ApplicationNotReady;
+  command: string;
+  child: ChildProcess;
+  stdout: string;
+  stderr: string;
+  stdoutByteCount: number;
+  stderrByteCount: number;
+  saveStartupOutput: SaveApplicationStartupOutput | undefined;
+}): Promise<RehearsalError> => {
+  const { observation } = failure;
+  const saved = saveStartupOutput
+    ? await saveStartupOutput({
+        command,
+        status: child.exitCode,
+        signal: child.signalCode,
+        stdout,
+        stderr,
+        stdoutByteCount,
+        stderrByteCount,
+      }).catch(() => ({ location: null, notSaved: "it could not be saved" }))
+    : null;
+  const output = `stdout ${stdoutByteCount} bytes; stderr ${stderrByteCount} bytes; ${
+    saved?.location
+      ? `output saved privately in ${saved.location}`
+      : "output withheld"
+  }`;
+  const outputSuggestion = saved?.location
+    ? [
+        `Read the application's output in ${saved.location}; connection strings, tokens and keys are masked.`,
+      ]
+    : saved?.notSaved
+      ? [`The application's output was not saved (${saved.notSaved}).`]
+      : [];
+  const context = {
+    command,
+    readiness: { ...observation, outputFile: saved?.location ?? null },
+  };
+  if (failure.reason === "exited")
+    return new RehearsalError({
+      category: "application_proof_failure",
+      code: "APPLICATION_EXITED_BEFORE_READY",
+      message: "The application exited before becoming ready.",
+      expected: `${command} keeps running and ${observation.url} returns HTTP ${observation.expectedStatus}`,
+      actual: `${
+        child.signalCode
+          ? `signal ${child.signalCode}`
+          : `exit ${Number.isInteger(child.exitCode) ? child.exitCode : "unknown"}`
+      } after ${seconds(observation.elapsedMilliseconds)}; ${output}`,
+      context,
+      refused: "Rehearsal did not run the project proofs.",
+      suggestions: [
+        ...outputSuggestion,
+        `Fix the start command (${command}) so it keeps running and serves ${observation.url}, then rehearse again.`,
+      ],
+    });
+  const last =
+    observation.lastStatus !== null
+      ? `last response HTTP ${observation.lastStatus}`
+      : observation.lastError !== null
+        ? `no connection (${observation.lastError})`
+        : "no response";
+  return new RehearsalError({
+    category: "application_proof_failure",
+    code: "APPLICATION_READINESS_TIMEOUT",
+    message: `The application did not become ready within ${observation.timeoutSeconds} s.`,
+    expected: `${observation.url} returns HTTP ${observation.expectedStatus} within ${observation.timeoutSeconds} s`,
+    actual: `${last} after ${seconds(observation.elapsedMilliseconds)}; ${output}`,
+    context,
+    refused:
+      "Rehearsal stopped the application it started and did not run the project proofs.",
+    suggestions: [
+      ...outputSuggestion,
+      `If the application needs longer to start, raise application.readiness.timeoutSeconds (now ${observation.timeoutSeconds}).`,
+      `Check that ${command} serves ${observation.url} with HTTP ${observation.expectedStatus} once it is ready.`,
+    ],
+  });
 };
 
 const stopOwnedChild = async (child: ChildProcess): Promise<void> => {
@@ -300,7 +476,10 @@ export const startApplicationSession = async ({
   input = process.stdin,
   portPreflight = (value) =>
     assertApplicationPortAvailable({ url: value?.url }),
+  saveStartupOutput,
 }: EnvironmentInput & {
+  /** Keeps a failed startup's output privately; omitted means it is withheld. */
+  saveStartupOutput?: SaveApplicationStartupOutput;
   command: string;
   cwd: string;
   readiness: ApplicationReadiness;
@@ -338,17 +517,24 @@ export const startApplicationSession = async ({
   });
   let stdoutBytes = 0;
   let stderrBytes = 0;
+  // Only the startup tails are kept, for a private failure file; nothing is printed.
+  let stdoutTail: ReturnType<typeof createOutputTail> | null =
+    createOutputTail();
+  let stderrTail: ReturnType<typeof createOutputTail> | null =
+    createOutputTail();
   child.stdout?.on("data", (chunk: Buffer | string) => {
     stdoutBytes = Math.min(
       Number.MAX_SAFE_INTEGER,
       stdoutBytes + Buffer.byteLength(chunk),
     );
+    stdoutTail?.push(chunk);
   });
   child.stderr?.on("data", (chunk: Buffer | string) => {
     stderrBytes = Math.min(
       Number.MAX_SAFE_INTEGER,
       stderrBytes + Buffer.byteLength(chunk),
     );
+    stderrTail?.push(chunk);
   });
   await new Promise<void>((resolve, reject) => {
     child.once("spawn", resolve);
@@ -383,6 +569,8 @@ export const startApplicationSession = async ({
       }),
       interruption,
     ]);
+    stdoutTail = null;
+    stderrTail = null;
     return Object.freeze({
       pid: child.pid,
       ready,
@@ -393,7 +581,8 @@ export const startApplicationSession = async ({
         stderrBytes,
       }),
     });
-  } catch (error) {
+  } catch (caught) {
+    let error = caught;
     try {
       await stopApplication();
     } catch (cleanupError) {
@@ -401,6 +590,27 @@ export const startApplicationSession = async ({
         [error, cleanupError],
         "Application startup failed and its owned process could not be stopped.",
       );
+    }
+    if (error instanceof ApplicationNotReady) {
+      // Let the stopped process flush its last output; a held pipe waits at most 1 s.
+      const streamsEnded =
+        (child.stdout?.readableEnded ?? true) &&
+        (child.stderr?.readableEnded ?? true);
+      if (!streamsEnded)
+        await Promise.race([
+          new Promise((resolve) => child.once("close", resolve)),
+          new Promise((resolve) => setTimeout(resolve, 1_000).unref()),
+        ]);
+      error = await reportApplicationNotReady({
+        failure: error,
+        command,
+        child,
+        stdout: stdoutTail?.text() ?? "",
+        stderr: stderrTail?.text() ?? "",
+        stdoutByteCount: stdoutBytes,
+        stderrByteCount: stderrBytes,
+        saveStartupOutput,
+      });
     }
     throw error;
   } finally {

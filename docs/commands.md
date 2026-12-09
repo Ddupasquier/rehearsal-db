@@ -88,7 +88,12 @@ existing config.
 
 ### Run results
 
-`run`, `verify` and `reset` end with one line that says what happened:
+`run`, `verify` and `reset` end with one line that says what happened. When `run` fails
+after its sandbox is ready, the lines before it list the progress: each target's
+restore and applied migrations, the stages that passed, the one that failed and those
+that did not run. A `Sandbox:` line then says whether the sandbox is still available,
+stopped with its data or discarded under `lifecycle.run`, and which command to use next.
+These lines are terminal output only; `--json` output is unchanged.
 
 ```text
 ✓ Rehearsed 1 migration · proof passed (npm test) · 2.1s
@@ -128,6 +133,21 @@ and connection strings, JWTs, bearer tokens and Supabase keys masked. Other text
 command prints is kept as printed, so keep secrets out of proof output. Only the 20
 newest output files are kept. A command that could not start saves nothing, and
 `outputFile` is `null` when the file could not be written.
+
+When a config sets `application.proofOutput` to `"print-tail"`, a failed application or
+dependent proof from that config also prints the last 12 lines of its stderr and of its
+stdout, each cut to 240 characters, after the failure. The same masking applies and
+terminal control characters are removed. The file is still saved. This is terminal
+output only: `--json` output and preparation commands are unchanged. Without the
+setting, the failure suggests it.
+
+When the application's start command does not become ready, `run` and `open` stop it
+and fail with `APPLICATION_READINESS_TIMEOUT`, or `APPLICATION_EXITED_BEFORE_READY` if
+it exited first. Both use the `application_proof_failure` category (exit code 8). The
+failure reports the readiness URL, expected status, last response or connection error,
+elapsed time and configured timeout, and `error.context.readiness` holds the same
+values. The start command's output is saved the same way, as `<time>-app-<id>.log`,
+and named in `outputFile`.
 
 ### SQLite commands in Core 2.3.0
 
