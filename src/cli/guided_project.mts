@@ -2,6 +2,7 @@
 import { access, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
+  detectedRuntimeTarget,
   findRehearsalConfigPath,
   inspectDetectedProject,
   loadRehearsalConfig,
@@ -81,7 +82,7 @@ export const inspectGuidedProject = async ({
       detected,
       node,
       config: "missing",
-      target: detected.hasSupabaseConfig ? "supabase" : "postgresql",
+      target: detectedRuntimeTarget(detected),
       baseline: false,
       runtime: false,
     };

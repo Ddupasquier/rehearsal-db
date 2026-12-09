@@ -6,10 +6,8 @@ import {
   runHttpProofs,
   startApplicationSession,
 } from "../../application/session.mjs";
-import {
-  applyRuntimePersistence,
-  runtimeCompletionAction,
-} from "../../runtime/lifecycle/persistence.mjs";
+import { runtimeCompletionAction } from "../../runtime/lifecycle/persistence.mjs";
+import { applyRunPersistence } from "../runtime/run_failure_notes.mjs";
 import { trackOperationStage } from "../../shared/operation_progress.mjs";
 import {
   exactCommands,
@@ -22,6 +20,7 @@ import type {
   CommandResult,
 } from "../command_contract.mjs";
 import {
+  startTopologyApplication,
   topologyCommandEnvironment,
   topologyEnvironmentFiles,
 } from "../runtime/runtime_commands.mjs";
@@ -57,6 +56,7 @@ const RUNTIME_ACTIONS: readonly RuntimeAction[] = [
 ];
 
 type RuntimeCommands = ReturnType<typeof createRuntimeCommands>;
+type RunCandidates = { migrations?: readonly { target: string }[] } | undefined;
 
 const isRuntimeAction = (command: string): command is RuntimeAction =>
   RUNTIME_ACTIONS.includes(command as RuntimeAction);
@@ -173,11 +173,9 @@ const executeRuntimeAction = async (
         applicationSession = await trackOperationStage(
           { phase: "application-start", target: "primary" },
           () =>
-            startApplicationSession({
-              command: applicationConfig.startCommand,
-              cwd: topology.projectRoot,
-              files: topologyEnvironmentFiles(topology),
-              mappings: applicationConfig.environmentVariables,
+            startTopologyApplication({
+              topology,
+              application: applicationConfig,
               readiness,
             }),
         );
@@ -215,8 +213,9 @@ const executeRuntimeAction = async (
   };
   const persistence =
     command === "run"
-      ? await applyRuntimePersistence({
-          mode: topology.primary.config.lifecycle.run,
+      ? await applyRunPersistence({
+          topology,
+          migrations: (state.candidateSet as RunCandidates)?.migrations ?? [],
           operation: completeFollowups,
           stop: async () =>
             (

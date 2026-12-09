@@ -10,6 +10,11 @@ import {
   isLocalDockerEndpoint,
 } from "./local_docker_context.mjs";
 import type { DockerContextRunner } from "./local_docker_context.mjs";
+import { RehearsalError } from "../../shared/diagnostics.mjs";
+import {
+  dockerUnavailableReason,
+  type DockerUnavailableReason,
+} from "./docker_availability.mjs";
 
 type Runner = DockerContextRunner;
 type Provider =
@@ -130,6 +135,8 @@ export interface ContainerEngineDiscovery {
     readonly qualification: "docker-api-not-vendor-conformance";
   }[];
   readonly notes: readonly string[];
+  /** Why no engine was selected, when Rehearsal can tell; absent otherwise. */
+  readonly unavailableReason?: DockerUnavailableReason;
   readonly safety: {
     readonly enginesStarted: false;
     readonly globalContextChanged: false;
@@ -157,6 +164,7 @@ export const inspectContainerEngineOptions = async ({
   let state: ContainerEngineDiscovery["state"] = host.supported
     ? "unavailable"
     : "unsupported-host";
+  let unavailableReason: DockerUnavailableReason | undefined;
   const dockerPresent = hasTool("docker");
   if (dockerPresent && host.supported) {
     try {
@@ -215,8 +223,10 @@ export const inspectContainerEngineOptions = async ({
         if (
           result.status !== 0 ||
           Buffer.byteLength(result.stdout ?? "") > 65536
-        )
+        ) {
+          unavailableReason = dockerUnavailableReason(result) ?? undefined;
           throw new Error();
+        }
         const info: unknown = JSON.parse(result.stdout);
         if (!info || typeof info !== "object" || Array.isArray(info))
           throw new Error();
@@ -237,16 +247,25 @@ export const inspectContainerEngineOptions = async ({
         };
         state = "ready";
       }
-    } catch {
+    } catch (error) {
       if (host.supported) state = "selection-required";
+      if (
+        error instanceof RehearsalError &&
+        error.code === "DOCKER_CLI_MISSING"
+      )
+        unavailableReason = "cli_missing";
       notes.push(
-        "The selected local engine could not be verified. Choose or start your intended local Docker context explicitly; Rehearsal will not switch engines or migrate existing data.",
+        unavailableReason === "engine_not_running"
+          ? "The selected local engine is installed but did not answer. Start it explicitly; Rehearsal will not switch engines or migrate existing data."
+          : "The selected local engine could not be verified. Choose or start your intended local Docker context explicitly; Rehearsal will not switch engines or migrate existing data.",
       );
     }
-  } else if (!dockerPresent)
+  } else if (!dockerPresent) {
+    if (host.supported) unavailableReason = "cli_missing";
     notes.push(
       "Docker CLI was not detected. Install a compatible local engine only when you choose a container-backed operation.",
     );
+  }
   if (!host.supported) notes.push(host.remediation);
   notes.push(
     "Context names and tool presence are discovery hints, not verified vendor compatibility or measured memory savings. Capacity and retained-runtime ownership checks still apply at launch.",
@@ -275,6 +294,7 @@ export const inspectContainerEngineOptions = async ({
         qualification: "docker-api-not-vendor-conformance",
       })),
     notes,
+    ...(unavailableReason === undefined ? {} : { unavailableReason }),
     safety: {
       enginesStarted: false,
       globalContextChanged: false,

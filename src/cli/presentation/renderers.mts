@@ -340,6 +340,10 @@ export const renderInit = (result: {
     packageManager: string;
     hasSupabaseConfig: boolean;
     hasMigrations: boolean;
+    /** Any supported migration layout, including Prisma and Drizzle folders. */
+    migrationHistory?: boolean;
+    sqliteDatabases?: readonly string[];
+    sqliteTools?: readonly string[];
   };
   availableOptions?: readonly { path: string; summary: string }[];
   source?: string | null;
@@ -350,7 +354,13 @@ export const renderInit = (result: {
     `Destination: ${result.destination}`,
     `Detected package manager: ${result.detected.packageManager}`,
     `Detected Supabase config: ${result.detected.hasSupabaseConfig ? "yes" : "no"}`,
-    `Detected migrations: ${result.detected.hasMigrations ? "yes" : "no"}`,
+    ...(result.detected.sqliteDatabases?.length ||
+    result.detected.sqliteTools?.length
+      ? [
+          `Detected SQLite: ${[...(result.detected.sqliteDatabases ?? []), ...(result.detected.sqliteTools ?? []).map((tool) => `${tool === "prisma" ? "Prisma" : "Drizzle"} configuration`)].join(", ")}`,
+        ]
+      : []),
+    `Detected migrations: ${(result.detected.migrationHistory ?? result.detected.hasMigrations) ? "yes" : "no"}`,
     ...(result.availableOptions?.length
       ? [
           "",
@@ -416,10 +426,14 @@ export const renderSetup = (result: {
   configurationPath: string;
   configurationAction: "create" | "update" | "unchanged";
   rootConfigGenerationSkipped?: boolean;
-  target: "postgresql" | "supabase";
+  target: "postgresql" | "supabase" | "sqlite";
   projectId: string;
   applicationUrl: string;
-  ports: Readonly<Record<string, number>> & { readonly database: number };
+  ports: Readonly<Record<string, number>>;
+  detected?: {
+    readonly sqliteDatabases?: readonly string[];
+    readonly sqliteTools?: readonly string[];
+  };
   files: readonly {
     action: "create" | "update" | "unchanged";
     path: string;
@@ -448,13 +462,30 @@ export const renderSetup = (result: {
           "Root config: not created because the existing supported configuration remains active.",
         ]
       : []),
-    `Database: ${result.target === "postgresql" ? "PostgreSQL" : "Supabase"}`,
+    `Database: ${result.target === "postgresql" ? "PostgreSQL" : result.target === "sqlite" ? "SQLite" : "Supabase"}`,
+    ...(result.target === "sqlite" && result.detected
+      ? [
+          `Detected SQLite: ${
+            [
+              ...(result.detected.sqliteDatabases ?? []),
+              ...(result.detected.sqliteTools ?? []).map(
+                (tool) =>
+                  `${tool === "prisma" ? "Prisma" : "Drizzle"} configuration`,
+              ),
+            ].join(", ") || "none; set the source file in the configuration"
+          }`,
+        ]
+      : []),
     `Runtime ID: ${result.projectId}`,
     `Application: ${result.applicationUrl}`,
-    ...renderEngineOptions(result.containerEngines),
-    result.target === "postgresql"
-      ? `Port: database ${result.ports.database}`
-      : `Ports: API ${result.ports.api}, database ${result.ports.database}, Studio ${result.ports.studio}`,
+    ...(result.target === "sqlite"
+      ? ["Runtime: inside Node.js; no ports, container engine, or VM"]
+      : [
+          ...renderEngineOptions(result.containerEngines),
+          result.target === "postgresql"
+            ? `Port: database ${result.ports.database}`
+            : `Ports: API ${result.ports.api}, database ${result.ports.database}, Studio ${result.ports.studio}`,
+        ]),
     "",
     "Files",
     ...result.files.map(

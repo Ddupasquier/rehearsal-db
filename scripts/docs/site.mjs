@@ -26,6 +26,7 @@ export const groups = Object.freeze([
       "updating",
       "troubleshooting",
       "commands",
+      "ci",
       "configuration",
       "runtime-lifecycle",
       "sqlite",
@@ -138,6 +139,13 @@ export const pages = Object.freeze([
     source: "commands.md",
     title: "CLI commands",
     description: "A concise guide to every supported Rehearsal command.",
+  },
+  {
+    slug: "ci",
+    source: "ci.md",
+    title: "Rehearse in CI",
+    description:
+      "Rehearse a pull request's migrations on GitHub Actions with committed synthetic records.",
   },
   {
     slug: "configuration",

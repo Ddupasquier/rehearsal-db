@@ -17,7 +17,7 @@ const collect = async (directory) => {
 };
 
 let count = 0;
-for (const directory of ["scripts", "tests"]) {
+for (const directory of ["github-action", "scripts", "tests"]) {
   for (const path of await collect(join(root, directory))) {
     const result = spawnSync(process.execPath, ["--check", path], {
       encoding: "utf8",

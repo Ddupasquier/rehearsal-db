@@ -3,6 +3,7 @@
  * Runtime implementations stay behind this boundary so the shared CLI does not
  * need target-specific branches.
  */
+import { RehearsalError } from "../shared/diagnostics.mjs";
 
 const TARGETS = Object.freeze({
   supabase: Object.freeze({
@@ -22,14 +23,24 @@ const TARGETS = Object.freeze({
 export type RehearsalRuntimeTargetId = keyof typeof TARGETS;
 export type RehearsalRuntimeTarget = (typeof TARGETS)[RehearsalRuntimeTargetId];
 
-/** Container-only owners must refuse embedded targets before Docker inspection. */
+/**
+ * Container-only owners must refuse embedded targets before Docker inspection.
+ * A SQLite project asking for one is a valid request that does not apply, not a fault.
+ */
 export const requireContainerTarget = (
   value: RehearsalRuntimeTargetId,
 ): "supabase" | "postgresql" => {
   if (value === "sqlite")
-    throw new Error(
-      "This operation manages containers and is not applicable to the embedded SQLite target.",
-    );
+    throw new RehearsalError({
+      category: "configuration_invalid",
+      code: "CONTAINER_TARGET_REQUIRED",
+      message:
+        "This command manages Docker containers, and this SQLite project runs none.",
+      refused: "Rehearsal did not inspect Docker or change any file.",
+      suggestions: [
+        "For SQLite, rehearsal status shows the sandbox, rehearsal stop retires its connection export, and rehearsal discard --confirm-candidates=<digest> removes it.",
+      ],
+    });
   return value;
 };
 
