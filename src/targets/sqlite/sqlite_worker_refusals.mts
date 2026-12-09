@@ -78,11 +78,35 @@ export const statementLine = (sql: string, offset: number): number => {
 };
 
 const PREPARE_WINDOW = 64 * 1024;
-const isEmptyInput = (error: unknown) =>
+const hasCode = (error: unknown, code: string) =>
   typeof error === "object" &&
   error !== null &&
   "code" in error &&
-  error.code === "ERR_INVALID_ARG_VALUE";
+  error.code === code;
+
+/**
+ * Prepare the first statement of `text` and the length of SQL it consumed, or
+ * "empty" when only comments and whitespace remain. Node 24 refuses such text;
+ * Node 22 returns a statement that is already finalized.
+ */
+const prepareFirst = (
+  db: Database,
+  text: string,
+): { readonly statement: Statement; readonly consumed: number } | "empty" => {
+  let statement: Statement;
+  try {
+    statement = db.prepare(text);
+  } catch (error) {
+    if (hasCode(error, "ERR_INVALID_ARG_VALUE")) return "empty";
+    throw error;
+  }
+  try {
+    return { statement, consumed: statement.sourceSQL.length };
+  } catch (error) {
+    if (hasCode(error, "ERR_INVALID_STATE")) return "empty";
+    throw error;
+  }
+};
 
 /**
  * Run a migration as sqlite3_exec does: prepare the first statement of the rest,
@@ -118,40 +142,48 @@ export const runMigrationStatements = (
   let statement = 0;
   while (offset < sql.length) {
     let size = Math.min(sql.length - offset, PREPARE_WINDOW);
-    let prepared: Statement | undefined;
-    while (prepared === undefined) {
+    let prepared: { readonly statement: Statement; readonly consumed: number };
+    for (;;) {
       const whole = offset + size >= sql.length;
       const widen = () => {
         size = Math.min(sql.length - offset, size * 2);
       };
-      let candidate: Statement;
+      let candidate: ReturnType<typeof prepareFirst>;
       try {
-        candidate = db.prepare(sql.slice(offset, offset + size));
+        candidate = prepareFirst(db, sql.slice(offset, offset + size));
       } catch (error) {
         // The window may end inside a statement, string or trigger body.
         if (!whole) {
           widen();
           continue;
         }
-        // Only comments and whitespace remain. SQLite stops reading at NUL, so
-        // text after one would be skipped silently; refuse it instead.
-        if (isEmptyInput(error)) {
-          if (sql.includes("\0", offset)) refuseInput();
-          return;
-        }
         return refuse(error, statement + 1, offset);
       }
+      if (candidate === "empty") {
+        // The window may end inside a long comment.
+        if (!whole) {
+          widen();
+          continue;
+        }
+        // Only comments and whitespace remain. SQLite stops reading at NUL, so
+        // text after one would be skipped silently; refuse it instead.
+        if (sql.includes("\0", offset)) refuseInput();
+        return;
+      }
       // A statement that reaches the window's end may continue past it.
-      if (!whole && candidate.sourceSQL.length >= size) widen();
-      else prepared = candidate;
+      if (!whole && candidate.consumed >= size) widen();
+      else {
+        prepared = candidate;
+        break;
+      }
     }
-    const consumed = prepared.sourceSQL.length;
+    const { consumed } = prepared;
     if (consumed < 1) refuseInput();
     statement += 1;
     try {
-      prepared.setReadBigInts(true);
+      prepared.statement.setReadBigInts(true);
       // Step every row, as sqlite3_exec does; run() would stop at the first.
-      for (const row of prepared.iterate()) void row;
+      for (const row of prepared.statement.iterate()) void row;
     } catch (error) {
       refuse(error, statement, offset);
     }
