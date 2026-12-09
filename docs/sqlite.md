@@ -101,6 +101,8 @@ SQLite runs.
 
 The SQLite policy is engine-specific. It must list every ordinary table and column
 in the snapshot exactly once. A missing decision refuses baseline creation.
+`baseline prepare` does not draft SQLite policies yet and refuses SQLite projects
+with `BASELINE_PREPARE_TARGET_UNSUPPORTED` (exit 2); write this file by hand.
 
 ```json
 {

@@ -316,6 +316,38 @@ describe("baseline preparation", () => {
     ).rejects.toThrow("entry 1 has an invalid shape");
   });
 
+  it("refuses a SQLite project before reading inputs and names the SQLite path", async () => {
+    const root = await makeProject();
+    await writeFile(
+      join(root, "rehearsal.config.mjs"),
+      `export default {
+  schemaVersion: 1,
+  project: { name: "prepare-sqlite" },
+  runtime: { target: "sqlite", projectId: "prepare-sqlite" },
+  sqlite: { sourceDatabase: "data/app.sqlite", migrationDirectory: "migrations", maximumBytes: 1048576, timeoutSeconds: 10 },
+  baseline: { artifactDirectory: ".rehearsal", sanitizationPolicy: "rehearsal/sqlite-policy.json" },
+  application: { startCommand: "node app.mjs", proofCommand: "node app.mjs", requiredServices: ["database"], environmentVariables: { DATABASE_PATH: "primary:SQLITE_DATABASE_PATH" } },
+};
+`,
+    );
+    await expect(
+      planBaselinePreparation({
+        projectRoot: root,
+        recordsPath: "missing.ndjson",
+        ledgerPath: "missing.json",
+      }),
+    ).rejects.toMatchObject({
+      category: "configuration_invalid",
+      code: "BASELINE_PREPARE_TARGET_UNSUPPORTED",
+      exitCode: 2,
+      suggestions: [
+        expect.stringContaining(
+          "Write the SQLite privacy policy at rehearsal/sqlite-policy.json",
+        ),
+      ],
+    });
+  });
+
   it("creates a schema-only fail-closed policy draft", async () => {
     const root = await makeProject();
     const plan = await planBaselinePreparation({

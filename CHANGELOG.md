@@ -15,6 +15,16 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal open` to inspect the migrated sandbox, unless the run discarded it, instead
   of running the command directly against the source database.
 
+### Fixed
+
+- A malformed migration ledger row now names its row number, the field to fix and
+  the expected row format, instead of "contains an invalid row". A row with
+  `filename` and `sha256` is identified as a SQLite ledger. Statement text is never
+  printed, and the exit code is unchanged.
+- `baseline prepare` on a SQLite project stops with
+  `BASELINE_PREPARE_TARGET_UNSUPPORTED` (exit 2) and points to the hand-written SQLite
+  policy and ledger, instead of failing on the ledger format.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added
