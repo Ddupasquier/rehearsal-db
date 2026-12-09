@@ -120,6 +120,18 @@ docker pull postgres:17-alpine
 npx @rehearsal-db/core doctor
 ```
 
+## Doctor says a file or the baseline does not exist
+
+On a new project, doctor names each missing input relative to the project, for example
+`infrastructure/rehearsal/sanitization-policy.json does not exist.` Create the file the
+check names, or point `rehearsal.config.mjs` at its real location. Run `rehearsal setup`
+to preview the first-run files.
+
+`No baseline has been created yet` means `.rehearsal/current` is missing. Create a
+baseline with `rehearsal baseline create --records=<path> --ledger=<path>` (see
+[Baselines](baselines.md)), then run `rehearsal doctor` again. `candidates`, `start` and
+`status` report the same thing until a baseline exists.
+
 ## A port is already in use or cannot be bound
 
 Rerun `rehearsal setup` to select a different available block. Setup checks both active
@@ -183,18 +195,6 @@ commit; your local files stay. Files already pushed remain in Git history, so tr
 as shared. If the directory is not ignored, add `.rehearsal/` to your `.gitignore`.
 A missing `.rehearsal/.gitignore` is recreated the next time Rehearsal writes there;
 Rehearsal never replaces a file you put in its place.
-
-## Doctor says a file or the baseline does not exist
-
-On a new project, doctor names each missing input relative to the project, for example
-`infrastructure/rehearsal/sanitization-policy.json does not exist.` Create the file the
-check names, or point `rehearsal.config.mjs` at its real location. Run `rehearsal setup`
-to preview the first-run files.
-
-`No baseline has been created yet` means `.rehearsal/current` is missing. Create a
-baseline with `rehearsal baseline create --records=<path> --ledger=<path>` (see
-[Baselines](baselines.md)), then run `rehearsal doctor` again. `candidates`, `start` and
-`status` report the same thing until a baseline exists.
 
 ## Baseline checksum mismatch
 
