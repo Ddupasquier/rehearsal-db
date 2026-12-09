@@ -132,6 +132,7 @@ describe("install scaffold host boundary", () => {
     boundary.applyRehearsalSetup.mockResolvedValue({ files: [] });
     boundary.loadRehearsalConfig.mockResolvedValue({
       configPath: join(projectRoot, "rehearsal.config.mjs"),
+      config: { runtime: { target: "postgresql" } },
     });
 
     const result = await createInstalledRehearsalScaffold({

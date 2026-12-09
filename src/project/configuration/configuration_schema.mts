@@ -275,6 +275,7 @@ export const validateConfigurationSchema = (
       "startCommand",
       "requiredServices",
       "proofCommand",
+      "proofOutput",
       "environmentFile",
       "environmentVariables",
       "readiness",

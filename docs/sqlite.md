@@ -57,8 +57,17 @@ Core 2.7.0 and Starter 1.1.1 or later.
 
 Create an explicit `rehearsal.config.mjs`. The source path names the original input;
 Rehearsal never uses it as the application sandbox. Review every example path and
-command for your project. Existing container setup templates do not generate SQLite
-source or privacy decisions.
+command for your project.
+
+`rehearsal setup --target=sqlite` drafts this file in releases after Core 2.7.0. Without
+`--target`, `setup` and `init` choose SQLite when they find a SQLite file in the
+project root or in `data/`, `db/`, `database/`, `prisma/`, `storage/` or `var/`, or
+when Prisma or Drizzle is configured for SQLite, and no Supabase or PostgreSQL
+configuration is present. The draft has CHECK comments for the source file, the SQL
+migration folder and the variable your application reads for its database path.
+Prisma and Drizzle migration folders are named but not used, because SQLite
+rehearsals read only plain SQL files. Privacy decisions and the migration ledger are
+not generated.
 
 ```js
 export default {
@@ -129,6 +138,13 @@ Review source data and schema before preparation. Schema definitions, including
 defaults and trigger bodies, are retained; column decisions do not rewrite SQL
 literals.
 
+When a decision breaks a constraint in the copy, `baseline create` refuses with
+`SQLITE_POLICY_CONSTRAINT` (exit code 2). The failure names the table, the columns
+involved and their decisions, and the constraint: `UNIQUE`, `PRIMARY KEY`, `NOT NULL`,
+`CHECK`, `FOREIGN KEY` or a `STRICT` column type. It never shows values. Because `REPLACE` gives every row the
+same value, a `UNIQUE` column in a table with more than one row needs `KEEP`. A refused
+attempt removes its own files.
+
 Snapshotting uses SQLite's [native backup API](https://www.sqlite.org/backup.html),
 including committed data in an active [WAL](https://www.sqlite.org/wal.html).
 A raw snapshot is private and temporary; the activated baseline is rebuilt into a
@@ -171,6 +187,10 @@ rehearsal explain
 rehearsal candidates --json
 ```
 
+Before the first baseline exists, `candidates`, `explain`, `run`, `status`, `verify`,
+`reset` and `discard` stop with `SQLITE_BASELINE_MISSING` (exit code 4) and the same
+guidance as `doctor`.
+
 Review the returned candidate digest and exact files. Pass that digest explicitly:
 
 ```sh
@@ -181,6 +201,15 @@ rehearsal run --confirm-candidates=REVIEWED_DIGEST
 integrity and foreign keys, and uses the existing application proof/readiness flow.
 The SQL suffix and its native history update share one transaction. User SQL cannot
 disable the required settings, load extensions or attach another database.
+
+Rehearsal runs each migration one statement at a time, as SQLite itself does. When a
+statement fails, `run` stops with `SQLITE_MIGRATION_FAILED` (exit code 6) and names
+the file, the statement number (counted as SQLite reads them), the line where the
+statement starts, SQLite's result code, such as `SQLITE_ERROR` or
+`SQLITE_CONSTRAINT_UNIQUE`, and a fixed reason, such as a missing table or column.
+`error.context.migration` holds the same fields, and the final line names the file.
+SQLite's own message is not shown because it can contain values. All of the run's
+migrations roll back together, and the next `run` restores the baseline first.
 
 ## Keep or remove data
 
@@ -251,6 +280,12 @@ overshoot between observations; this is not an OS memory quota or a whole-machin
 budget. The separate 128 MiB JavaScript heap setting also excludes native allocations.
 
 ## Failure recovery
+
+A baseline attempt that fails for a reason other than a policy refusal keeps its folder
+in `.rehearsal/sqlite/generations/` for review. The folder can hold a private copy of
+the source database. The failure names the folder, and `rehearsal doctor` lists
+unfinished attempts without affecting readiness. Delete them when you no longer need
+them; no rehearsal uses them.
 
 Before dispatch, the manager exclusively creates a rollback journal and records its
 held file identity in a dirty receipt. A failed or interrupted migration keeps that

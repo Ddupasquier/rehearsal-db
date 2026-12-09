@@ -164,7 +164,7 @@ describe.skipIf(!qualified)("owned SQLite manager", () => {
       "INSERT INTO items VALUES(2,'transient');INSERT INTO items VALUES(1,'duplicate');",
     );
     await expect(f.invoke("migrate")).rejects.toMatchObject({
-      code: "SQLITE_OPERATION_FAILED",
+      code: "SQLITE_MIGRATION_FAILED",
     });
     expect(JSON.parse(await readFile(f.marker, "utf8")).state).toBe("dirty");
     for (const action of ["start", "migrate", "verify"])
@@ -347,7 +347,7 @@ describe.skipIf(!qualified)("owned SQLite manager", () => {
       "INSERT INTO items VALUES(1,'duplicate');",
     );
     await expect(f.invoke("migrate")).rejects.toMatchObject({
-      code: "SQLITE_OPERATION_FAILED",
+      code: "SQLITE_MIGRATION_FAILED",
     });
     const dirty = JSON.parse(await readFile(f.marker, "utf8"));
     expect(dirty.workerClosure).toBe("confirmed");
