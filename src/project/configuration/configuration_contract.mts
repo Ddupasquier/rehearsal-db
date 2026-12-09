@@ -141,6 +141,8 @@ export interface RehearsalConfig {
     requiredServices?: ApplicationRequiredService[];
     startCommand: string;
     proofCommand: string;
+    /** `print-tail` prints a masked tail of a failed proof; only for output that is safe to show. Default `private`. */
+    proofOutput?: "private" | "print-tail";
     environmentFile?: string;
     environmentVariables?: Record<string, string>;
     readiness?: {

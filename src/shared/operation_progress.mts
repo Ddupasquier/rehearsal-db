@@ -51,6 +51,17 @@ const contexts = new AsyncLocalStorage<ProgressContext>();
 export const getOwnedOperationProgressId = (): string | null =>
   contexts.getStore()?.operation.id ?? null;
 
+/** This operation's completed stages (oldest first) and last failed stage; null outside one. */
+export const getOperationStages = (): Readonly<{
+  completed: readonly OperationProgressStage[];
+  failed: OperationProgressStage | null;
+}> | null => {
+  const context = contexts.getStore();
+  return context
+    ? { completed: [...context.completed], failed: context.lastFailed }
+    : null;
+};
+
 const appendEvent = (
   context: ProgressContext,
   code: OperationProgressEventCode,
