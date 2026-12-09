@@ -534,6 +534,16 @@ export const normalizeRehearsalConfig = (input: unknown) => {
         application.proofCommand,
         "config.application.proofCommand",
       ),
+      // Omitted unless set: normalized-config hashes bind existing runtimes and approvals.
+      ...(application.proofOutput === undefined
+        ? {}
+        : {
+            proofOutput: assertChoice(
+              application.proofOutput,
+              ["private", "print-tail"] as const,
+              "config.application.proofOutput",
+            ),
+          }),
       environmentFile: assertRelativePath(
         application.environmentFile ?? ".rehearsal/runtime.env",
         "config.application.environmentFile",

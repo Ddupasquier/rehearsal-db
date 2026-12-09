@@ -107,11 +107,14 @@ const failedProof = (context: unknown): RunResultProof[] => {
 };
 
 const failedMigration = (context: unknown) => {
+  // PostgreSQL and Supabase report `migrationFailure.source`; SQLite reports `migration`.
   const source =
-    context !== null &&
-    typeof context === "object" &&
-    "migrationFailure" in context
-      ? (context.migrationFailure as { source?: unknown }).source
+    context !== null && typeof context === "object"
+      ? "migrationFailure" in context
+        ? (context.migrationFailure as { source?: unknown }).source
+        : "migration" in context
+          ? context.migration
+          : undefined
       : undefined;
   return source !== null &&
     typeof source === "object" &&

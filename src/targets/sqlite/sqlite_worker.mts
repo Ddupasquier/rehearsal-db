@@ -15,6 +15,12 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
 import { isQualifiedSqliteVersion } from "./sqlite_qualification.mjs";
 import {
+  ReportedRefusal,
+  constraintRefusal,
+  foreignKeyRefusal,
+  runMigrationStatements,
+} from "./sqlite_worker_refusals.mjs";
+import {
   SQLITE_WORKER_MAXIMUM_INPUT_BYTES,
   SQLITE_WORKER_MAXIMUM_ROWS,
   SQLITE_WORKER_MAXIMUM_TABLES,
@@ -29,6 +35,7 @@ import type {
 type Value = null | string | number | bigint | Uint8Array;
 type Row = Record<string, Value>;
 interface Statement {
+  readonly sourceSQL: string;
   all(...args: Value[]): Row[];
   get(...args: Value[]): Row | undefined;
   run(...args: Value[]): unknown;
@@ -585,16 +592,25 @@ const snapshot = async (
       // is beyond 2^53, including on a later WITHOUT ROWID insert, unless it is a BigInt.
       insert.setReadBigInts(true);
       for (const row of statement.iterate())
-        insert.run(
-          ...(rowid ? [row[rowidKey]!] : []),
-          ...rule.columns.map((column) =>
-            column.action === "KEEP" ? row[column.name]! : column.value!,
-          ),
-        );
+        try {
+          insert.run(
+            ...(rowid ? [row[rowidKey]!] : []),
+            ...rule.columns.map((column) =>
+              column.action === "KEEP" ? row[column.name]! : column.value!,
+            ),
+          );
+        } catch (error) {
+          throw constraintRefusal(error, job.policy, rule.name) ?? error;
+        }
     }
     // Install triggers only after approved rows, so insertion cannot execute them.
+    // A unique index built here is where a replaced value can first collide.
     for (const entry of entries.filter((entry) => entry.type !== "table"))
-      output.exec(entry.sql);
+      try {
+        output.exec(entry.sql);
+      } catch (error) {
+        throw constraintRefusal(error, job.policy, null) ?? error;
+      }
     output.setAuthorizer(null);
     if (
       copy
@@ -615,7 +631,19 @@ const snapshot = async (
     );
     output.exec(JOURNAL_SQL);
     insertHistory(output, job.history);
-    output.exec("COMMIT;");
+    try {
+      output.exec("COMMIT;");
+    } catch (error) {
+      // Foreign keys are deferred, so a replaced key value fails here.
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "errcode" in error &&
+        error.errcode === 787
+      )
+        throw foreignKeyRefusal(output, job.policy) ?? error;
+      throw error;
+    }
     const result = inspect(output, readHistory(output));
     output.close();
     output = undefined;
@@ -642,6 +670,32 @@ const snapshot = async (
     checkFile(raw);
     unlinkSync(raw.path);
     return result;
+  } catch (error) {
+    // A reported refusal is a clean outcome: remove this job's private copies so
+    // the parent can retire the attempt. Any other failure retains them.
+    if (error instanceof ReportedRefusal) {
+      source?.close();
+      copy?.close();
+      output?.close();
+      source = copy = output = undefined;
+      for (const item of [clean, raw]) {
+        for (const suffix of ["-wal", "-shm", "-journal"]) {
+          const path = item.path + suffix;
+          if (
+            readdirSync(dirname(path)).includes(
+              path.slice(dirname(path).length + 1),
+            )
+          ) {
+            const sidecar = holdFile(path);
+            checkFile(sidecar);
+            unlinkSync(path);
+          }
+        }
+        checkFile(item);
+        unlinkSync(item.path);
+      }
+    }
+    throw error;
   } finally {
     source?.close();
     copy?.close();
@@ -728,7 +782,7 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
       try {
         for (const migration of job.migrations) {
           assertJournal();
-          db.exec(migration.sql);
+          runMigrationStatements(db, migration, fail);
           assertJournal();
         }
         db.setAuthorizer(null);
@@ -760,7 +814,9 @@ try {
   const result = await execute(JSON.parse(input) as SqliteWorkerJob);
   process.stdout.write(JSON.stringify(result));
 } catch (error) {
-  if (error instanceof BackendUnavailable)
+  if (error instanceof ReportedRefusal)
+    process.stdout.write(JSON.stringify(error.report));
+  else if (error instanceof BackendUnavailable)
     process.stdout.write('{"sqliteWorkerFailure":"backend-unavailable"}');
   else if (
     typeof error === "object" &&

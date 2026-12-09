@@ -1,15 +1,17 @@
 /** A separate SQLite format: fresh sanitized database, exact SQL history, private generations. */
 import * as fs from "node:fs";
 import { randomUUID } from "node:crypto";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuration_binding.mjs";
 import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
+import { RehearsalError } from "../../shared/diagnostics.mjs";
 import {
   sqliteError,
   sqliteFileIdentity,
   sqliteOwnedDirectory,
+  sqlitePathExists,
   sqliteProjectPath,
   sqliteSha256,
   readSqliteBytes,
@@ -21,8 +23,15 @@ import {
 } from "../../targets/sqlite/sqlite_files.mjs";
 import { isQualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
 import type { QualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
-import { runSqliteWorkerJob } from "../../targets/sqlite/sqlite_worker_process.mjs";
-import type { SQLitePrivacyPolicy } from "../../targets/sqlite/sqlite_worker_contract.mjs";
+import {
+  SqliteWorkerFailure,
+  runSqliteWorkerJob,
+} from "../../targets/sqlite/sqlite_worker_process.mjs";
+import {
+  SQLITE_CONSTRAINT_NAMES,
+  type SQLitePrivacyPolicy,
+  type SqliteWorkerRefusal,
+} from "../../targets/sqlite/sqlite_worker_contract.mjs";
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 export interface SqliteHistoryEntry {
   readonly filename: string;
@@ -302,18 +311,192 @@ export const createSqliteBaseline = async (
       manifestIdentity: sqliteFileIdentity(manifestPath),
     });
     return manifest;
+  } catch (error) {
+    if (
+      error instanceof SqliteWorkerFailure &&
+      error.refusal?.sqliteWorkerFailure === "policy-constraint"
+    )
+      throw policyConstraintError(
+        error.refusal,
+        policy,
+        generation && !retireRefusedGeneration(generation)
+          ? relative(fs.realpathSync(loaded.projectRoot), generation.path)
+          : null,
+      );
+    if (
+      error instanceof SqliteWorkerFailure &&
+      generation &&
+      !["cancelled", "backend-unavailable", "input"].includes(error.kind)
+    )
+      throw unfinishedAttemptError(
+        error,
+        relative(fs.realpathSync(loaded.projectRoot), generation.path),
+        loaded.config.sqlite?.timeoutSeconds,
+      );
+    throw error;
   } finally {
     generation?.close();
     owner.close();
   }
 };
 
+/** Remove a refused attempt's folder when it holds nothing but its owner record. */
+const retireRefusedGeneration = (generation: {
+  readonly path: string;
+  assertOwned(): void;
+}): boolean => {
+  try {
+    generation.assertOwned();
+    const entries = fs.readdirSync(generation.path);
+    if (entries.length !== 1 || entries[0] !== "owner.json") return false;
+    fs.unlinkSync(join(generation.path, "owner.json"));
+    fs.rmdirSync(generation.path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const constraintAdvice = (
+  constraint: string,
+  target: string,
+  replaced: boolean,
+): string => {
+  if ((constraint === "UNIQUE" || constraint === "PRIMARY KEY") && replaced)
+    return `REPLACE gives every row the same value, so it cannot be used for ${target} when the table has more than one row. Use KEEP if its values are safe to keep; SQLite baselines have no per-row replacement.`;
+  if (constraint === "NOT NULL")
+    return `Replace ${target} with a non-null value, or KEEP it.`;
+  if (constraint === "column type")
+    return `Replace ${target} with a value of the column's declared type, or KEEP it.`;
+  if (constraint === "CHECK")
+    return `Choose replacement values that the CHECK constraints on ${target} accept, or KEEP those columns.`;
+  if (constraint === "FOREIGN KEY")
+    return `A replaced key in ${target} no longer matches a row in its parent table. KEEP key columns, or replace them with a value that exists in the parent table.`;
+  return `Change the policy decision for ${target}.`;
+};
+
+/** Name the broken constraint and the policy decisions involved; never row values. */
+const policyConstraintError = (
+  refusal: Extract<
+    SqliteWorkerRefusal,
+    { sqliteWorkerFailure: "policy-constraint" }
+  >,
+  policy: SQLitePrivacyPolicy,
+  retainedFolder: string | null,
+): RehearsalError => {
+  const constraint = SQLITE_CONSTRAINT_NAMES[refusal.errorCode] ?? "constraint";
+  const rule = policy.tables.find((table) => table.name === refusal.table);
+  const decisions = refusal.columns.map((column) => {
+    const decision = rule?.columns.find((entry) => entry.name === column);
+    return {
+      column,
+      action: decision?.action ?? "KEEP",
+      value: decision?.action === "REPLACE" ? decision.value : undefined,
+    };
+  });
+  const target = refusal.columns.length
+    ? refusal.columns.map((column) => `${refusal.table}.${column}`).join(", ")
+    : refusal.table;
+  return new RehearsalError({
+    category: "configuration_invalid",
+    code: "SQLITE_POLICY_CONSTRAINT",
+    message: `The SQLite privacy policy cannot be applied: the copied rows break a ${constraint} constraint on ${target}.`,
+    expected:
+      "every row copied under the privacy policy satisfies the table's constraints",
+    actual: decisions.length
+      ? decisions
+          .map(
+            ({ column, action, value }) =>
+              `${refusal.table}.${column}: ${action}${action === "REPLACE" ? (value === null ? " with null" : " with one value") : ""}`,
+          )
+          .join("; ")
+      : `a ${constraint} constraint on ${refusal.table}`,
+    context: {
+      table: refusal.table,
+      columns: refusal.columns,
+      constraint,
+    },
+    refused: `No baseline was created and the source database was not changed. ${retainedFolder ? `This attempt's private folder ${retainedFolder} was kept for review.` : "This attempt's private files were removed."}`,
+    suggestions: [
+      constraintAdvice(
+        constraint,
+        target,
+        decisions.some(({ action }) => action === "REPLACE"),
+      ),
+      "Update the privacy policy, then create the baseline again. No row values are shown here.",
+    ],
+  });
+};
+
+/** A failed attempt keeps its folder for review; say where it is and what it may hold. */
+const unfinishedAttemptError = (
+  failure: SqliteWorkerFailure,
+  folder: string,
+  timeoutSeconds: number | undefined,
+): RehearsalError =>
+  new RehearsalError({
+    category:
+      failure.kind === "cleanup-unconfirmed"
+        ? "unsafe_environment"
+        : failure.kind === "deadline" || failure.kind === "memory-limit"
+          ? "runtime_dependency_failure"
+          : "internal_failure",
+    code: failure.code,
+    message:
+      failure.kind === "deadline"
+        ? `Creating the SQLite baseline took longer than \`sqlite.timeoutSeconds\`${timeoutSeconds ? ` (${timeoutSeconds} s)` : ""}.`
+        : failure.kind === "memory-limit"
+          ? "The SQLite worker reached its memory limit while creating the baseline."
+          : "The SQLite baseline could not be created. SQLite's own message is not shown because it can contain values.",
+    refused: `No baseline was created and the source database was not changed. This attempt's private folder ${folder} was kept for review; it can hold a private copy of the source database.`,
+    suggestions: [
+      ...(failure.kind === "deadline"
+        ? [
+            "Raise `sqlite.timeoutSeconds` if the source database needs longer to copy, then create the baseline again.",
+          ]
+        : failure.kind === "memory-limit"
+          ? [
+              "Check `sqlite.maximumBytes` against the source database's size; the copy runs in a worker with a fixed memory limit.",
+            ]
+          : []),
+      failure.kind === "cleanup-unconfirmed"
+        ? `Rehearsal could not confirm that its worker stopped. Check that no Rehearsal command is still running before you delete ${folder}.`
+        : `Delete ${folder} when you no longer need it; no rehearsal uses it. \`npx @rehearsal-db/core doctor\` lists unfinished attempts.`,
+    ],
+  });
+
+/**
+ * Before the first baseline, say so and how to create it, as `doctor` does. The CLI
+ * rebuilds it from the runtime manager's fixed line, so it takes only the configured path.
+ */
+export const missingSqliteBaseline = (
+  sourceDatabase: string | undefined,
+): RehearsalError =>
+  new RehearsalError({
+    category: "baseline_invalid",
+    code: "SQLITE_BASELINE_MISSING",
+    message: "No SQLite baseline exists yet.",
+    expected: "an active SQLite baseline created from the reviewed source",
+    actual: "no baseline has been created for this project",
+    refused: "Nothing was read from the source or changed.",
+    suggestions: [
+      "Review the source, exhaustive SQLite privacy policy and current-file ledger, then create the SQLite baseline.",
+      `Create it with \`npx @rehearsal-db/core baseline create --records=${sourceDatabase ?? "<source database>"} --ledger=<ledger file>\`; \`npx @rehearsal-db/core doctor\` checks these inputs first.`,
+    ],
+  });
+
 export const readSqliteBaseline = (
   loaded: Loaded,
 ): { manifest: SqliteBaselineManifest; database: string } => {
+  const ownerPath = join(loaded.paths.artifactDirectory, "sqlite");
+  if (
+    !sqlitePathExists(ownerPath) ||
+    !sqlitePathExists(join(ownerPath, "active.json"))
+  )
+    throw missingSqliteBaseline(loaded.config.sqlite?.sourceDatabase);
   const owner = sqliteOwnedDirectory(
     loaded.projectRoot,
-    join(loaded.paths.artifactDirectory, "sqlite"),
+    ownerPath,
     loaded.config,
   );
   let generation: ReturnType<typeof sqliteOwnedDirectory> | undefined;
@@ -411,6 +594,39 @@ export const readSqliteBaseline = (
   } finally {
     generation?.close();
     owner.close();
+  }
+};
+
+/** Project-relative folders of failed attempts: generations without a manifest that no baseline uses. */
+export const unfinishedSqliteAttempts = (loaded: Loaded): string[] => {
+  try {
+    const owner = join(loaded.paths.artifactDirectory, "sqlite");
+    const generations = join(owner, "generations");
+    if (!fs.lstatSync(generations).isDirectory()) return [];
+    let active: unknown;
+    try {
+      active = readSqliteJson<{ generationId?: unknown }>(
+        join(owner, "active.json"),
+      )?.generationId;
+    } catch {
+      active = undefined;
+    }
+    const root = fs.realpathSync(loaded.projectRoot);
+    const canonical = fs.realpathSync(generations);
+    return fs
+      .readdirSync(generations)
+      .filter(
+        (name) =>
+          generationPattern.test(name) &&
+          name !== active &&
+          fs.lstatSync(join(generations, name)).isDirectory() &&
+          !sqlitePathExists(join(generations, name, "baseline-manifest.json")),
+      )
+      .sort()
+      .slice(0, 1000)
+      .map((name) => relative(root, join(canonical, name)));
+  } catch {
+    return [];
   }
 };
 

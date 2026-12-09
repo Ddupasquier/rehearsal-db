@@ -16,6 +16,7 @@ import {
   parseDockerCapacity,
 } from "../../../../dist/src/cli/runtime/runtime_commands.mjs";
 import rehearsalFixture from "../../../fixtures/rehearsal-project/rehearsal.config.mjs";
+import { renderCliFailureOutput } from "../../../../dist/src/cli/presentation/failure_output.mjs";
 import {
   applicationArgumentCases,
   invalidApplicationCommandCases,
@@ -381,7 +382,7 @@ Swap: 0 0 0
 });
 
 describe("failed application proof output", () => {
-  const failingProof = async (topologyFor, check, proofCommand) => {
+  const failingProof = async (topologyFor, check, proofCommand, extra = {}) => {
     const directory = await mkdtemp(join(tmpdir(), "rehearsal-proof-failure-"));
     try {
       await writeFile(
@@ -399,6 +400,7 @@ describe("failed application proof output", () => {
           application: {
             ...rehearsalFixture.application,
             proofCommand: proofCommand ?? `"${process.execPath}" fail.mjs`,
+            ...extra,
           },
         })};\n`,
       );
@@ -455,6 +457,7 @@ describe("failed application proof output", () => {
       );
       expect(error.suggestions).toEqual([
         `Read the application proof's output in ${location}; connection strings, tokens and keys are masked.`,
+        'If this proof\'s output is safe to show, set `application.proofOutput` to `"print-tail"` to print its last lines here.',
         "Inspect the migrated sandbox with `npx @rehearsal-db/core open`; it keeps the applied migrations and starts your application.",
         "Fix the failure, then rehearse again with `npx @rehearsal-db/core run`.",
       ]);
@@ -469,9 +472,35 @@ describe("failed application proof output", () => {
 
   it("does not suggest open after the run discarded the sandbox", async () => {
     await failingProof(topology("discard-after-run"), async (error) => {
-      expect(error.suggestions).toHaveLength(2);
+      expect(error.suggestions).toHaveLength(3);
       expect(error.suggestions.join("\n")).not.toContain("core open");
     });
+  });
+
+  it("prints the masked tail when the project opts in", async () => {
+    await failingProof(
+      topology(),
+      async (error) => {
+        expect(error.suggestions.join("\n")).not.toContain("proofOutput");
+        expect(error.context.proof.outputFile).toMatch(/-proof-/u);
+        const { text } = renderCliFailureOutput(error, ["run"]);
+        expect(text).toContain(
+          [
+            "Proof output (connection strings, tokens and keys masked):",
+            "  stderr (44 bytes):",
+            "    AssertionError: expected paid to equal open",
+            "  stdout (58 bytes):",
+            "    connecting to [REDACTED_CONNECTION_STRING]",
+          ].join("\n"),
+        );
+        expect(text).not.toContain("s3cret");
+        expect(
+          renderCliFailureOutput(error, ["run", "--json"]).text,
+        ).not.toContain("Proof output");
+      },
+      undefined,
+      { proofOutput: "print-tail" },
+    );
   });
 
   it("withholds output it cannot save and says why", async () => {

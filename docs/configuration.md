@@ -1097,6 +1097,12 @@ Supabase targets write validated loopback-only `DATABASE_URL`, `PGHOST`, `PGPORT
 Package-owned identity commands use that same local connection; an adapter is not
 required to provide it.
 
+`proofOutput` controls what a failed proof shows. The default, `"private"`, saves the
+masked end of its output in `.rehearsal/results/` and names the file. `"print-tail"`
+also prints the last lines of stderr and stdout in the terminal. Set it only when the
+proof prints nothing sensitive; masking covers connection strings, JWTs, bearer tokens
+and Supabase keys, not other values. See [Run results](commands.md#run-results).
+
 `proofCommand` remains an ordinary project test command. Optional `httpProofs` add
 package-owned checks and must include real positive and negative expectations. A 200,
 404, 401, empty result, or non-5xx response is not a positive unless it matches the
