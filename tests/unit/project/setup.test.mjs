@@ -375,11 +375,6 @@ describe("guided Rehearsal setup", () => {
       join(root, "rehearsal.config.mjs"),
       `export default {schemaVersion:1,project:{name:'pg-setup'},postgresql:{migrationDirectory:'database/migrations',runtimeWorkdir:'.rehearsal/runtime',image:'postgres:17-alpine',database:'postgres',user:'postgres'},baseline:{artifactDirectory:'.rehearsal',sanitizationPolicy:'rehearsal/sanitization-policy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs'},runtime:{target:'postgresql',applicationUrl:'http://127.0.0.1:5275',projectId:'pg-setup-rehearsal',databasePort:59422},safety:{hostedAccess:'disabled',outboundNetwork:'deny'}};\n`,
     );
-    for (const [file, sql] of [
-      ["20260101000000_create_widgets.sql", "create table widgets(id int);"],
-      ["20260102000000_add_notes.sql", "alter table widgets add notes text;"],
-    ])
-      await writeFile(join(root, "database/migrations", file), `${sql}\n`);
     await mkdir(join(root, "node_modules/@rehearsal-db"), {
       recursive: true,
     });
@@ -388,12 +383,23 @@ describe("guided Rehearsal setup", () => {
       join(root, "node_modules/@rehearsal-db/core"),
       "dir",
     );
+    const setup = async () =>
+      (
+        await execute(
+          process.execPath,
+          [cliPath, "setup", "--write", "--plain"],
+          { cwd: root },
+        )
+      ).stdout;
 
-    const { stdout } = await execute(
-      process.execPath,
-      [cliPath, "setup", "--write", "--plain"],
-      { cwd: root },
-    );
+    // A draft needs a migration to stop at, so an empty folder gets no draft command.
+    expect(await setup()).not.toContain("baseline draft");
+    for (const [file, sql] of [
+      ["20260101000000_create_widgets.sql", "create table widgets(id int);"],
+      ["20260102000000_add_notes.sql", "alter table widgets add notes text;"],
+    ])
+      await writeFile(join(root, "database/migrations", file), `${sql}\n`);
+    const stdout = await setup();
 
     expect(stdout.replace(/\s+/g, " ")).toContain(
       "Next: run rehearsal baseline draft --through=20260102000000_add_notes.sql to preview a ledger, synthetic records and a privacy policy",

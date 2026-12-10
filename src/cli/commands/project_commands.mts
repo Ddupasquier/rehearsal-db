@@ -121,7 +121,9 @@ export const createProjectCommands = ({
         ? await loadRehearsalConfig(planOptions).then(
             async (loaded) =>
               isDraftable(loaded)
-                ? await draftableMigrations(loaded)
+                ? await draftableMigrations(loaded).then((migrations) =>
+                    migrations.length ? migrations : undefined,
+                  )
                 : undefined,
             () => undefined,
           )
