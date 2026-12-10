@@ -10,7 +10,7 @@ import { formatCount } from "../../shared/human_output.mjs";
 import { runRehearsalInit } from "./init_command.mjs";
 import { loadPreparationContext } from "./source_commands.mjs";
 import { renderCleanup } from "../presentation/cleanup_rendering.mjs";
-import { renderSqliteDraft } from "../presentation/sqlite_draft_rendering.mjs";
+import { renderBaselineDraft } from "../presentation/baseline_draft_rendering.mjs";
 import { sqliteMigrationError } from "../runtime/sqlite_failure.mjs";
 import { SqliteWorkerFailure } from "../../targets/sqlite/sqlite_worker_process.mjs";
 import {
@@ -83,6 +83,18 @@ export const createProjectCommandHandlers = ({
           ],
         });
       const loaded = await loadRehearsalConfig(planOptions);
+      if (loaded.config.runtime.target === "postgresql") {
+        const { draftPostgresqlBaseline } =
+          await import("../../baseline/producers/postgresql_draft.mjs");
+        const data = await draftPostgresqlBaseline(loaded, {
+          through: flags.throughMigration,
+          write: flags.write,
+        });
+        return renderedCommand({
+          data,
+          render: () => renderBaselineDraft(data),
+        });
+      }
       const { draftSqliteBaseline } =
         await import("../../baseline/producers/sqlite_draft.mjs");
       const data = await draftSqliteBaseline(loaded, {
@@ -104,7 +116,7 @@ export const createProjectCommandHandlers = ({
       });
       return renderedCommand({
         data,
-        render: () => renderSqliteDraft(data),
+        render: () => renderBaselineDraft(data),
       });
     },
   ),

@@ -3,6 +3,10 @@
  * column names and a row number; nothing is read from an existing database.
  */
 import type { SqliteDraftTable } from "./sqlite_worker_contract.mjs";
+import {
+  namedSyntheticText,
+  syntheticDay,
+} from "../../baseline/synthetic_text.mjs";
 
 type Value = null | string | number | bigint | Uint8Array;
 type Row = Record<string, Value>;
@@ -170,23 +174,19 @@ const kindOf = (table: Table, column: Column): Kind => {
   return "numeric";
 };
 
-const day = (row: number) => String(((row - 1) % 28) + 1).padStart(2, "0");
 const textValue = (table: Table, column: Column, row: number) => {
+  const named = namedSyntheticText(table.name, column.name, row);
+  if (named !== undefined) return named;
   const name = column.name.toLowerCase();
-  if (name.includes("email")) return `user${row}@example.test`;
-  if (/(?:^|_)(?:url|website|link|href)(?:$|_)/u.test(name))
-    return `https://example.test/${encodeURIComponent(table.name)}/${row}`;
-  if (name.includes("phone"))
-    return `+1-555-0100-${String(row).padStart(3, "0")}`;
   if (/(?:^|_)(?:uuid|guid)$/u.test(name) || name === "id")
     return `00000000-0000-4000-8000-${String(row).padStart(12, "0")}`;
   if (/(?:^|_)(?:date|day)$/u.test(name) || column.type === "DATE")
-    return `2026-01-${day(row)}`;
+    return `2026-01-${syntheticDay(row)}`;
   if (
     /(?:_at|_on|time|timestamp)$/u.test(name) ||
     /DATE|TIME/u.test(column.type)
   )
-    return `2026-01-${day(row)}T00:00:00.000Z`;
+    return `2026-01-${syntheticDay(row)}T00:00:00.000Z`;
   if (name.includes("json") || column.type.includes("JSON")) return "{}";
   return `${column.name} ${row}`;
 };

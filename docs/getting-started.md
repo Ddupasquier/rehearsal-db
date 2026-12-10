@@ -124,6 +124,10 @@ For example:
 { "table": "widgets", "row": { "id": 1, "name": "Synthetic Widget" } }
 ```
 
+For a SQLite project, or a PostgreSQL project with plain SQL migrations,
+`npx @rehearsal-db/core baseline draft --through=<migration>` drafts the records, the
+ledger and the policy from your migrations; see [Commands](commands.md#setup-and-baseline).
+
 The guide discovers conventional project-local files such as
 `rehearsal/sanitized-data.ndjson` and `rehearsal/migration-ledger.json` without printing
 row values. Then:

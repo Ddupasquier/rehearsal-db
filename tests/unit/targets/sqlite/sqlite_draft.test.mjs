@@ -11,7 +11,7 @@ import {
   sqliteCandidatePlan,
 } from "../../../../dist/src/baseline/producers/sqlite_baseline.mjs";
 import { draftSqliteBaseline } from "../../../../dist/src/baseline/producers/sqlite_draft.mjs";
-import { renderSqliteDraft } from "../../../../dist/src/cli/presentation/sqlite_draft_rendering.mjs";
+import { renderBaselineDraft } from "../../../../dist/src/cli/presentation/baseline_draft_rendering.mjs";
 import { qualifiedSqlite as qualified } from "../../../helpers/qualified_sqlite_runtime.mjs";
 
 const cli = join(process.cwd(), "dist/src/cli/rehearsal.mjs");
@@ -132,7 +132,7 @@ describe.skipIf(!qualified)("SQLite baseline draft", () => {
     expect(existsSync(join(root, "data/development.sqlite"))).toBe(false);
     // A preview leaves the project exactly as it was.
     expect(existsSync(join(root, ".rehearsal"))).toBe(false);
-    const text = renderSqliteDraft(draft);
+    const text = renderBaselineDraft(draft);
     expect(text).toContain("(preview)");
     expect(text).toContain("roles (2 rows from your migrations)");
     expect(text).toContain("every column KEEP");
@@ -230,7 +230,7 @@ describe.skipIf(!qualified)("SQLite baseline draft", () => {
     expect(
       await readFile(join(root, "rehearsal/sqlite-policy.json"), "utf8"),
     ).toBe(before);
-    expect(renderSqliteDraft(draft)).toContain(
+    expect(renderBaselineDraft(draft)).toContain(
       "Missing columns, which baseline create refuses: accounts.email",
     );
   });

@@ -21,6 +21,12 @@ a Changelog, and published versions follow Semantic Versioning.
   exists, a privacy policy with every column `KEEP`. It never overwrites a file.
 - `baseline create` accepts the drafted `rehearsal/synthetic.sqlite` as well as
   `sqlite.sourceDatabase` for SQLite projects.
+- `baseline draft` also drafts PostgreSQL projects with plain SQL migrations. It builds
+  the database in a throwaway container from `postgresql.image`, with no published
+  port, removes it afterwards and never connects to your database. `--write` creates
+  `rehearsal/migration-ledger.json`, `rehearsal/synthetic-data.ndjson` and, only when
+  none exists, a privacy policy with every column `KEEP`, so `baseline create` works
+  straight away. Tables whose names are not lowercase are left out and listed.
 
 ### Changed
 

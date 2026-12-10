@@ -72,6 +72,31 @@ Supabase projects may include a bounded set of approved local Storage files. Pla
 PostgreSQL projects do not support Supabase Storage. Every file is checksum-verified and
 must remain inside the project.
 
+## Draft the first baseline
+
+For a PostgreSQL project with plain SQL migrations, `baseline draft` writes all three
+inputs from your migrations, so a first baseline needs no hand-written files:
+
+```bash
+npx @rehearsal-db/core baseline draft --through=20260101000000
+npx @rehearsal-db/core baseline draft --through=20260101000000 --write
+```
+
+`--through` names the last migration the baseline already includes; later migrations
+become rehearsal candidates. The draft starts a throwaway container from
+`postgresql.image` with no published port, applies those migrations, adds three
+synthetic rows per table and removes the container. It never connects to your
+database. Tables your migrations already fill keep their rows and get no synthetic
+ones. Tables or columns whose names are not lowercase are left out, because a policy
+cannot name them.
+
+`--write` creates `rehearsal/migration-ledger.json` (each migration's SQL, exactly as
+applied), `rehearsal/synthetic-data.ndjson` and, only when none exists, the configured
+policy with every column `KEEP`. That policy covers the synthetic records only; review
+it before you use real data. An existing policy is never changed: the preview lists
+the columns it is missing. Then run the printed `baseline create` command. Prisma,
+Drizzle and Supabase projects still prepare their inputs as described below.
+
 ## Create a baseline
 
 The guided action is recommended:
