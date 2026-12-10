@@ -9,7 +9,7 @@ on:
       published_core:
         description: Published Core version the action installs when the project has none
         type: string
-        default: 2.8.1
+        default: 2.9.0
 
 permissions:
   contents: read
