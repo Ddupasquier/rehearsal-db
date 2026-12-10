@@ -97,6 +97,39 @@ const REASONS: Readonly<
 const rerun =
   "Then rehearse again with `npx @rehearsal-db/core run`; it restores the baseline first.";
 
+/** A failed migration statement, named by file, position, SQLite code and fixed reason. */
+export const sqliteMigrationError = (
+  failure: {
+    readonly filename: string;
+    readonly sha256: string;
+    readonly statement: number;
+    readonly line: number;
+    readonly errorCode: number;
+    readonly reason: SqliteMigrationFailureReason;
+  },
+  {
+    expected = "every statement in the candidate migrations runs",
+    refused = "The run's migrations were rolled back together, so none of them was recorded. SQL text and values are not shown.",
+    next = rerun,
+  }: { expected?: string; refused?: string; next?: string } = {},
+): RehearsalError => {
+  const { filename, sha256, statement, line, reason } = failure;
+  const resultCode = sqliteResultCodeName(failure.errorCode);
+  const [summary, advice] = REASONS[reason];
+  return new RehearsalError({
+    category: "migration_candidate_failure",
+    code: "SQLITE_MIGRATION_FAILED",
+    message: `Migration ${filename} failed at statement ${statement} (line ${line}): ${summary}.`,
+    expected,
+    actual: `statement ${statement} on line ${line} of ${filename}: ${resultCode}`,
+    context: {
+      migration: { filename, sha256, statement, line, resultCode, reason },
+    },
+    refused,
+    suggestions: [advice, `Fix ${filename}. ${next}`],
+  });
+};
+
 const migrationFailure = (output: string): RehearsalError | undefined => {
   const match = MIGRATION.exec(output);
   const reason = match?.[6] as SqliteMigrationFailureReason | undefined;
@@ -107,27 +140,13 @@ const migrationFailure = (output: string): RehearsalError | undefined => {
   )
     return undefined;
   const [, filename, sha256, statement, line, code] = match;
-  const resultCode = sqliteResultCodeName(Number(code));
-  const [summary, advice] = REASONS[reason];
-  return new RehearsalError({
-    category: "migration_candidate_failure",
-    code: "SQLITE_MIGRATION_FAILED",
-    message: `Migration ${filename} failed at statement ${statement} (line ${line}): ${summary}.`,
-    expected: "every statement in the candidate migrations runs",
-    actual: `statement ${statement} on line ${line} of ${filename}: ${resultCode}`,
-    context: {
-      migration: {
-        filename,
-        sha256,
-        statement: Number(statement),
-        line: Number(line),
-        resultCode,
-        reason,
-      },
-    },
-    refused:
-      "The run's migrations were rolled back together, so none of them was recorded. SQL text and values are not shown.",
-    suggestions: [advice, `Fix ${filename}. ${rerun}`],
+  return sqliteMigrationError({
+    filename: filename!,
+    sha256: sha256!,
+    statement: Number(statement),
+    line: Number(line),
+    errorCode: Number(code),
+    reason,
   });
 };
 

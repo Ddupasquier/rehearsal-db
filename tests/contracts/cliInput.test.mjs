@@ -20,7 +20,7 @@ describe("CLI input contract", () => {
     {
       args: ["baseline"],
       unknownCommand: true,
-      hint: "rehearsal baseline needs one of: create, prepare, refresh.",
+      hint: "rehearsal baseline needs one of: create, draft, prepare, refresh.",
     },
     { args: ["doctor", "--checksum"], unknownCommand: false, hint: null },
     { args: ["doctor", "--candidate"], unknownCommand: false, hint: null },

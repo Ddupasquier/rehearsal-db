@@ -56,21 +56,31 @@ without decorative terminal styling. When input or output is not an interactive 
 
 ## Setup and baseline
 
-| Command                                                                    | What it does                                           |
-| -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `npx @rehearsal-db/core setup`                                             | Detect the database and preview its setup files.       |
-| `npx @rehearsal-db/core setup --target=supabase`                           | Preview Supabase setup files.                          |
-| `npx @rehearsal-db/core setup --target=postgresql`                         | Preview PostgreSQL setup files.                        |
-| `npx @rehearsal-db/core setup --target=sqlite`                             | Preview SQLite setup files.                            |
-| Add `--write` to any setup command                                         | Create the previewed files without overwriting.        |
-| `npx @rehearsal-db/core init`                                              | Preview the current config template without writing.   |
-| `npx @rehearsal-db/core init --write`                                      | Create only `rehearsal.config.mjs`.                    |
-| `npx @rehearsal-db/core baseline prepare --records=<path> --ledger=<path>` | Preview a sanitization-policy draft.                   |
-| Add `--write` to `baseline prepare`                                        | Write the draft for human review.                      |
-| `npx @rehearsal-db/core baseline create --records=<path> --ledger=<path>`  | Create and activate a baseline from safe local inputs. |
+| Command                                                                    | What it does                                                                                 |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `npx @rehearsal-db/core setup`                                             | Detect the database and preview its setup files.                                             |
+| `npx @rehearsal-db/core setup --target=supabase`                           | Preview Supabase setup files.                                                                |
+| `npx @rehearsal-db/core setup --target=postgresql`                         | Preview PostgreSQL setup files.                                                              |
+| `npx @rehearsal-db/core setup --target=sqlite`                             | Preview SQLite setup files.                                                                  |
+| Add `--write` to any setup command                                         | Create the previewed files without overwriting.                                              |
+| `npx @rehearsal-db/core init`                                              | Preview the current config template without writing.                                         |
+| `npx @rehearsal-db/core init --write`                                      | Create only `rehearsal.config.mjs`.                                                          |
+| `npx @rehearsal-db/core baseline draft --through=<migration>`              | SQLite: preview a ledger, synthetic records and a privacy policy built from your migrations. |
+| Add `--write` to `baseline draft`                                          | Create those files without overwriting.                                                      |
+| `npx @rehearsal-db/core baseline prepare --records=<path> --ledger=<path>` | Preview a sanitization-policy draft.                                                         |
+| Add `--write` to `baseline prepare`                                        | Write the draft for human review.                                                            |
+| `npx @rehearsal-db/core baseline create --records=<path> --ledger=<path>`  | Create and activate a baseline from safe local inputs.                                       |
 
 Add `--assets=<manifest.json>` to `baseline create` only for approved local Supabase
 Storage files. `baseline create` and `baseline prepare` are local-only.
+
+`baseline draft` supports SQLite projects so far. It never opens your database: it
+builds a new one from your migrations through `--through` (a file name or its 14-digit
+version) and adds three synthetic rows per table. Tables your migrations already fill
+are left as they are. `--write` creates `rehearsal/sqlite-ledger.json`,
+`rehearsal/synthetic.sqlite` and, only when none exists, the configured privacy policy
+with every column `KEEP`. Then run the `baseline create` command it prints; see
+[SQLite rehearsals](sqlite.md#draft-the-first-baseline).
 
 `setup --write` is idempotent: supported existing config files and completed runtime
 files remain unchanged, while missing safe ignore entries may be appended. On upgrades,

@@ -44,6 +44,17 @@ export type SqliteWorkerJob =
       readonly maximumBytes: number;
     }
   | {
+      /** Build a new database from migrations and fill it with synthetic rows. */
+      readonly operation: "draft";
+      readonly destinationDatabase: string;
+      readonly migrations: readonly {
+        readonly filename: string;
+        readonly sql: string;
+        readonly sha256: string;
+      }[];
+      readonly maximumBytes: number;
+    }
+  | {
       readonly operation: "verify";
       readonly exclusive?: boolean;
       readonly expectedHistory: readonly SqliteHistoryEntry[];
@@ -56,6 +67,17 @@ export interface SqliteWorkerResult {
   readonly rowCount: number;
   readonly schemaSha256: string;
   readonly history: readonly SqliteHistoryEntry[];
+  /** Only for `draft`: each table's columns, row count and up to three preview rows. */
+  readonly draft?: { readonly tables: readonly SqliteDraftTable[] };
+}
+/** Values are synthetic or seeded by the project's own migrations; cells are shortened. */
+export interface SqliteDraftTable {
+  readonly name: string;
+  readonly columns: readonly string[];
+  readonly rowCount: number;
+  /** The project's migrations already filled this table, so the draft added no rows. */
+  readonly seeded: boolean;
+  readonly rows: readonly (readonly (string | number | null)[])[];
 }
 /** Fixed words for why a migration statement failed; never SQL text or values. */
 export const SQLITE_MIGRATION_FAILURE_REASONS = Object.freeze([

@@ -20,6 +20,8 @@ export interface RehearsalCliFlags {
   confirmation: string | undefined;
   recordsPath: string | undefined;
   ledgerPath: string | undefined;
+  /** `baseline draft`: the last migration the drafted baseline includes. */
+  throughMigration: string | undefined;
   assetsPath: string | undefined;
   target: string | undefined;
   nativeIdentity: string | undefined;
@@ -97,6 +99,7 @@ export const parseArguments = (
     confirmation: undefined,
     recordsPath: undefined,
     ledgerPath: undefined,
+    throughMigration: undefined,
     assetsPath: undefined,
     target: undefined,
     nativeIdentity: undefined,
@@ -176,6 +179,8 @@ export const parseArguments = (
       flags.recordsPath = argument.slice("--records=".length);
     else if (argument.startsWith("--ledger="))
       flags.ledgerPath = argument.slice("--ledger=".length);
+    else if (argument.startsWith("--through="))
+      flags.throughMigration = argument.slice("--through=".length);
     else if (argument.startsWith("--assets="))
       flags.assetsPath = argument.slice("--assets=".length);
     else if (argument.startsWith("--native-identity="))
@@ -215,6 +220,7 @@ export const resetGuidedFlags = (flags: RehearsalCliFlags): void => {
     confirmation: undefined,
     recordsPath: undefined,
     ledgerPath: undefined,
+    throughMigration: undefined,
     assetsPath: undefined,
     target: undefined,
     nativeIdentity: undefined,
@@ -244,6 +250,7 @@ const PROJECT_CHANGING_COMMANDS = new Set([
   "setup",
   "init",
   "baseline prepare",
+  "baseline draft",
   "privacy key",
   "cleanup",
   "cleanup containers",
@@ -280,7 +287,15 @@ export const commandMutatesProject = ({
   flags: RehearsalCliFlags;
 }): boolean => {
   if (!PROJECT_CHANGING_COMMANDS.has(command)) return false;
-  if (["setup", "init", "baseline prepare", "privacy key"].includes(command))
+  if (
+    [
+      "setup",
+      "init",
+      "baseline prepare",
+      "baseline draft",
+      "privacy key",
+    ].includes(command)
+  )
     return flags.write;
   if (["cleanup", "cleanup containers"].includes(command)) return flags.write;
   if (command === "stop-stale") return Boolean(flags.stopConfirmation);

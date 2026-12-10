@@ -35,6 +35,7 @@ const lockRoot = () =>
 const OPERATION_KINDS = new Set([
   "stop-stale",
   "baseline create",
+  "baseline draft",
   "baseline prepare",
   "baseline refresh",
   "cleanup",

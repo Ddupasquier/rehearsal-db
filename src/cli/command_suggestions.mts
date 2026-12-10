@@ -37,6 +37,7 @@ export const VALUE_OPTIONS = Object.freeze([
   "--identity",
   "--records",
   "--ledger",
+  "--through",
   "--assets",
   "--native-identity",
   "--source-sha256",

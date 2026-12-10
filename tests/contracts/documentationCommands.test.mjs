@@ -16,6 +16,7 @@ const documentedCommands = [
   "try [--keep]",
   "setup",
   "init",
+  "baseline draft --through=",
   "baseline prepare",
   "baseline create",
   "privacy key",

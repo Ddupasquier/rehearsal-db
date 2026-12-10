@@ -66,8 +66,8 @@ when Prisma or Drizzle is configured for SQLite, and no Supabase or PostgreSQL
 configuration is present. The draft has CHECK comments for the source file, the SQL
 migration folder and the variable your application reads for its database path.
 Prisma and Drizzle migration folders are named but not used, because SQLite
-rehearsals read only plain SQL files. Privacy decisions and the migration ledger are
-not generated.
+rehearsals read only plain SQL files. `setup` does not write privacy decisions or the
+migration ledger; [`baseline draft`](#draft-the-first-baseline) drafts both.
 
 ```js
 export default {
@@ -106,12 +106,48 @@ version and budget fields require manual configuration review in the editor.
 releases also accept `"3.54.1"`, and the value does not restrict which qualified
 SQLite runs.
 
+## Draft the first baseline
+
+`baseline draft` gets a new project to its first baseline without hand-written files.
+Name the last migration the baseline should already include, as its file name or its
+14-digit version:
+
+```sh
+npx @rehearsal-db/core baseline draft --through=20260102000000
+```
+
+It never opens your database. It builds a new one from your migrations through that
+migration, under the same rules as a rehearsal, then adds three synthetic rows per
+table: values come from the column names and types, `CHECK (column IN (...))` lists
+and defaults, and references point at rows that exist. Tables your migrations already
+fill, such as reference data, are left as they are. A table whose constraints no
+generated value satisfies stays empty, and the preview says so.
+
+The preview shows the ledger, the rows and the privacy policy, and writes nothing. Add
+`--write` to create:
+
+- `rehearsal/sqlite-ledger.json`: each migration through `--through` and its SHA-256.
+  Later migrations become rehearsal candidates.
+- `rehearsal/synthetic.sqlite`: the synthetic records.
+- The configured privacy policy, only when none exists, with every column `KEEP`,
+  because every drafted value is synthetic. Review it before you use real data, and
+  change sensitive columns to `REPLACE`. An existing policy is never changed; the
+  draft lists the columns it is missing.
+
+`--write` never overwrites a file. Then create the baseline from the drafted files;
+`baseline create` accepts `rehearsal/synthetic.sqlite` as well as `sqlite.sourceDatabase`:
+
+```sh
+npx @rehearsal-db/core baseline create --records=rehearsal/synthetic.sqlite --ledger=rehearsal/sqlite-ledger.json
+```
+
 ## Privacy decisions
 
 The SQLite policy is engine-specific. It must list every ordinary table and column
 in the snapshot exactly once. A missing decision refuses baseline creation.
-`baseline prepare` does not draft SQLite policies yet and refuses SQLite projects
-with `BASELINE_PREPARE_TARGET_UNSUPPORTED` (exit 2); write this file by hand.
+`baseline prepare` does not draft SQLite policies and refuses SQLite projects with
+`BASELINE_PREPARE_TARGET_UNSUPPORTED` (exit 2). Write this file by hand, or let
+[`baseline draft`](#draft-the-first-baseline) draft it for synthetic records.
 
 ```json
 {
@@ -172,7 +208,9 @@ exact filename and SHA-256 of each current file represented by the source, in or
 This is **owner-declared history with current-input checksums**. It does not recover
 the historical bytes originally applied by another tool. Do not guess a represented
 prefix. An empty array declares that no current migration file is represented.
-ORM history import and automatic source-ledger discovery are not included.
+ORM history import and automatic source-ledger discovery are not included;
+[`baseline draft`](#draft-the-first-baseline) writes this ledger for the migrations
+through the one you name.
 
 Rehearsal records its own subsequent migration history transactionally in the
 reserved `_rehearsal_sqlite_history` table. Source databases containing that reserved

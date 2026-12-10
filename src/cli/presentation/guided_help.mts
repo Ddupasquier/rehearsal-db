@@ -24,9 +24,9 @@ export const renderSqliteBaselineHelp = (): string =>
   [
     "",
     "SQLITE BASELINE",
-    "Review the configured source file and exhaustive KEEP/REPLACE column policy.",
-    "Create a JSON ledger of the exact current SQL files already represented by that source.",
-    "Then run: rehearsal baseline create --records=<configured-source.sqlite> --ledger=<ledger.json>",
+    "Draft the first baseline from your migrations: rehearsal baseline draft --through=<migration>",
+    "It previews the ledger, a few synthetic rows per table and, if you have none, a KEEP privacy policy.",
+    "Add --write, review the files, then run: rehearsal baseline create --records=rehearsal/synthetic.sqlite --ledger=rehearsal/sqlite-ledger.json",
     "See the package's docs/sqlite.md for the file format, bounds and recovery instructions.",
     "",
   ].join("\n");

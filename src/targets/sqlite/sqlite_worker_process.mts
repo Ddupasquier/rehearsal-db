@@ -105,7 +105,7 @@ export const readSqliteWorkerRefusal = (
   const report = value as Record<string, unknown>;
   const keys = Object.keys(report).sort().join(",");
   if (
-    job.operation === "migrate" &&
+    (job.operation === "migrate" || job.operation === "draft") &&
     report.sqliteWorkerFailure === "migration" &&
     keys === MIGRATION_REFUSAL_KEYS &&
     job.migrations.some(
@@ -141,6 +141,55 @@ export const readSqliteWorkerRefusal = (
   )
     return report as SqliteWorkerRefusal;
   return undefined;
+};
+
+const validCell = (cell: unknown) =>
+  cell === null ||
+  (typeof cell === "number" && Number.isFinite(cell)) ||
+  (typeof cell === "string" && cell.length <= 128);
+/** A draft preview: at most 256 tables, their column names and up to three short rows. */
+const validDraftPreview = (value: object) => {
+  const draft = "draft" in value ? value.draft : undefined;
+  if (
+    typeof draft !== "object" ||
+    draft === null ||
+    Object.keys(draft).join(",") !== "tables" ||
+    !("tables" in draft) ||
+    !Array.isArray(draft.tables) ||
+    draft.tables.length > 256
+  )
+    return false;
+  return draft.tables.every(
+    (table: unknown) =>
+      typeof table === "object" &&
+      table !== null &&
+      Object.keys(table).sort().join(",") ===
+        "columns,name,rowCount,rows,seeded" &&
+      "seeded" in table &&
+      typeof table.seeded === "boolean" &&
+      "name" in table &&
+      typeof table.name === "string" &&
+      table.name.length > 0 &&
+      table.name.length <= 512 &&
+      "columns" in table &&
+      Array.isArray(table.columns) &&
+      table.columns.length <= 1024 &&
+      table.columns.every(
+        (column: unknown) => typeof column === "string" && column.length <= 512,
+      ) &&
+      "rowCount" in table &&
+      Number.isSafeInteger(table.rowCount) &&
+      Number(table.rowCount) >= 0 &&
+      "rows" in table &&
+      Array.isArray(table.rows) &&
+      table.rows.length <= 3 &&
+      table.rows.every(
+        (row: unknown) =>
+          Array.isArray(row) &&
+          row.length === (table.columns as unknown[]).length &&
+          row.every(validCell),
+      ),
+  );
 };
 
 export const runSqliteWorkerJob = async (
@@ -275,7 +324,7 @@ export const runSqliteWorkerJob = async (
       typeof value !== "object" ||
       value === null ||
       Object.keys(value).sort().join(",") !==
-        "history,rowCount,schemaSha256,sqliteVersion,tableCount" ||
+        `${job.operation === "draft" ? "draft," : ""}history,rowCount,schemaSha256,sqliteVersion,tableCount` ||
       !("sqliteVersion" in value) ||
       !isQualifiedSqliteVersion(value.sqliteVersion) ||
       !("tableCount" in value) ||
@@ -313,6 +362,8 @@ export const runSqliteWorkerJob = async (
       new Set(value.history.map((entry: SqliteHistoryEntry) => entry.filename))
         .size !== value.history.length
     )
+      throw failure("result");
+    if (job.operation === "draft" && !validDraftPreview(value))
       throw failure("result");
     return value as SqliteWorkerResult;
   } finally {

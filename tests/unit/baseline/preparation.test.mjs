@@ -341,8 +341,9 @@ describe("baseline preparation", () => {
       code: "BASELINE_PREPARE_TARGET_UNSUPPORTED",
       exitCode: 2,
       suggestions: [
+        expect.stringContaining("rehearsal baseline draft --through="),
         expect.stringContaining(
-          "Write the SQLite privacy policy at rehearsal/sqlite-policy.json",
+          "write the SQLite privacy policy at rehearsal/sqlite-policy.json",
         ),
       ],
     });
