@@ -5,6 +5,7 @@ import {
   SQLITE_MIGRATION_FAILURE_REASONS,
   type SqliteMigrationFailureReason,
 } from "../../targets/sqlite/sqlite_worker_contract.mjs";
+import { SqliteWorkerFailure } from "../../targets/sqlite/sqlite_worker_process.mjs";
 
 const CODE =
   /^(SQLITE_(?:BASELINE_MISSING|SANDBOX_MISSING|SANDBOX_STALE|OWNERSHIP_UNPROVEN|RUNTIME_DIRTY|OPERATION_FAILED|MIGRATION_FAILED|BACKEND_UNAVAILABLE|WORKER_(?:MEMORY_LIMIT|MEMORY_OBSERVATION_FAILED|CLEANUP_UNCONFIRMED|CANCELLED|DEADLINE|TRANSPORT_FAILED|OUTPUT_LIMIT|RESULT_INVALID|INPUT_INVALID))):/mu;
@@ -219,3 +220,15 @@ export const sqliteManagerFailure = (
     ],
   });
 };
+
+/** A `baseline draft` migration failure, explained like a rehearsal migration failure. */
+export const explainSqliteDraftFailure = (error: unknown): unknown =>
+  error instanceof SqliteWorkerFailure &&
+  error.refusal?.sqliteWorkerFailure === "migration"
+    ? sqliteMigrationError(error.refusal, {
+        expected:
+          "every migration through --through runs on a new, empty database",
+        refused: "Rehearsal wrote no file. SQL text and values are not shown.",
+        next: "Then run baseline draft again.",
+      })
+    : error;

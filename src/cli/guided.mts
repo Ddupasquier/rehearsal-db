@@ -15,7 +15,11 @@ import {
   detectedMigrationHistory,
   detectedRuntimeTarget,
 } from "../project/configuration.mjs";
-import type { RehearsalConfigPathOptions } from "../project/configuration.mjs";
+import {
+  loadRehearsalConfig,
+  type RehearsalConfigPathOptions,
+} from "../project/configuration.mjs";
+import { guideBaselineDraft, guideSqliteDraftCreate } from "./guided_draft.mjs";
 import type { RehearsalCliFlags } from "./arguments.mjs";
 import type { CliSessionState } from "./command_contract.mjs";
 import type { RehearsalCleanupPlan } from "../runtime/resources/cleanup.mjs";
@@ -337,7 +341,19 @@ const guidedOptions = (
       { label: "Check readiness", command: "doctor" },
     );
   } else if (state.node.supported && state.config === "valid") {
+    if (state.draftable && !state.drafted)
+      options.push({
+        label: "Draft a first baseline",
+        hint: "Build synthetic inputs from your migrations; nothing is written until you approve",
+        command: "baseline-draft-guide",
+      });
     if (state.target === "sqlite") {
+      if (state.drafted)
+        options.push({
+          label: "Create the baseline",
+          hint: "Activate the drafted SQLite inputs",
+          command: "sqlite-draft-create",
+        });
       options.push({
         label: "SQLite baseline instructions",
         hint: "Review the file, column policy and current SQL ledger",
@@ -819,6 +835,13 @@ export const createGuidedHome = ({
         session,
       });
     }
+    if (selected.command === "baseline-draft-guide")
+      return guideBaselineDraft({
+        loaded: await loadRehearsalConfig(planOptions),
+        flags,
+      });
+    if (selected.command === "sqlite-draft-create")
+      return guideSqliteDraftCreate(flags);
     if (["baseline-guide", "baseline-prepare"].includes(selected.command)) {
       return guideBaseline({
         state,

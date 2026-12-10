@@ -33,6 +33,11 @@ import {
 } from "../../runtime/lifecycle/topology.mjs";
 import type { RehearsalCliFlags } from "../arguments.mjs";
 import type { CliSessionState } from "../command_contract.mjs";
+import {
+  draftCommand,
+  draftableMigrations,
+  isDraftable,
+} from "../guided_draft.mjs";
 
 type CleanupStackPlan = Readonly<{
   digest: string;
@@ -109,6 +114,20 @@ export const createProjectCommands = ({
     const needsBaselinePolicy = readiness.checks.some(
       (check) => check.id === "sanitization-policy" && check.status === "fail",
     );
+    // A project baseline draft supports gets its exact command, newest migration included.
+    const draftMigrations =
+      readiness.state !== "READY" &&
+      (result.target === "sqlite" || needsBaselinePolicy)
+        ? await loadRehearsalConfig(planOptions).then(
+            async (loaded) =>
+              isDraftable(loaded)
+                ? await draftableMigrations(loaded).then((migrations) =>
+                    migrations.length ? migrations : undefined,
+                  )
+                : undefined,
+            () => undefined,
+          )
+        : undefined;
     return {
       ...result,
       containerEngines:
@@ -120,8 +139,10 @@ export const createProjectCommands = ({
         `Review ${result.configurationPath}.`,
         readiness.state === "READY"
           ? "Next: run rehearsal explain to review the migration plan."
-          : result.target === "sqlite"
-            ? "Next: run rehearsal baseline draft --through=<migration> to preview a ledger, synthetic records and a privacy policy, then add --write and run the baseline create command it prints."
+          : draftMigrations
+            ? flags.guided
+              ? "Next: choose Draft a first baseline to preview a ledger, synthetic records and a privacy policy built from your migrations."
+              : `Next: run ${draftCommand(draftMigrations)} to preview a ledger, synthetic records and a privacy policy, then add --write and run the baseline create command it prints.`
             : needsBaselinePolicy
               ? flags.guided
                 ? "Next: choose Prepare the script to create a reviewable policy draft."

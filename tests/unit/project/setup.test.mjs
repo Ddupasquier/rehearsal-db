@@ -362,6 +362,53 @@ describe("guided Rehearsal setup", () => {
     expect(stdout).not.toContain("ENOENT");
   }, 15_000);
 
+  it("prints the exact draft command for a plain PostgreSQL project without a baseline", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rehearsal-setup-test-"));
+    roots.push(root);
+    await mkdir(join(root, "database/migrations"), { recursive: true });
+    await writeFile(
+      join(root, "package.json"),
+      `${JSON.stringify({ name: "pg-setup", scripts: { test: "node --test" } })}\n`,
+    );
+    await writeFile(join(root, ".gitignore"), "node_modules/\n");
+    await writeFile(
+      join(root, "rehearsal.config.mjs"),
+      `export default {schemaVersion:1,project:{name:'pg-setup'},postgresql:{migrationDirectory:'database/migrations',runtimeWorkdir:'.rehearsal/runtime',image:'postgres:17-alpine',database:'postgres',user:'postgres'},baseline:{artifactDirectory:'.rehearsal',sanitizationPolicy:'rehearsal/sanitization-policy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs'},runtime:{target:'postgresql',applicationUrl:'http://127.0.0.1:5275',projectId:'pg-setup-rehearsal',databasePort:59422},safety:{hostedAccess:'disabled',outboundNetwork:'deny'}};\n`,
+    );
+    await mkdir(join(root, "node_modules/@rehearsal-db"), {
+      recursive: true,
+    });
+    await symlink(
+      process.cwd(),
+      join(root, "node_modules/@rehearsal-db/core"),
+      "dir",
+    );
+    const setup = async () =>
+      (
+        await execute(
+          process.execPath,
+          [cliPath, "setup", "--write", "--plain"],
+          { cwd: root },
+        )
+      ).stdout;
+
+    // A draft needs a migration to stop at, so an empty folder gets no draft command.
+    expect(await setup()).not.toContain("baseline draft");
+    for (const [file, sql] of [
+      ["20260101000000_create_widgets.sql", "create table widgets(id int);"],
+      ["20260102000000_add_notes.sql", "alter table widgets add notes text;"],
+    ])
+      await writeFile(join(root, "database/migrations", file), `${sql}\n`);
+    const stdout = await setup();
+
+    expect(stdout.replace(/\s+/g, " ")).toContain(
+      "Next: run rehearsal baseline draft --through=20260102000000_add_notes.sql to preview a ledger, synthetic records and a privacy policy",
+    );
+    await expect(stat(join(root, "rehearsal"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  }, 15_000);
+
   it("refuses a stale preview when .gitignore changes", async () => {
     const root = await makeProject();
     const plan = await planRehearsalSetup({
