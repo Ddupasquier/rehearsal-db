@@ -135,9 +135,9 @@ export const draftSqliteBaseline = async (
   if (!loaded.config.sqlite || loaded.config.runtime.target !== "sqlite")
     throw draftError(
       "BASELINE_DRAFT_TARGET_UNSUPPORTED",
-      "baseline draft supports SQLite and PostgreSQL projects so far.",
+      "The SQLite draft needs a SQLite project.",
       [
-        "For Supabase, prepare NDJSON records and a migration ledger as described in https://ddupasquier.github.io/rehearsal-db/getting-started/, then run rehearsal baseline prepare.",
+        "Run rehearsal baseline draft; it picks the draft for your project's target.",
       ],
       "Rehearsal did not run a migration or write a file.",
     );

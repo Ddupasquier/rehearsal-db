@@ -82,7 +82,7 @@ export const createProjectCommandHandlers = ({
           ],
         });
       const loaded = await loadRehearsalConfig(planOptions);
-      if (loaded.config.runtime.target === "postgresql") {
+      if (loaded.config.runtime.target !== "sqlite") {
         const { draftPostgresqlBaseline } =
           await import("../../baseline/producers/postgresql_draft.mjs");
         const data = await draftPostgresqlBaseline(loaded, {

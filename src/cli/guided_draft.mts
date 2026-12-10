@@ -31,9 +31,11 @@ type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
 const MIGRATION_CHOICES = 30;
 
-/** `baseline draft` supports SQLite and PostgreSQL with plain SQL migrations. */
+/** `baseline draft` supports SQLite, Supabase and PostgreSQL with plain SQL migrations. */
 export const isDraftable = (loaded: Loaded) =>
   loaded.config.runtime.target === "sqlite" ||
+  (loaded.config.runtime.target === "supabase" &&
+    Boolean(loaded.paths.rehearsalConfig)) ||
   (loaded.config.runtime.target === "postgresql" &&
     Boolean(loaded.config.postgresql) &&
     !loaded.config.postgresql?.migrationTool);

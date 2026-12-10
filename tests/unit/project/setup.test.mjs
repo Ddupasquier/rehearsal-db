@@ -409,6 +409,30 @@ describe("guided Rehearsal setup", () => {
     });
   }, 15_000);
 
+  it("prints the exact draft command for a Supabase project with migrations", async () => {
+    const root = await makeProject();
+    await writeFile(
+      join(root, "supabase/migrations/20260101000000_create_widgets.sql"),
+      "create table public.widgets (id bigint primary key);\n",
+    );
+    await mkdir(join(root, "node_modules/@rehearsal-db"), {
+      recursive: true,
+    });
+    await symlink(
+      process.cwd(),
+      join(root, "node_modules/@rehearsal-db/core"),
+      "dir",
+    );
+    const { stdout } = await execute(
+      process.execPath,
+      [cliPath, "setup", "--write", "--plain"],
+      { cwd: root },
+    );
+    expect(stdout.replace(/\s+/g, " ")).toContain(
+      "Next: run rehearsal baseline draft --through=20260101000000_create_widgets.sql to preview",
+    );
+  }, 15_000);
+
   it("refuses a stale preview when .gitignore changes", async () => {
     const root = await makeProject();
     const plan = await planRehearsalSetup({

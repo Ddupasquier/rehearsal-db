@@ -74,8 +74,9 @@ must remain inside the project.
 
 ## Draft the first baseline
 
-For a PostgreSQL project with plain SQL migrations, `baseline draft` writes all three
-inputs from your migrations, so a first baseline needs no hand-written files:
+For a Supabase project, or a PostgreSQL project with plain SQL migrations,
+`baseline draft` writes all three inputs from your migrations, so a first baseline
+needs no hand-written files:
 
 ```bash
 npx @rehearsal-db/core baseline draft --through=20260101000000
@@ -83,19 +84,25 @@ npx @rehearsal-db/core baseline draft --through=20260101000000 --write
 ```
 
 `--through` names the last migration the baseline already includes; later migrations
-become rehearsal candidates. The draft starts a throwaway container from
-`postgresql.image` with no published port, applies those migrations, adds three
-synthetic rows per table and removes the container. It never connects to your
-database. Tables your migrations already fill keep their rows and get no synthetic
-ones. Tables or columns whose names are not lowercase are left out, because a policy
-cannot name them.
+become rehearsal candidates. For PostgreSQL, the draft starts a throwaway container from
+`postgresql.image` with no published port. For Supabase, it starts a throwaway local
+stack under its own project ID on your configured ports, and the Supabase CLI applies
+the migrations, so stop the project's Rehearsal runtime first if it runs. Either way the
+draft applies those migrations, adds three synthetic rows per table and then removes
+everything it started. It never connects to your database or a hosted project. Tables
+your migrations already fill keep their rows and get no synthetic ones. Tables or
+columns whose names are not lowercase are left out, because a policy cannot name them.
+Supabase drafts add rows only to your own schemas, not to `auth`, `storage` or other
+Supabase-managed schemas. Columns that reference `auth.users(id)` point at synthetic
+Auth users, and the restore creates those users.
 
-`--write` creates `rehearsal/migration-ledger.json` (each migration's SQL, exactly as
-applied), `rehearsal/synthetic-data.ndjson` and, only when none exists, the configured
+`--write` creates `rehearsal/migration-ledger.json` (for PostgreSQL, each migration's
+SQL exactly as applied; for Supabase, the statements the Supabase CLI recorded),
+`rehearsal/synthetic-data.ndjson` and, only when none exists, the configured
 policy with every column `KEEP`. That policy covers the synthetic records only; review
 it before you use real data. An existing policy is never changed: the preview lists
-the columns it is missing. Then run the printed `baseline create` command. Prisma,
-Drizzle and Supabase projects still prepare their inputs as described below.
+the columns it is missing. Then run the printed `baseline create` command. Prisma
+and Drizzle projects still prepare their inputs as described below.
 
 ## Create a baseline
 

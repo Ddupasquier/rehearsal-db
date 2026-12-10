@@ -38,6 +38,7 @@ import {
 } from "../scenarios/artifact.mjs";
 import { executeInstalledCli } from "../scenarios/process.mjs";
 import { proveSupabaseMigrationImpact } from "./supabase_impact.mjs";
+import { proveSupabaseBaselineDraft } from "./supabase_draft.mjs";
 import {
   cancelIdentityTerminalSession,
   connectIdentityTerminalSession,
@@ -1565,6 +1566,22 @@ where bucket_id = 'fixture-assets'
       performance.now() - startedAt,
     );
 
+    // One local stack at a time: stop the fixture's runtime before the draft starts its own.
+    executeCliOrThrow({
+      cwd,
+      args: ["discard", "--json"],
+      label: "discard before the baseline draft",
+    });
+    startedAt = performance.now();
+    const baselineDraft = await proveSupabaseBaselineDraft({
+      artifact,
+      fixtureSource,
+      temporaryRoot,
+      projectId,
+    });
+    commandsProven.push("baseline draft from a throwaway local stack");
+    timings.baselineDraftMs = Math.round(performance.now() - startedAt);
+
     console.log(
       JSON.stringify(
         {
@@ -1576,6 +1593,7 @@ where bucket_id = 'fixture-assets'
           validCandidate: validFilename,
           invalidCandidate: invalidFilename,
           migrationFailureRecovery,
+          baselineDraft,
           migrationImpact,
           commandsProven,
           timings,

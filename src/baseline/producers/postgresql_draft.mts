@@ -1,8 +1,9 @@
 /**
- * `baseline draft` for plain PostgreSQL: the migration ledger through a named
- * migration, synthetic NDJSON records from a throwaway database built from those
+ * `baseline draft` for plain PostgreSQL and Supabase: the migration ledger through a
+ * named migration, synthetic NDJSON records from a throwaway database built from those
  * migrations, and, when the project has none, a privacy policy for those records.
- * It never connects to an existing database.
+ * Plain PostgreSQL uses one container; Supabase uses a throwaway local stack whose CLI
+ * records the ledger's statements. It never connects to an existing database.
  */
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -16,9 +17,11 @@ import {
 } from "../../runtime/migrations/migration_history.mjs";
 import {
   draftPostgresqlDatabase,
+  type PostgresqlDraftDatabase,
   type PostgresqlDraftTable,
 } from "../../targets/postgresql/postgresql_draft_database.mjs";
 import type { PostgresqlDraftSchemaTable } from "../../targets/postgresql/postgresql_draft_rows.mjs";
+import { draftSupabaseDatabase } from "../../targets/supabase/supabase_draft_database.mjs";
 import {
   DRAFT_LIST_LIMIT,
   draftError,
@@ -36,12 +39,15 @@ export const POSTGRESQL_DRAFT_LEDGER = "rehearsal/migration-ledger.json";
 export interface PostgresqlDraftLedgerEntry {
   readonly version: string;
   readonly name: string;
-  /** The migration file's SQL, exactly as the draft database applied it. */
-  readonly statements: readonly [string];
+  /**
+   * Plain PostgreSQL: the migration file's SQL, exactly as the draft database applied
+   * it. Supabase: the statements the Supabase CLI recorded for it.
+   */
+  readonly statements: readonly string[];
 }
 export interface PostgresqlDraftResult {
   readonly mode: "preview" | "written";
-  readonly target: "postgresql";
+  readonly target: "postgresql" | "supabase";
   readonly through: string;
   /** The ledger's migrations; the file itself also holds their SQL. */
   readonly ledger: readonly { readonly filename: string }[];
@@ -142,18 +148,45 @@ const createFile = async (projectRoot: string, path: string, text: string) => {
   }
 };
 
+/** The CLI's ledger, which must name exactly the migrations the draft applied. */
+const supabaseLedger = (
+  ledger: readonly PostgresqlDraftLedgerEntry[],
+  included: readonly MigrationFileEntry[],
+) => {
+  if (
+    ledger.length !== included.length ||
+    ledger.some(
+      (entry, index) =>
+        entry.version !== included[index]!.version ||
+        entry.name !== included[index]!.name,
+    )
+  )
+    throw draftError(
+      "BASELINE_DRAFT_LEDGER_MISMATCH",
+      "The Supabase CLI recorded a different migration history than the migrations the draft applied.",
+      [
+        "Check that every migration file is named <timestamp>_<name>.sql, then run baseline draft again.",
+      ],
+    );
+  return ledger;
+};
+
 export const draftPostgresqlBaseline = async (
   loaded: Loaded,
   { through, write }: { through: string; write: boolean },
 ): Promise<PostgresqlDraftResult> => {
-  if (
-    loaded.config.runtime.target !== "postgresql" ||
-    !loaded.config.postgresql ||
-    loaded.config.postgresql.migrationTool
-  )
+  const target = loaded.config.runtime.target;
+  if (!(
+    (target === "postgresql" &&
+      loaded.config.postgresql &&
+      !loaded.config.postgresql.migrationTool) ||
+    (target === "supabase" &&
+      loaded.config.supabase &&
+      loaded.paths.rehearsalConfig)
+  ))
     throw draftError(
       "BASELINE_DRAFT_TARGET_UNSUPPORTED",
-      "baseline draft supports SQLite projects and PostgreSQL projects with plain SQL migrations so far.",
+      "baseline draft supports SQLite, Supabase and PostgreSQL projects with plain SQL migrations.",
       [
         "Prisma and Drizzle keep their own migration history; prepare their records and ledger as described in https://ddupasquier.github.io/rehearsal-db/baselines/, then run rehearsal baseline prepare.",
       ],
@@ -174,7 +207,7 @@ export const draftPostgresqlBaseline = async (
   }
   const index = resolveDraftThrough(files, through, migrationDirectory);
   const included = files.slice(0, index + 1);
-  const ledger: PostgresqlDraftLedgerEntry[] = await Promise.all(
+  const fileLedger: PostgresqlDraftLedgerEntry[] = await Promise.all(
     included.map(async (file) => {
       const bytes = await readFile(
         join(loaded.paths.migrationDirectory, file.filename),
@@ -207,29 +240,46 @@ export const draftPostgresqlBaseline = async (
   const recordsAction: DraftFileAction = exists(recordsPath)
     ? "exists"
     : "create";
-  const ledgerAction: DraftFileAction = !exists(ledgerPath)
-    ? "create"
-    : (await readFile(ledgerPath, "utf8")) === ledgerJson(ledger)
-      ? "unchanged"
-      : "exists";
-  if (write)
-    for (const [action, path] of [
-      [recordsAction, POSTGRESQL_DRAFT_RECORDS],
-      [ledgerAction, POSTGRESQL_DRAFT_LEDGER],
-    ] as const)
-      if (action === "exists")
-        throw draftError(
-          "BASELINE_DRAFT_FILE_EXISTS",
-          `${path} already exists, and Rehearsal never overwrites it.`,
-          [
-            `Review ${path}; delete or rename it if you want a new draft, then rerun with --write.`,
-          ],
-        );
+  const ledgerActionFor = async (
+    ledger: readonly PostgresqlDraftLedgerEntry[],
+  ): Promise<DraftFileAction> =>
+    !exists(ledgerPath)
+      ? "create"
+      : (await readFile(ledgerPath, "utf8")) === ledgerJson(ledger)
+        ? "unchanged"
+        : "exists";
+  const refuseExisting = (
+    entries: readonly (readonly [DraftFileAction, string])[],
+  ) => {
+    if (write)
+      for (const [action, path] of entries)
+        if (action === "exists")
+          throw draftError(
+            "BASELINE_DRAFT_FILE_EXISTS",
+            `${path} already exists, and Rehearsal never overwrites it.`,
+            [
+              `Review ${path}; delete or rename it if you want a new draft, then rerun with --write.`,
+            ],
+          );
+  };
+  // A Supabase ledger is known only after the CLI applies the migrations.
+  refuseExisting([
+    [recordsAction, POSTGRESQL_DRAFT_RECORDS],
+    ...(target === "postgresql"
+      ? [[await ledgerActionFor(fileLedger), POSTGRESQL_DRAFT_LEDGER] as const]
+      : []),
+  ]);
 
-  const database = await draftPostgresqlDatabase({
-    loaded,
-    migrations: included,
-  });
+  let database: PostgresqlDraftDatabase;
+  let ledger: readonly PostgresqlDraftLedgerEntry[] = fileLedger;
+  if (target === "supabase") {
+    const stack = await draftSupabaseDatabase({ loaded, migrations: included });
+    ledger = supabaseLedger(stack.ledger, included);
+    database = stack;
+  } else
+    database = await draftPostgresqlDatabase({ loaded, migrations: included });
+  const ledgerAction = await ledgerActionFor(ledger);
+  refuseExisting([[ledgerAction, POSTGRESQL_DRAFT_LEDGER]]);
   const policyRelative = relative(loaded.projectRoot, policyPath);
   const policyTables = database.schema.map((table) => ({
     name:
@@ -283,7 +333,7 @@ export const draftPostgresqlBaseline = async (
   }
   return {
     mode: write ? "written" : "preview",
-    target: "postgresql",
+    target,
     through: included.at(-1)!.filename,
     ledger: included.map(({ filename }) => ({ filename })),
     laterMigrations: files

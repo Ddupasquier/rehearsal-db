@@ -74,8 +74,8 @@ without decorative terminal styling. When input or output is not an interactive 
 Add `--assets=<manifest.json>` to `baseline create` only for approved local Supabase
 Storage files. `baseline create` and `baseline prepare` are local-only.
 
-`baseline draft` supports SQLite projects and PostgreSQL projects with plain SQL
-migrations so far. It never opens your database: it builds a new one from your
+`baseline draft` supports SQLite, Supabase and PostgreSQL projects with plain SQL
+migrations. It never opens your database: it builds a new one from your
 migrations through `--through` (a file name or its 14-digit version) and adds three
 synthetic rows per table. Tables your migrations already fill keep their rows. With
 `--write` it creates the ledger, the records and, only when none exists, the configured
@@ -88,6 +88,9 @@ privacy policy with every column `KEEP`; it never overwrites a file. Then run th
   `rehearsal/synthetic-data.ndjson`. It builds the database in a throwaway container
   from the configured image, with no published port, and removes it afterwards; see
   [Baselines](baselines.md#draft-the-first-baseline).
+- Supabase writes the same two files. It builds the database in a throwaway local stack
+  under its own project ID, records the statements the Supabase CLI applied as the
+  ledger, and stops and removes the stack afterwards.
 
 `setup --write` is idempotent: supported existing config files and completed runtime
 files remain unchanged, while missing safe ignore entries may be appended. On upgrades,
