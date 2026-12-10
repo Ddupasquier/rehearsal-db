@@ -44,13 +44,54 @@ export interface PostgresqlDraftSchemaTable {
   readonly checks: readonly string[];
 }
 
-/** One JSON document describing every user table the migrations created. */
-export const POSTGRESQL_DRAFT_SCHEMA_SQL = `with rels as (
+/** Schemas the Supabase platform owns; a draft adds rows only to the project's own. */
+export const SUPABASE_MANAGED_SCHEMAS = Object.freeze([
+  "_analytics",
+  "_realtime",
+  "_supavisor",
+  "auth",
+  "cron",
+  "extensions",
+  "graphql",
+  "graphql_public",
+  "net",
+  "pgbouncer",
+  "pgmq",
+  "pgsodium",
+  "pgsodium_masks",
+  "pgtle",
+  "realtime",
+  "storage",
+  "supabase_functions",
+  "supabase_migrations",
+  "vault",
+]);
+
+/**
+ * One JSON document describing every user table the migrations created, outside
+ * `excludedSchemas` (plain lowercase names).
+ */
+export const postgresqlDraftSchemaSql = (
+  excludedSchemas: readonly string[] = [],
+) => {
+  if (
+    !excludedSchemas.every((schema) => /^[a-z_][a-z0-9_]{0,62}$/u.test(schema))
+  )
+    throw new Error("A draft schema exclusion is not a plain schema name.");
+  const excluded = [
+    "pg_catalog",
+    "information_schema",
+    "rehearsal_internal",
+    ...excludedSchemas,
+  ]
+    .map((schema) => `'${schema}'`)
+    .join(", ");
+  return `with rels as (
   select c.oid, n.nspname as schema_name, c.relname as table_name
   from pg_catalog.pg_class c
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r', 'p') and not c.relispartition
-    and n.nspname not in ('pg_catalog', 'information_schema', 'rehearsal_internal')
+    and n.nspname not in (${excluded})
     and n.nspname not like 'pg\\_toast%' and n.nspname not like 'pg\\_temp%'
     and not exists (
       select 1 from pg_catalog.pg_depend d
@@ -101,6 +142,9 @@ select coalesce(json_agg(json_build_object(
     from pg_catalog.pg_constraint co where co.conrelid = r.oid and co.contype = 'c')
 ) order by r.schema_name, r.table_name), '[]')::text
 from rels r;`;
+};
+/** The plain PostgreSQL draft's schema query. */
+export const POSTGRESQL_DRAFT_SCHEMA_SQL = postgresqlDraftSchemaSql();
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

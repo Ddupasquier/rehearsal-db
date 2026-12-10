@@ -14,13 +14,27 @@ import {
   withSeededRows,
 } from "../../../../dist/src/targets/postgresql/postgresql_draft_rows.mjs";
 
-const database = vi.hoisted(() => ({ calls: 0, result: null }));
+const database = vi.hoisted(() => ({
+  calls: 0,
+  supabaseCalls: 0,
+  result: null,
+  ledger: null,
+}));
 vi.mock(
   "../../../../dist/src/targets/postgresql/postgresql_draft_database.mjs",
   () => ({
     draftPostgresqlDatabase: async () => {
       database.calls += 1;
       return database.result;
+    },
+  }),
+);
+vi.mock(
+  "../../../../dist/src/targets/supabase/supabase_draft_database.mjs",
+  () => ({
+    draftSupabaseDatabase: async () => {
+      database.supabaseCalls += 1;
+      return { ...database.result, ledger: database.ledger };
     },
   }),
 );
@@ -277,7 +291,9 @@ describe("PostgreSQL draft rows", () => {
 const roots = [];
 afterEach(async () => {
   database.calls = 0;
+  database.supabaseCalls = 0;
   database.result = null;
+  database.ledger = null;
   for (const root of roots.splice(0))
     await rm(root, { recursive: true, force: true });
 });
@@ -539,5 +555,114 @@ describe("PostgreSQL baseline draft", () => {
     );
     expect(native.code).toBe("BASELINE_DRAFT_TARGET_UNSUPPORTED");
     expect(database.calls).toBe(0);
+  });
+});
+
+/** The same migrations in a Supabase project; the CLI splits each file into statements. */
+const SUPABASE_LEDGER = [
+  {
+    version: "20260101000000",
+    name: "create_customers",
+    statements: [
+      "create table public.customers (id bigint generated always as identity primary key)",
+    ],
+  },
+  {
+    version: "20260102000000",
+    name: "create_invoices",
+    statements: [
+      "create schema billing",
+      "create table billing.invoices (id serial primary key)",
+    ],
+  },
+];
+const supabaseProject = async () => {
+  const { root } = await project();
+  await rm(join(root, "database"), { recursive: true });
+  await mkdir(join(root, "supabase/migrations"), { recursive: true });
+  for (const [name, sql] of Object.entries(MIGRATIONS))
+    await writeFile(join(root, "supabase/migrations", name), sql);
+  await writeFile(
+    join(root, "supabase/config.toml"),
+    'project_id = "sb-draft-rehearsal"\n',
+  );
+  await writeFile(
+    join(root, "rehearsal.config.mjs"),
+    `export default {schemaVersion:1,project:{name:'sb-draft'},supabase:{workdir:'.',migrationDirectory:'supabase/migrations',rehearsalConfig:'supabase/config.toml',runtimeWorkdir:'.rehearsal/runtime'},baseline:{artifactDirectory:'.rehearsal',sanitizationPolicy:'rehearsal/sanitization-policy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs'},runtime:{target:'supabase',applicationUrl:'http://localhost:5275',projectId:'sb-draft-rehearsal',apiPort:59321,databasePort:59322,studioPort:59323},safety:{hostedAccess:'disabled',outboundNetwork:'deny'}};`,
+  );
+  database.ledger = SUPABASE_LEDGER;
+  return { root, loaded: await loadRehearsalConfig({ projectRoot: root }) };
+};
+
+describe("Supabase baseline draft", () => {
+  it("writes the statements the Supabase CLI recorded as the ledger", async () => {
+    const { root, loaded } = await supabaseProject();
+    const preview = await draftPostgresqlBaseline(loaded, {
+      through: "20260102000000",
+      write: false,
+    });
+    expect(preview).toMatchObject({
+      target: "supabase",
+      through: "20260102000000_create_invoices.sql",
+      laterMigrations: ["20260103000000_add_notes.sql"],
+      ledgerFile: { action: "create" },
+      records: { action: "create" },
+    });
+    expect(database).toMatchObject({ calls: 0, supabaseCalls: 1 });
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
+    expect(renderBaselineDraft(preview)).toContain(
+      "Supabase baseline draft through 20260102000000_create_invoices.sql (preview)",
+    );
+
+    await draftPostgresqlBaseline(loaded, {
+      through: "20260102000000",
+      write: true,
+    });
+    expect(
+      JSON.parse(
+        await readFile(join(root, "rehearsal/migration-ledger.json"), "utf8"),
+      ),
+    ).toEqual(SUPABASE_LEDGER);
+    // The same draft again finds the ledger unchanged but refuses the records.
+    const again = await refusal(
+      draftPostgresqlBaseline(loaded, {
+        through: "20260102000000",
+        write: true,
+      }),
+    );
+    expect(again.code).toBe("BASELINE_DRAFT_FILE_EXISTS");
+    expect(again.message).toContain("rehearsal/synthetic-data.ndjson");
+    expect(database.supabaseCalls).toBe(2);
+  });
+
+  it("refuses a CLI history that differs from the applied migrations or an existing ledger", async () => {
+    const { root, loaded } = await supabaseProject();
+    database.ledger = SUPABASE_LEDGER.slice(0, 1);
+    const mismatch = await refusal(
+      draftPostgresqlBaseline(loaded, {
+        through: "20260102000000",
+        write: true,
+      }),
+    );
+    expect(mismatch.code).toBe("BASELINE_DRAFT_LEDGER_MISMATCH");
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
+
+    database.ledger = SUPABASE_LEDGER;
+    await mkdir(join(root, "rehearsal"));
+    await writeFile(join(root, "rehearsal/migration-ledger.json"), "[]\n");
+    const existing = await refusal(
+      draftPostgresqlBaseline(loaded, {
+        through: "20260102000000",
+        write: true,
+      }),
+    );
+    expect(existing.code).toBe("BASELINE_DRAFT_FILE_EXISTS");
+    expect(existing.message).toContain("rehearsal/migration-ledger.json");
+    expect(existsSync(join(root, "rehearsal/synthetic-data.ndjson"))).toBe(
+      false,
+    );
+    expect(existsSync(join(root, "rehearsal/sanitization-policy.json"))).toBe(
+      false,
+    );
   });
 });

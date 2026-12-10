@@ -66,7 +66,7 @@ const previewCell = (value: unknown): string | number | null => {
     : text;
 };
 
-const draftFailure = (
+export const draftFailure = (
   code: string,
   message: string,
   suggestions: readonly string[],
@@ -198,75 +198,10 @@ export const draftPostgresqlDatabase = async ({
       }
     }
 
-    const described = parsePostgresqlDraftSchema(
-      (await psql(POSTGRESQL_DRAFT_SCHEMA_SQL)).trim(),
-    );
-    const all = described.length
-      ? withSeededRows(
-          described,
-          (await psql(buildPostgresqlDraftCountSql(described))).trim(),
-        )
-      : described;
-    const overfull = all.find(
-      (table) => table.seededRows > POSTGRESQL_DRAFT_SEEDED_ROW_LIMIT,
-    );
-    if (overfull)
-      throw draftFailure(
-        "BASELINE_DRAFT_SEEDED_ROWS_LIMIT",
-        `Your migrations insert more than ${POSTGRESQL_DRAFT_SEEDED_ROW_LIMIT.toLocaleString("en-US")} rows into ${tableKey(overfull)}, and the draft keeps every seeded row.`,
-        [
-          "Choose an earlier --through, or write the records for this baseline yourself.",
-        ],
-      );
-    const named = (table: PostgresqlDraftSchemaTable) =>
-      identifier.test(table.schema) &&
-      identifier.test(table.name) &&
-      table.columns.every((column) => identifier.test(column.name));
-    const schema = all.filter(named);
-    const skipped = all.filter((table) => !named(table)).map(tableKey);
-
-    await psql(
-      buildPostgresqlDraftInsertSql(schema, POSTGRESQL_DRAFT_ROWS_PER_TABLE),
-    );
-    const records = schema.length
-      ? (await psql(buildPostgresqlDraftRecordsSql(schema)))
-          .split("\n")
-          .filter((line) => line.trim() !== "")
-      : [];
-
-    const byTable = new Map<string, Record<string, unknown>[]>();
-    for (const line of records) {
-      const record = JSON.parse(line) as {
-        schema?: string;
-        table: string;
-        row: Record<string, unknown>;
-      };
-      const key = tableKey({
-        schema: record.schema ?? "public",
-        name: record.table,
-      });
-      byTable.set(key, [...(byTable.get(key) ?? []), record.row]);
-    }
-    return {
-      schema,
-      skipped,
-      records,
-      tables: schema.map((table) => {
-        const rows = byTable.get(tableKey(table)) ?? [];
-        const columns = table.columns
-          .filter((column) => !column.generated)
-          .map((column) => column.name);
-        return {
-          name: tableKey(table),
-          columns,
-          rowCount: rows.length,
-          seeded: table.seededRows > 0,
-          rows: rows
-            .slice(0, POSTGRESQL_DRAFT_ROWS_PER_TABLE)
-            .map((row) => columns.map((column) => previewCell(row[column]))),
-        };
-      }),
-    };
+    return await draftTables({
+      psql,
+      schemaSql: POSTGRESQL_DRAFT_SCHEMA_SQL,
+    });
   } finally {
     const removed = await docker(
       ["container", "rm", "--force", "--volumes", containerName],
@@ -277,6 +212,86 @@ export const draftPostgresqlDatabase = async ({
         `Rehearsal could not confirm it removed the draft container ${containerName}. Check with docker ps --all --filter label=com.rehearsal-db.purpose=baseline-draft and remove it with docker rm --force --volumes ${containerName}.`,
       );
   }
+};
+
+/**
+ * Describe the migrated tables, add synthetic rows and read every row back as an
+ * NDJSON record. `psql` runs SQL on the draft database and returns its text output.
+ */
+export const draftTables = async ({
+  psql,
+  schemaSql,
+}: {
+  psql: (sql: string) => Promise<string>;
+  schemaSql: string;
+}): Promise<PostgresqlDraftDatabase> => {
+  const described = parsePostgresqlDraftSchema((await psql(schemaSql)).trim());
+  const all = described.length
+    ? withSeededRows(
+        described,
+        (await psql(buildPostgresqlDraftCountSql(described))).trim(),
+      )
+    : described;
+  const overfull = all.find(
+    (table) => table.seededRows > POSTGRESQL_DRAFT_SEEDED_ROW_LIMIT,
+  );
+  if (overfull)
+    throw draftFailure(
+      "BASELINE_DRAFT_SEEDED_ROWS_LIMIT",
+      `Your migrations insert more than ${POSTGRESQL_DRAFT_SEEDED_ROW_LIMIT.toLocaleString("en-US")} rows into ${tableKey(overfull)}, and the draft keeps every seeded row.`,
+      [
+        "Choose an earlier --through, or write the records for this baseline yourself.",
+      ],
+    );
+  const named = (table: PostgresqlDraftSchemaTable) =>
+    identifier.test(table.schema) &&
+    identifier.test(table.name) &&
+    table.columns.every((column) => identifier.test(column.name));
+  const schema = all.filter(named);
+  const skipped = all.filter((table) => !named(table)).map(tableKey);
+
+  await psql(
+    buildPostgresqlDraftInsertSql(schema, POSTGRESQL_DRAFT_ROWS_PER_TABLE),
+  );
+  const records = schema.length
+    ? (await psql(buildPostgresqlDraftRecordsSql(schema)))
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+    : [];
+
+  const byTable = new Map<string, Record<string, unknown>[]>();
+  for (const line of records) {
+    const record = JSON.parse(line) as {
+      schema?: string;
+      table: string;
+      row: Record<string, unknown>;
+    };
+    const key = tableKey({
+      schema: record.schema ?? "public",
+      name: record.table,
+    });
+    byTable.set(key, [...(byTable.get(key) ?? []), record.row]);
+  }
+  return {
+    schema,
+    skipped,
+    records,
+    tables: schema.map((table) => {
+      const rows = byTable.get(tableKey(table)) ?? [];
+      const columns = table.columns
+        .filter((column) => !column.generated)
+        .map((column) => column.name);
+      return {
+        name: tableKey(table),
+        columns,
+        rowCount: rows.length,
+        seeded: table.seededRows > 0,
+        rows: rows
+          .slice(0, POSTGRESQL_DRAFT_ROWS_PER_TABLE)
+          .map((row) => columns.map((column) => previewCell(row[column]))),
+      };
+    }),
+  };
 };
 
 /** The image's init restarts PostgreSQL once, so readiness needs three checks in a row. */

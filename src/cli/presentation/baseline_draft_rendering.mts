@@ -23,7 +23,7 @@ export const renderBaselineDraft = (
   const ledger: readonly { filename: string; sha256?: string }[] =
     result.ledger;
   const lines = [
-    `${result.target === "sqlite" ? "SQLite" : "PostgreSQL"} baseline draft through ${result.through}${result.mode === "preview" ? " (preview)" : ""}`,
+    `${{ sqlite: "SQLite", postgresql: "PostgreSQL", supabase: "Supabase" }[result.target]} baseline draft through ${result.through}${result.mode === "preview" ? " (preview)" : ""}`,
     "",
     `Ledger: ${result.ledgerFile.path} (${result.ledgerFile.action}), ${formatCount(ledger.length, "migration")} the baseline already includes`,
     ...ends(ledger).map((entry) =>
@@ -54,7 +54,7 @@ export const renderBaselineDraft = (
     for (const row of table.rows)
       lines.push(shorten(`    ${row.map(cell).join(" | ")}`));
   }
-  if (result.target === "postgresql" && result.skipped.length)
+  if (result.target !== "sqlite" && result.skipped.length)
     lines.push(
       shorten(
         `  Not drafted, because a privacy policy names only lowercase tables and columns: ${result.skipped.join(", ")}`,

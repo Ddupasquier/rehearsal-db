@@ -27,6 +27,11 @@ a Changelog, and published versions follow Semantic Versioning.
   `rehearsal/migration-ledger.json`, `rehearsal/synthetic-data.ndjson` and, only when
   none exists, a privacy policy with every column `KEEP`, so `baseline create` works
   straight away. Tables whose names are not lowercase are left out and listed.
+- `baseline draft` also drafts Supabase projects. A throwaway local stack under its own
+  project ID applies the migrations through `--through` with the Supabase CLI, so the
+  drafted ledger holds exactly the statements the CLI recorded. Synthetic rows go only
+  into your own schemas; columns that reference `auth.users(id)` point at synthetic Auth
+  users that the restore creates. The stack is always stopped and removed.
 
 - The guide offers **Draft a first baseline** for SQLite projects and PostgreSQL
   projects with plain SQL migrations. It asks which migration the baseline already
