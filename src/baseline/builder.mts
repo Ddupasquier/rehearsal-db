@@ -1,5 +1,6 @@
 import { readPrisma8LedgerFile } from "./producers/prisma8_ledger.mjs";
 import { createPrisma8Baseline } from "./producers/prisma8_builder.mjs";
+import { createKnexBaseline } from "./producers/knex_builder.mjs";
 import { describeMigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
 import { createDrizzleBaseline } from "./producers/drizzle_builder.mjs";
 /**
@@ -185,9 +186,11 @@ export const createSyntheticBaselineFromFiles = async ({
     return (
       loaded.config.postgresql.migrationTool.kind === "prisma8"
         ? createPrisma8Baseline
-        : loaded.config.postgresql.migrationTool.kind === "drizzle"
-          ? createDrizzleBaseline
-          : createPrismaBaseline
+        : loaded.config.postgresql.migrationTool.kind === "knex"
+          ? createKnexBaseline
+          : loaded.config.postgresql.migrationTool.kind === "drizzle"
+            ? createDrizzleBaseline
+            : createPrismaBaseline
     )({
       loaded,
       records: readRecords(records),

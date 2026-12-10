@@ -1,3 +1,4 @@
+import { inspectKnexWorkerEngine } from "../../targets/native/knex/knex_worker_engine.mjs";
 import {
   isNativeMigrationFile,
   describeMigrationCutoff,
@@ -402,6 +403,9 @@ const buildPlanFromInputs = async (
     baseline: {
       rehearsalVersion: REHEARSAL_VERSION,
       formatVersion: baseline.formatVersion,
+      ...(baseline.nativeMigrations?.kind === "knex"
+        ? { historicalFileChecksums: "unavailable" as const }
+        : {}),
       ...(baseline.nativeMigrations
         ? { nativeMigrations: baseline.nativeMigrations }
         : {}),
@@ -570,10 +574,14 @@ export const inspectRehearsalMigrations = async (
     candidateSha256: inputs.candidateReceipt.candidateSha256,
     migrations: inputs.migrations,
     ...(inputs.migrationTool?.kind === "drizzle" ||
-    inputs.migrationTool?.kind === "prisma8"
+    inputs.migrationTool?.kind === "prisma8" ||
+    inputs.migrationTool?.kind === "knex"
       ? {
           baselineHistorySha256: inputs.baseline.migrationHistorySha256,
-          baselinePrefixVerification: "exact-native-semantic-prefix" as const,
+          baselinePrefixVerification:
+            inputs.migrationTool.kind === "knex"
+              ? ("exact-reviewed-code-prefix" as const)
+              : ("exact-native-semantic-prefix" as const),
         }
       : {}),
     ...(inputs.migrationTool ? { migrationTool: inputs.migrationTool } : {}),
@@ -777,6 +785,20 @@ export const runRehearsalDoctor = async (
         engineUnavailable?.remediation ??
         "Review the detected local engine options, select your intended Docker context, and start that engine explicitly. No automatic engine switch or data migration occurs.",
     },
+    ...(config.postgresql?.migrationTool?.kind === "knex"
+      ? [
+          {
+            id: "knex-worker-isolation",
+            label: "Isolated Knex worker image and local engine",
+            run: async () => {
+              inspectKnexWorkerEngine({ cwd: projectRoot });
+              return "Reviewed Node 24.21.0 Linux worker image is local and required isolation controls are available; no image was pulled.";
+            },
+            remediation:
+              "Review the pinned worker image and a local Linux Docker engine with enforced memory, PID, CPU and seccomp controls. There is no host execution fallback.",
+          },
+        ]
+      : []),
     {
       id: "paths",
       label: "Project-owned paths",

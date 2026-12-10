@@ -1,8 +1,28 @@
 import { createPrisma8PostgresqlMigrationRuntime } from "./postgresql_prisma8_migrations.mjs";
 import {
+  withKnexRestrictedRole,
+  currentKnexSqlCredentials,
+  currentKnexSqlSignal,
+} from "../native/knex/knex_restricted_role.mjs";
+import { runKnexRestrictedSql } from "../native/knex/knex_restricted_sql.mjs";
+import type { KnexSqlPhase } from "../native/knex/knex_role_receipt.mjs";
+import {
+  runKnexAdminSql,
+  confirmKnexContainer,
+} from "../native/knex/knex_admin_sql.mjs";
+import { inspectKnexWorkerEngine } from "../native/knex/knex_worker_engine.mjs";
+import {
+  readKnexMigrationInventory,
+  normalizeKnexMigrationLedger,
+  verifyKnexMigrationLedger,
+} from "../../runtime/migrations/native/knex/knex_history.mjs";
+import { inspectKnexToolchain } from "../../runtime/migrations/native/knex/knex_toolchain.mjs";
+import { deployKnexMigrations } from "../native/knex/knex_migration_process.mjs";
+import {
   drizzleMigrationFiles,
   drizzleNativeEntries,
   isDrizzleMigrationFile,
+  isKnexMigrationFile,
   isNativeMigrationFile,
   type AnyMigrationFileEntry,
 } from "../../runtime/migrations/migration_identity.mjs";
@@ -15,6 +35,8 @@ import { inspectDrizzleToolchain } from "../../runtime/migrations/native/drizzle
 import { deployDrizzleMigrations } from "../native/drizzle_migration_process.mjs";
 /** PostgreSQL migration ownership: existing SQL ledger or explicitly selected native producer. */
 import { pathToFileURL } from "node:url";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { BaselineManifest } from "../../baseline/artifact.mjs";
 import {
@@ -59,13 +81,121 @@ export const createPostgresqlMigrationRuntime = ({
   databaseUser: string;
 }) => {
   const tool = loaded.config.postgresql?.migrationTool;
+  const retainFailure = async (
+    baseline: BaselineManifest,
+    receipt: { candidateSha256: string; nativeMigrations?: unknown },
+  ): Promise<void> => {
+    await writeFile(
+      join(loaded.paths.runtimeWorkdir, "native-migration-failure.json"),
+      `${JSON.stringify({ schemaVersion: 1, state: "failed_or_interrupted", baselineGenerationId: baseline.generationId, candidateSha256: receipt.candidateSha256, migrationTool: receipt.nativeMigrations, recovery: "retained-volume-review-required" })}\n`,
+      { mode: 0o600, flag: "wx" },
+    );
+  };
   if (tool?.kind === "prisma8")
-    return createPrisma8PostgresqlMigrationRuntime({
-      loaded,
-      runSql,
-      assertOwnedTarget,
-      assertExpectedBaseline,
+    return {
+      ...createPrisma8PostgresqlMigrationRuntime({
+        loaded,
+        runSql,
+        assertOwnedTarget,
+        assertExpectedBaseline,
+      }),
+      // Restricted phases are Knex-only; other tools run the work directly.
+      withRestrictedPhase: async <T,>(
+        _phase: KnexSqlPhase,
+        work: () => Promise<T> | T,
+        _generationId?: string,
+      ): Promise<T> => work(),
+      knexOwnedTarget: (): string => {
+        throw new Error("Knex target ownership is unavailable for Prisma 8.");
+      },
+      retainFailure,
+    };
+  // Each Knex phase re-verifies the full owned binding asynchronously. Its
+  // synchronous SQL then checks that exact container id is still running; an
+  // id cannot be reused, and its image, mounts, ports and labels are fixed.
+  let knexTargetId: string | undefined;
+  const verifyKnexTarget = async () => {
+    knexTargetId = undefined;
+    knexTargetId = await assertOwnedTarget();
+    return knexTargetId;
+  };
+  const knexOwnedTarget = (): string => {
+    if (!knexTargetId)
+      throw new Error(
+        "Knex target ownership is unverified; no SQL was dispatched.",
+      );
+    confirmKnexContainer({
+      cwd: loaded.projectRoot,
+      containerId: knexTargetId,
     });
+    return knexTargetId;
+  };
+  const runKnexSql = (sql: string) =>
+    runKnexAdminSql({
+      cwd: loaded.projectRoot,
+      containerId: knexOwnedTarget(),
+      database,
+      user: databaseUser,
+      sql,
+    });
+  const withRestrictedPhase = async <T,>(
+    phase: KnexSqlPhase,
+    work: () => Promise<T> | T,
+    generationId?: string,
+  ): Promise<T> =>
+    tool?.kind === "knex"
+      ? withKnexRestrictedRole({
+          projectId: loaded.config.runtime.projectId,
+          database,
+          runtimeWorkdir: loaded.paths.runtimeWorkdir,
+          runSql: runKnexSql,
+          assertOwnedTarget: knexOwnedTarget,
+          verifyTarget: verifyKnexTarget,
+          phase,
+          ...(generationId ? { generationId } : {}),
+          ...(phase === "application"
+            ? {
+                authenticateApplication: (
+                  credentials: Parameters<
+                    typeof runKnexRestrictedSql
+                  >[0]["credentials"],
+                ) => {
+                  if (
+                    runKnexRestrictedSql({
+                      cwd: loaded.projectRoot,
+                      credentials,
+                      assertOwnedTarget: knexOwnedTarget,
+                      sql: "select session_user;",
+                    }).trim() !== credentials.user
+                  )
+                    throw new Error(
+                      "Restricted Knex application authentication could not be verified.",
+                    );
+                },
+              }
+            : {}),
+          work: async () => work(),
+        })
+      : work();
+  const readKnexLedger = async () => {
+    await verifyKnexTarget();
+    let rows: unknown;
+    try {
+      rows = JSON.parse(
+        runKnexRestrictedSql({
+          cwd: loaded.projectRoot,
+          credentials: currentKnexSqlCredentials(),
+          assertOwnedTarget: knexOwnedTarget,
+          sql: `select coalesce(json_agg(history), '[]'::json)::text from (select id,name,batch,migration_time::text from public.knex_migrations order by id limit 10001) history;`,
+        }),
+      );
+    } catch {
+      throw new Error(
+        "Knex native runtime ledger is unavailable; provider output is withheld.",
+      );
+    }
+    return normalizeKnexMigrationLedger(rows);
+  };
   const readDrizzleLedger = async () => {
     await assertOwnedTarget();
     let rows: unknown;
@@ -117,6 +247,21 @@ from rehearsal_internal.schema_migrations order by version;`)
     currentFiles: readonly AnyMigrationFileEntry[];
     baseline: BaselineManifest;
   }) => {
+    if (tool?.kind === "knex") {
+      const entries = currentFiles.map((entry) => {
+        if (!isKnexMigrationFile(entry))
+          throw new Error("Knex native names are required.");
+        return entry;
+      });
+      const ledger = verifyKnexMigrationLedger({
+        rows: await readKnexLedger(),
+        entries,
+      });
+      const baselineCount = Object.keys(baseline.migrations).length;
+      if (ledger.length < baselineCount)
+        throw new Error("Knex runtime ledger is missing its baseline prefix.");
+      return { ledger, appliedCandidateCount: ledger.length - baselineCount };
+    }
     if (tool?.kind === "drizzle") {
       const ledger = verifyDrizzleMigrationLedger({
         rows: await readDrizzleLedger(),
@@ -180,17 +325,45 @@ from rehearsal_internal.schema_migrations order by version;`)
 values (${quote(migration.version)}, ${quote(migration.name)}, ${quote(migration.fileSha256)});`);
   };
   return {
+    withRestrictedPhase,
+    assertOwnedTarget,
+    knexOwnedTarget,
     plan,
+    retainFailure,
     prepareMutation: async (
       baseline: BaselineManifest,
       confirm?: (receipt: Awaited<ReturnType<typeof plan>>) => void,
     ) => {
       const receipt = await plan(baseline);
+      if (tool?.kind === "knex")
+        inspectKnexWorkerEngine({
+          cwd: loaded.projectRoot,
+          projectId: loaded.config.runtime.projectId,
+          runtimeWorkdir: loaded.paths.runtimeWorkdir,
+        });
       confirm?.(receipt);
       return receipt;
     },
     validateHistory: async (baseline: BaselineManifest) => {
       if (!tool) return;
+      if (tool.kind === "knex") {
+        const inventory = await readKnexMigrationInventory(
+          pathToFileURL(`${loaded.paths.migrationDirectory}/`),
+        );
+        const producer = parseNativeMigrationBinding(baseline.nativeMigrations);
+        if (producer.kind !== "knex")
+          throw new Error("Knex baseline is required.");
+        assertBaselineMigrationHistory({
+          baselineManifest: baseline,
+          currentFiles: inventory.entries,
+          nativeMigrations: {
+            ...producer,
+            bundleSha256: inventory.bundleSha256,
+            codeFiles: inventory.files,
+          },
+        });
+        return;
+      }
       if (tool.kind === "drizzle") {
         const inventory = await readDrizzleMigrationInventory(
           pathToFileURL(`${loaded.paths.migrationDirectory}/`),
@@ -216,7 +389,12 @@ values (${quote(migration.version)}, ${quote(migration.name)}, ${quote(migration
         nativeMigrations: inventory.binding,
       });
     },
-    readLedger: tool?.kind === "drizzle" ? readDrizzleLedger : readLedger,
+    readLedger:
+      tool?.kind === "knex"
+        ? readKnexLedger
+        : tool?.kind === "drizzle"
+          ? readDrizzleLedger
+          : readLedger,
     verifyLedger,
     initialize: async () => {
       if (!tool)
@@ -230,8 +408,43 @@ applied_at timestamptz not null default now());`);
       baseline: BaselineManifest,
       directory: string,
       databaseUrl: string,
+      beforeReplay?: () => Promise<void>,
     ) => {
-      if (tool?.kind === "drizzle") {
+      if (tool?.kind === "knex" && currentKnexSqlSignal())
+        throw new Error(
+          "Knex reset schema restore requires an independent phase boundary; no preparation or replay was attempted.",
+        );
+      if (tool?.kind === "knex") {
+        const producer = parseNativeMigrationBinding(baseline.nativeMigrations);
+        if (producer.kind !== "knex")
+          throw new Error("Knex baseline binding is required.");
+        const toolchain = await inspectKnexToolchain({
+          projectRoot: loaded.projectRoot,
+          tool,
+        });
+        const inventory = await readKnexMigrationInventory(
+          pathToFileURL(`${directory}/`),
+        );
+        await withRestrictedPhase("worker", async () => {
+          await beforeReplay?.();
+          await deployKnexMigrations({
+            projectRoot: loaded.projectRoot,
+            tool,
+            directory,
+            runtimeWorkdir: loaded.paths.runtimeWorkdir,
+            projectId: loaded.config.runtime.projectId,
+            entries: inventory.entries,
+            binding: { ...producer, toolchainSha256: toolchain.sha256 },
+            databaseUrl,
+            runSql: runKnexSql,
+            assertOwnedTarget: knexOwnedTarget,
+            assertExpectedBaseline: () => assertExpectedBaseline(baseline),
+          });
+        });
+        await withRestrictedPhase("verify", () =>
+          verifyLedger({ currentFiles: inventory.entries, baseline }),
+        );
+      } else if (tool?.kind === "drizzle") {
         const producer = parseNativeMigrationBinding(baseline.nativeMigrations);
         if (producer.kind !== "drizzle")
           throw new Error("Drizzle baseline binding is required.");
@@ -291,11 +504,33 @@ applied_at timestamptz not null default now());`);
       receipt: Awaited<ReturnType<typeof plan>>,
       databaseUrl: string,
     ) => {
-      const before = await verifyLedger({
-        currentFiles: receipt.currentFiles,
-        baseline,
-      });
-      if (tool?.kind === "drizzle") {
+      const before = await withRestrictedPhase("verify", () =>
+        verifyLedger({
+          currentFiles: receipt.currentFiles,
+          baseline,
+        }),
+      );
+      if (tool?.kind === "knex") {
+        const entries = receipt.currentFiles.map((entry) => {
+          if (!isKnexMigrationFile(entry))
+            throw new Error("Knex native names are required.");
+          return entry;
+        });
+        await verifyKnexTarget();
+        await deployKnexMigrations({
+          projectRoot: loaded.projectRoot,
+          tool,
+          directory: loaded.paths.migrationDirectory,
+          runtimeWorkdir: loaded.paths.runtimeWorkdir,
+          projectId: loaded.config.runtime.projectId,
+          entries,
+          binding: parseNativeMigrationBinding(receipt.nativeMigrations),
+          databaseUrl,
+          runSql: runKnexSql,
+          assertOwnedTarget: knexOwnedTarget,
+          assertExpectedBaseline: () => assertExpectedBaseline(baseline),
+        });
+      } else if (tool?.kind === "drizzle") {
         const entries = receipt.currentFiles.map((entry) => {
           if (!isDrizzleMigrationFile(entry))
             throw new Error("Native Drizzle identity missing.");

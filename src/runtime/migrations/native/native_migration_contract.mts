@@ -1,5 +1,7 @@
 /** Versioned exact native-tool binding, independent of filesystem/runtime execution. */
 import type { PrismaNativeBinding } from "./prisma/prisma_history.mjs";
+import { parseKnexCodeFiles, type KnexCodeFile } from "./knex/knex_history.mjs";
+import { createHash } from "node:crypto";
 
 export interface PrismaMigrationBinding extends PrismaNativeBinding {
   readonly toolchainSha256: string;
@@ -32,8 +34,25 @@ export interface Prisma8MigrationBinding {
   readonly historySha256: string;
   readonly toolchainSha256: string;
 }
+export interface KnexMigrationBinding {
+  readonly schemaVersion: 1;
+  readonly kind: "knex";
+  readonly version: "3.3.0";
+  readonly driver: "pg";
+  readonly driverVersion: "8.23.1";
+  readonly provider: "postgresql";
+  readonly bundleSha256: string;
+  readonly toolchainSha256: string;
+  readonly isolationPolicySha256: string;
+  readonly historicalFileChecksums: "unavailable";
+  readonly codeFiles: readonly KnexCodeFile[];
+  readonly ledger: Readonly<{ schema: "public"; table: "knex_migrations" }>;
+}
 export type NativeMigrationBinding =
-  PrismaMigrationBinding | DrizzleMigrationBinding | Prisma8MigrationBinding;
+  | PrismaMigrationBinding
+  | DrizzleMigrationBinding
+  | Prisma8MigrationBinding
+  | KnexMigrationBinding;
 
 export const parseNativeMigrationBinding = (
   value: unknown,
@@ -75,6 +94,62 @@ export const parseNativeMigrationBinding = (
       profileHash: x.profileHash as string,
       historySha256: x.historySha256 as string,
       toolchainSha256: x.toolchainSha256 as string,
+    });
+  }
+  if (x.kind === "knex") {
+    const keys = [
+      "schemaVersion",
+      "kind",
+      "version",
+      "driver",
+      "driverVersion",
+      "provider",
+      "bundleSha256",
+      "toolchainSha256",
+      "isolationPolicySha256",
+      "historicalFileChecksums",
+      "ledger",
+      "codeFiles",
+    ];
+    const ledger = x.ledger as Record<string, unknown> | undefined;
+    if (
+      Object.keys(x).length !== keys.length ||
+      Object.keys(x).some((k) => !keys.includes(k)) ||
+      x.schemaVersion !== 1 ||
+      x.version !== "3.3.0" ||
+      x.driver !== "pg" ||
+      x.driverVersion !== "8.23.1" ||
+      x.provider !== "postgresql" ||
+      x.historicalFileChecksums !== "unavailable" ||
+      ![x.bundleSha256, x.toolchainSha256, x.isolationPolicySha256].every(
+        (s) => typeof s === "string" && /^[a-f0-9]{64}$/u.test(s),
+      ) ||
+      !ledger ||
+      Array.isArray(ledger) ||
+      Object.keys(ledger).length !== 2 ||
+      ledger.schema !== "public" ||
+      ledger.table !== "knex_migrations"
+    )
+      throw new Error("Native Knex binding is invalid or unsupported.");
+    const codeFiles = Object.freeze(parseKnexCodeFiles(x.codeFiles));
+    if (
+      createHash("sha256").update(JSON.stringify(codeFiles)).digest("hex") !==
+      x.bundleSha256
+    )
+      throw new Error("Knex code bundle binding is inconsistent.");
+    return Object.freeze({
+      schemaVersion: 1,
+      kind: "knex",
+      version: "3.3.0",
+      driver: "pg",
+      driverVersion: "8.23.1",
+      provider: "postgresql",
+      bundleSha256: x.bundleSha256 as string,
+      toolchainSha256: x.toolchainSha256 as string,
+      isolationPolicySha256: x.isolationPolicySha256 as string,
+      historicalFileChecksums: "unavailable",
+      codeFiles,
+      ledger: Object.freeze({ schema: "public", table: "knex_migrations" }),
     });
   }
   if (x.kind === "drizzle") {
@@ -178,8 +253,16 @@ export const sameNativeMigrationBinding = (
  * a historical producer journal SHA must not equal an appended current journal SHA.
  */
 export const sameNativeMigrationHistory = (
-  a: PrismaNativeBinding | DrizzleMigrationBinding | Prisma8MigrationBinding,
-  b: PrismaNativeBinding | DrizzleMigrationBinding | Prisma8MigrationBinding,
+  a:
+    | PrismaNativeBinding
+    | DrizzleMigrationBinding
+    | Prisma8MigrationBinding
+    | KnexMigrationBinding,
+  b:
+    | PrismaNativeBinding
+    | DrizzleMigrationBinding
+    | Prisma8MigrationBinding
+    | KnexMigrationBinding,
 ) => {
   if (a.kind !== b.kind) return false;
   if (a.kind === "prisma8" && b.kind === "prisma8")
@@ -190,6 +273,13 @@ export const sameNativeMigrationHistory = (
       a.storageHash === b.storageHash &&
       a.profileHash === b.profileHash &&
       a.historySha256 === b.historySha256
+    );
+  if (a.kind === "knex" && b.kind === "knex")
+    return (
+      a.version === b.version &&
+      a.driverVersion === b.driverVersion &&
+      a.bundleSha256 === b.bundleSha256 &&
+      a.isolationPolicySha256 === b.isolationPolicySha256
     );
   if (a.kind === "drizzle" && b.kind === "drizzle")
     return (

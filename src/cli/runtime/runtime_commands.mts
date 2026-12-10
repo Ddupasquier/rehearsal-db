@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import { readKnexFailureFrame } from "../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
+import { readKnexManagerFailure } from "../../targets/native/knex/knex_worker_observation.mjs";
 /** Orchestrate isolated database runtimes and project-owned application proofs. */
 import { spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
@@ -370,7 +373,9 @@ export const createRuntimeCommands = ({
     // Node mode. Preserve that mode only for Rehearsal's nested Node manager;
     // project-owned application commands continue to receive the reduced
     // project environment above.
+    const nativeFailureNonce = randomBytes(32).toString("hex");
     const managerEnvironment: NodeJS.ProcessEnv = {
+      REHEARSAL_NATIVE_FAILURE_NONCE: nativeFailureNonce,
       ...(getOwnedOperationProgressId()
         ? { REHEARSAL_OWNER_OPERATION_ID: getOwnedOperationProgressId()! }
         : {}),
@@ -427,7 +432,13 @@ export const createRuntimeCommands = ({
             })
           : undefined;
       if (sqliteFailure) throw sqliteFailure;
-      const conciseOutput = summarizeRuntimeManagerFailure(completeOutput);
+      const nativeDiagnostic = readKnexManagerFailure(
+        completeOutput,
+        nativeFailureNonce,
+      );
+      const conciseOutput = summarizeRuntimeManagerFailure(
+        nativeDiagnostic.output,
+      );
       const inferred = normalizeRehearsalError(
         new Error(conciseOutput || `Rehearsal ${action} failed.`),
       );
@@ -437,7 +448,9 @@ export const createRuntimeCommands = ({
         inferredCategory: inferred.category,
       });
       const startupFailure = category === "runtime_dependency_failure";
-      const migrationFailure = readManagerMigrationFailure(completeOutput);
+      const migrationFailure = readManagerMigrationFailure(
+        nativeDiagnostic.output,
+      );
       const portGuidance = runtimePortFailureGuidance(conciseOutput);
       const engineGuidance = runtimeEngineFailureGuidance(conciseOutput);
       const genericStartup =
@@ -461,6 +474,7 @@ export const createRuntimeCommands = ({
           action,
           target: targetName ?? "primary",
           ...(migrationFailure ? { migrationFailure } : {}),
+          ...nativeDiagnostic.context,
           ...(engineCapacity
             ? {
                 engineCapacity: {
@@ -508,7 +522,14 @@ export const createRuntimeCommands = ({
       durationMs: Math.round(durationMs * 100) / 100,
       output: runtimeStatus
         ? renderRuntimeStatusSnapshot(runtimeStatus)
-        : String(redactDiagnosticValue(String(result.stdout ?? "").trim())),
+        : String(
+            redactDiagnosticValue(
+              readKnexFailureFrame(
+                String(result.stdout ?? ""),
+                nativeFailureNonce,
+              ).output.trim(),
+            ),
+          ),
       ...(runtimeStatus ? { runtimeStatus } : {}),
     };
   };

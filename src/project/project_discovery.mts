@@ -126,6 +126,7 @@ export const discoverProjectProfile = async ({
     "postgres",
     "@prisma/client",
     "drizzle-orm",
+    "knex",
   ].filter((name) => name in dependencies);
   const hasPostgresDependency = postgresPackages.length > 0;
   if (hasSupabaseConfig || hasSupabaseDependency) {

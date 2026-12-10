@@ -4,6 +4,10 @@ import {
   readPrisma8LedgerFile,
 } from "./producers/prisma8_ledger.mjs";
 import {
+  readKnexMigrationInventory,
+  verifyKnexMigrationLedger,
+} from "../runtime/migrations/native/knex/knex_history.mjs";
+import {
   readDrizzleMigrationInventory,
   verifyDrizzleMigrationLedger,
 } from "../runtime/migrations/native/drizzle/drizzle_history.mjs";
@@ -345,6 +349,19 @@ export const inspectBaselineInputFiles = async ({
       complete: true,
     });
     migrationHistory = source.entries;
+  } else if (loaded.config.postgresql?.migrationTool?.kind === "knex") {
+    const inventory = await readKnexMigrationInventory(
+      pathToFileURL(`${loaded.paths.migrationDirectory}/`),
+    );
+    const history = verifyKnexMigrationLedger({
+      rows: ledgerRows,
+      entries: inventory.entries,
+    });
+    if (history.length !== inventory.entries.length)
+      throw new Error(
+        "Knex baseline requires the complete source history applied; pending migration entries are not supported during baseline creation.",
+      );
+    migrationHistory = inventory.entries;
   } else if (loaded.config.postgresql?.migrationTool?.kind === "drizzle") {
     const inventory = await readDrizzleMigrationInventory(
       pathToFileURL(`${loaded.paths.migrationDirectory}/`),

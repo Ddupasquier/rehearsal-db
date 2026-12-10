@@ -1,4 +1,7 @@
 import { readConfiguredPrisma8Source } from "./prisma8_source.mjs";
+import { readKnexMigrationInventory } from "./knex/knex_history.mjs";
+import { inspectKnexToolchain } from "./knex/knex_toolchain.mjs";
+import { KNEX_WORKER_POLICY_SHA256 } from "./knex/knex_isolation_contract.mjs";
 import { readDrizzleMigrationInventory } from "./drizzle/drizzle_history.mjs";
 import { inspectDrizzleToolchain } from "./drizzle/drizzle_toolchain.mjs";
 import { drizzleMigrationFiles } from "../migration_identity.mjs";
@@ -26,6 +29,33 @@ export const readConfiguredMigrationSource = async (
       );
     const source = await readConfiguredPrisma8Source(loaded);
     return { entries: source.entries, binding: source.binding };
+  }
+  if (tool.kind === "knex") {
+    if (inventoryReader !== readMigrationFileInventory)
+      throw new Error(
+        "SQL Insights/impact does not execute or analyze native Knex JavaScript.",
+      );
+    const [inventory, toolchain] = await Promise.all([
+      readKnexMigrationInventory(directory),
+      inspectKnexToolchain({ projectRoot: loaded.projectRoot, tool }),
+    ]);
+    return {
+      entries: inventory.entries,
+      binding: parseNativeMigrationBinding({
+        schemaVersion: 1,
+        kind: "knex",
+        version: "3.3.0",
+        driver: "pg",
+        driverVersion: "8.23.1",
+        provider: "postgresql",
+        bundleSha256: inventory.bundleSha256,
+        codeFiles: inventory.files,
+        toolchainSha256: toolchain.sha256,
+        isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
+        historicalFileChecksums: "unavailable",
+        ledger: { schema: "public", table: "knex_migrations" },
+      }),
+    };
   }
   if (tool.kind === "drizzle") {
     const nativeReader = (

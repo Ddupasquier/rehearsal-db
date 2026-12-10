@@ -32,10 +32,12 @@ export const inspectNativeToolchain = async ({
   projectRoot,
   profiles,
   signal,
+  onBytes,
 }: {
   projectRoot: string;
   profiles: readonly NativePackageProfile[];
   signal?: AbortSignal;
+  onBytes?: (path: string, bytes: Buffer) => Promise<void> | void;
 }) => {
   const assertActive = () => signal?.throwIfAborted();
   assertActive();
@@ -237,6 +239,7 @@ export const inspectNativeToolchain = async ({
                 entry.nativePath = path;
               }
               hashes.push({ path: `${prefix}/${name}`, sha256 });
+              await onBytes?.(path, data);
               witnesses.push({ path, stat: before });
             } finally {
               await handle.close();

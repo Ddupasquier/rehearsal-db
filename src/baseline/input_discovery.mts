@@ -1,3 +1,4 @@
+import { normalizeKnexMigrationLedger } from "../runtime/migrations/native/knex/knex_history.mjs";
 import { normalizeDrizzleMigrationLedger } from "../runtime/migrations/native/drizzle/drizzle_history.mjs";
 import { normalizePrismaMigrationLedger } from "../runtime/migrations/native/prisma/prisma_history.mjs";
 /**
@@ -108,6 +109,7 @@ const isMigrationLedger = (value: unknown): boolean => {
   if (!Array.isArray(value) || !value.length || value.length > 10000)
     return false;
   for (const normalize of [
+    normalizeKnexMigrationLedger,
     normalizePrismaMigrationLedger,
     normalizeDrizzleMigrationLedger,
   ]) {

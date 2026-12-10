@@ -194,6 +194,7 @@ export const addMigrationToolDiscovery = async ({
     dependencies,
   );
   const nativePrisma8 = prisma8Evidence.length > 0;
+  if ("knex" in dependencies) addKnexMigrationDiscovery(facts, decisions);
   if (nativeDrizzle) addDrizzleMigrationDiscovery(facts, decisions);
   if (nativePrisma8)
     addPrisma8MigrationDiscovery(facts, decisions, prisma8Evidence);
@@ -247,4 +248,30 @@ export const addMigrationToolDiscovery = async ({
       ),
     );
   }
+};
+export const addKnexMigrationDiscovery = (
+  facts: DetectedDiscoveryItem[],
+  decisions: DecisionDiscoveryItem[],
+) => {
+  facts.push(
+    detected("database.knex", "Knex migration metadata", "Knex", [
+      {
+        kind: "manifest",
+        source: "package.json",
+        detail:
+          "A Knex declaration is present; knexfile, migrations and environment code were not evaluated.",
+      },
+    ]),
+  );
+  decisions.push(
+    decision(
+      "database.migrationTool",
+      "Native migration tool",
+      "Knex requires isolated execution",
+      "Review explicitly pinned Knex 3.3.0 / pg 8.23.1 PostgreSQL and its disposable restricted worker before configuring native JavaScript.",
+      "Package metadata is not isolation or native execution conformance evidence; historical file checksums are unavailable.",
+      [],
+      "postgresql.migrationTool",
+    ),
+  );
 };
