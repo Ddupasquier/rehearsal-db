@@ -2,6 +2,7 @@ import {
   isNativeMigrationFile,
   describeMigrationCutoff,
 } from "../migrations/migration_identity.mjs";
+
 /**
  * Purpose: Build the immutable, audit-only Rehearsal execution plan and readiness
  * report from project configuration and verified artifacts. Do not run directly;
@@ -54,12 +55,20 @@ import {
 import { readVerifiedBaselineShapeEvidence } from "../../source/shaping/shape_files.mjs";
 import { inspectHostPlatform } from "../../shared/host_platform.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
+import { resolveProbeExecutable } from "./command_probe.mjs";
+
 import { inspectContainerEngineOptions } from "../engines/engine_discovery.mjs";
 import {
   assertLocalDockerContext,
   scopedDockerEnvironment,
 } from "../engines/local_docker_context.mjs";
 import { DOCKER_UNAVAILABLE_GUIDANCE } from "../engines/docker_availability.mjs";
+
+/** The lockfile that makes setup and doctor choose each package manager. */
+const PACKAGE_MANAGER_LOCKFILES = {
+  pnpm: "pnpm-lock.yaml",
+  yarn: "yarn.lock",
+} as const;
 
 type LoadedRehearsalConfig = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 type RuntimeReceipt = Readonly<{
@@ -704,15 +713,24 @@ export const runRehearsalDoctor = async (
       id: "package-manager",
       label: "Package-manager support",
       run: async () => {
-        const detected = await inspectDetectedProject({ projectRoot });
-        if (detected.packageManager !== "npm") {
+        const { packageManager } = await inspectDetectedProject({
+          projectRoot,
+        });
+        if (packageManager === "npm") return "npm";
+        // pnpm and Yarn projects run the commands setup wrote with that tool.
+        if (
+          !resolveProbeExecutable(
+            packageManager,
+            createCleanProcessEnvironment(),
+          )
+        )
           throw new Error(
-            `${detected.packageManager} is detected but not yet supported.`,
+            `${packageManager} is detected (${PACKAGE_MANAGER_LOCKFILES[packageManager]}), but the ${packageManager} command was not found on PATH.`,
           );
-        }
-        return "npm";
+        return packageManager;
       },
-      remediation: "Use npm for the initial Rehearsal contract.",
+      remediation:
+        "Install the project's package manager, for example with `corepack enable`, then run rehearsal doctor again.",
     },
     {
       id:
