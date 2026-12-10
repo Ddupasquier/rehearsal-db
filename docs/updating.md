@@ -9,6 +9,16 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.9.0 candidate
+
+The 2.9.0 candidate no longer runs an install script. npm 12, pnpm 10 and Bun block
+install scripts by default, and npm 12 warned that it had blocked Rehearsal's. After
+installing, run `npx @rehearsal-db/core setup` to preview the first-run files and
+`setup --write` to create them. Without `--target`, `setup` now picks the database the
+way `init` and the guide do, so a PostgreSQL project gets PostgreSQL files. Existing
+configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.8.1
 
 Core 2.8.1 fixes `doctor` for pnpm and Yarn projects. Setup already wrote

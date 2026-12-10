@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-10
+
 ### Changed
 
 - Installing Rehearsal no longer runs an install script. npm 12, pnpm 10 and Bun block

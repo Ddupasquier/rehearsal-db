@@ -92,7 +92,7 @@ ports and any `CHECK` markers, then create them with
 `npx @rehearsal-db/core setup --write`. Existing files are never replaced. In the guide
 (`npx @rehearsal-db/core`), **Set the stage** shows the same preview.
 
-Releases after Core 2.8.1 have no install script; earlier releases tried to create these
+Core 2.9.0 and later have no install script; earlier releases tried to create these
 files during installation. If npm, pnpm or Bun reports that it blocked Rehearsal's
 install script, leave it blocked and run `setup`. In a workspace, run `setup` from the
 application directory that should own the config. If a supported nested config already

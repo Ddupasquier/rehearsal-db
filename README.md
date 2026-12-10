@@ -87,8 +87,9 @@ paths, application commands and ports, then create the files with
 `npx @rehearsal-db/core setup --write`. Existing configurations are never overwritten.
 The guide (`npx @rehearsal-db/core`) offers the same step as **Set the stage**.
 
-Releases after Core 2.8.1 have no install script. If npm, pnpm or Bun reports that it
-blocked Rehearsal's install script, leave it blocked: `setup` does the same work.
+Core 2.9.0 and later have no install script. If npm, pnpm or Bun reports that it
+blocked the install script of an earlier release, leave it blocked: `setup` does the
+same work.
 
 Continue with [Getting started](docs/getting-started.md). The
 [synthetic hands-on tutorial](docs/tutorial.md) is the full walkthrough. Optional

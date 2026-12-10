@@ -23,11 +23,11 @@ Do not use `sudo` or require a global install.
 
 ## No `rehearsal.config.mjs` after installing
 
-Releases after Core 2.8.1 never create project files during installation. Earlier
-releases tried, but skipped it when install scripts were blocked (npm 12, pnpm 10 and
-Bun block them by default), the install was global or temporary, or more than one
-workspace application could own the config. From the intended application directory,
-preview and then create the files:
+From Core 2.9.0, installing never creates project files. Earlier releases tried, but
+skipped it when install scripts were blocked (npm 12, pnpm 10 and Bun block them by
+default), the install was global or temporary, or more than one workspace application
+could own the config. From the intended application directory, preview and then create
+the files:
 
 ```bash
 npx @rehearsal-db/core setup
