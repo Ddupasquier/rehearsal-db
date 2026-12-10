@@ -22,6 +22,7 @@ Commands:
   try [--keep]                Rehearse a bundled SQLite sample in a temporary folder
   setup [--target=] [--write] Preview or create safe first-run scaffolding
   init [--write]              Preview or explicitly write safe starter config
+  baseline draft --through= [--write] Draft a SQLite ledger, synthetic records and policy
   baseline prepare --records= --ledger= [--write] Create a fail-closed policy draft
   baseline create --records= --ledger= [--assets=] Create a baseline from safe local inputs
   privacy key [--write]       Preview or create the owner-only pseudonym key

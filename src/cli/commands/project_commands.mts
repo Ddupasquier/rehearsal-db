@@ -121,7 +121,7 @@ export const createProjectCommands = ({
         readiness.state === "READY"
           ? "Next: run rehearsal explain to review the migration plan."
           : result.target === "sqlite"
-            ? "Next: write the SQLite privacy policy and migration ledger (docs/sqlite.md#privacy-decisions), then run rehearsal baseline create with --records and --ledger."
+            ? "Next: run rehearsal baseline draft --through=<migration> to preview a ledger, synthetic records and a privacy policy, then add --write and run the baseline create command it prints."
             : needsBaselinePolicy
               ? flags.guided
                 ? "Next: choose Prepare the script to create a reviewable policy draft."

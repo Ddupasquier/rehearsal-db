@@ -10,6 +10,9 @@ import { formatCount } from "../../shared/human_output.mjs";
 import { runRehearsalInit } from "./init_command.mjs";
 import { loadPreparationContext } from "./source_commands.mjs";
 import { renderCleanup } from "../presentation/cleanup_rendering.mjs";
+import { renderSqliteDraft } from "../presentation/sqlite_draft_rendering.mjs";
+import { sqliteMigrationError } from "../runtime/sqlite_failure.mjs";
+import { SqliteWorkerFailure } from "../../targets/sqlite/sqlite_worker_process.mjs";
 import {
   renderBaselinePreparation,
   renderInit,
@@ -19,6 +22,7 @@ import { exactCommands, renderedCommand } from "../command_contract.mjs";
 import type { CommandDefinition } from "../command_contract.mjs";
 import type { createProjectCommands } from "./project_commands.mjs";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
+import { RehearsalError } from "../../shared/diagnostics.mjs";
 
 type ProjectCommands = ReturnType<typeof createProjectCommands>;
 
@@ -60,6 +64,47 @@ export const createProjectCommandHandlers = ({
       return renderedCommand({
         data,
         render: (result) => renderBaselinePreparation(result, flags),
+      });
+    },
+  ),
+  exactCommands(
+    "baseline-draft",
+    ["baseline draft"],
+    async ({ flags, planOptions }) => {
+      if (!flags.throughMigration)
+        throw new RehearsalError({
+          category: "configuration_invalid",
+          code: "BASELINE_DRAFT_THROUGH_REQUIRED",
+          message:
+            "baseline draft requires --through=<migration>, the last migration the baseline already includes.",
+          refused: "Rehearsal did not run a migration or write a file.",
+          suggestions: [
+            "Pass the migration as its file name or 14-digit version, for example --through=20260101000000.",
+          ],
+        });
+      const loaded = await loadRehearsalConfig(planOptions);
+      const { draftSqliteBaseline } =
+        await import("../../baseline/producers/sqlite_draft.mjs");
+      const data = await draftSqliteBaseline(loaded, {
+        through: flags.throughMigration,
+        write: flags.write,
+      }).catch((error: unknown) => {
+        if (
+          error instanceof SqliteWorkerFailure &&
+          error.refusal?.sqliteWorkerFailure === "migration"
+        )
+          throw sqliteMigrationError(error.refusal, {
+            expected:
+              "every migration through --through runs on a new, empty database",
+            refused:
+              "Rehearsal wrote no file. SQL text and values are not shown.",
+            next: "Then run baseline draft again.",
+          });
+        throw error;
+      });
+      return renderedCommand({
+        data,
+        render: () => renderSqliteDraft(data),
       });
     },
   ),

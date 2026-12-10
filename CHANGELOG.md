@@ -13,6 +13,19 @@ a Changelog, and published versions follow Semantic Versioning.
 - Supabase startup failures name the services whose logs the Supabase CLI dumped after
   its health wait (`not_healthy`) and report one-shot container exits as
   `container_exit_N`, or `container_killed` for exit 137. Logs are still never kept.
+- `baseline draft --through=<migration>` gets a SQLite project to its first baseline
+  without hand-written files. It never opens your database: it builds a new one from
+  the migrations through the one you name, adds three synthetic rows per table and
+  previews the migration ledger, the rows and the privacy policy. `--write` creates
+  `rehearsal/sqlite-ledger.json`, `rehearsal/synthetic.sqlite` and, only when none
+  exists, a privacy policy with every column `KEEP`. It never overwrites a file.
+- `baseline create` accepts the drafted `rehearsal/synthetic.sqlite` as well as
+  `sqlite.sourceDatabase` for SQLite projects.
+
+### Changed
+
+- `setup`, the guide and `baseline prepare` point SQLite projects to `baseline draft`
+  for their first baseline.
 
 ## [2.9.0] - 2026-12-10
 

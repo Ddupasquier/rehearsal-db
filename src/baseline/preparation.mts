@@ -455,7 +455,8 @@ export const planBaselinePreparation = async ({
         "baseline prepare drafts a policy from NDJSON records for PostgreSQL and Supabase projects; it does not support SQLite yet.",
       refused: "Rehearsal did not read the records or ledger, or write a file.",
       suggestions: [
-        `Write the SQLite privacy policy at ${relative(loaded.projectRoot, loaded.paths.sanitizationPolicy)} and the checksum ledger as described in https://ddupasquier.github.io/rehearsal-db/sqlite/, then run rehearsal baseline create --records=<source.sqlite> --ledger=<ledger.json>.`,
+        "Run rehearsal baseline draft --through=<migration> to draft the ledger, synthetic records and privacy policy from your migrations.",
+        `Or write the SQLite privacy policy at ${relative(loaded.projectRoot, loaded.paths.sanitizationPolicy)} and the checksum ledger as described in https://ddupasquier.github.io/rehearsal-db/sqlite/, then run rehearsal baseline create --records=<source.sqlite> --ledger=<ledger.json>.`,
       ],
     });
   const inspection = await inspectBaselineInputFiles({

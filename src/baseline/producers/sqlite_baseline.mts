@@ -63,6 +63,8 @@ export interface SqliteBaselineManifest {
   readonly history: readonly SqliteHistoryEntry[];
   readonly historyEvidence: "owner-declared-current-input-checksums";
 }
+/** Synthetic records `baseline draft` writes; `baseline create` accepts them as a source. */
+export const SQLITE_DRAFT_RECORDS = "rehearsal/synthetic.sqlite";
 const generationPattern = /^sqlite-[0-9]{13}-[a-f0-9-]{36}$/u;
 const migrationPattern = /^([0-9]{14})_([a-z][a-z0-9_]*)\.sql$/u;
 const shaPattern = /^[a-f0-9]{64}$/u;
@@ -160,13 +162,21 @@ export const createSqliteBaseline = async (
     loaded.projectRoot,
     resolve(loaded.projectRoot, recordsPath),
   );
+  // The configured source, or the synthetic records `baseline draft` wrote.
+  const drafted = resolve(loaded.projectRoot, SQLITE_DRAFT_RECORDS);
   if (
     source !==
-    sqliteProjectPath(loaded.projectRoot, loaded.paths.sqliteSourceDatabase)
+      sqliteProjectPath(
+        loaded.projectRoot,
+        loaded.paths.sqliteSourceDatabase,
+        true,
+      ) &&
+    (!sqlitePathExists(drafted) ||
+      source !== sqliteProjectPath(loaded.projectRoot, drafted))
   )
     throw sqliteError(
       "SQLITE_INPUT_INVALID",
-      "The reviewed source must match config.sqlite.sourceDatabase exactly.",
+      "The reviewed source must be config.sqlite.sourceDatabase or the drafted rehearsal/synthetic.sqlite.",
     );
   const files = readSqliteMigrations(loaded);
   const ledger = readSqliteJson<unknown>(

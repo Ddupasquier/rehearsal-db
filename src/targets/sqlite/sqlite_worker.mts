@@ -14,6 +14,7 @@ import {
 import { dirname, isAbsolute, resolve } from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
 import { isQualifiedSqliteVersion } from "./sqlite_qualification.mjs";
+import { fillSyntheticRows } from "./sqlite_worker_draft.mjs";
 import {
   ReportedRefusal,
   constraintRefusal,
@@ -702,6 +703,110 @@ const snapshot = async (
     output?.close();
   }
 };
+type MigrationInput = Extract<
+  SqliteWorkerJob,
+  { operation: "migrate" }
+>["migrations"][number];
+const validateMigrations = (
+  migrations: readonly MigrationInput[],
+  applied = 0,
+) => {
+  if (
+    !Array.isArray(migrations) ||
+    migrations.length + applied > 1000 ||
+    new Set(migrations.map((m) => m.filename)).size !== migrations.length
+  )
+    fail();
+  for (const migration of migrations)
+    if (
+      typeof migration.filename !== "string" ||
+      !/^[a-zA-Z0-9_.-]+\.sql$/u.test(migration.filename) ||
+      typeof migration.sql !== "string" ||
+      hash(migration.sql) !== migration.sha256
+    )
+      fail();
+  validateHistory(
+    migrations.map(({ filename, sha256 }) => ({ filename, sha256 })),
+  );
+};
+/** Remove a job file and its SQLite sidecars after a clean refusal. */
+const removeWithSidecars = (item: Held) => {
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    const path = item.path + suffix;
+    if (
+      readdirSync(dirname(path)).includes(path.slice(dirname(path).length + 1))
+    ) {
+      const sidecar = holdFile(path);
+      checkFile(sidecar);
+      unlinkSync(path);
+    }
+  }
+  checkFile(item);
+  unlinkSync(item.path);
+};
+/**
+ * Build a new database from the project's migrations under the authorizer, then add
+ * synthetic rows. It never opens an existing database.
+ */
+const draft = (
+  job: Extract<SqliteWorkerJob, { operation: "draft" }>,
+): SqliteWorkerResult => {
+  validateMigrations(job.migrations);
+  holdDirectory(dirname(job.destinationDatabase), true);
+  if (
+    readdirSync(dirname(job.destinationDatabase)).includes(
+      job.destinationDatabase.slice(
+        dirname(job.destinationDatabase).length + 1,
+      ),
+    )
+  )
+    fail();
+  const work = holdFile(
+    resolve(dirname(job.destinationDatabase), `.sqlite-draft-${randomUUID()}`),
+    true,
+  );
+  let db: NativeDatabase | undefined;
+  try {
+    db = openDatabase(work.path);
+    limitDatabase(db, job.maximumBytes);
+    db.exec("BEGIN IMMEDIATE;");
+    let tables;
+    try {
+      db.setAuthorizer(authorize);
+      for (const migration of job.migrations)
+        runMigrationStatements(db, migration, fail);
+      db.setAuthorizer(null);
+      schema(db);
+      const guarded = db;
+      tables = fillSyntheticRows(guarded, {
+        guard: () => guarded.setAuthorizer(authorize),
+        unguard: () => guarded.setAuthorizer(null),
+      });
+      db.exec("COMMIT;");
+    } catch (error) {
+      db.setAuthorizer(null);
+      db.exec("ROLLBACK;");
+      throw error;
+    }
+    const result = inspect(db);
+    db.close();
+    db = undefined;
+    checkFile(work);
+    boundFiles(work.path, job.maximumBytes);
+    linkSync(work.path, job.destinationDatabase);
+    unlinkSync(work.path);
+    return { ...result, draft: { tables } };
+  } catch (error) {
+    if (error instanceof ReportedRefusal) {
+      db?.close();
+      db = undefined;
+      removeWithSidecars(work);
+    }
+    throw error;
+  } finally {
+    db?.close();
+  }
+};
 const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
   if (
     !job ||
@@ -719,6 +824,7 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
     }
   }
   if (job.operation === "snapshot") return snapshot(job);
+  if (job.operation === "draft") return draft(job);
   if (job.operation !== "verify" && job.operation !== "migrate") fail();
   const identity = holdFile(job.databasePath);
   boundFiles(job.databasePath, job.maximumBytes);
@@ -751,24 +857,7 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
     if (job.operation === "verify" && job.exclusive)
       db.exec("BEGIN EXCLUSIVE; ROLLBACK;");
     if (job.operation === "migrate") {
-      if (
-        !Array.isArray(job.migrations) ||
-        job.migrations.length + history.length > 1000 ||
-        new Set(job.migrations.map((m) => m.filename)).size !==
-          job.migrations.length
-      )
-        fail();
-      for (const migration of job.migrations)
-        if (
-          typeof migration.filename !== "string" ||
-          !/^[a-zA-Z0-9_.-]+\.sql$/u.test(migration.filename) ||
-          typeof migration.sql !== "string" ||
-          hash(migration.sql) !== migration.sha256
-        )
-          fail();
-      validateHistory(
-        job.migrations.map(({ filename, sha256 }) => ({ filename, sha256 })),
-      );
+      validateMigrations(job.migrations, history.length);
       if (
         job.migrations.some((migration) =>
           history.some((entry) => entry.filename === migration.filename),
