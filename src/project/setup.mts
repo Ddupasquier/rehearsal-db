@@ -396,8 +396,8 @@ export const planRehearsalSetup = async ({
   const requestedTarget = resolveRuntimeTarget(
     target ??
       existing?.config.runtime.target ??
-      // Container setup historically defaults to Supabase; a SQLite project must not.
-      (detectedRuntimeTarget(detected) === "sqlite" ? "sqlite" : "supabase"),
+      // The same detection as init and the guide: Supabase config, SQLite, else PostgreSQL.
+      detectedRuntimeTarget(detected),
   ).id;
   const configuredTarget = existing?.config.runtime.target ?? requestedTarget;
   if (existing && target && configuredTarget !== requestedTarget) {

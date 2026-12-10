@@ -12,6 +12,10 @@ a Changelog, and published versions follow Semantic Versioning.
   `npx @rehearsal-db/core setup` previews the first-run files and `setup --write`
   creates them, the same with every package manager. `doctor` now points to `setup`
   when no configuration exists. Existing configurations are unaffected.
+- `setup` without `--target` picks the database the same way the install step, `init`
+  and the guide did: Supabase when the project has a Supabase config, SQLite when it
+  finds SQLite, otherwise PostgreSQL. It previously chose Supabase for every project
+  that was not SQLite.
 
 ## [2.8.1] - 2026-12-09
 
