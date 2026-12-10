@@ -90,7 +90,6 @@ typed registry and produce the same result contract:
 - `cli_commands.mts` composes those focused families in precedence order without
   implementing their behavior.
 - `guided.mts` owns the interactive home screen and first-run questions.
-- `startup_updates.mts` owns best-effort, human-terminal startup notices without preference writes.
 - `guided_updates.mts` owns optional update consent and reminders in that guide;
   `update_advisory.mts` bounds public release metadata, private preferences and
   installation-origin checks. `updates/startup_updates.mts` presents a bounded,
@@ -411,18 +410,6 @@ and Supabase while each driver retains its provider-specific SQL/cache input.
 The shared owned-process runner streams restore input with backpressure; interrupted
 or exited-leader pipe uncertainty is bounded locally and never proves backend cleanup.
 
-PostgreSQL resource presence and mutation use the scoped adapter in
-`targets/docker_resource_ownership.mts`. Failed inspection alone never proves
-absence: only a successful bounded complete exact-name inventory can do so.
-Malformed, still-present or unavailable metadata and changed bound daemon identity
-refuse before reuse/removal; local recovery files remain when state is unknown.
-Explicit reset may replace its proven owned volume. Fresh creation rechecks volume
-ownership and identity before mounting, while retained-shell resume still requires
-the original volume creation identity and never falls back to reset.
-These cooperative checks assume the existing trusted local engine/operator boundary.
-Docker volume mutations remain name-based; the checks do not atomically exclude
-replacement by an external Docker administrator.
-
 CLI command completion and database lifecycle are separate. A successful `run` can finish
 and release its project lock while the configured keep-until-stop database remains
 running. The project-owned CLI proof has its own primary `application-proof` stage;
@@ -535,8 +522,8 @@ work in the same phase reuses only its exact current ownership binding. Ledger
 reads and verification use the verification role; schema preparation and migrations
 use the worker role. Neither path uses an administrator connection plus `SET ROLE`.
 
-`postgresql_restore.mts` owns streaming COPY and its owned child. For Knex it uses
-the separate restore role, temporarily granted only PostgreSQL 17 `SET` permission
+`postgresql_restore.mts` builds the COPY stream for the shared restore runner. For Knex it
+uses the separate restore role, temporarily granted only PostgreSQL 17 `SET` permission
 on `session_replication_role`. Catalog checks prove the permission absent before
 work, present during restore, and revoked afterward. Credentials are disabled and
 owned database sessions terminated/checked even on failure or cancellation. No
