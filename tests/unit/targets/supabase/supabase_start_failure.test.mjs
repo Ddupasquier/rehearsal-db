@@ -28,6 +28,52 @@ at start (/private/candidate-acceptance/package/start.mjs:10:2)`,
       expect(summary).not.toContain(value);
   });
 
+  it("names services whose logs the provider dumped after the health wait, without the logs", () => {
+    const summary = summarizeSupabaseStartupFailure({
+      status: 1,
+      output: `supabase_storage_private-project container logs:
+{"level":"error","msg":"private-canary connection refused","password":"private-password"}
+supabase_edge_runtime_private-project container logs:
+worker boot error private-canary
+Stopping containers...
+Error: failed to inspect container health: private-canary`,
+    });
+    expect(summary).toContain(
+      "Reported service states: storage=not_healthy, edge-functions=not_healthy.",
+    );
+    expect(summary).toContain(
+      "unknown; provider supplied no recognized safe failure detail",
+    );
+    for (const value of [
+      "private-canary",
+      "private-password",
+      "private-project",
+    ])
+      expect(summary).not.toContain(value);
+  });
+
+  it("reports one-shot container exits as fixed codes without claiming a cause", () => {
+    const killed = summarizeSupabaseStartupFailure({
+      status: 1,
+      output: "Error: error running container: exit 137",
+    });
+    expect(killed).toContain("Reported startup evidence: container_killed.");
+    expect(killed).not.toMatch(/out_of_memory/u);
+    expect(
+      summarizeSupabaseStartupFailure({
+        status: 1,
+        output: "Error: error running container: exit 3",
+      }),
+    ).toContain("Reported startup evidence: container_exit_3.");
+    for (const output of [
+      "error running container: exit 0",
+      "error running container: exit 999",
+    ])
+      expect(summarizeSupabaseStartupFailure({ status: 1, output })).toContain(
+        "unknown; provider supplied no recognized safe failure detail",
+      );
+  });
+
   it("does not turn unrecognized provider output into an invented diagnosis", () => {
     const summary = summarizeSupabaseStartupFailure({
       status: 9,

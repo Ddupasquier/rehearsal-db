@@ -43,6 +43,7 @@ import {
   type ProjectCommandOutputStorage,
 } from "./project_command.mjs";
 import { sqliteManagerFailure } from "./sqlite_failure.mjs";
+import { engineFreeMemory, lowEngineMemoryHint } from "./engine_memory.mjs";
 import {
   getOwnedOperationProgressId,
   trackOperationStage,
@@ -199,12 +200,28 @@ const inspectContainerCapacity = (
   const capacity =
     docker.status === 0 ? parseDockerCapacity(docker.stdout) : null;
   if (!capacity) return undefined;
+  const stats = diagnosticCommand(
+    "docker",
+    [
+      "--host",
+      selected.endpoint,
+      "stats",
+      "--no-stream",
+      "--format",
+      "{{.MemUsage}}",
+    ],
+    environment,
+  );
 
   // Engine capacity is not VM resident/free memory. A context name cannot bind a guest.
   return {
     engine: "docker-compatible",
     context: selected.context,
     ...capacity,
+    ...engineFreeMemory(
+      capacity.memoryBytes,
+      stats.status === 0 ? stats.stdout : null,
+    ),
   };
 };
 
@@ -430,6 +447,10 @@ export const createRuntimeCommands = ({
       const engineCapacity = genericStartup
         ? inspectEngineCapacity(engineSelection ?? undefined)
         : undefined;
+      const memoryHint = lowEngineMemoryHint(
+        loaded.config.runtime.target,
+        engineCapacity,
+      );
       throw new RehearsalError({
         category,
         code: `MANAGER_${action.toUpperCase()}_FAILED`,
@@ -440,7 +461,14 @@ export const createRuntimeCommands = ({
           action,
           target: targetName ?? "primary",
           ...(migrationFailure ? { migrationFailure } : {}),
-          ...(engineCapacity ? { engineCapacity } : {}),
+          ...(engineCapacity
+            ? {
+                engineCapacity: {
+                  ...engineCapacity,
+                  lowEngineMemory: memoryHint !== null,
+                },
+              }
+            : {}),
         },
         refused: "The runtime was not reported as trusted.",
         suggestions: [
@@ -448,6 +476,7 @@ export const createRuntimeCommands = ({
           ...portGuidance,
           ...engineGuidance,
           "Review the concise failure above, then rerun rehearsal doctor before retrying.",
+          ...(memoryHint ? [memoryHint] : []),
           ...(genericStartup
             ? [
                 "If startup evidence confirms a resource shortage, stop only stacks you own or increase Docker/Colima capacity, then retry. Rehearsal will not change engine settings or bypass service health checks.",

@@ -57,26 +57,42 @@ export const summarizeSupabaseStartupFailure = ({
   if (portFailure) reasons.add(portFailure);
   for (const [code, pattern] of REASONS)
     if (pattern.test(bounded)) reasons.add(code);
-  const services = new Set<string>();
+  // One-shot containers (database setup, migrations) report "error running container: exit N".
+  for (const [, code] of bounded.matchAll(
+    /error running container: exit ([0-9]{1,3})\b/giu,
+  )) {
+    const exit = Number(code);
+    if (exit === 137) reasons.add("container_killed");
+    else if (exit > 0 && exit < 256) reasons.add(`container_exit_${exit}`);
+  }
+  const services = new Map<string, string>();
   for (const line of bounded.split("\n")) {
     const match = line
       .trim()
       .match(
-        /^(?:Error:\s*)?supabase_([a-z_]+)_[a-z0-9-]+\s+(?:container is not (?:ready|running):\s*(starting|unhealthy|exited|dead|created|paused|restarting)|unexpected status ([1-5][0-9]{2}))\s*$/iu,
+        /^(?:Error:\s*)?supabase_([a-z_]+)_[a-z0-9-]+\s+(?:container is not (?:ready|running):\s*(starting|unhealthy|exited|dead|created|paused|restarting)|unexpected status ([1-5][0-9]{2})|(container logs:))\s*$/iu,
       );
     const service = match?.[1]
       ? SERVICE_NAMES[match[1].toLowerCase()]
       : undefined;
-    if (service)
-      services.add(
-        `${service}=${match?.[2]?.toLowerCase() ?? `http_${match?.[3]}`}`,
-      );
+    if (!service) continue;
+    // The provider prints "<container> container logs:" before dumping the logs of each
+    // service that never became healthy; a specific state reported elsewhere wins.
+    if (match?.[4]) {
+      if (!services.has(service)) services.set(service, "not_healthy");
+    } else
+      services.set(service, match?.[2]?.toLowerCase() ?? `http_${match?.[3]}`);
   }
   return [
     `Supabase startup failed (${Number.isInteger(status) ? `exit ${status}` : "process failure"}).`,
     `Reported startup evidence: ${reasons.size ? [...reasons].join(", ") : "unknown; provider supplied no recognized safe failure detail"}.`,
     ...(services.size
-      ? [`Reported service states: ${[...services].slice(0, 16).join(", ")}.`]
+      ? [
+          `Reported service states: ${[...services]
+            .slice(0, 16)
+            .map(([service, state]) => `${service}=${state}`)
+            .join(", ")}.`,
+        ]
       : []),
     ...(portFailure ? [portStartupGuidance(portFailure, "supabase")] : []),
     "Provider logs, paths, environment values and connection URLs are omitted. This summary does not establish the underlying cause.",

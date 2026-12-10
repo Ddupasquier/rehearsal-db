@@ -15,6 +15,7 @@ import {
   parseColimaMemory,
   parseDockerCapacity,
 } from "../../../../dist/src/cli/runtime/runtime_commands.mjs";
+import { parseDockerMemoryUsage } from "../../../../dist/src/cli/runtime/engine_memory.mjs";
 import rehearsalFixture from "../../../fixtures/rehearsal-project/rehearsal.config.mjs";
 import { renderCliFailureOutput } from "../../../../dist/src/cli/presentation/failure_output.mjs";
 import {
@@ -379,6 +380,92 @@ Swap: 0 0 0
       }
     },
   );
+});
+
+describe("low engine memory hint", () => {
+  it("sums the used side of docker stats memory lines", () => {
+    expect(parseDockerMemoryUsage("")).toBe(0);
+    expect(
+      parseDockerMemoryUsage("466.5MiB / 7.75GiB\n1.5GiB / 7.75GiB\n"),
+    ).toBe(Math.round(466.5 * 1024 ** 2 + 1.5 * 1024 ** 3));
+    expect(parseDockerMemoryUsage("12kB / 1GB\n0B / 0B\n")).toBe(12_000);
+    expect(parseDockerMemoryUsage("-- / --\n")).toBeNull();
+  });
+
+  const failStartup = async (target, freeMemoryBytes) => {
+    const directory = await mkdtemp(join(tmpdir(), "rehearsal-low-memory-"));
+    const managerPath = join(directory, "manager.mjs");
+    await writeFile(
+      managerPath,
+      `console.error(${JSON.stringify("Error: Supabase startup failed (exit 1).\nReported startup evidence: unknown; provider supplied no recognized safe failure detail.")});\nprocess.exit(1);\n`,
+    );
+    try {
+      const source = await readFile(
+        join(
+          process.cwd(),
+          "tests/fixtures/rehearsal-project/rehearsal.config.mjs",
+        ),
+        "utf8",
+      );
+      await writeFile(
+        join(directory, "rehearsal.config.mjs"),
+        target === "supabase"
+          ? source
+          : source.replace('target: "supabase"', `target: "${target}"`),
+      );
+      const commands = createRuntimeCommands({
+        packageRoot: directory,
+        projectRoot: directory,
+        managerPath,
+        getActivePackageFingerprint: () => null,
+        resolveEngineSelection: () => ({
+          context: "fixture-local",
+          endpoint: "unix:///fixture.sock",
+          identity: "a".repeat(64),
+          selectionSource: "default-context",
+        }),
+        inspectEngineCapacity: () => ({
+          engine: "docker-compatible",
+          context: "fixture-local",
+          cpus: 4,
+          memoryBytes: 4094013440,
+          runningContainers: 15,
+          containers: 15,
+          containerMemoryBytes: 4094013440 - freeMemoryBytes,
+          freeMemoryBytes,
+        }),
+      });
+      try {
+        await commands.runManager({
+          action: "run",
+          flags: { json: true, plain: true },
+          configPath: "rehearsal.config.mjs",
+        });
+      } catch (error) {
+        return error;
+      }
+      throw new Error("The failing manager unexpectedly succeeded.");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  };
+
+  it("flags low engine memory when a Supabase startup fails with under 2 GiB free", async () => {
+    const failure = await failStartup("supabase", 600 * 1024 ** 2);
+    expect(failure.context.engineCapacity).toMatchObject({
+      freeMemoryBytes: 600 * 1024 ** 2,
+      lowEngineMemory: true,
+    });
+    expect(failure.suggestions.join(" ")).toContain(
+      "Low engine memory: about 0.6 GiB of 3.8 GiB was free with 15 containers running",
+    );
+  });
+
+  it("does not flag memory at or above 2 GiB free", async () => {
+    const failure = await failStartup("supabase", 2 * 1024 ** 3);
+    expect(failure.context.engineCapacity.lowEngineMemory).toBe(false);
+    expect(failure.suggestions.join(" ")).not.toContain("Low engine memory");
+  });
 });
 
 describe("failed application proof output", () => {
