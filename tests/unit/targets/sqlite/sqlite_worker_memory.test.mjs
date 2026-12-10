@@ -87,12 +87,14 @@ it.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
   async () => {
     const controller = new AbortController();
     let m, reason;
-    const watchdog = setTimeout(() => controller.abort(), 4000);
+    // Startup and the first sample can take seconds on a loaded machine.
+    const watchdog = setTimeout(() => controller.abort(), 10000);
     const result = await runOwnedProcess({
       command: process.execPath,
       args: [
         "-e",
-        "const b=Buffer.alloc(300*1024*1024,1);setInterval(()=>b[0],1000)",
+        // Random bytes, so memory compression cannot shrink the sampled RSS.
+        "const b=require('node:crypto').randomFillSync(Buffer.allocUnsafe(300*1024*1024));setInterval(()=>b[0],1000)",
       ],
       cwd: process.cwd(),
       env: { PATH: process.env.PATH },
@@ -115,7 +117,7 @@ it.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
     expect(result.error).toBeUndefined();
     expect(result.signal).toBe("SIGTERM");
   },
-  10000,
+  15000,
 );
 
 it("retains sampler cleanup uncertainty even after owned worker exit", async () => {

@@ -687,8 +687,10 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
         expectedHistory: [],
         maximumBytes: max,
         migrations: [
+          // Repeat the 300 MB allocation so a loaded machine's 100 ms /bin/ps
+          // sampler still lands inside one; the worker never finishes it.
           migration(
-            "UPDATE items SET value='temporary'; SELECT length(randomblob(300000000));",
+            "UPDATE items SET value='temporary'; WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40) SELECT sum(length(randomblob(300000000))) FROM n;",
           ),
         ],
       }),
