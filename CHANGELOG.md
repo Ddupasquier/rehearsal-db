@@ -10,6 +10,9 @@ a Changelog, and published versions follow Semantic Versioning.
 - When Supabase fails to start with under 2 GiB of engine memory free, the failure
   report adds a `Low engine memory` hint with the free and total memory and the number
   of running containers. PostgreSQL and SQLite failures are unchanged.
+- Supabase startup failures name the services whose logs the Supabase CLI dumped after
+  its health wait (`not_healthy`) and report one-shot container exits as
+  `container_exit_N`, or `container_killed` for exit 137. Logs are still never kept.
 
 ## [2.9.0] - 2026-12-10
 
