@@ -9,9 +9,9 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
-### Core 2.8.1 candidate
+### Core 2.8.1
 
-The 2.8.1 candidate fixes `doctor` for pnpm and Yarn projects. Setup already wrote
+Core 2.8.1 fixes `doctor` for pnpm and Yarn projects. Setup already wrote
 `pnpm` or `yarn` commands for them, but doctor failed its package-manager check. It now
 passes when that command is on `PATH`, and otherwise names the lockfile and the missing
 command. Nothing else changes, and existing configuration and baselines keep working.
@@ -80,11 +80,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.8.0
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.8.1
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.8.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.8.1
 npx --no-install @rehearsal-db/core --version
 ```
 
