@@ -34,7 +34,7 @@ and is removed with it.
 ## SQLite example
 
 SQLite needs no Docker. Pin a Node.js release whose bundled SQLite Rehearsal has
-[qualified](sqlite.md#requirements) on Ubuntu, such as Node.js 24.22.3 with Core 2.8.1.
+[qualified](sqlite.md#requirements) on Ubuntu, such as Node.js 24.22.3 with Core 2.9.0.
 
 ```yaml
 name: Rehearse migrations
@@ -55,11 +55,11 @@ jobs:
         with:
           node-version: 24.22.3
       - run: npm ci
-      - uses: Ddupasquier/rehearsal-db/github-action@fba050156b96acae0ee46993ac15bcbb326f8b88 # v2.8.1
+      - uses: Ddupasquier/rehearsal-db/github-action@2e0731a0a1e2ee62bec305abedb3940a8802b038 # v2.9.0
         with:
           records: rehearsal/synthetic.sqlite
           ledger: rehearsal/sqlite-ledger.json
-          core-version: 2.8.1
+          core-version: 2.9.0
 ```
 
 ## PostgreSQL example
@@ -86,11 +86,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - uses: Ddupasquier/rehearsal-db/github-action@fba050156b96acae0ee46993ac15bcbb326f8b88 # v2.8.1
+      - uses: Ddupasquier/rehearsal-db/github-action@2e0731a0a1e2ee62bec305abedb3940a8802b038 # v2.9.0
         with:
           records: rehearsal/synthetic-records.ndjson
           ledger: rehearsal/migration-ledger.json
-          core-version: 2.8.1
+          core-version: 2.9.0
 ```
 
 ## Inputs and outputs

@@ -9,9 +9,9 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
-### Core 2.9.0 candidate
+### Core 2.9.0
 
-The 2.9.0 candidate no longer runs an install script. npm 12, pnpm 10 and Bun block
+Core 2.9.0 no longer runs an install script. npm 12, pnpm 10 and Bun block
 install scripts by default, and npm 12 warned that it had blocked Rehearsal's. After
 installing, run `npx @rehearsal-db/core setup` to preview the first-run files and
 `setup --write` to create them. Without `--target`, `setup` now picks the database the
@@ -90,11 +90,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.8.1
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.9.0
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.8.1
+npm install --save-dev --save-exact @rehearsal-db/core@2.9.0
 npx --no-install @rehearsal-db/core --version
 ```
 
