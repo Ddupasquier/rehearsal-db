@@ -421,6 +421,11 @@ call. A failed probe says whether the CLI was not found, did not answer in time,
 exited with an error, with the time it took. The PostgreSQL image check reports
 `docker image inspect` the same way.
 
+`doctor` checks the package manager that setup chose from the project's lockfile:
+npm by default, pnpm with `pnpm-lock.yaml` and Yarn with `yarn.lock`. pnpm and Yarn
+pass when their command is on `PATH`. Otherwise the check fails, names the lockfile and
+the missing command, and suggests installing it, for example with `corepack enable`.
+
 Inside a Git work tree, `doctor` also checks each target's `.rehearsal` directory with
 bounded, read-only `git` commands. When Git tracks files there or does not ignore the
 directory, it prints a `!` warning with the fix, and `--json` adds
