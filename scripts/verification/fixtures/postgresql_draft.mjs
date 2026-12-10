@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { removeBaselineArtifactRoot } from "../../../dist/src/baseline/artifact.mjs";
 import { installCandidateArtifact } from "../scenarios/artifact.mjs";
 import {
   executeInstalledCli,
@@ -193,6 +194,12 @@ export async function provePostgresqlBaselineDraft({
     };
   } finally {
     executeInstalledCli({ cwd, args: ["discard", "--json"] });
+    // Baseline generations are read-only, so the caller's recursive rm cannot remove them.
+    await removeBaselineArtifactRoot({
+      artifactRoot: join(cwd, ".rehearsal"),
+    }).catch((error) => {
+      if (!failed) throw error;
+    });
     // Report leftovers without hiding the failure that ended the proof.
     if (!failed)
       assert.equal(draftContainers(), "", "a draft database was left behind");
