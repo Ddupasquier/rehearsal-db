@@ -46,6 +46,7 @@ import {
 import { createCleanProcessEnvironment } from "../../../dist/src/shared/process_environment.mjs";
 import { provePostgresqlMigrationImpact } from "./postgresql_impact.mjs";
 import { provePostgresqlRestoreSequences } from "./postgresql_sequences.mjs";
+import { provePostgresqlBaselineDraft } from "./postgresql_draft.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const fixtureSource = join(repositoryRoot, "tests/fixtures/postgresql-project");
@@ -1402,6 +1403,13 @@ const main = async () => {
       ports,
       projectId,
     });
+    const baselineDraft = await provePostgresqlBaselineDraft({
+      artifact,
+      fixtureSource,
+      temporaryRoot,
+      projectId,
+      databasePort: ports.database,
+    });
 
     console.log(
       JSON.stringify(
@@ -1416,6 +1424,7 @@ const main = async () => {
           invalidCandidate: "20260101000200_invalid_candidate.sql",
           tutorialPackageRecovery,
           dataSpecificMigration,
+          baselineDraft,
           migrationImpact,
           restoreSequenceEdges,
         },

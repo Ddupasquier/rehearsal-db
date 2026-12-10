@@ -1,4 +1,5 @@
-/** Human output for `baseline draft` on SQLite projects. */
+/** Human output for `baseline draft`. */
+import type { PostgresqlDraftResult } from "../../baseline/producers/postgresql_draft.mjs";
 import type { SqliteDraftResult } from "../../baseline/producers/sqlite_draft.mjs";
 import { formatCount } from "../../shared/human_output.mjs";
 
@@ -16,13 +17,19 @@ const ends = <T,>(items: readonly T[]): (T | null)[] =>
     ? [...items.slice(0, 5), null, ...items.slice(-5)]
     : [...items];
 
-export const renderSqliteDraft = (result: SqliteDraftResult): string => {
+export const renderBaselineDraft = (
+  result: SqliteDraftResult | PostgresqlDraftResult,
+): string => {
+  const ledger: readonly { filename: string; sha256?: string }[] =
+    result.ledger;
   const lines = [
-    `SQLite baseline draft through ${result.through}${result.mode === "preview" ? " (preview)" : ""}`,
+    `${result.target === "sqlite" ? "SQLite" : "PostgreSQL"} baseline draft through ${result.through}${result.mode === "preview" ? " (preview)" : ""}`,
     "",
-    `Ledger: ${result.ledgerFile.path} (${result.ledgerFile.action}), ${formatCount(result.ledger.length, "migration")} the baseline already includes`,
-    ...ends(result.ledger).map((entry) =>
-      entry ? `  ${entry.filename}  ${entry.sha256.slice(0, 12)}…` : "  …",
+    `Ledger: ${result.ledgerFile.path} (${result.ledgerFile.action}), ${formatCount(ledger.length, "migration")} the baseline already includes`,
+    ...ends(ledger).map((entry) =>
+      entry
+        ? `  ${entry.filename}${entry.sha256 ? `  ${entry.sha256.slice(0, 12)}…` : ""}`
+        : "  …",
     ),
   ];
   if (result.laterMigrations.length)
@@ -47,6 +54,12 @@ export const renderSqliteDraft = (result: SqliteDraftResult): string => {
     for (const row of table.rows)
       lines.push(shorten(`    ${row.map(cell).join(" | ")}`));
   }
+  if (result.target === "postgresql" && result.skipped.length)
+    lines.push(
+      shorten(
+        `  Not drafted, because a privacy policy names only lowercase tables and columns: ${result.skipped.join(", ")}`,
+      ),
+    );
   const policy = result.policy;
   lines.push("");
   if (policy.action === "create")

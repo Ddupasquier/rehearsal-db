@@ -5,10 +5,9 @@
  */
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
-import { RehearsalError } from "../../shared/diagnostics.mjs";
 import {
   parseSqliteJson,
   readSqliteBytes,
@@ -22,6 +21,14 @@ import type {
 } from "../../targets/sqlite/sqlite_worker_contract.mjs";
 import { runSqliteWorkerJob } from "../../targets/sqlite/sqlite_worker_process.mjs";
 import {
+  DRAFT_LIST_LIMIT,
+  draftError,
+  resolveDraftThrough,
+  reviewExistingDraftPolicy,
+  type DraftFileAction,
+  type DraftPolicyReview,
+} from "./draft_common.mjs";
+import {
   SQLITE_DRAFT_RECORDS,
   readSqliteMigrations,
   type SqliteHistoryEntry,
@@ -33,17 +40,8 @@ type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 export { SQLITE_DRAFT_RECORDS };
 export const SQLITE_DRAFT_LEDGER = "rehearsal/sqlite-ledger.json";
 
-export type SqliteDraftFileAction = "create" | "unchanged" | "exists";
-export interface SqliteDraftPolicyReview {
-  readonly path: string;
-  /** `create`: no policy exists, so the draft proposes every column KEEP. */
-  readonly action: "create" | "unchanged";
-  /** Drafted columns the existing policy does not list, as `table.column`. */
-  readonly missing: readonly string[];
-  /** Policy entries the drafted schema does not have, as `table` or `table.column`. */
-  readonly extra: readonly string[];
-  readonly readable: boolean;
-}
+export type SqliteDraftFileAction = DraftFileAction;
+export type SqliteDraftPolicyReview = DraftPolicyReview;
 export interface SqliteDraftResult {
   readonly mode: "preview" | "written";
   readonly target: "sqlite";
@@ -65,52 +63,9 @@ export interface SqliteDraftResult {
   readonly nextCommand: string;
 }
 
-const LIST_LIMIT = 20;
 const DRAFT_DATABASE = "draft.sqlite";
 const draftFiles =
   /^(?:draft\.sqlite|\.sqlite-draft-[0-9a-f-]{36})(?:-wal|-shm|-journal)?$/u;
-
-const draftError = (
-  code: string,
-  message: string,
-  suggestions: readonly string[],
-  refused = "Rehearsal did not write a file.",
-) =>
-  new RehearsalError({
-    category: "configuration_invalid",
-    code,
-    message,
-    refused,
-    suggestions: [...suggestions],
-  });
-
-/** Accept a migration file name, a path ending in it, or its 14-digit version. */
-const resolveThrough = (
-  files: readonly SqliteMigrationEntry[],
-  through: string,
-  migrationDirectory: string,
-): number => {
-  const name = basename(through.trim().replaceAll("\\", "/"));
-  const index = files.findIndex(
-    (file) =>
-      file.filename === name ||
-      file.filename === `${name}.sql` ||
-      file.version === name,
-  );
-  if (index >= 0) return index;
-  const known = files.length
-    ? `Migrations run from ${files[0]!.filename} to ${files.at(-1)!.filename}.`
-    : `${migrationDirectory} has no timestamp_name.sql migrations yet.`;
-  throw draftError(
-    "BASELINE_DRAFT_MIGRATION_UNKNOWN",
-    `No migration in ${migrationDirectory} matches --through=${through}.`,
-    [
-      known,
-      "Pass the last migration your baseline should already include, as its file name or 14-digit version.",
-    ],
-    "Rehearsal did not run a migration or write a file.",
-  );
-};
 
 const reviewPolicy = (
   loaded: Loaded,
@@ -124,59 +79,13 @@ const reviewPolicy = (
   );
   if (!sqlitePathExists(absolute))
     return { path, action: "create", missing: [], extra: [], readable: true };
-  let policy: SQLitePrivacyPolicy | undefined;
+  let policy: unknown;
   try {
-    policy = parseSqliteJson<SQLitePrivacyPolicy>(
-      readSqliteBytes(absolute, 256 * 1024),
-    );
+    policy = parseSqliteJson<unknown>(readSqliteBytes(absolute, 256 * 1024));
   } catch {
     policy = undefined;
   }
-  if (!policy || !Array.isArray(policy.tables))
-    return {
-      path,
-      action: "unchanged",
-      missing: [],
-      extra: [],
-      readable: false,
-    };
-  const declared = new Map(
-    policy.tables
-      .filter((table) => table && typeof table.name === "string")
-      .map((table) => [
-        table.name,
-        new Set(
-          (Array.isArray(table.columns)
-            ? (table.columns as readonly { name?: unknown }[])
-            : []
-          ).map((column) => column?.name),
-        ),
-      ]),
-  );
-  const missing: string[] = [];
-  const extra: string[] = [];
-  const drafted = new Map(
-    tables.map((table) => [table.name, new Set(table.columns)]),
-  );
-  for (const table of tables)
-    for (const column of table.columns)
-      if (!declared.get(table.name)?.has(column))
-        missing.push(`${table.name}.${column}`);
-  for (const [table, columns] of declared) {
-    const draftedColumns = drafted.get(table);
-    if (!draftedColumns) extra.push(table);
-    else
-      for (const column of columns)
-        if (typeof column === "string" && !draftedColumns.has(column))
-          extra.push(`${table}.${column}`);
-  }
-  return {
-    path,
-    action: "unchanged",
-    missing: missing.slice(0, LIST_LIMIT),
-    extra: extra.slice(0, LIST_LIMIT),
-    readable: true,
-  };
+  return reviewExistingDraftPolicy(path, policy, tables);
 };
 
 /** Every column KEEP: each value in the drafted records is synthetic. */
@@ -226,9 +135,9 @@ export const draftSqliteBaseline = async (
   if (!loaded.config.sqlite || loaded.config.runtime.target !== "sqlite")
     throw draftError(
       "BASELINE_DRAFT_TARGET_UNSUPPORTED",
-      "baseline draft supports SQLite projects so far.",
+      "baseline draft supports SQLite and PostgreSQL projects so far.",
       [
-        "For PostgreSQL and Supabase, prepare NDJSON records and a migration ledger as described in https://ddupasquier.github.io/rehearsal-db/getting-started/, then run rehearsal baseline prepare.",
+        "For Supabase, prepare NDJSON records and a migration ledger as described in https://ddupasquier.github.io/rehearsal-db/getting-started/, then run rehearsal baseline prepare.",
       ],
       "Rehearsal did not run a migration or write a file.",
     );
@@ -237,7 +146,7 @@ export const draftSqliteBaseline = async (
     loaded.paths.migrationDirectory,
   );
   const files = readSqliteMigrations(loaded);
-  const index = resolveThrough(files, through, migrationDirectory);
+  const index = resolveDraftThrough(files, through, migrationDirectory);
   const included = files.slice(0, index + 1);
   const ledger = included.map(({ filename, sha256 }) => ({ filename, sha256 }));
   const recordsPath = resolve(loaded.projectRoot, SQLITE_DRAFT_RECORDS);
@@ -330,7 +239,7 @@ export const draftSqliteBaseline = async (
       laterMigrations: files
         .slice(index + 1)
         .map((file) => file.filename)
-        .slice(0, LIST_LIMIT),
+        .slice(0, DRAFT_LIST_LIMIT),
       records: { path: SQLITE_DRAFT_RECORDS, action: recordsAction },
       ledgerFile: { path: SQLITE_DRAFT_LEDGER, action: ledgerAction },
       policy,
