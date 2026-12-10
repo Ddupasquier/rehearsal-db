@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-12-09
+
 ### Fixed
 
 - `doctor` accepts pnpm and Yarn projects. Setup already wrote `pnpm` or `yarn` commands
