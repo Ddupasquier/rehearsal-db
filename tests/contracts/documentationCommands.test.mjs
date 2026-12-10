@@ -455,6 +455,7 @@ describe("documented CLI contract", () => {
 
     for (const action of [
       "Set the stage",
+      "Draft a first baseline",
       "Prepare the script",
       "Review the script",
       "Create the baseline",

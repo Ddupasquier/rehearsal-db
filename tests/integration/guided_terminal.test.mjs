@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { spawn } from "@lydell/node-pty";
 import { createSyntheticBaselineFromFiles } from "../../dist/src/baseline/builder.mjs";
 import { verifyActiveBaseline } from "../../dist/src/baseline/artifact.mjs";
+import { qualifiedSqlite } from "../helpers/qualified_sqlite_runtime.mjs";
 
 const roots = [];
 const retainedRoots = new Set();
@@ -296,6 +297,29 @@ const makePostgresqlProject = async () => {
   await writeFile(
     join(root, "database/migrations/20260101000000_create_widgets.sql"),
     "create table public.widgets(id bigint primary key);\n",
+  );
+  return root;
+};
+
+const makeSqliteDraftProject = async () => {
+  const root = await mkdtemp(join(tmpdir(), "rehearsal-guided-sqlite-"));
+  roots.push(root);
+  await mkdir(join(root, "migrations"), { recursive: true });
+  await writeFile(
+    join(root, "package.json"),
+    `${JSON.stringify({ name: "guided-sqlite-fixture", scripts: { test: "node --test" } })}\n`,
+  );
+  await writeFile(
+    join(root, "migrations/20260101000000_create_accounts.sql"),
+    "CREATE TABLE accounts (id INTEGER PRIMARY KEY, email TEXT NOT NULL);\n",
+  );
+  await writeFile(
+    join(root, "migrations/20260102000000_add_notes.sql"),
+    "ALTER TABLE accounts ADD COLUMN notes TEXT;\n",
+  );
+  await writeFile(
+    join(root, "rehearsal.config.mjs"),
+    "export default {schemaVersion:1,project:{name:'guided-sqlite'},sqlite:{sourceDatabase:'data/development.sqlite',migrationDirectory:'migrations'},baseline:{sanitizationPolicy:'rehearsal/sqlite-policy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs'},runtime:{target:'sqlite',projectId:'guided-sqlite-rehearsal'}};\n",
   );
   return root;
 };
@@ -656,6 +680,54 @@ describe("guided terminal journey", () => {
       readFile(join(root, "rehearsal.config.mjs"), "utf8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
   }, 15_000);
+
+  it.skipIf(!qualifiedSqlite)(
+    "drafts, writes and activates a SQLite first baseline from the guide",
+    async () => {
+      const root = await makeSqliteDraftProject();
+      const output = String(
+        await runInPty({
+          cwd: root,
+          plain: true,
+          interactionTimeoutMs: 20_000,
+          interactions: [
+            { after: "What would you like to do? [1]:", write: "1\n" },
+            {
+              after: "Later ones become rehearsal candidates. [1]:",
+              write: "2\n",
+            },
+            {
+              after:
+                "Write these files? Rehearsal never overwrites an existing file. (y/N)",
+              write: "y\n",
+            },
+            { after: "What would you like to do? [1]:", write: "1\n" },
+            { after: "rehearsal/sqlite-ledger.json? (y/N)", write: "y\n" },
+            { after: "What would you like to do?", write: "\u0003" },
+          ],
+        }),
+      ).replaceAll("\r", "");
+
+      expect(output).toContain("1. Draft a first baseline");
+      expect(output).toContain(
+        "SQLite baseline draft through 20260101000000_create_accounts.sql (preview)",
+      );
+      expect(output).toContain(
+        "Later migrations become rehearsal candidates: 20260102000000_add_notes.sql",
+      );
+      expect(output).toContain("1. Create the baseline");
+      expect(output).toContain("Activated private SQLite baseline");
+      expect(output).toContain("✓ Verified baseline");
+      for (const file of [
+        "rehearsal/sqlite-ledger.json",
+        "rehearsal/synthetic.sqlite",
+        "rehearsal/sqlite-policy.json",
+      ])
+        await expect(access(join(root, file))).resolves.toBeUndefined();
+      await expect(access(join(root, ".rehearsal"))).resolves.toBeUndefined();
+    },
+    60_000,
+  );
 
   it("discovers and preflights baseline inputs before writing a policy draft", async () => {
     const root = await makeBaselineInputProject();

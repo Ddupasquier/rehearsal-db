@@ -28,10 +28,18 @@ a Changelog, and published versions follow Semantic Versioning.
   none exists, a privacy policy with every column `KEEP`, so `baseline create` works
   straight away. Tables whose names are not lowercase are left out and listed.
 
+- The guide offers **Draft a first baseline** for SQLite projects and PostgreSQL
+  projects with plain SQL migrations. It asks which migration the baseline already
+  includes, shows the draft and writes it only when you approve; SQLite projects then
+  get **Create the baseline** for the drafted files.
+
 ### Changed
 
 - `setup`, the guide and `baseline prepare` point SQLite projects to `baseline draft`
-  for their first baseline.
+  for their first baseline. `setup` prints the exact command, with your newest
+  migration filled in, for SQLite and plain-SQL PostgreSQL projects that still need
+  baseline inputs.
+- The SQLite baseline activation message counts rows and tables correctly ("1 table").
 
 ## [2.9.0] - 2026-12-10
 

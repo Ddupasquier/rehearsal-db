@@ -1,5 +1,6 @@
 /** Read-only project state for guided navigation; no setup or runtime mutations. */
 import { access, readFile } from "node:fs/promises";
+import { draftRecordsPath, isDraftable } from "./guided_draft.mjs";
 import { join, relative } from "node:path";
 import {
   detectedRuntimeTarget,
@@ -33,6 +34,10 @@ export interface GuidedState {
   readonly configError?: string;
   readonly baseline: boolean;
   readonly policy?: "missing" | "needs-review" | "reviewed";
+  /** `baseline draft` supports this project's target and migrations. */
+  readonly draftable?: boolean;
+  /** The drafted records file already exists. */
+  readonly drafted?: boolean;
   readonly policyPath?: string;
   readonly policyAbsolutePath?: string;
   readonly migrationSummary?: TopologySummary;
@@ -135,6 +140,10 @@ export const inspectGuidedProject = async ({
     configPath,
     baseline: Boolean(migrationSummary),
     policy,
+    draftable: isDraftable(loaded),
+    drafted: await pathExists(
+      join(loaded.projectRoot, draftRecordsPath(loaded)),
+    ),
     policyPath: relative(projectRoot, loaded.paths.sanitizationPolicy),
     policyAbsolutePath: loaded.paths.sanitizationPolicy,
     ...(migrationSummary === undefined ? {} : { migrationSummary }),

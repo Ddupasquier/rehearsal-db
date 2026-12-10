@@ -11,8 +11,7 @@ import { runRehearsalInit } from "./init_command.mjs";
 import { loadPreparationContext } from "./source_commands.mjs";
 import { renderCleanup } from "../presentation/cleanup_rendering.mjs";
 import { renderBaselineDraft } from "../presentation/baseline_draft_rendering.mjs";
-import { sqliteMigrationError } from "../runtime/sqlite_failure.mjs";
-import { SqliteWorkerFailure } from "../../targets/sqlite/sqlite_worker_process.mjs";
+import { explainSqliteDraftFailure } from "../runtime/sqlite_failure.mjs";
 import {
   renderBaselinePreparation,
   renderInit,
@@ -101,18 +100,7 @@ export const createProjectCommandHandlers = ({
         through: flags.throughMigration,
         write: flags.write,
       }).catch((error: unknown) => {
-        if (
-          error instanceof SqliteWorkerFailure &&
-          error.refusal?.sqliteWorkerFailure === "migration"
-        )
-          throw sqliteMigrationError(error.refusal, {
-            expected:
-              "every migration through --through runs on a new, empty database",
-            refused:
-              "Rehearsal wrote no file. SQL text and values are not shown.",
-            next: "Then run baseline draft again.",
-          });
-        throw error;
+        throw explainSqliteDraftFailure(error);
       });
       return renderedCommand({
         data,
@@ -141,7 +129,7 @@ export const createProjectCommandHandlers = ({
         return renderedCommand({
           data,
           render: (value) =>
-            `Activated private SQLite baseline ${value.generationId}: ${value.rowCount} rows, ${value.tableCount} tables. Review rehearsal candidates, then use the exact confirmation for reset or run.`,
+            `Activated private SQLite baseline ${value.generationId}: ${formatCount(value.rowCount, "row")}, ${formatCount(value.tableCount, "table")}. Review rehearsal candidates, then use the exact confirmation for reset or run.`,
         });
       }
       const baselineInput = {
