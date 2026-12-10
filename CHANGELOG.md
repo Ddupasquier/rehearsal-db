@@ -31,7 +31,8 @@ a Changelog, and published versions follow Semantic Versioning.
   project ID applies the migrations through `--through` with the Supabase CLI, so the
   drafted ledger holds exactly the statements the CLI recorded. Synthetic rows go only
   into your own schemas; columns that reference `auth.users(id)` point at synthetic Auth
-  users that the restore creates. The stack is always stopped and removed.
+  users that the restore creates. The stack is always stopped and removed. `setup` and
+  the guide offer it to Supabase projects too.
 
 - The guide offers **Draft a first baseline** for SQLite projects and PostgreSQL
   projects with plain SQL migrations. It asks which migration the baseline already
