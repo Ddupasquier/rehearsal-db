@@ -5,6 +5,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- `doctor` accepts pnpm and Yarn projects. Setup already wrote `pnpm` or `yarn` commands
+  for them, but doctor's package-manager check failed them as "not yet supported".
+  It now passes when the detected tool is on `PATH`, and otherwise names the lockfile
+  and the missing command, for example "yarn is detected (yarn.lock), but the yarn
+  command was not found on PATH."
+
 ## [2.8.0] - 2026-12-09
 
 ### Added
