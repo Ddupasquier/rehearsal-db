@@ -97,7 +97,10 @@ A container stuck in `starting` or `unhealthy` is a runtime dependency failure, 
 a confirmed migration error or memory shortage. Preserve the safe failure report,
 inspect local service health and review available CPU/memory/disk measurements before
 retrying. Recognized Supabase startup observations describe provider messages, not
-proven causes; `unknown` means safe evidence was unavailable. Rehearsal does not retry
+proven causes; `unknown` means safe evidence was unavailable. When Supabase fails to
+start with under 2 GiB of engine memory free, the failure adds a `Low engine memory`
+hint with the free and total memory and the running container count; stop stacks you
+own or give Docker or Colima more memory before retrying. Rehearsal does not retry
 startup automatically, change engine settings or bypass health checks.
 
 ## Docker or Colima is out of disk space
