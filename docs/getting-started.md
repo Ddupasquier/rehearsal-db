@@ -80,19 +80,22 @@ From the directory containing your application's `package.json`:
 
 ```bash
 npm install --save-dev @rehearsal-db/core
-npx @rehearsal-db/core
+npx @rehearsal-db/core setup
 ```
 
 Use the scoped name: a bare `npx rehearsal` can fetch an unrelated npm package called
 `rehearsal` when Rehearsal is not installed in that folder.
 
-An ordinary npm install creates `rehearsal.config.mjs`, local runtime configuration
-and required ignore entries when the application root is unambiguous. Existing files
-are never replaced. Review the migration directory, application start/proof commands,
-ports and any `CHECK` markers.
+`setup` previews `rehearsal.config.mjs`, local runtime configuration and required
+ignore entries. Review the migration directory, application start/proof commands,
+ports and any `CHECK` markers, then create them with
+`npx @rehearsal-db/core setup --write`. Existing files are never replaced. In the guide
+(`npx @rehearsal-db/core`), **Set the stage** shows the same preview.
 
-If install scripts were disabled or setup could not identify one application, choose
-**Set the stage** and approve its setup preview. If a supported nested config already
+Releases after Core 2.8.1 have no install script; earlier releases tried to create these
+files during installation. If npm, pnpm or Bun reports that it blocked Rehearsal's
+install script, leave it blocked and run `setup`. In a workspace, run `setup` from the
+application directory that should own the config. If a supported nested config already
 exists, keep using the reported path or follow the explicit
 [relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 

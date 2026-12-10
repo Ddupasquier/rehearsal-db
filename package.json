@@ -78,7 +78,6 @@
     "LICENSE"
   ],
   "scripts": {
-    "postinstall": "node dist/scripts/install/create_root_config.mjs",
     "prepack": "npm run build",
     "build": "node scripts/build/clean.mjs && tsc --project tsconfig.build.json",
     "docs:build": "node scripts/docs/build.mjs",

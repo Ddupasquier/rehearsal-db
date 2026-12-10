@@ -75,6 +75,15 @@ describe("repository structure", () => {
     }
   });
 
+  it("installs without lifecycle scripts; setup creates first-run files", async () => {
+    // npm 12, pnpm 10 and Bun block install scripts by default.
+    const manifest = JSON.parse(
+      await readFile(join(root, "package.json"), "utf8"),
+    );
+    for (const hook of ["preinstall", "install", "postinstall", "prepare"])
+      expect(manifest.scripts?.[hook], hook).toBeUndefined();
+  });
+
   it("keeps CLI modules focused enough to review independently", async () => {
     const modules = (await walk(join(root, "src/cli")))
       .filter((file) => file.endsWith(".mts"))

@@ -21,19 +21,21 @@ npx @rehearsal-db/core --help
 
 Do not use `sudo` or require a global install.
 
-## Installation did not create `rehearsal.config.mjs`
+## No `rehearsal.config.mjs` after installing
 
-Rehearsal intentionally skips automatic creation when install scripts are disabled, the
-install is global or temporary, or more than one workspace application could own the
-config. From the intended application directory, run:
+Releases after Core 2.8.1 never create project files during installation. Earlier
+releases tried, but skipped it when install scripts were blocked (npm 12, pnpm 10 and
+Bun block them by default), the install was global or temporary, or more than one
+workspace application could own the config. From the intended application directory,
+preview and then create the files:
 
 ```bash
-npx @rehearsal-db/core
+npx @rehearsal-db/core setup
+npx @rehearsal-db/core setup --write
 ```
 
-Choose **Set the stage** and approve the preview. This is also the setup path when
-using pnpm or Yarn. Existing supported configs stay in place; run
-`npx @rehearsal-db/core init --json` and inspect `data.destination` to find the active path.
+This works the same with npm, pnpm, Yarn and Bun. Existing supported configs stay in
+place; run `npx @rehearsal-db/core init --json` and inspect `data.destination` to find the active path.
 To move it, follow the [config relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 
 ## No `package.json` was found in this folder

@@ -377,8 +377,6 @@ describe("documented CLI contract", () => {
         "README.md",
         "docs/commands.md",
         ".github/ISSUE_TEMPLATE/bug.yml",
-        "src/project/install_scaffold.mts",
-        "scripts/install/create_root_config.mts",
       ]),
     );
     for (const file of files) {

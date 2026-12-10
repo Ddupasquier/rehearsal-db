@@ -5,6 +5,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Installing Rehearsal no longer runs an install script. npm 12, pnpm 10 and Bun block
+  install scripts by default, and npm 12 warned that it had blocked Rehearsal's.
+  `npx @rehearsal-db/core setup` previews the first-run files and `setup --write`
+  creates them, the same with every package manager. `doctor` now points to `setup`
+  when no configuration exists. Existing configurations are unaffected.
+
 ## [2.8.1] - 2026-12-09
 
 ### Fixed

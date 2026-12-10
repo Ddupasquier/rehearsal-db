@@ -635,7 +635,7 @@ export const runRehearsalDoctor = async (
           status: "fail",
           detail: errorMessage(error),
           remediation:
-            "Run rehearsal init, review the preview, then write a valid configuration.",
+            "Run rehearsal setup to preview first-run files for this project, then rehearsal setup --write to create them.",
         },
       ],
     };
