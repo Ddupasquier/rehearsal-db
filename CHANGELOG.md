@@ -5,6 +5,18 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Installing Rehearsal no longer runs an install script. npm 12, pnpm 10 and Bun block
+  install scripts by default, and npm 12 warned that it had blocked Rehearsal's.
+  `npx @rehearsal-db/core setup` previews the first-run files and `setup --write`
+  creates them, the same with every package manager. `doctor` now points to `setup`
+  when no configuration exists. Existing configurations are unaffected.
+- `setup` without `--target` picks the database the same way the install step, `init`
+  and the guide did: Supabase when the project has a Supabase config, SQLite when it
+  finds SQLite, otherwise PostgreSQL. It previously chose Supabase for every project
+  that was not SQLite.
+
 ## [2.8.1] - 2026-12-09
 
 ### Fixed

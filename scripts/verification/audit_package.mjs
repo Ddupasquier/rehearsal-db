@@ -51,7 +51,6 @@ for (const required of [
   "package.json",
   "dist/src/cli/rehearsal.mjs",
   "dist/src/index.mjs",
-  "dist/scripts/install/create_root_config.mjs",
   "dist/scripts/runtime/manage_database.mjs",
   "types/configuration.d.mts",
   "dist/src/targets/target.mjs",

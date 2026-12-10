@@ -266,6 +266,8 @@ describe("rehearsal setup for SQLite", () => {
     await applyRehearsalSetup(
       await planRehearsalSetup({ projectRoot: root, target: "sqlite" }),
     );
+    // Resolve the written config's import from this checkout, not an installed package.
+    await loadWrittenConfig(root);
     await expect(
       planRehearsalSetup({ projectRoot: root, target: "postgresql" }),
     ).rejects.toThrow(

@@ -58,6 +58,7 @@ without decorative terminal styling. When input or output is not an interactive 
 
 | Command                                                                    | What it does                                           |
 | -------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `npx @rehearsal-db/core setup`                                             | Detect the database and preview its setup files.       |
 | `npx @rehearsal-db/core setup --target=supabase`                           | Preview Supabase setup files.                          |
 | `npx @rehearsal-db/core setup --target=postgresql`                         | Preview PostgreSQL setup files.                        |
 | `npx @rehearsal-db/core setup --target=sqlite`                             | Preview SQLite setup files.                            |

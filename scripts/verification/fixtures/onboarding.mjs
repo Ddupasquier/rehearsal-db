@@ -1,7 +1,7 @@
 /**
  * Prove first-time Supabase/PostgreSQL onboarding and non-destructive recovery
  * from the exact packed package, including an upgrade from the oldest retained
- * beta configuration contract.
+ * beta configuration contract. Installing creates no files; setup --write does.
  */
 
 import assert from "node:assert/strict";
@@ -86,14 +86,7 @@ const createConsumer = async (root, name, { target = "supabase" } = {}) => {
 const install = (root, specification) => {
   const result = spawnSync(
     "npm",
-    [
-      "install",
-      "--save-dev",
-      "--no-audit",
-      "--no-fund",
-      "--foreground-scripts",
-      specification,
-    ],
+    ["install", "--save-dev", "--no-audit", "--no-fund", specification],
     {
       cwd: root,
       encoding: "utf8",
@@ -152,6 +145,19 @@ const executeCli = (root, args, { environment = {} } = {}) =>
     maxBuffer: 16 * 1024 * 1024,
   });
 
+const fileAction = (result, path) =>
+  result.data.files.find((file) => file.path === path)?.action;
+
+/** Installing runs no Rehearsal script and creates no project files. */
+const installWithoutScaffold = async (root, specification) => {
+  const output = install(root, specification);
+  assert.doesNotMatch(
+    output,
+    /@rehearsal-db\/core.*(?:script|postinstall)|Configuration:|could not safely create/iu,
+  );
+  return output;
+};
+
 const runCliJson = (root, args) => {
   const result = executeCli(root, [...args, "--json"]);
   assert.equal(
@@ -201,13 +207,13 @@ try {
 
   const freshRoot = join(temporaryRoot, "fresh-consumer");
   await createConsumer(freshRoot, "fresh-onboarding-consumer");
-  const freshInstallOutput = install(freshRoot, tarball);
-  assert.match(
-    freshInstallOutput,
-    /Configuration: rehearsal\.config\.mjs \(created\)/u,
-  );
-  assert.match(freshInstallOutput, /Next: review rehearsal\.config\.mjs/iu);
+  await installWithoutScaffold(freshRoot, tarball);
   const freshConfigPath = join(freshRoot, "rehearsal.config.mjs");
+  await assert.rejects(readFile(freshConfigPath), { code: "ENOENT" });
+  const freshSetup = runCliJson(freshRoot, ["setup", "--write"]);
+  assert.equal(freshSetup.data.mode, "written");
+  assert.equal(freshSetup.data.target, "supabase");
+  assert.equal(fileAction(freshSetup, "rehearsal.config.mjs"), "create");
   const freshConfig = await readFile(freshConfigPath, "utf8");
   const freshIgnore = await readFile(join(freshRoot, ".gitignore"), "utf8");
   const freshInit = runInit(freshRoot);
@@ -228,12 +234,10 @@ try {
     recursive: true,
     force: true,
   });
-  const repeatInstallOutput = install(freshRoot, tarball);
-  assert.match(
-    repeatInstallOutput,
-    /Configuration: rehearsal\.config\.mjs \(existing\)/u,
-  );
-  assert.match(repeatInstallOutput, /review rehearsal\.config\.mjs/iu);
+  await installWithoutScaffold(freshRoot, tarball);
+  assert.equal(await readFile(freshConfigPath, "utf8"), beforeRepeatInstall);
+  const repeatSetup = runCliJson(freshRoot, ["setup", "--write"]);
+  assert.equal(fileAction(repeatSetup, "rehearsal.config.mjs"), "unchanged");
   assert.equal(await readFile(freshConfigPath, "utf8"), beforeRepeatInstall);
 
   const nestedRoot = join(temporaryRoot, "nested-config-consumer");
@@ -250,15 +254,13 @@ try {
     await findAvailableRehearsalPorts(),
   );
   await writeFile(nestedConfigPath, nestedConfig);
-  const nestedInstallOutput = install(nestedRoot, tarball);
-  assert.match(
-    nestedInstallOutput,
-    /Configuration: infrastructure\/rehearsal\/rehearsal\.config\.mjs \(existing\)/u,
+  await installWithoutScaffold(nestedRoot, tarball);
+  const nestedSetup = runCliJson(nestedRoot, ["setup", "--write"]);
+  assert.equal(
+    fileAction(nestedSetup, "infrastructure/rehearsal/rehearsal.config.mjs"),
+    "unchanged",
   );
-  assert.match(
-    nestedInstallOutput,
-    /rehearsal\.config\.mjs was not created because Rehearsal preserves one active configuration/iu,
-  );
+  assert.equal(fileAction(nestedSetup, "rehearsal.config.mjs"), undefined);
   assert.equal(await readFile(nestedConfigPath, "utf8"), nestedConfig);
   await assert.rejects(readFile(join(nestedRoot, "rehearsal.config.mjs")), {
     code: "ENOENT",
@@ -277,14 +279,15 @@ try {
     await findAvailableRehearsalPorts(),
   );
   await writeFile(existingRootConfigPath, existingRootConfig);
-  const existingRootInstallOutput = install(existingRoot, tarball);
-  assert.match(
-    existingRootInstallOutput,
-    /Configuration: rehearsal\.config\.mjs \(existing\)/u,
+  await installWithoutScaffold(existingRoot, tarball);
+  assert.equal(
+    await readFile(existingRootConfigPath, "utf8"),
+    existingRootConfig,
   );
-  assert.doesNotMatch(
-    existingRootInstallOutput,
-    /rehearsal\.config\.mjs was not created/iu,
+  const existingRootSetup = runCliJson(existingRoot, ["setup", "--write"]);
+  assert.equal(
+    fileAction(existingRootSetup, "rehearsal.config.mjs"),
+    "unchanged",
   );
   assert.equal(
     await readFile(existingRootConfigPath, "utf8"),
@@ -349,7 +352,9 @@ try {
   await createConsumer(postgresqlRoot, "fresh-postgresql-consumer", {
     target: "postgresql",
   });
-  install(postgresqlRoot, tarball);
+  await installWithoutScaffold(postgresqlRoot, tarball);
+  const postgresqlSetup = runCliJson(postgresqlRoot, ["setup", "--write"]);
+  assert.equal(postgresqlSetup.data.target, "postgresql");
   const postgresqlConfig = await readFile(
     join(postgresqlRoot, "rehearsal.config.mjs"),
     "utf8",
@@ -386,7 +391,7 @@ try {
   const malformedSource =
     "export default { schemaVersion: 999, runtime: { target: 'sqlite' } };\n";
   await writeFile(malformedPath, malformedSource);
-  install(malformedRoot, tarball);
+  await installWithoutScaffold(malformedRoot, tarball);
   assert.equal(await readFile(malformedPath, "utf8"), malformedSource);
   const malformedDoctor = executeCli(malformedRoot, ["doctor", "--json"]);
   assert.notEqual(malformedDoctor.status, 0);
@@ -443,10 +448,10 @@ try {
         artifactSource: artifact.source,
         freshRootConfigCreated: true,
         freshRootConfigValidated: true,
-        freshInstallReportedActiveConfig: true,
+        installCreatedNoProjectFiles: true,
         nestedConfigPreservedAndReported: true,
         existingRootConfigPreservedAndReported: true,
-        repeatInstallPreservedAndReported: true,
+        repeatInstallAndSetupPreservedConfig: true,
         postgresqlRootConfigCreated: true,
         occupiedPortRefusedBeforeRecovery: true,
         partialSetupRecovered: true,
