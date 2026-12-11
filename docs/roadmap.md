@@ -37,7 +37,7 @@ then further ORM integrations. The statuses below describe availability, not a s
 | ------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                        |
 | **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                        |
-| **Support Knex's native JavaScript migration workflow safely**     | **Paused**  | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                  |
+| **Support Knex's native JavaScript migration workflow safely**     | **Queued**  | [Knex configuration](configuration.md#native-knex-migrations)                                                            |
 | **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                  |
 | **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                      |
 | **Offer optional Pro editor workflows**                            | **Planned** | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md) |

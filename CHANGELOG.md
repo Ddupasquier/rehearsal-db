@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-11
+
 ### Added
 
 - When Supabase fails to start with under 2 GiB of engine memory free, the failure
@@ -33,7 +35,6 @@ a Changelog, and published versions follow Semantic Versioning.
   into your own schemas; columns that reference `auth.users(id)` point at synthetic Auth
   users that the restore creates. The stack is always stopped and removed. `setup` and
   the guide offer it to Supabase projects too.
-
 - The guide offers **Draft a first baseline** for SQLite projects and PostgreSQL
   projects with plain SQL migrations. It asks which migration the baseline already
   includes, shows the draft and writes it only when you approve; SQLite projects then

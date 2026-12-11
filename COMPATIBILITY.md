@@ -78,14 +78,15 @@ browser observations are separate evidence. A configured workflow alone proves n
 
 ## Database and migration profiles
 
-| Profile                       | Required release and qualified scope                                                                                                                                                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Timestamped SQL on PostgreSQL | A dedicated local `postgres` Docker image. Hosted URLs and unmanaged servers are refused.                                                                                                                                                                             |
-| Supabase                      | The owned local service stack; Auth and Storage behavior apply only to this target.                                                                                                                                                                                   |
-| Prisma Migrate **7.10.1**     | Core **2.1+**, Starter **0.1.26+** with native-history support; format **3**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                                                |
-| Prisma ORM **8.0.0-rc.25**    | Core **2.4.0+**, Starter **0.1.31+**; distinct `prisma8Migrations: 1` and format **7**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24, with VS Code 1.143.0 for installed Starter review.                                                                   |
-| Drizzle                       | Core **2.2+**, Starter **0.1.27+** with format **4** support. Kit **0.31.11**, ORM **0.45.4**, pg **8.23.1**; PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                             |
-| SQLite                        | Core **2.3.0+**, Starter **0.1.29+**; format **6**, status schema **2**, `sqliteTarget: 1` and `databaseCapabilities: 1`. Qualified on macOS arm64 / Node 24.21.0 / SQLite 3.53.4. SQLite 3.54.1 (Node 24.22.3+, VS Code 1.149) needs Core 2.7.0+ and Starter 1.1.1+. |
+| Profile                           | Required release and qualified scope                                                                                                                                                                                                                                  |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Timestamped SQL on PostgreSQL     | A dedicated local `postgres` Docker image. Hosted URLs and unmanaged servers are refused.                                                                                                                                                                             |
+| Supabase                          | The owned local service stack; Auth and Storage behavior apply only to this target.                                                                                                                                                                                   |
+| Prisma Migrate **7.10.1**         | Core **2.1+**, Starter **0.1.26+** with native-history support; format **3**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                                                |
+| Prisma ORM **8.0.0-rc.25**        | Core **2.4.0+**, Starter **0.1.31+**; distinct `prisma8Migrations: 1` and format **7**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24, with VS Code 1.143.0 for installed Starter review.                                                                   |
+| Drizzle                           | Core **2.2+**, Starter **0.1.27+** with format **4** support. Kit **0.31.11**, ORM **0.45.4**, pg **8.23.1**; PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                             |
+| Knex **3.3.0** with pg **8.23.1** | Core **2.10.0+**, Starter **1.3.0+**; distinct `knexMigrations: 1` and format **5**, PostgreSQL only. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64, with VS Code 1.143.0 for installed Starter review.                                                               |
+| SQLite                            | Core **2.3.0+**, Starter **0.1.29+**; format **6**, status schema **2**, `sqliteTarget: 1` and `databaseCapabilities: 1`. Qualified on macOS arm64 / Node 24.21.0 / SQLite 3.53.4. SQLite 3.54.1 (Node 24.22.3+, VS Code 1.149) needs Core 2.7.0+ and Starter 1.1.1+. |
 
 Prisma 7 remains supported alongside Prisma 8; existing projects need no adapter or
 history conversion. Prisma 8 uses compiled graph/hash identities rather than Prisma 7's
@@ -106,6 +107,15 @@ and excluded clients. Formats 1/2/3 are not converted. The [SQLite guide](docs/s
 owns file lifecycle, privacy, recovery and binding requirements; its sampled RSS
 supervision is not a hard native-memory ceiling. SQLite does not inherit the container
 platform matrix.
+
+The [Knex configuration](docs/configuration.md#native-knex-migrations) owns the exact
+package pins, flat `.cjs` filename order, the default ledger and excluded features.
+Knex keeps no checksums of applied files, so a format 5 baseline locks the reviewed
+migration code and cannot prove which bytes originally ran. Migrations run only in a
+fixed Node 24.21.0 Linux Docker worker with no network, read-only files and a
+restricted database role. It needs POSIX mount paths (macOS, Linux or WSL); native
+Windows refuses before reset. Older consumers refuse format 5 instead of treating
+JavaScript as SQL.
 
 Flat dependent PostgreSQL/Supabase targets require their own complete config, immutable
 baseline, project ID, ports, environment file and artifact directory. Nested graphs and
@@ -137,16 +147,3 @@ Executable privacy policy version 2, source-access policy version 1, runtime pol
 version 1 and identity policy version 1 are strict declarations. Unknown fields fail
 closed; these contracts do not authorize arbitrary transformations, SQL, provider
 administration, consent decisions or every PostgreSQL extension.
-
-## Isolated native Knex candidate
-
-Development builds advertising `rehearsalContracts.knexMigrations: 1` introduce the
-separate Knex 3.3.0 / pg 8.23.1 PostgreSQL format-5 slice. Only flat `.cjs` native
-migrations and the default ledger are selected. Historical applied-file checksums
-are unavailable; current reviewed bytes do not provide retrospective attestation.
-The fixed Node 24.21.0 Linux Docker worker requires supported POSIX mount paths
-(macOS, Linux or WSL), enforced isolation and restricted-role privileges. Native
-Windows host execution refuses before reset. No engine, SDK, provider, adversarial
-isolation or editor conformance is claimed by these source/unit checks. Older
-consumers must refuse the new identity/format instead of treating JavaScript as
-SQL. See the [owning configuration boundary](docs/configuration.md#native-knex-migrations).

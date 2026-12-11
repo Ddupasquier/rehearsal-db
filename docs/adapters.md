@@ -49,8 +49,9 @@ every adapter.
 
 Runtime hooks do not implement migration-tool support. Use the separate pinned
 [Prisma 7](configuration.md#native-prisma-migrations),
-[Prisma 8 RC](configuration.md#native-prisma-8-migrations) or
-[Drizzle](configuration.md#native-drizzle-migrations) integration for supported native
-history. Knex, Django, Alembic and arbitrary ORM histories are unsupported.
+[Prisma 8 RC](configuration.md#native-prisma-8-migrations),
+[Drizzle](configuration.md#native-drizzle-migrations) or
+[Knex](configuration.md#native-knex-migrations) integration for supported native
+history. Django, Alembic and arbitrary ORM histories are unsupported.
 Do not flatten directories, rewrite an applied ledger or use schema push to fit
 this hook API. Core owns native history review and owned-target execution.

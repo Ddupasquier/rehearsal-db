@@ -953,7 +953,7 @@ installed SDK qualification boundary remains in the
 
 ### Reviewed Knex source inputs
 
-The isolated Knex candidate advertises `knexMigrations: 1` separately. Its `inspect
+Core 2.10.0 and later advertise `knexMigrations: 1` separately. Its `inspect
 plan` rows use `{kind:"knex",name:"FILE.cjs"}` identities, IDs such as
 `primary:knex:FILE.cjs` and no invented timestamp/version. The migration tool binding
 includes the complete reviewed `codeFiles` receipts, bundle/toolchain/isolation

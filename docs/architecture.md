@@ -491,7 +491,7 @@ handler, focused boundary tests, and documentation—without widening policy ver
 Run `npm run build` after changing TypeScript source. Tests import the generated package
 code so the same JavaScript boundary consumers install is exercised locally.
 
-## Isolated native Knex candidate
+## Isolated native Knex migrations
 
 `runtime/migrations/native/knex/knex_history.mts` owns bounded native names, raw code/support inventory and
 ledger-prefix validation. `knex_toolchain.mts` uses the shared native dependency
