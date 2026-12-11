@@ -5,6 +5,18 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `baseline draft` also drafts PostgreSQL projects that use Prisma Migrate 7 or
+  Drizzle. It applies their migration SQL in the same throwaway container, without
+  running Prisma or drizzle-kit, and writes the ledger rows the tool itself keeps:
+  `migration_name`, `checksum`, `finished_at` and `rolled_back_at` for Prisma, and
+  `id`, `hash` and `created_at` for Drizzle. A new privacy policy gets the native
+  cutoff. `--through` takes a Prisma migration folder or its version; a Drizzle
+  baseline includes the whole journal, so `--through` names its last entry. `setup`
+  and the guide offer the draft to these projects too. Knex and Prisma 8 projects
+  still prepare their inputs by hand.
+
 ## [2.10.0] - 2026-12-11
 
 ### Added

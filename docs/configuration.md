@@ -897,8 +897,9 @@ locked](baselines.md#why-historical-migrations-are-locked).
 Keep `migration_lock.toml` with PostgreSQL provider and the original
 `<14-digit-version>_<name>/migration.sql` files. Baseline creation takes explicit
 local records and a successful native ledger export containing `migration_name`,
-`checksum`, `finished_at` and `rolled_back_at`. Hosted preparation and Storage are
-outside this workflow's scope. Baseline format 3 retains the exact native history;
+`checksum`, `finished_at` and `rolled_back_at`. For a first baseline from synthetic
+data, [`baseline draft`](baselines.md#draft-the-first-baseline) writes both. Hosted
+preparation and Storage are outside this workflow's scope. Baseline format 3 retains the exact native history;
 formats 1 and 2 are not converted automatically.
 
 Migration versions must be unique. Missing, divergent, incomplete, failed or
@@ -1032,9 +1033,11 @@ those legacy loaders or esbuild's HTTP serve API. This narrow boundary does not
 certify other SDK commands, Studio, application servers or a clean security audit.
 
 Baseline creation uses explicit reviewed local records plus a native JSON ledger
-export with exactly `id`, `hash` and `created_at`. Every journal entry must already
-be applied before baseline creation: pending entries are refused before record
-streaming or artifact creation. Review the policy's native cutoff explicitly:
+export with exactly `id`, `hash` and `created_at`. For a first baseline from synthetic
+data, [`baseline draft`](baselines.md#draft-the-first-baseline) writes both and the
+policy's cutoff. Every journal entry must already be applied before baseline creation:
+pending entries are refused before record streaming or artifact creation. Review the
+policy's native cutoff explicitly:
 
 ```json
 { "kind": "drizzle", "idx": 1, "when": 1720000001000, "tag": "a_index" }

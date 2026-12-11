@@ -30,29 +30,48 @@ export const draftError = (
     suggestions: [...suggestions],
   });
 
-/** Accept a migration file name, a path ending in it, or its 14-digit version. */
+/** How a migration history names its migrations, for `--through` and its messages. */
+export interface DraftMigrationNaming {
+  /** The name each migration goes by, in order; by default its file name. */
+  readonly names?: readonly string[];
+  /** What `--through` accepts, completing "as …". */
+  readonly accepts?: string;
+}
+
+/**
+ * Accept a migration's name or file name, a path ending in either, or its version. A
+ * Prisma path may end in its folder's `migration.sql`; the folder names the migration.
+ */
 export const resolveDraftThrough = (
   files: readonly { readonly filename: string; readonly version: string }[],
   through: string,
   migrationDirectory: string,
+  naming: DraftMigrationNaming = {},
 ): number => {
-  const name = basename(through.trim().replaceAll("\\", "/"));
+  const name = basename(
+    through
+      .trim()
+      .replaceAll("\\", "/")
+      .replace(/\/migration\.sql$/u, ""),
+  );
+  const names = naming.names ?? files.map((file) => file.filename);
   const index = files.findIndex(
-    (file) =>
+    (file, position) =>
+      names[position] === name ||
       file.filename === name ||
       file.filename === `${name}.sql` ||
       file.version === name,
   );
   if (index >= 0) return index;
   const known = files.length
-    ? `Migrations run from ${files[0]!.filename} to ${files.at(-1)!.filename}.`
+    ? `Migrations run from ${names[0]} to ${names.at(-1)}.`
     : `${migrationDirectory} has no timestamp_name.sql migrations yet.`;
   throw draftError(
     "BASELINE_DRAFT_MIGRATION_UNKNOWN",
     `No migration in ${migrationDirectory} matches --through=${through}.`,
     [
       known,
-      "Pass the last migration your baseline should already include, as its file name or 14-digit version.",
+      `Pass the last migration your baseline should already include, as ${naming.accepts ?? "its file name or 14-digit version"}.`,
     ],
     "Rehearsal did not run a migration or write a file.",
   );

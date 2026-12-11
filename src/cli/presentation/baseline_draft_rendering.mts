@@ -22,8 +22,12 @@ export const renderBaselineDraft = (
 ): string => {
   const ledger: readonly { filename: string; sha256?: string }[] =
     result.ledger;
+  const tool =
+    "migrationTool" in result && result.migrationTool
+      ? `${{ prisma: "Prisma Migrate", drizzle: "Drizzle" }[result.migrationTool]} `
+      : "";
   const lines = [
-    `${{ sqlite: "SQLite", postgresql: "PostgreSQL", supabase: "Supabase" }[result.target]} baseline draft through ${result.through}${result.mode === "preview" ? " (preview)" : ""}`,
+    `${tool}${{ sqlite: "SQLite", postgresql: "PostgreSQL", supabase: "Supabase" }[result.target]} baseline draft through ${result.through}${result.mode === "preview" ? " (preview)" : ""}`,
     "",
     `Ledger: ${result.ledgerFile.path} (${result.ledgerFile.action}), ${formatCount(ledger.length, "migration")} the baseline already includes`,
     ...ends(ledger).map((entry) =>
