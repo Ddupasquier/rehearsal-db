@@ -56,6 +56,13 @@ a Changelog, and published versions follow Semantic Versioning.
   baseline inputs.
 - The SQLite baseline activation message counts rows and tables correctly ("1 table").
 
+### Fixed
+
+- `inspect insights` and `inspect impact` refuse a migration tool they cannot
+  analyze, such as Knex JavaScript or Prisma 8 compiled operations, with a
+  configuration error instead of an internal failure. Nothing is executed and no
+  database is contacted.
+
 ## [2.9.0] - 2026-12-10
 
 ### Changed
