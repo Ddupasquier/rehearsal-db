@@ -74,9 +74,9 @@ must remain inside the project.
 
 ## Draft the first baseline
 
-For a Supabase project, or a PostgreSQL project with plain SQL migrations,
-`baseline draft` writes all three inputs from your migrations, so a first baseline
-needs no hand-written files:
+For a Supabase project, or a PostgreSQL project with plain SQL, Prisma Migrate 7 or
+Drizzle migrations, `baseline draft` writes all three inputs from your migrations, so
+a first baseline needs no hand-written files:
 
 ```bash
 npx @rehearsal-db/core baseline draft --through=20260101000000
@@ -96,13 +96,23 @@ Supabase drafts add rows only to your own schemas, not to `auth`, `storage` or o
 Supabase-managed schemas. Columns that reference `auth.users(id)` point at synthetic
 Auth users, and the restore creates those users.
 
-`--write` creates `rehearsal/migration-ledger.json` (for PostgreSQL, each migration's
-SQL exactly as applied; for Supabase, the statements the Supabase CLI recorded),
-`rehearsal/synthetic-data.ndjson` and, only when none exists, the configured
-policy with every column `KEEP`. That policy covers the synthetic records only; review
-it before you use real data. An existing policy is never changed: the preview lists
-the columns it is missing. Then run the printed `baseline create` command. Prisma
-and Drizzle projects still prepare their inputs as described below.
+Prisma Migrate 7 and Drizzle drafts apply each migration's SQL file in the same
+throwaway container; they never run Prisma or drizzle-kit. For Prisma, `--through`
+takes a migration folder such as `20260101000000_init` or its 14-digit version. A
+Drizzle baseline includes the whole journal, so `--through` names the journal's last
+entry by tag or SQL file name. Prisma tables and columns need lowercase storage names
+(`@@map` and `@map`), as for any baseline.
+
+`--write` creates `rehearsal/migration-ledger.json` (for plain SQL, each migration's
+SQL exactly as applied; for Prisma and Drizzle, the rows the tool keeps in its own
+ledger table for those migrations; for Supabase, the statements the Supabase CLI
+recorded), `rehearsal/synthetic-data.ndjson` and, only when none exists, the
+configured policy with every column `KEEP`, with the native cutoff for Prisma and
+Drizzle. A native ledger records the throwaway database the draft built, not yours.
+That policy covers the synthetic records only; review it before you use real data. An
+existing policy is never changed: the preview lists the columns it is missing. Then
+run the printed `baseline create` command. Knex and Prisma 8 projects still prepare
+their inputs as described below.
 
 ## Create a baseline
 

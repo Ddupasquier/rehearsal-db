@@ -124,8 +124,8 @@ For example:
 { "table": "widgets", "row": { "id": 1, "name": "Synthetic Widget" } }
 ```
 
-For a SQLite or Supabase project, or a PostgreSQL project with plain SQL migrations,
-choose **Draft a first baseline** in the guide. It asks which migration the baseline
+For a SQLite or Supabase project, or a PostgreSQL project with plain SQL, Prisma
+Migrate 7 or Drizzle migrations, choose **Draft a first baseline** in the guide. It asks which migration the baseline
 already includes, shows the drafted records, ledger and policy, and writes them only
 when you approve; then choose **Create the baseline**. Without the guide, `setup`
 prints the exact `baseline draft --through=<migration>` command; see
