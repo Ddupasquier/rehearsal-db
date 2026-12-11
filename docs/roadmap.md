@@ -26,7 +26,8 @@ Command inspection and review without a ready engine are available in
 [Core 2.6 and Starter 1.1](capabilities.md), and Core 2.7 adds a first sample rehearsal
 with `rehearsal try` and a one-line result for each run. Core 2.8 adds a
 [GitHub Action](ci.md) for pull requests and SQLite setup, and Starter 1.2 rehearses a
-migration from the editor. Other new feature expansion
+migration from the editor. Core 2.10 adds Knex migrations in an isolated worker and
+first-baseline drafts, and Starter 1.3 reviews Knex migrations. Other new feature expansion
 remains paused while developers try existing workflows; bug fixes and setup improvements
 continue.
 
@@ -37,7 +38,6 @@ then further ORM integrations. The statuses below describe availability, not a s
 | ------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                        |
 | **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                        |
-| **Support Knex's native JavaScript migration workflow safely**     | **Queued**  | [Knex configuration](configuration.md#native-knex-migrations)                                                            |
 | **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                  |
 | **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                      |
 | **Offer optional Pro editor workflows**                            | **Planned** | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md) |

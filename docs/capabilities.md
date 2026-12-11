@@ -8,10 +8,10 @@ or [VS Code Starter](vscode.md).
 
 Core and Starter have independent versions and distribution channels. Each entry is verified in its own channel.
 
-| Component            | Version   | Official distribution and notes                                                                                                                                                   |
-| -------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.9.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.9.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.9.0)                               |
-| Free VS Code Starter | **1.2.1** | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.2.1) |
+| Component            | Version    | Official distribution and notes                                                                                                                                                   |
+| -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core CLI             | **2.10.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.10.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.10.0)                             |
+| Free VS Code Starter | **1.3.0**  | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.3.0) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
 commercial development without an account, card or trial. See [Updates](updating.md)
@@ -32,7 +32,7 @@ and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma
 
 | Capability                    | What is included                                                                                                                                                                             |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project setup                 | Guided discovery, Doctor, safe scaffolding, [SQLite drafts](sqlite.md), custom paths and [typed configuration](configuration.md)                                                             |
+| Project setup                 | Guided discovery, Doctor, safe scaffolding, [first-baseline drafts](baselines.md#draft-the-first-baseline), custom paths and [typed configuration](configuration.md)                         |
 | Command inspection            | Configuration-independent [command requirements and recorded receipts](commands.md#command-capabilities-and-recorded-receipts); runtime state remains unknown.                               |
 | Verified starting copies      | Immutable generations, checksums, history checks, inspection and refresh; see [Baselines](baselines.md)                                                                                      |
 | Privacy transformations       | Stable pseudonyms, replacement, exclusion, date shifting and structured-data rules; see [Sanitization](sanitization.md)                                                                      |
@@ -42,19 +42,19 @@ and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma
 
 ## Core · rehearse the change and the application
 
-| Capability                  | What is included                                                                                                                  |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Migration workflows         | Exact SQL histories, native Prisma 7/8 and Drizzle PostgreSQL profiles; see [toolchains](#supported-environments-and-toolchains)  |
-| File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed SQL migrations [without Docker](sqlite.md)                               |
-| Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)         |
-| First sample rehearsal      | [`rehearsal try`](commands.md#try-a-sample-rehearsal) runs a complete rehearsal on bundled synthetic SQLite data                  |
-| Full rehearsal              | Restore the baseline, apply approved candidates, verify and run the application proof; try the [tutorial](tutorial.md)            |
-| Run results                 | One-line `run`, `verify` and `reset` results, shown again by [`rehearsal result`](commands.md#run-results)                        |
-| Pull request rehearsals     | A [GitHub Action](ci.md) rehearses a pull request's pending migrations on a GitHub-hosted runner from committed synthetic records |
-| Existing sandbox migrations | Apply approved candidates without resetting local edits; see [CLI commands](commands.md)                                          |
-| Application proofs          | Project tests, HTTP assertions, readiness and hands-on sessions; see [Standalone workflow](standalone-workflow.md)                |
-| Dependent databases         | Declared dependencies, ordered startup/migration and reverse-order stopping; see [configuration](configuration.md)                |
-| Migration review            | Optional static warnings and supported read-only sandbox [impact measurements](commands.md#static-migration-insights)             |
+| Capability                  | What is included                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration workflows         | Exact SQL histories, native Prisma 7/8, Drizzle and Knex PostgreSQL profiles; see [toolchains](#supported-environments-and-toolchains) |
+| File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed SQL migrations [without Docker](sqlite.md)                                    |
+| Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)              |
+| First sample rehearsal      | [`rehearsal try`](commands.md#try-a-sample-rehearsal) runs a complete rehearsal on bundled synthetic SQLite data                       |
+| Full rehearsal              | Restore the baseline, apply approved candidates, verify and run the application proof; try the [tutorial](tutorial.md)                 |
+| Run results                 | One-line `run`, `verify` and `reset` results, shown again by [`rehearsal result`](commands.md#run-results)                             |
+| Pull request rehearsals     | A [GitHub Action](ci.md) rehearses a pull request's pending migrations on a GitHub-hosted runner from committed synthetic records      |
+| Existing sandbox migrations | Apply approved candidates without resetting local edits; see [CLI commands](commands.md)                                               |
+| Application proofs          | Project tests, HTTP assertions, readiness and hands-on sessions; see [Standalone workflow](standalone-workflow.md)                     |
+| Dependent databases         | Declared dependencies, ordered startup/migration and reverse-order stopping; see [configuration](configuration.md)                     |
+| Migration review            | Optional static warnings and supported read-only sandbox [impact measurements](commands.md#static-migration-insights)                  |
 
 Warnings and measurements help review; they do not guarantee correctness. Your proof
 command determines which application behavior is exercised.
@@ -83,7 +83,7 @@ Starter uses the project's Core package for execution and safety decisions.
 | Capability              | What is included                                                                                                                             |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Project guidance        | Dashboard, sidebar, setup help and qualified PostgreSQL/Supabase inspection when the engine is unavailable, using a compatible Core package. |
-| Migration review        | Search, filters, ordering, dependencies, remembered selections and approval digests; separate Prisma 8 graph/hash review                     |
+| Migration review        | Search, filters, ordering, dependencies, remembered selections and approval digests; separate Prisma 8 graph/hash and Knex review            |
 | Sandbox work            | Rehearsals, migration without reset, verification, local app links and lifecycle actions                                                     |
 | Editor rehearsals       | Rehearse This Migration from the editor or Explorer, with the last result for the open migration in the status bar                           |
 | Baseline evidence       | Integrity, counts, privacy/Storage summaries, optional shape comparisons and redacted report export                                          |
@@ -108,6 +108,7 @@ inspection is read-only, updates never force a reload and Starter has no telemet
 | Prisma Migrate 7.10.1          | [Native Prisma 7](configuration.md#native-prisma-migrations)                                                                                                               |
 | Prisma 8 RC · 8.0.0-rc.25      | [Compiled PostgreSQL graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                                                         |
 | Drizzle PostgreSQL             | [Native Drizzle versions and constraints](configuration.md#native-drizzle-migrations)                                                                                      |
+| Knex PostgreSQL · 3.3.0        | [Isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                                                          |
 | Desktop editor and VM controls | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
 
 General platform support does not qualify every native SDK or binding. Use an older
