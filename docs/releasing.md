@@ -142,21 +142,25 @@ below still applies to actual release candidates.
    installed-consumer scenario against one tarball, then records the exact package
    version, SHA-256, environment, commands, timings, and results in
    `test-results/release-gate/`. Run the dependency audit separately.
-4. When an unfamiliar developer is available, have them follow clean-project onboarding.
+4. Run the Test Lab release suite on this exact candidate, identified by its release
+   commit and tarball SHA-256. A failing combination of feature, database or migration
+   tool holds the release. After a fix, rerun the whole suite on the candidate you will
+   publish.
+5. When an unfamiliar developer is available, have them follow clean-project onboarding.
    Correct and retest the first confusing, missing, or wrong instruction. Record when
    this human observation was unavailable; automated checks must not impersonate it.
-5. Confirm package metadata keeps `private: false` for this public npm package. Any
+6. Confirm package metadata keeps `private: false` for this public npm package. Any
    metadata change belongs in the reviewed release change; do not toggle visibility
    or package privacy as an incidental publishing step.
-6. Record the exact tarball filename, SHA-1, SHA-256, allowlisted files, unpacked size,
+7. Record the exact tarball filename, SHA-1, SHA-256, allowlisted files, unpacked size,
    executable, declared runtime dependency inventory, and dependency audit result.
-7. Review the release change and its exact artifact evidence.
-8. Merge the reviewed release commit through protected `main` and create the exact
+8. Review the release change and its exact artifact evidence.
+9. Merge the reviewed release commit through protected `main` and create the exact
    `v<package-version>` tag and GitHub release.
-9. Authorize publication once, in the protected `npm` deployment review, after its
-   prepare job matches the tested version and checksum. No comment or chat approval
-   is required.
-10. Verify public visibility, ownership, provenance, registry SHA-1, README rendering,
+10. Authorize publication once, in the protected `npm` deployment review, after its
+    prepare job matches the tested version and checksum. No comment or chat approval
+    is required.
+11. Verify public visibility, ownership, provenance, registry SHA-1, README rendering,
     exact-version clean installation, CLI execution, signatures, and the unrelated
     installed Docker fixture. Allow up to six minutes for a first package to propagate
     through the public registry before classifying a missing packument as a release
@@ -171,7 +175,7 @@ below still applies to actual release candidates.
     **Do not mark the release complete until these updates are published and the public
     README, capability, installation and roadmap pages have been verified.** A failed
     documentation deployment remains unfinished release work.
-11. Replace consuming projects' temporary Git/archive references only on their own
+12. Replace consuming projects' temporary Git/archive references only on their own
     protected integration branches and rerun their complete verification.
 
 The independent Rehearsal Test Lab is the primary pre-release consumer environment.
