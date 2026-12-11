@@ -208,7 +208,7 @@ once with the project installing the branch's packed Core as a devDependency, an
 with the action installing the published Core named by `published_core`.
 
 ```bash
-gh workflow run action-examples.yml --ref YOUR_BRANCH -f published_core=2.9.0
+gh workflow run action-examples.yml --ref YOUR_BRANCH -f published_core=2.10.0
 ```
 
 Use it to check a change to `github-action/` or Docker engine selection on a real
