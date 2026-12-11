@@ -12,6 +12,11 @@ import {
   serializeRehearsalError,
 } from "../../../../dist/src/shared/diagnostics.mjs";
 import { createOperationCancelledError } from "../../../../dist/src/shared/cancellation.mjs";
+import {
+  markKnexFailure,
+  readKnexFailureFrame,
+  renderKnexFailureFrame,
+} from "../../../../dist/src/runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 
 const cleanupWarning =
   "The runtime stack failed and one or more receipt-proven targets could not complete configured cleanup. Cleanup may be partial; inspect each target before retrying.";
@@ -145,6 +150,51 @@ describe("CLI aggregate failure output", () => {
 });
 
 describe("CLI entry failure presentation", () => {
+  it("preserves closed Knex phase and cleanup evidence across the entry formatter without exposing frames or private errors", () => {
+    const primary = markKnexFailure(new Error("PRIVATE_NATIVE_SQL"), {
+      phase: "restore",
+      stage: "sql",
+      reason: "deadline",
+    });
+    const cleanup = markKnexFailure(new Error("PRIVATE_NATIVE_CLEANUP"), {
+      phase: "lifecycle",
+      stage: "cleanup",
+      reason: "cleanup-unconfirmed",
+    });
+    const nonce = "a".repeat(64);
+    const frame = renderKnexFailureFrame(
+      new AggregateError([primary, cleanup], "PRIVATE_NATIVE_AGGREGATE"),
+      nonce,
+    );
+    const { nativeFailure } = readKnexFailureFrame(frame + "\n", nonce);
+    expect(nativeFailure).toMatchObject({
+      primary: { phase: "restore", stage: "sql", reason: "deadline" },
+      cleanup: {
+        phase: "lifecycle",
+        stage: "cleanup",
+        reason: "cleanup-unconfirmed",
+      },
+    });
+    const failure = new RehearsalError({
+      category: "runtime_dependency_failure",
+      code: "RUNTIME_DEPENDENCY_FAILED",
+      message: "The scoped Knex phase failed and cleanup is unconfirmed.",
+      context: { nativeFailure },
+    });
+    for (const argv of [["--plain"], ["--json"], ["--json", "--debug"]]) {
+      const output = renderCliFailureOutput(failure, argv);
+      expect(output.exitCode).toBe(failure.exitCode);
+      if (output.json)
+        expect(JSON.parse(output.text).error.context.nativeFailure).toEqual(
+          nativeFailure,
+        );
+      else expect(output.text).toContain("knex-native-failure");
+      expect(output.text).not.toContain("PRIVATE_");
+      expect(output.text).not.toContain("Rehearsal native failure:");
+      expect(output.text).not.toContain(nonce);
+    }
+  });
+
   it.each(
     [
       [],

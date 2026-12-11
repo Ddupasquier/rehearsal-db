@@ -38,6 +38,15 @@ a Changelog, and published versions follow Semantic Versioning.
   projects with plain SQL migrations. It asks which migration the baseline already
   includes, shows the draft and writes it only when you approve; SQLite projects then
   get **Create the baseline** for the drafted files.
+- Knex 3.3.0 migrations on PostgreSQL with pg 8.23.1, opt-in through
+  `postgresql.migrationTool: { kind: "knex", ... }`. Rehearsal runs the real
+  `knex.migrate.latest()` in a throwaway Linux container with no network, read-only
+  files and its own restricted database role; migration JavaScript never runs on your
+  machine. Restore and verification each sign in as a separate restricted role.
+  Baselines use format 5, keyed by migration filename. Knex keeps no checksums of
+  applied files, so a baseline locks the migration code you reviewed and says so; it
+  cannot prove which bytes originally ran. Needs Docker on macOS, Linux or WSL; native
+  Windows is refused before anything changes.
 
 ### Changed
 

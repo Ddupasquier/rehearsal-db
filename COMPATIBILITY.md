@@ -137,3 +137,16 @@ Executable privacy policy version 2, source-access policy version 1, runtime pol
 version 1 and identity policy version 1 are strict declarations. Unknown fields fail
 closed; these contracts do not authorize arbitrary transformations, SQL, provider
 administration, consent decisions or every PostgreSQL extension.
+
+## Isolated native Knex candidate
+
+Development builds advertising `rehearsalContracts.knexMigrations: 1` introduce the
+separate Knex 3.3.0 / pg 8.23.1 PostgreSQL format-5 slice. Only flat `.cjs` native
+migrations and the default ledger are selected. Historical applied-file checksums
+are unavailable; current reviewed bytes do not provide retrospective attestation.
+The fixed Node 24.21.0 Linux Docker worker requires supported POSIX mount paths
+(macOS, Linux or WSL), enforced isolation and restricted-role privileges. Native
+Windows host execution refuses before reset. No engine, SDK, provider, adversarial
+isolation or editor conformance is claimed by these source/unit checks. Older
+consumers must refuse the new identity/format instead of treating JavaScript as
+SQL. See the [owning configuration boundary](docs/configuration.md#native-knex-migrations).

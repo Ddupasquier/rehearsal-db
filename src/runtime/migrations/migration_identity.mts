@@ -1,6 +1,11 @@
 /** Native migration identities stay explicit; provider hashes and ordinals are never timestamp versions. */
 import type { MigrationFileEntry } from "./migration_history.mjs";
 import type { DrizzleMigrationEntry } from "./native/drizzle/drizzle_history.mjs";
+import {
+  parseKnexMigrationIdentity,
+  type KnexMigrationIdentity,
+  type KnexMigrationEntry,
+} from "./native/knex/knex_history.mjs";
 export interface DrizzleMigrationIdentity {
   readonly kind: "drizzle";
   readonly idx: number;
@@ -13,7 +18,10 @@ export interface Prisma8MigrationIdentity {
   readonly to: string;
 }
 export type MigrationCutoff =
-  string | DrizzleMigrationIdentity | Prisma8MigrationIdentity;
+  | string
+  | DrizzleMigrationIdentity
+  | Prisma8MigrationIdentity
+  | KnexMigrationIdentity;
 export interface Prisma8MigrationFileEntry {
   readonly nativeIdentity: Prisma8MigrationIdentity;
   readonly name: string;
@@ -34,7 +42,10 @@ export interface DrizzleMigrationFileEntry {
   readonly breakpoints: boolean;
 }
 export type AnyMigrationFileEntry =
-  MigrationFileEntry | DrizzleMigrationFileEntry | Prisma8MigrationFileEntry;
+  | MigrationFileEntry
+  | DrizzleMigrationFileEntry
+  | Prisma8MigrationFileEntry
+  | KnexMigrationEntry;
 export const parseDrizzleMigrationIdentity = (
   value: unknown,
 ): DrizzleMigrationIdentity => {
@@ -91,17 +102,17 @@ export const parsePrisma8MigrationIdentity = (
 };
 export const parseMigrationCutoff = (value: unknown): MigrationCutoff => {
   if (typeof value === "string" && /^\d{14}$/u.test(value)) return value;
-  return value &&
-    typeof value === "object" &&
-    "kind" in value &&
-    value.kind === "prisma8"
-    ? parsePrisma8MigrationIdentity(value)
-    : parseDrizzleMigrationIdentity(value);
+  if (value && typeof value === "object" && "kind" in value) {
+    if (value.kind === "prisma8") return parsePrisma8MigrationIdentity(value);
+    if (value.kind === "knex") return parseKnexMigrationIdentity(value);
+  }
+  return parseDrizzleMigrationIdentity(value);
 };
 export const sameMigrationCutoff = (a: MigrationCutoff, b: MigrationCutoff) => {
   if (typeof a === "string" || typeof b === "string") return a === b;
   if (a.kind === "prisma8" && b.kind === "prisma8")
     return a.migrationHash === b.migrationHash && a.to === b.to;
+  if (a.kind === "knex" && b.kind === "knex") return a.name === b.name;
   return (
     a.kind === "drizzle" &&
     b.kind === "drizzle" &&
@@ -115,10 +126,13 @@ export const describeMigrationCutoff = (value: MigrationCutoff) =>
     ? value
     : value.kind === "prisma8"
       ? `Prisma 8 ${value.migrationHash} → ${value.to}`
-      : `Drizzle #${value.idx} (${value.when}, ${value.tag})`;
+      : value.kind === "knex"
+        ? `Knex ${value.name}`
+        : `Drizzle #${value.idx} (${value.when}, ${value.tag})`;
 export const isNativeMigrationFile = (
   entry: AnyMigrationFileEntry,
-): entry is DrizzleMigrationFileEntry | Prisma8MigrationFileEntry =>
+): entry is
+  DrizzleMigrationFileEntry | Prisma8MigrationFileEntry | KnexMigrationEntry =>
   "nativeIdentity" in entry;
 export const isDrizzleMigrationFile = (
   entry: AnyMigrationFileEntry,
@@ -128,6 +142,10 @@ export const isPrisma8MigrationFile = (
   entry: AnyMigrationFileEntry,
 ): entry is Prisma8MigrationFileEntry =>
   isNativeMigrationFile(entry) && entry.nativeIdentity.kind === "prisma8";
+export const isKnexMigrationFile = (
+  entry: AnyMigrationFileEntry,
+): entry is KnexMigrationEntry =>
+  isNativeMigrationFile(entry) && entry.nativeIdentity.kind === "knex";
 export const drizzleMigrationFiles = (
   entries: readonly DrizzleMigrationEntry[],
 ): DrizzleMigrationFileEntry[] =>

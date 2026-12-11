@@ -11,7 +11,7 @@ src/
 ├── index.mts                 public package entry point
 ├── application/              application lifecycle, activity and HTTP proofs
 ├── baseline/                 baseline artifacts, preparation and validation
-│   ├── producers/            Prisma and Drizzle baseline construction
+│   ├── producers/            Prisma, Drizzle and Knex baseline construction
 │   └── privacy/              typed privacy policy and execution stages
 ├── cli/                      executable, arguments, command contract and guided entry
 │   ├── commands/             command registry composition and handler families
@@ -33,7 +33,8 @@ src/
 │   │   └── native/           native migration contracts and complete toolchain fingerprints
 │   │       ├── prisma/       Prisma history and execution dependencies
 │   │       ├── prisma8/      read-only compiled migration integrity review
-│   │       └── drizzle/      Drizzle history, baseline contract and toolchain
+│   │       ├── drizzle/      Drizzle history, baseline contract and toolchain
+│   │       └── knex/         Knex history, bindings and isolated-worker contracts
 │   ├── recovery/             restore and reviewed stale-environment recovery
 │   └── resources/            inventories, retirement, caches and workload coordination
 ├── shared/                   small target-neutral infrastructure
@@ -41,6 +42,7 @@ src/
 │   └── shaping/              shape policy, sampling, keys, preparation and evidence
 └── targets/                  target registry and stable PostgreSQL/Supabase driver entries
     ├── native/               target-bound native migration processes
+    │   └── knex/             isolated Knex workers and restricted SQL phases
     ├── postgresql/           PostgreSQL container lifecycle, migrations, process and status
     ├── sqlite/               embedded-file ownership, lifecycle, inspection and bounded native workers
     └── supabase/             Supabase environment, processes, services, startup and status

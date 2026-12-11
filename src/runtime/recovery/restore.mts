@@ -1,6 +1,7 @@
 import {
   isDrizzleMigrationFile,
   isPrisma8MigrationFile,
+  isKnexMigrationFile,
   type AnyMigrationFileEntry,
 } from "../migrations/migration_identity.mjs";
 /**
@@ -331,12 +332,18 @@ export const buildRestoreSqlSuffix = ({
   manifest,
   tableCounts,
   restoreSupabaseAuth = true,
+  identityMode = "restart",
 }: {
   manifest: RuntimeSanitizationPolicy;
   tableCounts: Readonly<Record<string, number>>;
   restoreSupabaseAuth?: boolean;
+  identityMode?: "restart" | "continue";
 }): string => {
-  if (!Array.isArray(manifest?.tables) || !tableCounts) {
+  if (
+    !Array.isArray(manifest?.tables) ||
+    !tableCounts ||
+    !["restart", "continue"].includes(identityMode)
+  ) {
     throw new Error("A reviewed manifest and exact row counts are required.");
   }
   const tables = includedPolicies(manifest);
@@ -350,7 +357,7 @@ export const buildRestoreSqlSuffix = ({
 create index rehearsal_restore_rows_table_name_idx
 on rehearsal_restore_rows (schema_name, table_name, sequence);
 truncate table ${manifest.tables.map(qualifiedRelation).join(", ")}
-restart identity cascade;
+${identityMode} identity cascade;
 ${restoreSupabaseAuth ? buildAuthRestoreSql(manifest) : ""}
 ${tables.map(buildTableRestoreSql).join("\n")}
 ${tables.map(buildOwnedSequenceRestoreSql).filter(Boolean).join("\n")}
@@ -415,6 +422,55 @@ export const assertBaselineMigrationHistory = ({
       )
         throw new Error(
           "Prisma 8 source diverges from baseline compiled prefix.",
+        );
+    }
+    return;
+  }
+  if (baselineManifest.formatVersion === 5) {
+    const bound = parseNativeMigrationBinding(
+      baselineManifest.nativeMigrations,
+    );
+    if (
+      bound.kind !== "knex" ||
+      nativeMigrations?.kind !== "knex" ||
+      bound.version !== nativeMigrations.version ||
+      bound.driverVersion !== nativeMigrations.driverVersion ||
+      bound.isolationPolicySha256 !== nativeMigrations.isolationPolicySha256
+    )
+      throw new Error(
+        "Knex tool, provider or isolation policy differs from baseline.",
+      );
+    const expected = baselineManifest.knexHistory;
+    if (
+      !expected?.entries.length ||
+      expected.entries.length > currentFiles.length
+    )
+      throw new Error("Knex baseline history is absent from current source.");
+    for (let i = 0; i < expected.entries.length; i++) {
+      const current = currentFiles[i]!,
+        old = expected.entries[i]!;
+      if (
+        !isKnexMigrationFile(current) ||
+        current.filename !== old.filename ||
+        current.fileSha256 !== old.fileSha256 ||
+        current.nativeIdentity.name !== old.nativeIdentity.name
+      )
+        throw new Error(
+          "Knex migration code diverges from the reviewed baseline prefix; native historical checksums remain unavailable.",
+        );
+    }
+    const files = new Map(
+      nativeMigrations.codeFiles.map((f) => [f.filename, f]),
+    );
+    for (const old of expected.files) {
+      const current = files.get(old.filename);
+      if (
+        !current ||
+        current.fileSha256 !== old.fileSha256 ||
+        current.bytes !== old.bytes
+      )
+        throw new Error(
+          "Knex historical support code changed; create a new reviewed baseline.",
         );
     }
     return;

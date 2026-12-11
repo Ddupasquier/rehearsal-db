@@ -46,4 +46,7 @@ export type {
   NativeMigrationTool,
   Prisma8MigrationTool,
   DrizzleMigrationTool,
+  KnexMigrationTool,
 } from "./project/configuration/configuration_migration_tool.mjs";
+
+export type { KnexMigrationIdentity } from "./runtime/migrations/native/knex/knex_history.mjs";

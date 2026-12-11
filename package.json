@@ -44,7 +44,8 @@
     "nativeMigrations": 1,
     "drizzleMigrations": 1,
     "prisma8Migrations": 1,
-    "commandCapabilities": 1
+    "commandCapabilities": 1,
+    "knexMigrations": 1
   },
   "exports": {
     ".": {
