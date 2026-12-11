@@ -12,7 +12,20 @@ import { readMigrationFileInventory } from "../migration_history.mjs";
 import { readPrismaMigrationInventory } from "./prisma/prisma_history.mjs";
 import { inspectPrismaToolchain } from "./prisma/prisma_toolchain.mjs";
 import { parseNativeMigrationBinding } from "./native_migration_contract.mjs";
+import { RehearsalError } from "../../../shared/diagnostics.mjs";
 type LoadedRehearsalConfig = Awaited<ReturnType<typeof loadRehearsalConfig>>;
+
+/** An optional SQL analysis that does not apply to this tool is a refusal, not an internal failure. */
+const unsupportedSqlAnalysis = (message: string) =>
+  new RehearsalError({
+    category: "configuration_invalid",
+    code: "CONFIGURATION_INVALID",
+    message,
+    refused: "No SQL was executed and no database or engine was contacted.",
+    suggestions: [
+      "Use the native migration review and a disposable rehearsal for this migration tool.",
+    ],
+  });
 
 export const readConfiguredMigrationSource = async (
   loaded: Pick<LoadedRehearsalConfig, "config" | "projectRoot" | "paths">,
@@ -24,7 +37,7 @@ export const readConfiguredMigrationSource = async (
     return { entries: await inventoryReader(directory), binding: null };
   if (tool.kind === "prisma8") {
     if (inventoryReader !== readMigrationFileInventory)
-      throw new Error(
+      throw unsupportedSqlAnalysis(
         "This optional SQL inspector is not qualified for compiled Prisma 8 operations.",
       );
     const source = await readConfiguredPrisma8Source(loaded);
@@ -32,7 +45,7 @@ export const readConfiguredMigrationSource = async (
   }
   if (tool.kind === "knex") {
     if (inventoryReader !== readMigrationFileInventory)
-      throw new Error(
+      throw unsupportedSqlAnalysis(
         "SQL Insights/impact does not execute or analyze native Knex JavaScript.",
       );
     const [inventory, toolchain] = await Promise.all([
@@ -64,7 +77,7 @@ export const readConfiguredMigrationSource = async (
       }
     ).readDrizzle;
     if (inventoryReader !== readMigrationFileInventory && !nativeReader)
-      throw new Error(
+      throw unsupportedSqlAnalysis(
         "This optional inspector is not qualified for native Drizzle histories.",
       );
     const [inventory, toolchain] = await Promise.all([
@@ -87,7 +100,7 @@ export const readConfiguredMigrationSource = async (
     }
   ).readPrisma;
   if (inventoryReader !== readMigrationFileInventory && !nativeReader)
-    throw new Error(
+    throw unsupportedSqlAnalysis(
       "Optional SQL Insights/impact analysis is not yet qualified for native Prisma histories. Use the native migration review and rehearsal instead.",
     );
   const [inventory, toolchain] = await Promise.all([
