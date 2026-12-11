@@ -1069,10 +1069,8 @@ not qualify other SDK/host combinations.
 
 ### Native Knex migrations
 
-`rehearsalContracts.knexMigrations: 1` identifies the versioned Knex integration.
-A source candidate is not a published package or proof of completed
-qualification: use the release only after its exact tested artifact appears in the
-official registry and review its documented platform scope. Select exact local
+`rehearsalContracts.knexMigrations: 1` identifies the versioned Knex integration,
+available in Core 2.10.0 and later. Select exact local
 Knex 3.3.0 and its actually resolved pg 8.23.1 installation explicitly:
 
 ```ts
@@ -1107,7 +1105,7 @@ those were the bytes originally applied. Initial baseline creation requires the
 complete source history already applied and the exact `{kind:"knex",name:"FILE.cjs"}`
 cutoff. Later candidates may append names only while preserving every baseline
 migration and support-file receipt. No source history is rewritten. See
-[baseline format 5](baselines.md#native-knex-candidate-format).
+[baseline format 5](baselines.md#native-knex-format).
 
 Execution uses genuine `knex.migrate.latest()` inside a disposable Linux worker,
 not host JavaScript or a SQL translator. Only copied reviewed inputs and the full

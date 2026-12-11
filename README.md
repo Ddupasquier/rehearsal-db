@@ -33,9 +33,11 @@ exact migrations you approve, and runs your application's own proof.
 ## Ready to use today
 
 - Prepare verified baselines with privacy transformations and representative datasets.
-- Review SQL, **Prisma Migrate 7** or **Prisma 8 RC** migrations, or Drizzle PostgreSQL
-  histories. Prisma 8 uses a separate compiled-graph workflow; see its
-  [supported profile and limits](docs/configuration.md#native-prisma-8-migrations).
+- Review SQL, **Prisma Migrate 7** or **Prisma 8 RC** migrations, Drizzle PostgreSQL
+  histories or **Knex** PostgreSQL migrations. Prisma 8 uses a separate compiled-graph
+  workflow; see its [supported profile and limits](docs/configuration.md#native-prisma-8-migrations).
+  Knex migrations run in an [isolated worker](docs/configuration.md#native-knex-migrations),
+  never on your machine.
 - Run your application tests, HTTP checks and hands-on sandbox sessions, each ending
   with a one-line [result](docs/commands.md#run-results).
 - Rehearse pull requests [in CI](docs/ci.md) with committed synthetic records.

@@ -215,10 +215,10 @@ PostgreSQL target before restoring sanitized rows. The source database is never 
 runtime target. See the configuration contract for release status, exact RC
 versions, lowercase identifier requirements and unsupported graph features.
 
-## Native Knex candidate format
+## Native Knex format
 
-The isolated [Knex candidate](configuration.md#native-knex-migrations)
-uses format 5 and a native `{kind:"knex",name:"FILE.cjs"}` cutoff. `knexHistory`
+The isolated [Knex integration](configuration.md#native-knex-migrations)
+(Core 2.10.0 and later) uses format 5 and a native `{kind:"knex",name:"FILE.cjs"}` cutoff. `knexHistory`
 retains ordered migration entries, all reviewed code/support-file receipts and the
 native source ledger's `id`, `name`, `batch`, `migration_time` provenance. Serial-ID
 and batch gaps are legitimate; replay identity is the ordered native filename,

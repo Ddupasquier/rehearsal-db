@@ -9,6 +9,17 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.10.0 candidate
+
+The 2.10.0 candidate adds Knex 3.3.0 migrations on PostgreSQL, opt-in through
+`postgresql.migrationTool: { kind: "knex", ... }`; migration JavaScript runs only in an
+isolated Linux worker. `baseline draft --through=<migration>` drafts a first baseline
+for SQLite, plain-SQL PostgreSQL and Supabase projects without opening your database,
+and `setup` and the guide offer it. Supabase startup failures now name low engine
+memory, unhealthy services and container exits. Existing configuration and baselines
+keep working. Check the [published snapshot](capabilities.md#published-release-snapshot)
+before installing.
+
 ### Core 2.9.0
 
 Core 2.9.0 no longer runs an install script. npm 12, pnpm 10 and Bun block
