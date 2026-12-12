@@ -6,8 +6,25 @@
 
 import { createHash } from "node:crypto";
 import { opendir, readFile, readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { RehearsalError } from "../../shared/diagnostics.mjs";
 
 const migrationNamePattern = /^(\d{14})_(.+)\.sql$/u;
+
+// Name the folder as a readable path; a file URL percent-encodes spaces and accents.
+const unreadableMigrationName = (directory: URL, filename: string) =>
+  new RehearsalError({
+    category: "migration_verification_failure",
+    code: "MIGRATION_NAME_UNSUPPORTED",
+    message: `The migration folder ${fileURLToPath(directory)} contains ${JSON.stringify(filename)}, which is not named YYYYMMDDHHMMSS_name.sql.`,
+    expected: "YYYYMMDDHHMMSS_name.sql",
+    actual: filename,
+    refused: "No further Rehearsal action was performed.",
+    suggestions: [
+      "Name each SQL migration with its 14-digit version and a name, for example 20260101000000_create_widgets.sql.",
+      "Move SQL files that are not migrations out of the migration folder.",
+    ],
+  });
 
 export interface MigrationHistoryEntry {
   version: string;
@@ -106,11 +123,7 @@ export const readMigrationFileInventory = async (
   const entries: MigrationFileEntry[] = [];
   for (const filename of names) {
     const match = migrationNamePattern.exec(filename);
-    if (!match) {
-      throw new Error(
-        `Invalid migration filename in ${directory}: ${filename}`,
-      );
-    }
+    if (!match) throw unreadableMigrationName(directory, filename);
     const path = new URL(filename, directory);
     const bytes = options.readBytes
       ? await options.readBytes(path, filename)

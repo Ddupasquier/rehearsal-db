@@ -193,8 +193,10 @@ byte-identical source `-shm` contents.
 
 ## Migration history
 
-Use ordered `YYYYMMDDHHMMSS_name.sql` files. Supply a JSON ledger containing the
-exact filename and SHA-256 of each current file represented by the source, in order:
+Use ordered `YYYYMMDDHHMMSS_name.sql` files, with only letters, digits, underscores
+and hyphens in the name. Rehearsal reads every `.sql` file in the folder and skips
+other files. Supply a JSON ledger containing the exact filename and SHA-256 of each
+current file represented by the source, in order:
 
 ```json
 [
