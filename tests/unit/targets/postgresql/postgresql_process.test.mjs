@@ -267,6 +267,7 @@ describe("PostgreSQL migration failure boundary", () => {
     });
     expect(readMigrationProviderErrorFrame(quiet.message)).toBeUndefined();
     expect(quiet.args).toContain("VERBOSITY=sqlstate");
+    expect(quiet.args).toContain("--file=-");
 
     const debug = await run(
       true,

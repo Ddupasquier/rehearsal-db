@@ -168,9 +168,10 @@ origin: included scripts, functions and triggers can fail elsewhere. SQL line an
 remain null there. `runtime/migrations/migration_failure_location.mts` separately reads
 where the provider says a migration failed: the Supabase CLI's `Applying migration`
 line before its single error, limited to files the run staged, with its `At statement`
-index, or psql's `<stdin>` line. Drivers pass that location, and only with `--debug`
-the provider's first error line and the token under its caret, to the CLI as closed
-base64 frames after the fixed failure header. No other provider text crosses the
+index, or the `<stdin>` line psql reports because migrations run as `--file=-`.
+Drivers pass that location, and only with `--debug` the provider's first error line
+and the token under its caret, to the CLI as closed base64 frames after the fixed
+failure header. No other provider text crosses the
 boundary. `cli/runtime/manager_failure.mts` counts the file's position in the target's
 confirmed list and reports it as `error.context.failedMigration` and the saved result's
 `failure.migration`; progress records and `source` keep their shapes for older clients.

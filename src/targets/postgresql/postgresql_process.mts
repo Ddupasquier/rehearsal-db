@@ -191,6 +191,9 @@ export const postgresqlPsqlArguments = ({
   databaseUser,
   "--dbname",
   database,
+  // Reading the piped bytes as a script makes psql prefix errors with
+  // `psql:<stdin>:<line>:`, which names where a migration failed.
+  ...(purpose === "migration" ? ["--file=-"] : []),
 ];
 /** Custom project adapters retain their existing synchronous callback only. */
 export const runPostgresqlAdapterSql = (

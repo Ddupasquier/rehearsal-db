@@ -119,6 +119,8 @@ it("keeps server deadlines and psql startup files out of every built-in SQL lane
     expect(args).toContain(
       `PGOPTIONS=-c statement_timeout=${POSTGRESQL_COMMAND_BUDGETS[purpose]} -c lock_timeout=10000 -c idle_in_transaction_session_timeout=120000`,
     );
+    // Only migrations run as a stdin script, so psql reports the failing line.
+    expect(args.includes("--file=-")).toBe(purpose === "migration");
   }
 });
 it("streams input through the existing owned runner without assembling the baseline", async () => {
