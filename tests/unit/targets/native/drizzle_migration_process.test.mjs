@@ -12,6 +12,8 @@ import { drizzleMigrationFiles } from "../../../../dist/src/runtime/migrations/m
 import { inspectDrizzleToolchain } from "../../../../dist/src/runtime/migrations/native/drizzle/drizzle_toolchain.mjs";
 import { deployDrizzleMigrations } from "../../../../dist/src/targets/native/drizzle_migration_process.mjs";
 import { runWithOperationCancellation } from "../../../../dist/src/shared/cancellation.mjs";
+import { createDrizzleBaseline } from "../../../../dist/src/baseline/producers/drizzle_builder.mjs";
+import { verifyActiveBaseline } from "../../../../dist/src/baseline/artifact.mjs";
 const roots = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -74,6 +76,61 @@ it("uses only generated closed inputs, raw native copy and sanitized private env
     temp: true,
     raw: f.journal.toString("base64"),
   });
+  expect(await readdir(f.runtimeWorkdir)).toEqual([]);
+});
+it("deploys a baseline that holds only the applied journal entries, as restore does", async () => {
+  const f = await fixture();
+  const [first] = (
+    await readDrizzleMigrationInventory(pathToFileURL(f.directory + "/"))
+  ).entries;
+  await createDrizzleBaseline({
+    loaded: {
+      projectRoot: f.root,
+      config: { postgresql: { migrationTool: f.tool } },
+      paths: {
+        migrationDirectory: f.directory,
+        artifactDirectory: join(f.root, ".rehearsal"),
+      },
+    },
+    records: (async function* () {
+      yield { table: "widgets", row: { id: 1 } };
+    })(),
+    ledger: [{ id: 1, hash: first.hash, created_at: String(first.when) }],
+    policyBytes: Buffer.from("{}"),
+    cutoff: {
+      kind: "drizzle",
+      idx: first.idx,
+      when: first.when,
+      tag: first.tag,
+    },
+    expectedTables: ["widgets"],
+    assets: [],
+  });
+  const manifest = await verifyActiveBaseline({
+    artifactRoot: join(f.root, ".rehearsal"),
+  });
+  const stored = join(
+    f.root,
+    ".rehearsal/generations",
+    manifest.generationId,
+    "migrations",
+  );
+  const journal = await readFile(join(stored, "meta/_journal.json"));
+  const inventory = await readDrizzleMigrationInventory(
+    pathToFileURL(stored + "/"),
+  );
+  await deployDrizzleMigrations({
+    ...f.options,
+    directory: stored,
+    entries: drizzleMigrationFiles(inventory.entries),
+    binding: manifest.nativeMigrations,
+  });
+  // Kit received the stored journal, which names only the applied entry.
+  const proof = JSON.parse(await readFile(f.witness, "utf8"));
+  expect(Buffer.from(proof.raw, "base64")).toEqual(journal);
+  expect(JSON.parse(journal).entries.map((entry) => entry.tag)).toEqual([
+    "z_initial",
+  ]);
   expect(await readdir(f.runtimeWorkdir)).toEqual([]);
 });
 it("redacts failed tool output and removes only its private staging workspace", async () => {
