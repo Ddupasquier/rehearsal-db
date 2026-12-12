@@ -16,7 +16,10 @@ import {
 } from "./migration_insights_input.mjs";
 import { scanMigrationSql } from "./migration_sql_scan.mjs";
 import { inspectRehearsalMigrations } from "../../lifecycle/plan.mjs";
-import { inspectRuntimeTopologyCandidates } from "../../lifecycle/topology.mjs";
+import {
+  inspectRuntimeTopologyCandidates,
+  loadRuntimeTopology,
+} from "../../lifecycle/topology.mjs";
 
 export const MIGRATION_INSIGHT_RULES = Object.freeze({
   drop_table: {
@@ -83,6 +86,12 @@ export const inspectMigrationInsights = async (
     resolve(options.projectRoot ?? process.cwd()),
   );
   const input = createMigrationInsightsInput(projectRoot);
+  // Input refusals name the target whose folder they concern.
+  const targetNames = new Map(
+    (await loadRuntimeTopology({ ...options, projectRoot })).targets.map(
+      (target) => [target.configPath, target.name],
+    ),
+  );
   const candidates = await inspectRuntimeTopologyCandidates(
     { ...options, projectRoot },
     async (selected) => {
@@ -91,7 +100,14 @@ export const inspectMigrationInsights = async (
         throw inspectionError(
           "SQL Migration Insights is unavailable for Prisma 8 compiled operations. Review the verified structured operation classes; they do not establish SQL or database safety.",
         );
-      return inspectRehearsalMigrations(selected, input.readInventory);
+      return inspectRehearsalMigrations(
+        selected,
+        input.readerFor(
+          selected?.configPath === undefined
+            ? undefined
+            : targetNames.get(selected.configPath),
+        ),
+      );
     },
   );
   if (candidates.candidateCount > MIGRATION_INSIGHTS_LIMITS.maximumCandidates)

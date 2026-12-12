@@ -43,6 +43,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- `inspect insights` reads a target whose `migrationDirectory` passes through a
+  Rehearsal baseline's `.rehearsal/current` link, such as a dependent target that uses
+  the migrations stored in another baseline. It used to refuse every run in such a
+  project. It follows the link only to a real generation folder beside it whose
+  manifest names that generation, and still refuses other symbolic links. Each
+  refusal now names the file or folder, its target and the check that failed, such as
+  `path_alias` or `not_utf8` in `error.context.rule`, and `--debug` adds the specific
+  check. It used to give one message for every check.
 - Baseline generation folders can be deleted with `rm -r` or a file manager. Rehearsal
   made them read-only, so deleting one needed a permission change first. Their files
   stay read-only and are still checked against the manifest before use.

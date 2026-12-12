@@ -833,10 +833,24 @@ ordinary reviewed rehearsal and application proof for actual behavior.
 Input is limited to 10,000 SQL files across targets, 10,000 directory entries per
 migration directory (including non-SQL entries), 1,000 pending candidates, 2 MiB per
 file and 16 MiB total. Lexical analysis is bounded to 20,000 tokens and depth
-128 per file; findings are bounded to 1,000 per file and 5,000 total. Symlinks, escaping
-paths, unsafe filenames, invalid UTF-8 and changed input refuse inspection. Exceeded
+128 per file; findings are bounded to 1,000 per file and 5,000 total. Exceeded
 lexical/finding bounds produce incomplete coverage rather than a safety verdict.
 The CLI and these essential safety warnings remain free.
+
+A `migrationDirectory` may pass through one symbolic link: a Rehearsal baseline's own
+`.rehearsal/current` link, as when a dependent target reads the migrations stored in
+another baseline. Insights follows it only when it points to `generations/<id>` beside
+it, that generation is a real folder, and its `baseline-manifest.json` names the same
+generation. Any other symbolic link, a path outside the project, an unsafe filename, a
+file that is not a regular file, invalid UTF-8, an exceeded input limit or input that
+changes while it is read refuses inspection. The refusal names the file or folder
+relative to the project and its target, and JSON gives the failed check in
+`error.context.rule`: `path_alias`, `outside_project`, `missing`, `not_a_folder`,
+`unsafe_filename`, `not_regular_file`, `file_limit`, `file_size_limit`,
+`total_size_limit`, `changed_during_read`, `not_utf8`, `unreadable` or
+`invalid_migration_set`. Human output shows the same values on its `Context:` line.
+`--debug` adds the specific check as the cause, such as which link was not
+Rehearsal's. Refusals never include SQL.
 
 ### Current-sandbox data impact
 
