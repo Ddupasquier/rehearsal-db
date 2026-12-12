@@ -29,6 +29,9 @@ import type {
 type Verbosity = "normal" | "verbose";
 type RenderFlags = Readonly<{ plain?: boolean; json?: boolean }>;
 
+/** The digest of every target's candidates: the value run takes with dependent targets. */
+const COMBINED_DIGEST_LABEL = "Combined digest for run --confirm-candidates";
+
 interface RenderMigration {
   readonly filename: string;
   readonly sha256: string;
@@ -167,7 +170,7 @@ export const renderPlan = (
           : ["  ✓ No candidate migrations"]),
         "",
       ]),
-      `Combined candidate digest: ${plan.migrations.candidateSha256}`,
+      `${COMBINED_DIGEST_LABEL}: ${plan.migrations.candidateSha256}`,
       "",
       "Execution plan",
       ...plan.execution.map((step, index) => `  ${index + 1}. ${step}`),
@@ -283,6 +286,11 @@ export const renderMigrations = (
     baselineGenerationId: string;
     baselineCutoff: MigrationCutoff | null;
     candidateSha256: string;
+    /**
+     * Present when the project has dependent targets; null when a target could
+     * not be inspected.
+     */
+    combinedCandidateSha256?: string | null;
     migrations: readonly (RenderMigration & { status: string })[];
   },
   verbosity: Verbosity,
@@ -294,7 +302,12 @@ export const renderMigrations = (
   return [
     "REHEARSAL MIGRATIONS",
     `Baseline: ${inspection.baselineGenerationId} through ${inspection.baselineCutoff === null ? "an empty declared prefix" : describeMigrationCutoff(inspection.baselineCutoff)}`,
-    `Candidate digest: ${inspection.candidateSha256}`,
+    ...(inspection.combinedCandidateSha256 === undefined
+      ? [`Candidate digest: ${inspection.candidateSha256}`]
+      : [
+          `Primary target candidate digest: ${inspection.candidateSha256}`,
+          `${COMBINED_DIGEST_LABEL}: ${inspection.combinedCandidateSha256 ?? "unavailable until every target can be inspected; run rehearsal candidates to see why"}`,
+        ]),
     "",
     ...entries,
   ].join("\n");
@@ -330,7 +343,7 @@ export const renderCandidates = (
             : ["  ✓ No candidate migrations"]),
         ]),
     "",
-    `${multipleTargets ? "Combined candidate digest" : "Candidate digest"}: ${summary.candidateSha256}`,
+    `${multipleTargets ? COMBINED_DIGEST_LABEL : "Candidate digest"}: ${summary.candidateSha256}`,
     `${multipleTargets ? "Pending across all targets" : "Pending"}: ${summary.candidateCount}`,
     "",
     summary.candidateCount
