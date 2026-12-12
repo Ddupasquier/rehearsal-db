@@ -42,6 +42,11 @@ rejected.
 
 ### Migration ledger
 
+Rehearsal reads every `.sql` file in the migration folder as a migration named
+`YYYYMMDDHHMMSS_name.sql`: a 14-digit version, an underscore and a name. A migration
+that enters a baseline may use only letters, digits, underscores and hyphens in its
+name, such as `20260101000000_create-widgets.sql`. Keep other SQL files out of the folder.
+
 The ledger is a JSON array in migration order:
 
 ```json

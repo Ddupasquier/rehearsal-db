@@ -17,6 +17,22 @@ a Changelog, and published versions follow Semantic Versioning.
   and the guide offer the draft to these projects too. Knex and Prisma 8 projects
   still prepare their inputs by hand.
 
+### Fixed
+
+- SQL migrations whose names use hyphens or capital letters, such as
+  `20260101000000_create-profiles.sql` from `supabase migration new`, work in
+  PostgreSQL, Supabase and SQLite baselines. PostgreSQL and Supabase baseline creation
+  used to refuse them as an invalid bundle entry, and SQLite refused the whole folder.
+  A name a baseline still cannot hold, such as one with a dot or a space, is refused
+  by name with the rule, and the active baseline is unchanged.
+- SQLite skips files in the migration folder that do not end in `.sql`, such as a
+  Finder `.DS_Store`, as PostgreSQL and Supabase already did. One such file used to
+  refuse the whole folder.
+- A misnamed `.sql` file in the migration folder is refused with the folder as a
+  readable path, the expected `YYYYMMDDHHMMSS_name.sql` and how to fix it, with exit
+  code 7. PostgreSQL and Supabase showed the folder as a percent-encoded `file://`
+  URL with no hint; SQLite reported a 1,000-file limit and exited 3.
+
 ## [2.10.0] - 2026-12-11
 
 ### Added

@@ -435,7 +435,69 @@ describe("Rehearsal baseline artifacts", () => {
         records: [],
         migrationFiles: [{ filename: "../escape.sql", content: "select 1;" }],
       }),
-    ).rejects.toThrow("migration bundle entry is invalid");
+    ).rejects.toThrow('cannot include the migration "../escape.sql"');
+  });
+
+  it("keeps hyphenated, capitalized and legacy SQL migration names in a baseline", async () => {
+    const artifactRoot = await createArtifactRoot();
+    const filenames = [
+      "20260911220000__legacy_underscore.sql",
+      "20260911221000_create-profiles.sql",
+      "20260911223000_Add_Saved-Drinks.sql",
+    ];
+    const result = await createAndActivateBaseline({
+      artifactRoot,
+      generationId: "20260912T120000Z-abababababab",
+      metadata,
+      records: [],
+      migrationFiles: filenames.map((filename) => ({
+        filename,
+        content: "select 1;\n",
+      })),
+    });
+    expect(Object.keys(result.migrations)).toEqual(filenames);
+    expect(await verifyActiveBaseline({ artifactRoot })).toEqual(result);
+  });
+
+  it("names an unsupported SQL migration name and keeps the active baseline", async () => {
+    const artifactRoot = await createArtifactRoot();
+    const active = await createAndActivateBaseline({
+      artifactRoot,
+      generationId: "20260912T120000Z-cdcdcdcdcdcd",
+      metadata,
+      records: [],
+      migrationFiles: [
+        { filename: "20260911223000_baseline.sql", content: "select 1;\n" },
+      ],
+    });
+    for (const filename of [
+      "20260911223000_add.users.sql",
+      "20260911223000_add users.sql",
+      "20260911223000_añadir.sql",
+      "20260911223000_nested/escape.sql",
+      "0001_widgets.sql",
+    ]) {
+      const failure = await createAndActivateBaseline({
+        artifactRoot,
+        generationId: "20260912T120100Z-efefefefefef",
+        metadata,
+        records: [],
+        migrationFiles: [{ filename, content: "select 1;\n" }],
+      }).catch((error) => error);
+      expect(failure).toMatchObject({
+        name: "RehearsalError",
+        category: "migration_verification_failure",
+        code: "MIGRATION_NAME_UNSUPPORTED",
+        expected: "YYYYMMDDHHMMSS_name.sql",
+        actual: filename,
+        refused:
+          "No baseline was created and the active baseline is unchanged.",
+      });
+      expect(failure.message).toContain(JSON.stringify(filename));
+      expect(failure.suggestions).toHaveLength(1);
+    }
+    expect(await verifyActiveBaseline({ artifactRoot })).toEqual(active);
+    expect(await listIncompleteBaselineBuilds({ artifactRoot })).toEqual([]);
   });
 
   it("removes only an explicitly named Rehearsal artifact root", async () => {

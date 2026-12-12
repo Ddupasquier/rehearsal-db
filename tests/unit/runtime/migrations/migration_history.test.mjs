@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -71,6 +71,33 @@ describe("Rehearsal migration history", () => {
       ]);
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+  it("names an unreadable migration file and its folder as a readable path", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "rehearsal-inventory-name-"));
+    const root = join(parent, "space dir", "Café ünï");
+    try {
+      await mkdir(root, { recursive: true });
+      await writeFile(join(root, "20260101000000_first.sql"), "SELECT 1;");
+      await writeFile(join(root, "0002_second.sql"), "SELECT 2;");
+      const failure = await readMigrationFileInventory(
+        pathToFileURL(`${root}/`),
+      ).catch((error) => error);
+      expect(failure).toMatchObject({
+        name: "RehearsalError",
+        category: "migration_verification_failure",
+        code: "MIGRATION_NAME_UNSUPPORTED",
+        expected: "YYYYMMDDHHMMSS_name.sql",
+        actual: "0002_second.sql",
+        message: `The migration folder ${root}/ contains "0002_second.sql", which is not named YYYYMMDDHHMMSS_name.sql.`,
+      });
+      expect(failure.message).not.toContain("%20");
+      expect(failure.suggestions).toEqual([
+        "Name each SQL migration with its 14-digit version and a name, for example 20260101000000_create_widgets.sql.",
+        "Move SQL files that are not migrations out of the migration folder.",
+      ]);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
     }
   });
   it("names the ledger row, the field and the expected format, never statement text", () => {

@@ -66,8 +66,23 @@ export interface SqliteBaselineManifest {
 /** Synthetic records `baseline draft` writes; `baseline create` accepts them as a source. */
 export const SQLITE_DRAFT_RECORDS = "rehearsal/synthetic.sqlite";
 const generationPattern = /^sqlite-[0-9]{13}-[a-f0-9-]{36}$/u;
-const migrationPattern = /^([0-9]{14})_([a-z][a-z0-9_]*)\.sql$/u;
+// Hyphens and capitals are common in hand-written names; the name stays one path
+// segment, with no dots, separators, spaces or control characters.
+const migrationPattern = /^([0-9]{14})_([A-Za-z0-9_-]+)\.sql$/u;
 const shaPattern = /^[a-f0-9]{64}$/u;
+const unsupportedMigrationName = (folder: string, filename: string) =>
+  new RehearsalError({
+    category: "migration_verification_failure",
+    code: "MIGRATION_NAME_UNSUPPORTED",
+    message: `The migration folder ${folder} contains ${JSON.stringify(filename)}: a SQLite migration is named YYYYMMDDHHMMSS_name.sql, with only letters, digits, underscores and hyphens in the name.`,
+    expected: "YYYYMMDDHHMMSS_name.sql",
+    actual: filename,
+    refused: "No further Rehearsal action was performed.",
+    suggestions: [
+      "Rename the migration, for example to 20260101000000_create_widgets.sql.",
+      "Move SQL files that are not migrations out of the migration folder.",
+    ],
+  });
 export const readSqliteMigrations = (
   loaded: Loaded,
 ): readonly SqliteMigrationEntry[] => {
@@ -94,15 +109,14 @@ export const readSqliteMigrations = (
   } finally {
     directory.closeSync();
   }
-  names.sort();
-  if (names.length > 1000 || names.some((n) => !migrationPattern.test(n)))
-    throw sqliteError(
-      "SQLITE_INPUT_INVALID",
-      "SQLite migrations require at most 1,000 ordered timestamp_name.sql files.",
-    );
+  // Only .sql files are migrations, as for PostgreSQL: a Finder .DS_Store or a
+  // README beside them is not part of the history.
+  const migrationNames = names.filter((name) => name.endsWith(".sql")).sort();
+  const misnamed = migrationNames.find((name) => !migrationPattern.test(name));
+  if (misnamed !== undefined) throw unsupportedMigrationName(path, misnamed);
   const versions = new Set<string>();
   let totalBytes = 0;
-  const entries = names.map((filename) => {
+  const entries = migrationNames.map((filename) => {
     const match = migrationPattern.exec(filename)!;
     if (versions.has(match[1]!))
       throw sqliteError(

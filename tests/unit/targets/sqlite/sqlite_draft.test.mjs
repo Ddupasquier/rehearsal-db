@@ -198,6 +198,54 @@ describe.skipIf(!qualified)("SQLite baseline draft", () => {
     ]);
   });
 
+  it("keeps hyphenated and capitalized names, skips other files and names a misnamed migration", async () => {
+    const { root, loaded } = await project({
+      migrations: {
+        "20260101000000_create-accounts.sql":
+          "CREATE TABLE accounts (id INTEGER PRIMARY KEY, email TEXT NOT NULL);",
+        "20260102000000_Add_Notes.sql":
+          "ALTER TABLE accounts ADD COLUMN notes TEXT;",
+        ".DS_Store": "Finder metadata",
+        "README.md": "Migration notes",
+      },
+    });
+    await draftSqliteBaseline(loaded, {
+      through: "20260101000000",
+      write: true,
+    });
+    const manifest = await createSqliteBaseline(loaded, {
+      recordsPath: "rehearsal/synthetic.sqlite",
+      ledgerPath: "rehearsal/sqlite-ledger.json",
+    });
+    expect(manifest.history.map((entry) => entry.filename)).toEqual([
+      "20260101000000_create-accounts.sql",
+    ]);
+    expect(
+      sqliteCandidatePlan(loaded).candidates.map((entry) => entry.filename),
+    ).toEqual(["20260102000000_Add_Notes.sql"]);
+
+    await writeFile(
+      join(root, "migrations", "20260103000000_add.notes.sql"),
+      "SELECT 1;",
+    );
+    let refused;
+    try {
+      sqliteCandidatePlan(loaded);
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toMatchObject({
+      name: "RehearsalError",
+      category: "migration_verification_failure",
+      code: "MIGRATION_NAME_UNSUPPORTED",
+      expected: "YYYYMMDDHHMMSS_name.sql",
+      actual: "20260103000000_add.notes.sql",
+    });
+    expect(refused.message).toContain(
+      'contains "20260103000000_add.notes.sql": a SQLite migration is named YYYYMMDDHHMMSS_name.sql',
+    );
+  });
+
   it("reports columns an existing policy is missing and never changes it", async () => {
     const policy = {
       policyVersion: 1,

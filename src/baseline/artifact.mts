@@ -41,6 +41,7 @@ import { verifyBaselineShapeEvidence } from "../source/shaping/shape_evidence.mj
 import type { BaselineShapeEvidence } from "../source/shaping/shape_contract.mjs";
 import { readBoundedShapeJson } from "../source/shaping/shape_json.mjs";
 import { ensureArtifactDirectory } from "../shared/artifact_directory.mjs";
+import { RehearsalError } from "../shared/diagnostics.mjs";
 import { readPrismaMigrationInventory } from "../runtime/migrations/native/prisma/prisma_history.mjs";
 import {
   parseNativeMigrationBinding,
@@ -184,7 +185,21 @@ const generationPattern = /^\d{8}T\d{6}Z-[a-f0-9]{12}$/u;
 const buildPrefix = ".building-";
 const generationsDirectoryName = "generations";
 const currentLinkName = "current";
-const migrationNamePattern = /^\d{14}_[a-z0-9_]+\.sql$/u;
+// Supabase CLI and hand-written names often use hyphens or capitals. The name stays
+// a single path segment: no dots, separators, spaces or control characters.
+const migrationNamePattern = /^\d{14}_[A-Za-z0-9_-]+\.sql$/u;
+const unsupportedBaselineMigrationName = (filename: string) =>
+  new RehearsalError({
+    category: "migration_verification_failure",
+    code: "MIGRATION_NAME_UNSUPPORTED",
+    message: `A baseline cannot include the migration ${JSON.stringify(filename)}: after its 14-digit version, a SQL migration name may use only letters, digits, underscores and hyphens.`,
+    expected: "YYYYMMDDHHMMSS_name.sql",
+    actual: filename,
+    refused: "No baseline was created and the active baseline is unchanged.",
+    suggestions: [
+      "Rename the migration, for example to 20260101000000_create_widgets.sql, or create the baseline through an earlier migration.",
+    ],
+  });
 const storageBucketPattern = /^[a-z0-9][a-z0-9.-]{0,99}$/u;
 const maximumAssetBytes = 50 * 1024 * 1024;
 const maximumTotalAssetBytes = 2 * 1024 * 1024 * 1024;
@@ -652,6 +667,12 @@ export const createAndActivateBaseline = async ({
     for (const migration of nativeBinding?.kind === "prisma8"
       ? []
       : resolvedMigrationFiles) {
+      if (
+        nativeBinding === null &&
+        typeof migration?.filename === "string" &&
+        !migrationNamePattern.test(migration.filename)
+      )
+        throw unsupportedBaselineMigrationName(migration.filename);
       if (
         !migration ||
         !(
