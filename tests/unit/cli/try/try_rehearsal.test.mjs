@@ -127,7 +127,10 @@ describe("rehearsal try runtime check", () => {
       }),
     ).rejects.toMatchObject({
       code: "SQLITE_OPEN_HANDLE_INSPECTOR_UNAVAILABLE",
-      suggestions: [expect.stringContaining("Install lsof")],
+      message: expect.stringContaining("rehearsal try needs /usr/sbin/lsof"),
+      suggestions: [
+        "macOS includes /usr/sbin/lsof; check that /usr/sbin/lsof -v runs, then run npx @rehearsal-db/core try again.",
+      ],
     });
     await expect(
       checkTryRuntime({

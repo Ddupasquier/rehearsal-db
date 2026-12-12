@@ -3,7 +3,7 @@
  * into a new private folder, then run this package's CLI there for baseline,
  * candidates and run. Nothing reads or writes the current directory.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -20,6 +20,11 @@ import {
   describeSqliteRuntime,
   isQualifiedSqliteVersion,
 } from "../../targets/sqlite/sqlite_qualification.mjs";
+import {
+  sqliteOpenHandleInspector,
+  sqliteOpenHandleInspectorRemedy,
+  sqliteOpenHandleInspectorResponds,
+} from "../../targets/sqlite/sqlite_open_handles.mjs";
 import {
   SqliteWorkerFailure,
   runSqliteWorkerJob,
@@ -46,17 +51,6 @@ const probeSqliteWorker = () =>
     { timeoutMs: 5000 },
   );
 
-// The same bounded check `rehearsal doctor` uses for SQLite open-handle inspection.
-const lsofResponds = (): boolean => {
-  const result = spawnSync("lsof", ["-v"], {
-    env: createCleanProcessEnvironment(),
-    timeout: 2000,
-    maxBuffer: 65536,
-    encoding: "utf8",
-  });
-  return !result.error && result.status === 0;
-};
-
 export interface TryRuntimeOptions {
   readonly platform?: NodeJS.Platform;
   readonly temporaryDirectory?: string;
@@ -72,7 +66,8 @@ export const checkTryRuntime = async ({
   temporaryDirectory = tmpdir(),
   versions = process.versions,
   probeSqlite = probeSqliteWorker,
-  lsofAvailable = lsofResponds,
+  // The same bounded check `rehearsal doctor` uses, on the file the sandbox runs.
+  lsofAvailable = () => sqliteOpenHandleInspectorResponds(platform),
 }: TryRuntimeOptions = {}): Promise<void> => {
   const host = await inspectHostPlatform({
     projectRoot: temporaryDirectory,
@@ -136,11 +131,10 @@ export const checkTryRuntime = async ({
     throw new RehearsalError({
       category: "runtime_dependency_failure",
       code: "SQLITE_OPEN_HANDLE_INSPECTOR_UNAVAILABLE",
-      message:
-        "rehearsal try needs the system lsof tool, which Rehearsal uses to check open files before it replaces a SQLite sandbox.",
+      message: `rehearsal try needs ${sqliteOpenHandleInspector(platform) ?? "the system lsof tool"}, which Rehearsal uses to check open files before it replaces a SQLite sandbox.`,
       refused: NOTHING_CREATED,
       suggestions: [
-        `Install lsof (for example sudo apt install lsof on Ubuntu), then run ${TRY_COMMAND} again.`,
+        `${sqliteOpenHandleInspectorRemedy(platform)}, then run ${TRY_COMMAND} again.`,
       ],
     });
 };

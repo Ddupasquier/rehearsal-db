@@ -381,7 +381,9 @@ preserves the sandbox database and Storage contents.
 [SQLite in Core 2.3.0](sqlite.md) uses the same lifecycle dispatch without
 Docker admission. `targets/sqlite/sqlite_manager.mts` owns private runtime receipts
 and exact file transitions; `sqlite_files.mts` owns canonical identity guards.
-`baseline/producers/sqlite_baseline.mts` creates separate format-6 generations.
+`sqlite_open_handles.mts` names the fixed `lsof` the manager runs, which `doctor`
+and `try` probe. `baseline/producers/sqlite_baseline.mts` creates separate format-6
+generations.
 `sqlite_worker_process.mts` supervises bounded private jobs, and `sqlite_worker.mts`
 alone executes native SQL, typed sanitization and journal verification.
 

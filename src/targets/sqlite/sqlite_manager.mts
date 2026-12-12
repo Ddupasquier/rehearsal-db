@@ -17,6 +17,7 @@ import {
 } from "../../shared/cancellation.mjs";
 import { runOwnedProcess } from "../../shared/owned_process.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
+import { sqliteOpenHandleInspector } from "./sqlite_open_handles.mjs";
 import {
   runSqliteWorkerJob,
   SqliteWorkerFailure,
@@ -108,10 +109,10 @@ const assertParentOperation = async (projectRoot: string) => {
 };
 /** A successful empty lsof result is distinct from unavailable or truncated evidence. */
 const assertNoOpenHandles = async (paths: readonly string[]): Promise<void> => {
-  if (process.platform !== "darwin" && process.platform !== "linux")
-    throw OWNERSHIP();
+  const command = sqliteOpenHandleInspector();
+  if (command === null) throw OWNERSHIP();
   const result = await runOwnedProcess({
-    command: process.platform === "darwin" ? "/usr/sbin/lsof" : "/usr/bin/lsof",
+    command,
     args: ["-nP", "-t", "--", ...paths],
     cwd: process.cwd(),
     env: createCleanProcessEnvironment(),
