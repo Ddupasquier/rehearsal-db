@@ -246,6 +246,40 @@ describe.skipIf(!qualified)("SQLite baseline draft", () => {
     );
   });
 
+  it("names a missing records or ledger path and the draft that creates them", async () => {
+    const { loaded } = await project();
+    const records = await refusal(
+      createSqliteBaseline(loaded, {
+        recordsPath: "missing/data.sqlite",
+        ledgerPath: "rehearsal/sqlite-ledger.json",
+      }),
+    );
+    expect(records).toMatchObject({
+      name: "RehearsalError",
+      category: "configuration_invalid",
+      code: "BASELINE_INPUT_INVALID",
+      message: 'Records path "missing/data.sqlite" does not exist.',
+      refused: "No baseline was created and the active baseline is unchanged.",
+    });
+    expect(records.suggestions[1]).toContain("rehearsal baseline draft");
+
+    await draftSqliteBaseline(loaded, {
+      through: "20260101000000",
+      write: true,
+    });
+    expect(
+      await refusal(
+        createSqliteBaseline(loaded, {
+          recordsPath: "rehearsal/synthetic.sqlite",
+          ledgerPath: "missing/ledger.json",
+        }),
+      ),
+    ).toMatchObject({
+      code: "BASELINE_INPUT_INVALID",
+      message: 'Migration ledger path "missing/ledger.json" does not exist.',
+    });
+  });
+
   it("reports columns an existing policy is missing and never changes it", async () => {
     const policy = {
       policyVersion: 1,

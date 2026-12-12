@@ -39,6 +39,13 @@ a Changelog, and published versions follow Semantic Versioning.
 - SQLite `doctor` says why its baseline check fails, such as no baseline yet or a
   misnamed migration, which it now finds before the first baseline exists. It used to
   report only "No valid matching SQLite baseline is available."
+- `baseline prepare` and `baseline create` refuse an input path that does not exist
+  as `BASELINE_INPUT_INVALID` (exit code 2), naming the path and pointing records and
+  ledger to `baseline draft`. For PostgreSQL and Supabase this also covers an empty
+  path, a path outside the project and a missing Storage asset file. PostgreSQL and
+  Supabase reported a missing records file as an internal failure (exit code 10) and
+  a missing ledger as a migration failure (exit code 7), without the path; SQLite
+  printed a raw `ENOENT` from `lstat` (exit code 9).
 
 ## [2.10.0] - 2026-12-11
 

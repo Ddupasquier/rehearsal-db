@@ -11,7 +11,7 @@ import { createDrizzleBaseline } from "./producers/drizzle_builder.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { sep } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import {
@@ -26,6 +26,7 @@ import {
 } from "../runtime/migrations/migration_history.mjs";
 import { validateRuntimeSanitizationPolicy } from "./sanitization_policy.mjs";
 import { createPrismaBaseline } from "./producers/prisma_builder.mjs";
+import { resolveProjectInput } from "./baseline_inputs.mjs";
 
 interface SyntheticBaselineOptions {
   readonly projectRoot?: string;
@@ -68,27 +69,6 @@ const parseAssets = (value: unknown): SyntheticAssetInput[] => {
         : { contentType: entry.contentType }),
     };
   });
-};
-
-const resolveProjectInput = (
-  projectRoot: string,
-  value: string,
-  label: string,
-): string => {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new Error(`${label} is required.`);
-  }
-  const path = resolve(projectRoot, value);
-  const owned = relative(projectRoot, path);
-  if (
-    owned === "" ||
-    owned === ".." ||
-    owned.startsWith(`..${sep}`) ||
-    isAbsolute(owned)
-  ) {
-    throw new Error(`${label} must be a file inside the project root.`);
-  }
-  return path;
 };
 
 const readRecords = async function* (path: string): AsyncGenerator<unknown> {

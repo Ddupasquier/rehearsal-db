@@ -476,6 +476,45 @@ describe("baseline preparation", () => {
     ).rejects.toThrow("entry 1 has an invalid shape");
   });
 
+  it("names a missing or misplaced input path as a configuration error", async () => {
+    const root = await makeProject();
+    const refusal = (paths) =>
+      inspectBaselineInputFiles({ projectRoot: root, ...paths }).catch(
+        (error) => error,
+      );
+    const records = await refusal({
+      recordsPath: "missing/data.ndjson",
+      ledgerPath: "rehearsal/migration-ledger.json",
+    });
+    expect(records).toMatchObject({
+      name: "RehearsalError",
+      category: "configuration_invalid",
+      code: "BASELINE_INPUT_INVALID",
+      exitCode: 2,
+      message: 'Synthetic records path "missing/data.ndjson" does not exist.',
+    });
+    expect(records.suggestions).toHaveLength(2);
+    expect(records.suggestions[1]).toContain("rehearsal baseline draft");
+    expect(
+      await refusal({
+        recordsPath: "rehearsal/synthetic-data.ndjson",
+        ledgerPath: "missing/ledger.json",
+      }),
+    ).toMatchObject({
+      code: "BASELINE_INPUT_INVALID",
+      message: 'Migration ledger path "missing/ledger.json" does not exist.',
+    });
+    expect(
+      await refusal({
+        recordsPath: "../outside.ndjson",
+        ledgerPath: "rehearsal/migration-ledger.json",
+      }),
+    ).toMatchObject({
+      category: "configuration_invalid",
+      message: "Synthetic records path must be a file inside the project root.",
+    });
+  });
+
   it("refuses a SQLite project before reading inputs and names the SQLite path", async () => {
     const root = await makeProject();
     await writeFile(

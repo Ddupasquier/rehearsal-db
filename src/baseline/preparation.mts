@@ -22,10 +22,11 @@ import {
  */
 
 import { createReadStream } from "node:fs";
-import { access, lstat, mkdir, open, readFile } from "node:fs/promises";
+import { access, mkdir, open, readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, relative } from "node:path";
 import { RehearsalError } from "../shared/diagnostics.mjs";
+import { assertRegularInput, resolveProjectInput } from "./baseline_inputs.mjs";
 import { pathToFileURL } from "node:url";
 import { loadRehearsalConfig } from "../project/configuration.mjs";
 import {
@@ -81,27 +82,6 @@ const hasErrorCode = (error: unknown, code: string): boolean =>
   "code" in error &&
   error.code === code;
 
-const resolveProjectInput = (
-  projectRoot: string,
-  value: unknown,
-  label: string,
-): string => {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new Error(`${label} is required.`);
-  }
-  const path = resolve(projectRoot, value);
-  const owned = relative(projectRoot, path);
-  if (
-    owned === "" ||
-    owned === ".." ||
-    owned.startsWith(`..${sep}`) ||
-    isAbsolute(owned)
-  ) {
-    throw new Error(`${label} must be a file inside the project root.`);
-  }
-  return path;
-};
-
 const pathExists = (path: string): Promise<boolean> =>
   access(path)
     .then(() => true)
@@ -109,23 +89,6 @@ const pathExists = (path: string): Promise<boolean> =>
       if (hasErrorCode(error, "ENOENT")) return false;
       throw error;
     });
-
-const assertRegularInput = async (
-  path: string,
-  label: string,
-): Promise<void> => {
-  let stats: Awaited<ReturnType<typeof lstat>>;
-  try {
-    stats = await lstat(path);
-  } catch (error) {
-    if (hasErrorCode(error, "ENOENT"))
-      throw new Error(`${label} does not exist.`);
-    throw error;
-  }
-  if (stats.isSymbolicLink() || !stats.isFile()) {
-    throw new Error(`${label} must be a regular project-local file.`);
-  }
-};
 
 const inspectSyntheticRecords = async (
   path: string,
@@ -274,6 +237,7 @@ const inspectAssetManifest = async (
     await assertRegularInput(
       assetFile,
       `Storage asset file in entry ${index + 1}`,
+      projectRoot,
     );
   }
   return { assetCount: manifest.length };
@@ -320,13 +284,29 @@ export const inspectBaselineInputFiles = async ({
         "Storage asset manifest path",
       )
     : undefined;
-  await Promise.all([
-    assertRegularInput(records, "Synthetic records path"),
-    assertRegularInput(ledger, "Migration ledger path"),
-    ...(assets
-      ? [assertRegularInput(assets, "Storage asset manifest path")]
-      : []),
-  ]);
+  // Records first, then the ledger: one refusal names the first missing input.
+  await assertRegularInput(
+    records,
+    "Synthetic records path",
+    loaded.projectRoot,
+    {
+      draftable: true,
+    },
+  );
+  await assertRegularInput(
+    ledger,
+    "Migration ledger path",
+    loaded.projectRoot,
+    {
+      draftable: true,
+    },
+  );
+  if (assets)
+    await assertRegularInput(
+      assets,
+      "Storage asset manifest path",
+      loaded.projectRoot,
+    );
   let ledgerRows;
   if (loaded.config.postgresql?.migrationTool?.kind === "prisma8")
     ledgerRows = await readPrisma8LedgerFile(ledger, loaded.projectRoot);
