@@ -87,7 +87,14 @@ const fixture = () => {
     else if (a[0] === "info") result.stdout = daemon;
     else if (a[0] === "container" && a[1] === "inspect") {
       const value = containers.get(a.at(-1));
-      if (!value) result.status = 1;
+      const format = a[a.indexOf("--format") + 1] ?? "";
+      // Like Docker: the template runs on raw JSON with missingkey=error, and
+      // that JSON omits HostConfig.Mounts when no --mount was given.
+      if (
+        !value ||
+        (format.includes(".HostConfig.Mounts}}") && !value.hostMounts)
+      )
+        result.status = 1;
       else result.stdout = JSON.stringify(value);
     } else if (a[0] === "volume" && a[1] === "inspect") {
       const value = volumes.get(a.at(-1));

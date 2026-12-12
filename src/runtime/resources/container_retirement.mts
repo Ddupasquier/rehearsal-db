@@ -87,8 +87,11 @@ const run: ContainerRetirementRunner = (command, args, environment) =>
     timeout: 10_000,
     maxBuffer: 1024 * 1024,
   });
+// Docker evaluates this against the raw inspect JSON with missingkey=error
+// (`.Id` is not a typed field), and that JSON omits HostConfig.Mounts when no
+// --mount was given, so read that one key with index.
 const inspectFormat =
-  '{"id":{{json .Id}},"labels":{{json .Config.Labels}},"state":{{json .State.Status}},"running":{{json .State.Running}},"paused":{{json .State.Paused}},"restarting":{{json .State.Restarting}},"startedAt":{{json .State.StartedAt}},"finishedAt":{{json .State.FinishedAt}},"restartCount":{{json .RestartCount}},"image":{{json .Image}},"mounts":{{json .Mounts}},"binds":{{json .HostConfig.Binds}},"hostMounts":{{json .HostConfig.Mounts}},"volumesFrom":{{json .HostConfig.VolumesFrom}}}';
+  '{"id":{{json .Id}},"labels":{{json .Config.Labels}},"state":{{json .State.Status}},"running":{{json .State.Running}},"paused":{{json .State.Paused}},"restarting":{{json .State.Restarting}},"startedAt":{{json .State.StartedAt}},"finishedAt":{{json .State.FinishedAt}},"restartCount":{{json .RestartCount}},"image":{{json .Image}},"mounts":{{json .Mounts}},"binds":{{json .HostConfig.Binds}},"hostMounts":{{json (index .HostConfig "Mounts")}},"volumesFrom":{{json .HostConfig.VolumesFrom}}}';
 const volumeNamePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/u;
 /** Docker deletes a volume on `rm --volumes` only when its mount names no source. */
 const namedVolumeSources = (value: Record<string, unknown>): Set<string> => {
