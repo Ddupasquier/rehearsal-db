@@ -421,6 +421,44 @@ describe("baseline preparation", () => {
       `${migration}/migration.sql`,
     ]);
   });
+  it("leaves a Prisma migration the ledger has not applied out of the baseline through the public CLI", async () => {
+    const { root, migration } = await makeNativeProject();
+    const pending = "20261002000000_add_widget_color";
+    await mkdir(join(root, "prisma/migrations", pending));
+    await writeFile(
+      join(root, "prisma/migrations", pending, "migration.sql"),
+      "alter table public.widgets add column color text;\r\n",
+    );
+    const inspection = await inspectBaselineInputFiles({
+      projectRoot: root,
+      recordsPath: "rehearsal/synthetic-data.ndjson",
+      ledgerPath: "rehearsal/migration-ledger.json",
+    });
+    expect(inspection.migrationCount).toBe(1);
+    expect(inspection.migrationCutoff).toBe("20261001000000");
+    const result = await execute(
+      process.execPath,
+      [
+        cliPath,
+        "baseline",
+        "create",
+        "--records=rehearsal/synthetic-data.ndjson",
+        "--ledger=rehearsal/migration-ledger.json",
+        "--json",
+      ],
+      { cwd: root },
+    );
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "success",
+      data: { migrationCount: 1 },
+    });
+    const manifest = await verifyActiveBaseline({
+      artifactRoot: join(root, ".rehearsal"),
+    });
+    expect(Object.keys(manifest.migrations)).toEqual([
+      `${migration}/migration.sql`,
+    ]);
+  });
   it("refuses failed native ledger evidence and unsupported assets before baseline writes", async () => {
     const { root } = await makeNativeProject();
     const ledgerPath = join(root, "rehearsal/migration-ledger.json");
