@@ -114,7 +114,63 @@ it("preserves byte-exact journal and journal order, native cutoff and provenance
     )[0].formatVersion,
   ).toBe(4);
 });
-it("refuses a pending journal before consuming a record or writing a generation", async () => {
+it("keeps the applied entries and the journal cut to them when the ledger stops early, leaving the rest as candidates", async () => {
+  const f = await fixture(true);
+  const [first] = f.inventory.entries;
+  const cutoff = {
+    kind: "drizzle",
+    idx: first.idx,
+    when: first.when,
+    tag: first.tag,
+  };
+  await build(f, { cutoff });
+  const manifest = await verifyActiveBaseline({
+    artifactRoot: f.loaded.paths.artifactDirectory,
+  });
+  expect(manifest.formatVersion).toBe(4);
+  expect(manifest.migrationCutoff).toEqual(cutoff);
+  expect(Object.keys(manifest.migrations)).toEqual(["z_initial.sql"]);
+  expect(manifest.drizzleHistory.entries.map((e) => e.filename)).toEqual([
+    "z_initial.sql",
+  ]);
+  const journal = await readFile(
+    join(
+      f.loaded.paths.artifactDirectory,
+      "generations",
+      manifest.generationId,
+      "migrations/meta/_journal.json",
+    ),
+  );
+  const committed = JSON.parse(f.journal.toString("utf8"));
+  expect(JSON.parse(journal.toString("utf8"))).toEqual({
+    ...committed,
+    entries: committed.entries.slice(0, 1),
+  });
+  expect(manifest.drizzleHistory.journal).toEqual({
+    path: "meta/_journal.json",
+    sha256: hash(journal),
+    bytes: journal.length,
+  });
+  expect(manifest.nativeMigrations.journalSha256).toBe(hash(journal));
+  // Only the baseline's copy is cut; the project's journal is untouched.
+  expect(await readFile(join(f.directory, "meta/_journal.json"))).toEqual(
+    f.journal,
+  );
+  const current = await readDrizzleMigrationInventory(
+    pathToFileURL(`${f.directory}/`),
+  );
+  expect(
+    createCandidateMigrationReceipt({
+      baselineManifest: manifest,
+      currentFiles: drizzleMigrationFiles(current.entries),
+      nativeMigrations: {
+        ...manifest.nativeMigrations,
+        journalSha256: current.binding.journalSha256,
+      },
+    }).candidates.map((e) => e.filename),
+  ).toEqual(["a_index.sql"]);
+});
+it("refuses a cutoff past the ledger's last applied entry before consuming a record or writing a generation", async () => {
   const f = await fixture(true);
   let consumed = false;
   await expect(
@@ -124,7 +180,7 @@ it("refuses a pending journal before consuming a record or writing a generation"
         yield {};
       })(),
     }),
-  ).rejects.toThrow(/complete native journal/);
+  ).rejects.toThrow(/cutoff must be z_initial, the last journal entry/);
   expect(consumed).toBe(false);
   await expect(
     readFile(join(f.loaded.paths.artifactDirectory, "active")),

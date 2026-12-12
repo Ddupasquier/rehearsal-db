@@ -1,8 +1,9 @@
-/** Preserve a fully-applied native Drizzle journal without regenerating history. */
+/** Preserve the applied entries of a native Drizzle journal without regenerating history. */
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import {
+  drizzleJournalPrefix,
   readDrizzleMigrationInventory,
   verifyDrizzleMigrationLedger,
 } from "../../runtime/migrations/native/drizzle/drizzle_history.mjs";
@@ -53,11 +54,12 @@ export const createDrizzleBaseline = async ({
     rows: ledger,
     entries: inventory.entries,
   });
-  // Refuse before consuming records or creating any artifact directory. A
-  // partial copy would require a rewritten journal, which this workflow forbids.
-  const last = inventory.entries.at(-1)!;
+  // The ledger may stop before the journal does, as in a pull request that adds
+  // entries: the baseline holds the applied entries and the rest stay candidates.
+  // Refuse before consuming records or creating any artifact directory.
+  const applied = inventory.entries.slice(0, history.length);
+  const last = applied.at(-1)!;
   if (
-    history.length !== inventory.entries.length ||
     !sameMigrationCutoff(parseDrizzleMigrationIdentity(cutoff), {
       kind: "drizzle",
       idx: last.idx,
@@ -66,26 +68,33 @@ export const createDrizzleBaseline = async ({
     })
   )
     throw new Error(
-      "Drizzle baseline requires the complete native journal to be applied and its exact native cutoff reviewed.",
+      `Drizzle baseline cutoff must be ${last.tag}, the last journal entry the ledger records as applied.`,
     );
   const toolchain = await inspectDrizzleToolchain({
     projectRoot: loaded.projectRoot,
     tool,
   });
+  // The committed journal, exact, or cut to the applied entries when some are pending.
+  const committed = contents.get("meta/_journal.json")!;
+  const journal =
+    applied.length === inventory.entries.length
+      ? committed
+      : drizzleJournalPrefix(committed, applied.length);
+  const journalSha256 = createHash("sha256").update(journal).digest("hex");
   const binding = parseNativeMigrationBinding({
     ...inventory.binding,
+    journalSha256,
     driver: "pg",
     driverVersion: "8.23.1",
     toolchainSha256: toolchain.sha256,
   });
-  const journal = contents.get("meta/_journal.json")!;
   const drizzleHistory = {
     schemaVersion: 1 as const,
-    entries: inventory.entries,
+    entries: applied,
     sourceLedger: history,
     journal: {
       path: "meta/_journal.json" as const,
-      sha256: inventory.binding.journalSha256,
+      sha256: journalSha256,
       bytes: journal.length,
     },
   };
@@ -96,7 +105,7 @@ export const createDrizzleBaseline = async ({
     expectedTables,
     assets,
     migrationJournal: journal,
-    migrationFiles: inventory.entries.map((entry) => ({
+    migrationFiles: applied.map((entry) => ({
       filename: entry.filename,
       fileSha256: entry.hash,
       content: new TextDecoder("utf-8", {
@@ -119,7 +128,7 @@ export const createDrizzleBaseline = async ({
   return {
     generationId: baseline.generationId,
     migrationCutoff: cutoff,
-    migrationCount: inventory.entries.length,
+    migrationCount: applied.length,
     rowCount: baseline.rowCount,
     tableCount: Object.keys(baseline.tableCounts).length,
   };

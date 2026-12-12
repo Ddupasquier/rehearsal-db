@@ -162,7 +162,9 @@ it.each([
     await expect(inspectBaselineInputFiles(options)).rejects.toThrow(
       change === "old-prisma-ledger" || change === "policy-metadata"
         ? "Prisma 8 reviewed ledger must be bounded, unchanged JSON inside its project; provider output is withheld."
-        : "Prisma 8 marker or migration ledger",
+        : change === "partial"
+          ? "Prisma 8 baseline requires every migration in the graph applied, and the ledger leaves 1 migration pending. The compiled head contract and refs name the newest migration"
+          : "Prisma 8 marker or migration ledger",
     );
     if (change === "old-prisma-ledger" || change === "policy-metadata")
       expect(source.calls).toBe(0);

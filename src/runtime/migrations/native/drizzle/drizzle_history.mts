@@ -124,6 +124,38 @@ export const parseDrizzleJournal = (value: unknown): DrizzleJournalEntry[] => {
     });
   });
 };
+/**
+ * The journal as it stood when only its first `count` entries existed. Kit only
+ * appends entries, and a journal holds nothing besides its version, dialect and
+ * those entries, so this keeps every value the migrator reads. It is rendered the
+ * way Kit writes journals, two-space JSON in the same key order, followed by the
+ * original's trailing whitespace; a journal Kit wrote comes out byte for byte as
+ * Kit wrote it at that point.
+ */
+export const drizzleJournalPrefix = (
+  journal: Buffer,
+  count: number,
+): Buffer => {
+  let source: string, parsed: unknown;
+  try {
+    source = text(journal);
+    parsed = JSON.parse(source);
+  } catch {
+    throw invalid();
+  }
+  const entries = parseDrizzleJournal(parsed);
+  if (!Number.isSafeInteger(count) || count < 1 || count > entries.length)
+    throw invalid();
+  // Only whitespace can follow the top-level object's closing brace.
+  const ending = source.slice(source.lastIndexOf("}") + 1);
+  return Buffer.from(
+    JSON.stringify(
+      { version: "7", dialect: "postgresql", entries: entries.slice(0, count) },
+      null,
+      2,
+    ) + ending,
+  );
+};
 const same = (before: BigIntStats, after: BigIntStats) =>
   after.isFile() &&
   !after.isSymbolicLink() &&

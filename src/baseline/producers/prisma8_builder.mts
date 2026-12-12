@@ -4,7 +4,10 @@ import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { MigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
 import { sameMigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
 import { readConfiguredPrisma8Source } from "../../runtime/migrations/native/prisma8_source.mjs";
-import { verifyPrisma8Ledger } from "./prisma8_ledger.mjs";
+import {
+  assertCompletePrisma8Ledger,
+  verifyPrisma8Ledger,
+} from "./prisma8_ledger.mjs";
 import { prisma8FileReceipts } from "./prisma8_baseline_contract.mjs";
 import {
   createAndActivateBaseline,
@@ -37,12 +40,14 @@ export const createPrisma8Baseline = async ({
       "Prisma 8 baseline requires explicit PostgreSQL configuration and reviewed local records/ledger; hosted preparation and Storage are not qualified.",
     );
   const source = await readConfiguredPrisma8Source(loaded);
-  const history = verifyPrisma8Ledger({
-    value: ledger,
-    entries: source.entries,
-    profileHash: source.binding.profileHash,
-    complete: true,
-  });
+  const history = assertCompletePrisma8Ledger(
+    verifyPrisma8Ledger({
+      value: ledger,
+      entries: source.entries,
+      profileHash: source.binding.profileHash,
+    }),
+    source.entries.length,
+  );
   if (!sameMigrationCutoff(cutoff, source.entries.at(-1)!.nativeIdentity))
     throw new Error(
       "Prisma 8 baseline requires the exact fully applied native graph cutoff.",

@@ -130,20 +130,11 @@ const drizzleHistory = async (
     names,
     accepts: "its journal tag or SQL file name",
   });
-  const last = entries.at(-1)!;
-  // baseline create requires every journal entry to be applied already.
-  if (index !== entries.length - 1)
-    throw draftError(
-      "BASELINE_DRAFT_JOURNAL_INCOMPLETE",
-      `A Drizzle baseline includes the whole journal, so --through must name its last migration, ${last.tag}.`,
-      [
-        `Run rehearsal baseline draft --through=${last.tag}.`,
-        "Migrations you generate after the baseline become rehearsal candidates.",
-      ],
-      "Rehearsal did not run a migration or write a file.",
-    );
+  // Entries after --through stay pending: baseline create keeps the applied ones.
+  const included = entries.slice(0, index + 1);
+  const last = included.at(-1)!;
   const rows = verifyDrizzleMigrationLedger({
-    rows: entries.map((entry, position) => ({
+    rows: included.map((entry, position) => ({
       id: position + 1,
       hash: entry.hash,
       created_at: entry.when,
@@ -161,14 +152,14 @@ const drizzleHistory = async (
       matches(() => {
         if (
           verifyDrizzleMigrationLedger({ rows: ledger, entries }).length !==
-          entries.length
+          included.length
         )
           throw new Error("A different number of migrations.");
       }),
   };
 };
 
-/** The migrations `--through` can name: every Prisma folder, or Drizzle's last entry. */
+/** The migrations `--through` can name: every Prisma folder or Drizzle journal entry. */
 export const nativeDraftChoices = async (
   tool: NativeDraftTool,
   directory: string,
@@ -179,9 +170,7 @@ export const nativeDraftChoices = async (
       ).entries.map((entry) => `${entry.version}_${entry.name}`)
     : (
         await readDrizzleMigrationInventory(pathToFileURL(`${directory}/`))
-      ).entries
-        .slice(-1)
-        .map((entry) => entry.filename);
+      ).entries.map((entry) => entry.filename);
 
 /** Read the native history and resolve `--through` before any database starts. */
 export const readNativeDraftHistory = (

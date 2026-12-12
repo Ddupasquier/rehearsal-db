@@ -980,8 +980,12 @@ policies, and a `ledger` array ordered by database ledger ID. Nonempty marker
 metadata/policies are not supported in this profile. Each row
 contains `space`, `migration_name`, `migration_hash`, `origin_core_hash` and
 `destination_core_hash`. The pinned database writer's `"empty"` origin is
-normalized to `null`. The complete source graph must already be applied; the policy
-cutoff is `{kind: "prisma8", migrationHash: "<64 lowercase hex>", to: "<64 lowercase hex>"}`.
+normalized to `null`. The complete source graph must already be applied, because the
+compiled head contract and refs name the newest migration and Rehearsal does not rewrite
+them to stop earlier. A ledger that leaves migrations pending is refused with that
+reason, so the [GitHub Action](ci.md#migration-tools) cannot rehearse a pull request that
+adds a Prisma 8 migration. The policy cutoff is
+`{kind: "prisma8", migrationHash: "<64 lowercase hex>", to: "<64 lowercase hex>"}`.
 
 The [format-7 baseline contract](baselines.md#native-prisma-8-baseline-format)
 retains one semantic receipt per graph edge and separate exact compiled-file receipts. Appending a candidate must preserve the baseline edge
@@ -1035,22 +1039,27 @@ certify other SDK commands, Studio, application servers or a clean security audi
 Baseline creation uses explicit reviewed local records plus a native JSON ledger
 export with exactly `id`, `hash` and `created_at`. For a first baseline from synthetic
 data, [`baseline draft`](baselines.md#draft-the-first-baseline) writes both and the
-policy's cutoff. Every journal entry must already be applied before baseline creation:
-pending entries are refused before record streaming or artifact creation. Review the
-policy's native cutoff explicitly:
+policy's cutoff. The ledger can stop before the end of the journal, as it does when a
+pull request adds entries: the baseline holds the entries the ledger records as applied,
+and the later ones are candidates. The policy's native cutoff must be the ledger's last
+entry, or creation is refused before record streaming or artifact creation. Review it
+explicitly:
 
 ```json
 { "kind": "drizzle", "idx": 1, "when": 1720000001000, "tag": "a_index" }
 ```
 
-Format 4 preserves the exact raw `meta/_journal.json` and SQL bytes, journal order,
-entry fields and source ledger IDs. Source serial-ID gaps are valid provenance;
-replay identity is the ordered SQL hash and native millisecond timestamp. SQL
+Format 4 preserves the exact SQL bytes, journal order, entry fields and source ledger
+IDs, and the exact raw `meta/_journal.json` when the ledger covers the whole journal.
+When entries are pending, the baseline's journal is the committed journal cut to the
+applied entries and written as drizzle-kit writes journals. A journal holds nothing else,
+so the cut keeps every value the migrator reads. Source serial-ID gaps are valid
+provenance; replay identity is the ordered SQL hash and native millisecond timestamp. SQL
 filename lexical order and Prisma timestamp-file versions are not substituted.
 Later candidate journals may append entries only while preserving the complete
 baseline semantic prefix and SQL hashes. Journal formatting changes require fresh
-candidate consent even when that prefix remains the same. No source history is
-truncated, synthesized or rewritten. Generator-only snapshot metadata is bounded
+candidate consent even when that prefix remains the same. Project files are never
+changed and no history is regenerated. Generator-only snapshot metadata is bounded
 and checked as regular files; it is not consumed by the selected migrate path.
 History is limited to 10,000 entries, 8 MiB per file and 64 MiB total, including
 journal and snapshot metadata sizes. The installed dependency closure is bounded
@@ -1104,9 +1113,11 @@ migration source, custom ledger, provider, `down` or automatic unlock/repair sup
 Knex's native ledger stores names, batches and times, **not historical file
 checksums**. The explicit `historicalFileChecksums: "unavailable"` notice means a
 baseline locks the currently reviewed migration/support bytes; it cannot prove
-those were the bytes originally applied. Initial baseline creation requires the
-complete source history already applied and the exact `{kind:"knex",name:"FILE.cjs"}`
-cutoff. Later candidates may append names only while preserving every baseline
+those were the bytes originally applied. The ledger can stop before the newest
+migration files, as it does when a pull request adds migrations: the baseline keeps the
+migrations it records as applied, with every support file, and the later ones are
+candidates. The policy's `{kind:"knex",name:"FILE.cjs"}` cutoff must be the ledger's
+last migration. Later candidates may append names only while preserving every baseline
 migration and support-file receipt. No source history is rewritten. See
 [baseline format 5](baselines.md#native-knex-format).
 

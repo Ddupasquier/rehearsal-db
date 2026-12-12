@@ -153,6 +153,22 @@ export const verifyPrisma8Ledger = ({
   return result;
 };
 
+/**
+ * A Prisma 8 baseline holds the whole compiled graph: its head contract and refs
+ * name the newest migration, and Rehearsal does not rewrite them to stop earlier.
+ */
+export const assertCompletePrisma8Ledger = (
+  ledger: Prisma8Ledger,
+  migrationCount: number,
+): Prisma8Ledger => {
+  const pending = migrationCount - ledger.ledger.length;
+  if (pending > 0)
+    throw new Error(
+      `Prisma 8 baseline requires every migration in the graph applied, and the ledger leaves ${pending === 1 ? "1 migration" : `${pending} migrations`} pending. The compiled head contract and refs name the newest migration, and Rehearsal does not rewrite them to stop earlier.`,
+    );
+  return ledger;
+};
+
 /** Read an explicitly reviewed local ledger without following links or consuming unbounded JSON. */
 export async function readPrisma8LedgerFile(
   path: string,

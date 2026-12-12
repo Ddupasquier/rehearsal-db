@@ -103,10 +103,10 @@ Auth users, and the restore creates those users.
 
 Prisma Migrate 7 and Drizzle drafts apply each migration's SQL file in the same
 throwaway container; they never run Prisma or drizzle-kit. For Prisma, `--through`
-takes a migration folder such as `20260101000000_init` or its 14-digit version. A
-Drizzle baseline includes the whole journal, so `--through` names the journal's last
-entry by tag or SQL file name. Prisma tables and columns need lowercase storage names
-(`@@map` and `@map`), as for any baseline.
+takes a migration folder such as `20260101000000_init` or its 14-digit version. For
+Drizzle, it takes a journal entry's tag or SQL file name. Later migrations stay pending
+as candidates. Prisma tables and columns need lowercase storage names (`@@map` and
+`@map`), as for any baseline.
 
 `--write` creates `rehearsal/migration-ledger.json` (for plain SQL, each migration's
 SQL exactly as applied; for Prisma and Drizzle, the rows the tool keeps in its own
@@ -204,8 +204,9 @@ when Git tracks files in the directory or does not ignore it.
 The separate [Drizzle integration](configuration.md#native-drizzle-migrations)
 uses format 4. `nativeMigrations` records the pinned producer/toolchain binding;
 `drizzleHistory` records ordered native entries, the raw journal receipt and source
-ledger provenance. The cutoff is `{kind:"drizzle",idx,when,tag}`. It requires the
-whole source journal applied at baseline creation and never regenerates history.
+ledger provenance. The cutoff is `{kind:"drizzle",idx,when,tag}`. It holds the journal
+entries the source ledger records as applied; when later entries are pending, its
+journal is the committed journal cut to those entries. It never regenerates history.
 Later consent binds the current whole journal and installed toolchain; baseline
 prefix comparison preserves the native semantic entries and SQL hashes. This is
 not an automatic conversion of older baseline formats or an editor-support claim.
@@ -220,7 +221,8 @@ convert an older baseline. The explicit cutoff is
 `migrations` retains one semantic receipt per migration edge, so candidate counts
 remain migration counts. `prisma8History` separately binds the ordered compiled
 edge metadata, raw manifest/operations/snapshot receipts and reviewed source
-marker/ledger. The source graph must be completely applied at baseline creation.
+marker/ledger. The source graph must be completely applied at baseline creation,
+because the compiled head contract and refs name the newest migration.
 All historical edge and endpoint-snapshot bytes must remain unchanged when a
 candidate is appended. The current head contract and toolchain are reviewed again
 for execution; they need not equal the historical producer's head or toolchain.

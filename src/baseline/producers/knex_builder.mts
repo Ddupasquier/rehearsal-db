@@ -1,4 +1,4 @@
-/** Initial Knex baseline requires every source native filename already applied. */
+/** A Knex baseline keeps the migrations its ledger records as applied, plus every support file. */
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
@@ -51,14 +51,27 @@ export const createKnexBaseline = async ({
     rows: ledger,
     entries: inventory.entries,
   });
-  if (
-    history.length !== inventory.entries.length ||
-    parseKnexMigrationIdentity(cutoff).name !==
-      inventory.entries.at(-1)!.filename
-  )
+  // The ledger may stop before the newest files, as in a pull request that adds
+  // migrations: the baseline holds the applied ones and the rest stay candidates.
+  // Refuse before any rows or artifact writes.
+  const applied = inventory.entries.slice(0, history.length);
+  if (!applied.length)
     throw new Error(
-      "Knex baseline requires the complete source history applied before any rows or artifact writes; historical checksums remain unavailable.",
+      "Knex baseline requires a ledger that records at least one applied migration.",
     );
+  if (parseKnexMigrationIdentity(cutoff).name !== applied.at(-1)!.filename)
+    throw new Error(
+      `Knex baseline cutoff must be ${applied.at(-1)!.filename}, the last migration the ledger records as applied; historical checksums remain unavailable.`,
+    );
+  // The code bundle as it reads without the pending migrations: the same receipts
+  // and digest a directory holding only these files gives.
+  const appliedNames = new Set(applied.map((x) => x.filename));
+  const files = inventory.files.filter(
+    (x) => x.filename.includes("/") || appliedNames.has(x.filename),
+  );
+  const bundleSha256 = createHash("sha256")
+    .update(JSON.stringify(files))
+    .digest("hex");
   const toolchain = await inspectKnexToolchain({
     projectRoot: loaded.projectRoot,
     tool,
@@ -70,8 +83,8 @@ export const createKnexBaseline = async ({
     driver: "pg",
     driverVersion: "8.23.1",
     provider: "postgresql",
-    bundleSha256: inventory.bundleSha256,
-    codeFiles: inventory.files,
+    bundleSha256,
+    codeFiles: files,
     toolchainSha256: toolchain.sha256,
     isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
     historicalFileChecksums: "unavailable",
@@ -83,7 +96,7 @@ export const createKnexBaseline = async ({
     records,
     expectedTables,
     assets,
-    migrationFiles: inventory.entries.map((x) => ({
+    migrationFiles: applied.map((x) => ({
       filename: x.filename,
       fileSha256: x.fileSha256,
       content: new TextDecoder("utf-8", {
@@ -109,8 +122,8 @@ export const createKnexBaseline = async ({
       nativeMigrations: binding,
       knexHistory: {
         schemaVersion: 1,
-        entries: inventory.entries,
-        files: inventory.files,
+        entries: applied,
+        files,
         sourceLedger: history,
         historicalFileChecksums: "unavailable",
       },
@@ -120,7 +133,7 @@ export const createKnexBaseline = async ({
     historicalFileChecksums: "unavailable" as const,
     generationId: baseline.generationId,
     migrationCutoff: cutoff,
-    migrationCount: inventory.entries.length,
+    migrationCount: applied.length,
     rowCount: baseline.rowCount,
     tableCount: Object.keys(baseline.tableCounts).length,
   };

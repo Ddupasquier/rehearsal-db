@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, expect, it } from "vitest";
 import {
   DRIZZLE_HISTORY_LIMITS,
+  drizzleJournalPrefix,
   parseDrizzleJournal,
   readDrizzleMigrationInventory,
   normalizeDrizzleMigrationLedger,
@@ -387,4 +388,48 @@ it("refuses oversized externally supplied inventories before observing their ent
   expect(error).toBeInstanceOf(Error);
   expect(error.message).not.toContain("PRIVATE_ENTRY_GETTER_POISON");
   expect(touched).toBe(false);
+});
+it("cuts a journal to its first entries as Kit wrote it then, keeping the trailing whitespace", () => {
+  const kit = (entries) =>
+    Buffer.from(
+      JSON.stringify({ version: "7", dialect: "postgresql", entries }, null, 2),
+    );
+  const three = [record(0), record(1), { ...record(2), tag: "m_third" }];
+  expect(drizzleJournalPrefix(kit(three), 2)).toEqual(kit(three.slice(0, 2)));
+  expect(drizzleJournalPrefix(kit(three), 3)).toEqual(kit(three));
+  for (const ending of ["\n", "\r\n", "\n\n"])
+    expect(
+      drizzleJournalPrefix(Buffer.concat([kit(three), Buffer.from(ending)]), 1),
+    ).toEqual(Buffer.concat([kit(three.slice(0, 1)), Buffer.from(ending)]));
+  // Other formatting keeps every value and is rendered as Kit writes it.
+  const compact = Buffer.from(
+    JSON.stringify({ version: "7", dialect: "postgresql", entries: three }),
+  );
+  expect(drizzleJournalPrefix(compact, 2)).toEqual(kit(three.slice(0, 2)));
+  expect(
+    parseDrizzleJournal(JSON.parse(drizzleJournalPrefix(compact, 2))),
+  ).toEqual(parseDrizzleJournal({ ...original(), entries: three.slice(0, 2) }));
+});
+it("refuses a count outside the journal or a malformed journal without echoing it", () => {
+  const journal = Buffer.from(JSON.stringify(original(), null, 2));
+  for (const count of [0, 3, 1.5, -1, Number.NaN])
+    expect(() => drizzleJournalPrefix(journal, count)).toThrow(
+      /Drizzle PostgreSQL migration history/,
+    );
+  for (const bad of [
+    Buffer.from("PRIVATE_JOURNAL_CANARY"),
+    Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), journal]),
+    Buffer.from(
+      JSON.stringify({ ...original(), note: "PRIVATE_JOURNAL_CANARY" }),
+    ),
+  ]) {
+    let error;
+    try {
+      drizzleJournalPrefix(bad, 1);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).not.toContain("PRIVATE_JOURNAL_CANARY");
+  }
 });
