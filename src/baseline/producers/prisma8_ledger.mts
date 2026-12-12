@@ -186,7 +186,7 @@ export async function readPrisma8LedgerFile(
       (await realpath(root)) !== root
     )
       throw new Error("invalid");
-    const held = await holdPathAncestry(dirname(file));
+    const held = await holdPathAncestry(dirname(file), { projectRoot: root });
     try {
       await held.assertUnchanged();
       const leaf = await lstat(file, { bigint: true });

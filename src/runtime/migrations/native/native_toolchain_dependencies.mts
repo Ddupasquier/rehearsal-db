@@ -55,7 +55,7 @@ const packageName = /^(?:@[a-zA-Z0-9_.-]+\/)?[a-zA-Z0-9_.-]+$/u;
 async function manifestAt(root: string, directory: string) {
   if (!inside(root, directory) || (await realpath(directory)) !== directory)
     throw invalidNativeToolchain();
-  const held = await holdPathAncestry(directory);
+  const held = await holdPathAncestry(directory, { projectRoot: root });
   try {
     const path = join(directory, "package.json"),
       before = await lstat(path);

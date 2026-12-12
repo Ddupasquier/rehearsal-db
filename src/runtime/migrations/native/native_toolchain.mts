@@ -92,7 +92,7 @@ export const inspectNativeToolchain = async ({
     const profile = roots.find((x) => x.directory === directory);
     const prefix =
       profile?.label ?? relative(root, directory).split(sep).join("/");
-    const held = await holdPathAncestry(directory);
+    const held = await holdPathAncestry(directory, { projectRoot: root });
     try {
       const files: Array<{ path: string; name: string; before: Stats }> = [];
       // Directory-boundary ancestry observations plus every final immutable
@@ -314,7 +314,7 @@ export const inspectNativeToolchain = async ({
   ): Promise<void> => {
     const check = () => validationSignal?.throwIfAborted();
     check();
-    const held = await holdPathAncestry(root);
+    const held = await holdPathAncestry(root, { projectRoot: root });
     try {
       const observeGraph = async () => {
         check();

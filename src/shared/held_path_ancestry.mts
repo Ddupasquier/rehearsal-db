@@ -4,6 +4,18 @@
  * transient access or privileged timestamp manipulation. Callers retain their
  * own project-containment, regular-file and exact-input identity checks, use
  * only `path` for reads, assert before/after those reads, and close in finally.
+ *
+ * The project folder and every directory below it must keep their device,
+ * inode, change time and modification time. Directories above the project
+ * folder must stay the same directories (device and inode) on the same path,
+ * but unrelated entries in them may change: a home folder or a shared parent
+ * changes constantly, and comparing its timestamps refused native checks at
+ * random. A directory above the project folder that is swapped out and
+ * restored between two observations therefore goes unnoticed.
+ *
+ * Core runs in its project folder, so the canonical working directory is the
+ * project folder unless the caller names one. A held directory outside that
+ * folder keeps timestamp checks from the filesystem root.
  */
 import { constants } from "node:fs";
 import type { BigIntStats } from "node:fs";
@@ -24,6 +36,14 @@ export interface HeldPathAncestry {
   readonly path: string;
   assertUnchanged(): Promise<void>;
   close(): Promise<void>;
+}
+
+export interface HoldPathAncestryOptions {
+  /**
+   * Canonical project folder containing the held directory. When omitted, the
+   * canonical working directory is used if it contains the held directory.
+   */
+  readonly projectRoot?: string;
 }
 
 const unavailable = (): Error =>
@@ -47,20 +67,61 @@ const identity = (details: BigIntStats): DirectoryIdentity => {
   };
 };
 
-const same = (left: DirectoryIdentity, right: DirectoryIdentity): boolean =>
+/** Timestamps count only for the project folder and the directories below it. */
+const same = (
+  left: DirectoryIdentity,
+  right: DirectoryIdentity,
+  timestamps: boolean,
+): boolean =>
   left.dev === right.dev &&
   left.ino === right.ino &&
-  left.ctimeNs === right.ctimeNs &&
-  left.mtimeNs === right.mtimeNs;
+  (!timestamps ||
+    (left.ctimeNs === right.ctimeNs && left.mtimeNs === right.mtimeNs));
+
+const contains = (parent: string, child: string): boolean => {
+  const local = relative(parent, child);
+  return (
+    local === "" ||
+    (local !== ".." && !local.startsWith(`..${sep}`) && !isAbsolute(local))
+  );
+};
+
+/** The highest directory whose timestamps are held. */
+const timestampBoundary = async (
+  path: string,
+  root: string,
+  projectRoot: string | undefined,
+): Promise<string> => {
+  if (projectRoot !== undefined) {
+    if (
+      typeof projectRoot !== "string" ||
+      !isAbsolute(projectRoot) ||
+      resolve(projectRoot) !== projectRoot ||
+      (await realpath(projectRoot)) !== projectRoot ||
+      !contains(projectRoot, path)
+    )
+      throw unavailable();
+    return projectRoot;
+  }
+  let workingDirectory: string;
+  try {
+    workingDirectory = await realpath(process.cwd());
+  } catch {
+    return root;
+  }
+  return contains(workingDirectory, path) ? workingDirectory : root;
+};
 
 export const holdPathAncestry = async (
   directory: string,
+  options: HoldPathAncestryOptions = {},
 ): Promise<HeldPathAncestry> => {
   const handles: FileHandle[] = [];
   const entries: Array<{
     readonly path: string;
     readonly handle: FileHandle;
     readonly identity: DirectoryIdentity;
+    readonly timestamps: boolean;
   }> = [];
   let closed = false;
   let closing: Promise<void> | undefined;
@@ -90,9 +151,11 @@ export const holdPathAncestry = async (
     // Reject aliases and all symlink ancestors, including ancestors above the
     // caller's project root. Root aliases must be canonicalized by the caller.
     if ((await realpath(path)) !== path) throw unavailable();
+    const boundary = await timestampBoundary(path, root, options.projectRoot);
     const paths = [root];
     for (const segment of segments) paths.push(join(paths.at(-1)!, segment));
     for (const current of paths) {
+      const timestamps = contains(boundary, current);
       const before = identity(await lstat(current, { bigint: true }));
       const handle = await open(
         current,
@@ -105,8 +168,9 @@ export const holdPathAncestry = async (
       handles.push(handle);
       const opened = identity(await handle.stat({ bigint: true }));
       const after = identity(await lstat(current, { bigint: true }));
-      if (!same(before, opened) || !same(before, after)) throw unavailable();
-      entries.push({ path: current, handle, identity: before });
+      if (!same(before, opened, timestamps) || !same(before, after, timestamps))
+        throw unavailable();
+      entries.push({ path: current, handle, identity: before, timestamps });
     }
     const assertUnchanged = async (): Promise<void> => {
       try {
@@ -114,7 +178,10 @@ export const holdPathAncestry = async (
         for (const entry of entries) {
           const held = identity(await entry.handle.stat({ bigint: true }));
           const lexical = identity(await lstat(entry.path, { bigint: true }));
-          if (!same(entry.identity, held) || !same(entry.identity, lexical))
+          if (
+            !same(entry.identity, held, entry.timestamps) ||
+            !same(entry.identity, lexical, entry.timestamps)
+          )
             throw unavailable();
         }
         if ((await realpath(path)) !== path) throw unavailable();

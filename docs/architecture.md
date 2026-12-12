@@ -208,8 +208,14 @@ and topology owners still calculate the candidate digest. It follows only a base
 and gives every refusal a named rule, a project-relative path and the target. Repeated shared-directory
 inputs must keep the same raw hash; findings retrieve text only by its expected hash.
 `shared/held_path_ancestry.mts` retains canonical directory identities and timestamps
-to refuse detected concurrent ancestry changes. This is not atomic `openat` resolution
-or a filesystem sandbox; leaf checks and existing workspace trust remain necessary.
+to refuse detected concurrent ancestry changes. Timestamps count from the project folder
+down. Folders above it must stay the same folders on the same path, but unrelated entries
+in them may change, so activity in a home folder is not a refusal; a folder above the
+project that is swapped out and restored between two observations goes unnoticed. The
+project folder is the canonical working directory unless the caller names one, and a
+held folder outside it keeps timestamps from the filesystem root. This is not atomic
+`openat` resolution or a filesystem sandbox; leaf checks and existing workspace trust
+remain necessary.
 `migration_sql_lexer.mts` and
 `migration_sql_scan.mts` own bounded lexical positions and fixed review hints, not SQL
 validation. `migration_insights.mts` alone projects redacted public findings and explicit
