@@ -46,11 +46,11 @@ ready; the sequence below defines required checks, rather than claiming they pas
 2. Select one immutable candidate from the reviewed release branch. A release candidate
    may be published from protected `main` through the reviewed npm environment; another
    prerelease is not required solely to verify the final stable tarball.
-3. Run the complete Rehearsal Test Lab gate twice from clean isolated workspaces.
+3. Run the complete private consumer acceptance suite twice from clean isolated workspaces.
 4. Perform one final package-only check in a real consumer using the exact frozen
    stable tarball, not duplicate Rehearsal machinery. Preserve its reviewed settings
    and persistent data; a package check does not require resetting its databases.
-5. Review reports and existing scheduled Test Lab results for unresolved blockers.
+5. Review reports and existing scheduled acceptance results for unresolved blockers.
    A blocking correction needs its affected acceptance repeated against the exact
    corrected candidate. Reuse sufficient unchanged evidence with its original scope;
    do not relabel old or unavailable manual checks as new results. No minimum number
@@ -63,7 +63,7 @@ ready; the sequence below defines required checks, rather than claiming they pas
    confirm the published package in the real consumer. Promotion is complete only
    when the published artifact matches the tested tarball and these checks pass.
 
-Test Lab is the primary verification system. A real consumer is the final compatibility
+That acceptance suite is the primary verification system. A real consumer is the final compatibility
 check, not a replacement for package-owned coverage. Real Google or GitHub consent does
 not need to run on every build unless authentication behavior changes.
 

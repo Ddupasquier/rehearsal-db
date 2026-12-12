@@ -51,7 +51,7 @@ explains individual pages, controls, settings and recovery states.
 Use desktop VS Code, a supported project-local Node/Core installation and the local
 runtime required by your target. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
 for exact versions and qualified native-integration hosts.
-You do not need the extension source repository or Test Lab.
+You do not need the extension source repository.
 
 ### Windows: use WSL 2
 

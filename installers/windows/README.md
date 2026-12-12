@@ -26,7 +26,7 @@ If Linux Node is managed by nvm and is absent from WSL's non-login PATH, pass it
 absolute path with `-NodePath "/home/you/.nvm/versions/node/v24.21.0/bin/node"`.
 The helper does not load shell startup files or install/change Node versions.
 
-For extension installation, open that same project with **VS Code: Remote - WSL**.
+For extension installation, open that same project in VS Code connected to WSL (the **WSL** extension).
 Install **Rehearsal DB** / `rehearsal-db.rehearsal-db` in that window's Extensions
 view. The helper refuses `-InstallExtension` and `-Install`, even inside a terminal
 with a VS Code IPC variable: that variable alone does not prove the editor host.

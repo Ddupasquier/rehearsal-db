@@ -16,7 +16,7 @@ the engine is running or that your account has access.
 For WSL use WSL 2 and a project inside its Linux home filesystem. Windows-mounted
 projects such as `/mnt/c/...`, Windows-backed bind mounts and unknown filesystems
 are refused. In WSL request only `--install-cli`, then install the editor component
-from the Remote - WSL window's Extensions view; `--install` and
+from the Extensions view of a VS Code window connected to WSL; `--install` and
 `--install-extension` refuse before installing anything.
 
 Review the [shared requirements, target version and upgrade boundaries](../README.md)

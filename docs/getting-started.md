@@ -99,8 +99,10 @@ application directory that should own the config. If a supported nested config a
 exists, keep using the reported path or follow the explicit
 [relocation guide](configuration.md#move-an-existing-config-to-the-project-root).
 
-Optional release checks contact npm only after your choice. **Not now** makes no
-request; see [update preferences](updating.md) to change that choice later.
+Interactive commands make a brief npm check for a newer Rehearsal release and show a
+notice when there is one; they never install anything. To turn the check off, use the
+guide's **Check for updates** or set `REHEARSAL_UPDATE_CHECK=off`. See
+[update preferences](updating.md).
 
 Choose a proof command that tests the behavior affected by your migration. For local
 Google or GitHub sign-in, follow [Supabase authentication](configuration.md#supabase-authentication)

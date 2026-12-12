@@ -1,7 +1,9 @@
 # Safe hands-on tutorial
 
 This tutorial runs a complete PostgreSQL rehearsal in a temporary fictional project. It
-does not use your application, production data, or a hosted database.
+does not use your application, production data, or a hosted database. For a quicker look
+that needs no clone or Docker, run `npx @rehearsal-db/core try` first
+([how it works](commands.md#try-a-sample-rehearsal)).
 
 Allow about ten minutes after downloading the database image. You need Git, Node.js 22,
 24, or 26, npm, and a running Docker-compatible engine. Node.js 24 LTS is recommended.

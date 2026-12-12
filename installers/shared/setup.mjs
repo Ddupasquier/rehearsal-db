@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-export const CORE_VERSION = "2.5.0";
+export const CORE_VERSION = "2.10.0";
 export const EXTENSION_ID = "rehearsal-db.rehearsal-db";
 // Standalone pre-install projection of src/shared/host_platform.mts's contract.
 // The focused contract test keeps these values aligned without importing core.
@@ -242,7 +242,7 @@ export const runSetup = async (options, injected = {}) => {
       );
     if (options.installExtension)
       throw new Error(
-        "No installation was started. This helper cannot prove the VS Code host for WSL extension installation. Open the project with Remote - WSL and install Rehearsal DB (rehearsal-db.rehearsal-db) from that window's Extensions view. Use --install-cli separately for the CLI; --install is not supported in WSL.",
+        "No installation was started. This helper cannot prove the VS Code host for WSL extension installation. Open the project in VS Code connected to WSL and install Rehearsal DB (rehearsal-db.rehearsal-db) from that window's Extensions view. Use --install-cli separately for the CLI; --install is not supported in WSL.",
       );
   }
   const manifestPath = join(project, "package.json");

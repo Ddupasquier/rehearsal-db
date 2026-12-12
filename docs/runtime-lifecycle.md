@@ -298,8 +298,7 @@ its explicitly persistent behavior on failure.
 ## Completed container retirement
 
 The public `@rehearsal-db/core/resource-lifecycle` API owns container-only retirement.
-Test Lab uses this same product boundary; it does not need its own competing garbage
-collector. A trusted completion hook supplies explicit completed-disposable claims and
+A trusted completion hook supplies explicit completed-disposable claims and
 exact ownership labels. Manual callers preview `cleanup containers` and confirm its exact
 digest. See the [command reference](commands.md#completed-container-retirement).
 
@@ -379,7 +378,7 @@ for the provider-owned boundaries; Rehearsal's profiles remain explicit reviewed
 
 ### Reading resource measurements
 
-Test Lab's profile report separates fresh-container startup from image downloads. Startup
+Profile measurements separate fresh-container startup from image downloads. Startup
 times the complete reset, health checks, and baseline restoration—not just `docker start`.
 Cached images and an already-running engine are reported explicitly.
 
