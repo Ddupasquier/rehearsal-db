@@ -484,6 +484,26 @@ const proveMigrationFailureRecovery = async ({
       !isDeepStrictEqual(failure.context?.migrationFailure, expected)
     )
       fail(`${testCase.label} native diagnosis`);
+    // The Supabase CLI names the file it was applying and the failing statement.
+    const located = failure.context?.failedMigration;
+    if (
+      located?.target !== "primary" ||
+      located.filename !== testCase.filename ||
+      located.sha256 !==
+        before.migrations.candidates.find(
+          (entry) => entry.filename === testCase.filename,
+        )?.sha256 ||
+      located.statement !== 1 ||
+      located.line !== null ||
+      !Number.isInteger(located.position) ||
+      located.position < 1 ||
+      located.position > located.count ||
+      !failure.message.startsWith(
+        `${testCase.filename} failed at statement 1 (migration ${located.position} of ${located.count} for primary). `,
+      ) ||
+      failure.refused !== undefined
+    )
+      fail(`${testCase.label} failed file and statement`);
     assertActivity(testCase.label, expected);
     await assertRuntimeAbsent(testCase.label);
     await assertPreserved(testCase.label);

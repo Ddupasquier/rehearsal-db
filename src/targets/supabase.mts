@@ -764,6 +764,7 @@ const migrateRuntime = async () => {
         environment: serviceEnvironment,
         repositoryRoot,
         runtimeWorkdir,
+        filenames: receipt.candidates.map(({ filename }) => filename),
       });
       const comparison = await verifyRuntimeMigrationHistory({
         baseline,

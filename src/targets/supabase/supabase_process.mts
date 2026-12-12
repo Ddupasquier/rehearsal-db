@@ -14,16 +14,28 @@ import {
   diagnoseMigrationFailure,
   renderMigrationFailureDiagnostic,
 } from "../../runtime/migrations/migration_failure.mjs";
+import {
+  migrationFailureFrames,
+  providerErrorDetailRequested,
+  readProviderError,
+  readSupabaseFailureLocation,
+} from "../../runtime/migrations/migration_failure_location.mjs";
 
 export const runOwnedSupabaseMigration = async ({
   environment,
   repositoryRoot,
   runtimeWorkdir,
+  filenames = [],
+  providerErrorDetail = providerErrorDetailRequested(),
   runProcessImplementation = runOwnedProcess,
 }: {
   environment: ProcessEnvironment;
   repositoryRoot: string;
   runtimeWorkdir: string;
+  /** The confirmed files this run applies; only these can be named as the failed file. */
+  filenames?: readonly string[];
+  /** Keep the provider's first error line for `--debug`; off unless the CLI asked. */
+  providerErrorDetail?: boolean;
   runProcessImplementation?: typeof runOwnedProcess;
 }): Promise<void> => {
   const cancellationSignal = getOperationCancellationSignal();
@@ -41,7 +53,24 @@ export const runOwnedSupabaseMigration = async ({
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(
-      `The confirmed candidate Supabase migration failed (exit ${Number.isInteger(result.status) ? result.status : "unknown"}; stderr ${result.stderrByteCount} bytes). SQL and provider output are withheld.\n${renderMigrationFailureDiagnostic(diagnoseMigrationFailure({ provider: "supabase", stderr: result.stderr }))}`,
+      [
+        `The confirmed candidate Supabase migration failed (exit ${Number.isInteger(result.status) ? result.status : "unknown"}; stderr ${result.stderrByteCount} bytes). SQL and provider output are withheld.`,
+        renderMigrationFailureDiagnostic(
+          diagnoseMigrationFailure({
+            provider: "supabase",
+            stderr: result.stderr,
+          }),
+        ),
+        ...migrationFailureFrames({
+          location: readSupabaseFailureLocation({
+            stderr: result.stderr,
+            filenames,
+          }),
+          providerError: providerErrorDetail
+            ? readProviderError({ provider: "supabase", stderr: result.stderr })
+            : undefined,
+        }),
+      ].join("\n"),
     );
   }
 };

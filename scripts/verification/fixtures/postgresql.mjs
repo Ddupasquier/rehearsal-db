@@ -614,6 +614,21 @@ const runDataSpecificMigrationDemo = async ({
           throw new Error(
             "The null-bearing control did not report its safe native NOT NULL diagnosis.",
           );
+        // psql reports the line where the failing statement ends: line 1 of this file.
+        const located = JSON.parse(result.stdout).error?.context
+          ?.failedMigration;
+        if (
+          located?.filename !==
+            "20260101000200_require_widget_description.sql" ||
+          located.line !== 1 ||
+          located.statement !== null ||
+          !JSON.parse(result.stdout).error.message.startsWith(
+            "20260101000200_require_widget_description.sql failed at line 1 (",
+          )
+        )
+          throw new Error(
+            "The null-bearing control did not name its failed file and line.",
+          );
         if (
           /null value in column|contains null values|alter table public\.widgets/iu.test(
             `${result.stdout}\n${result.stderr}`,

@@ -179,4 +179,70 @@ describe("runtime result recorder", () => {
     ).resolves.toEqual(silentCommand());
     expect(save).not.toHaveBeenCalled();
   });
+
+  it("saves the failed file with its target, position and provider location", async () => {
+    const run = (failureContext) => {
+      const { save, record } = recorder();
+      const failure = new RehearsalError({
+        category: "migration_candidate_failure",
+        code: "MANAGER_RUN_FAILED",
+        message: "20260201000000_add_status.sql failed at statement 2.",
+        context: failureContext,
+      });
+      return record(context(), async (started) => {
+        started();
+        throw failure;
+      })
+        .catch(() => undefined)
+        .then(() => save.mock.calls[0][0].result.failure.migration);
+    };
+    const located = {
+      target: "primary",
+      filename: "20260201000000_add_status.sql",
+      sha256: digest,
+      position: 1,
+      count: 1,
+      statement: 2,
+      line: null,
+    };
+    await expect(
+      run({ action: "run", target: "primary", failedMigration: located }),
+    ).resolves.toEqual({
+      target: "primary",
+      filename: "20260201000000_add_status.sql",
+      sha256: digest,
+      position: 1,
+      statement: 2,
+      line: null,
+    });
+    // A file named without a digest takes the confirmed file's digest.
+    await expect(
+      run({ failedMigration: { ...located, sha256: null } }),
+    ).resolves.toMatchObject({ sha256: digest, position: 1 });
+    // SQLite reports `migration`; the position still comes from the confirmed list.
+    await expect(
+      run({
+        migration: {
+          filename: "20260201000000_add_status.sql",
+          sha256: digest,
+        },
+      }),
+    ).resolves.toEqual({
+      target: "primary",
+      filename: "20260201000000_add_status.sql",
+      sha256: digest,
+      position: 1,
+      statement: null,
+      line: null,
+    });
+    await expect(
+      run({
+        failedMigration: {
+          ...located,
+          filename: "20260301000000_unknown.sql",
+          sha256: null,
+        },
+      }),
+    ).resolves.toBeNull();
+  });
 });

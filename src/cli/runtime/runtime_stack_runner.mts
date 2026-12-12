@@ -60,6 +60,8 @@ interface ManagerInvocation {
   configPath?: string;
   confirmation?: string;
   targetName?: string;
+  /** This target's confirmed files, so a failure can name its position. */
+  candidates?: readonly Readonly<{ filename: string; sha256: string }>[];
   operationId?: string;
   dockerContext?: string;
   dockerIdentity?: string;
@@ -155,12 +157,30 @@ export const createRuntimeStackRunner =
           const confirmation = (
             session.targetConfirmations as Map<string, string> | undefined
           )?.get(target.configPath);
+          const confirmed = (
+            session.candidateSet as
+              | {
+                  migrations?: readonly Readonly<{
+                    target: string;
+                    filename: string;
+                    sha256: string;
+                  }>[];
+                }
+              | undefined
+          )?.migrations;
           return runManager({
             action: command,
             flags,
             configPath: target.configPath,
             ...(confirmation === undefined ? {} : { confirmation }),
             ...(topology.targets.length > 1 ? { targetName: target.name } : {}),
+            ...(confirmed
+              ? {
+                  candidates: confirmed
+                    .filter((migration) => migration.target === target.name)
+                    .map(({ filename, sha256 }) => ({ filename, sha256 })),
+                }
+              : {}),
             operationId,
             ...engineBinding,
             configSha256: runtimeConfigurationSha256(target.config),

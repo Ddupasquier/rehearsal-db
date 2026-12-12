@@ -229,4 +229,66 @@ describe("run result contract", () => {
       `Saved: ${saved.location}`,
     ]);
   });
+
+  it("keeps the failed file's target, position and location, and reads older results", () => {
+    const migration = {
+      target: "primary",
+      filename: "20260201000000_add_status.sql",
+      sha256: digest,
+      position: 1,
+      statement: 3,
+      line: null,
+    };
+    const result = createRunResult(
+      {
+        ...base,
+        outcome: "failed",
+        proofs: [],
+        failure: failure({
+          category: "migration_candidate_failure",
+          exitCode: 6,
+          migration,
+        }),
+      },
+      saved,
+    );
+    expect(result.failure.migration).toEqual(migration);
+    expect(result.line).toBe(
+      `✗ 20260201000000_add_status.sql failed · details in ${saved.location}`,
+    );
+    expect(parseRunResult(JSON.parse(JSON.stringify(result)))).toEqual(result);
+    expect(
+      renderRunResultReport({ path: saved.location, result }).split("\n"),
+    ).toContain(
+      "Failed migration: 20260201000000_add_status.sql at statement 3 (migration 1 of 1 for primary)",
+    );
+    const older = parseRunResult({
+      ...result,
+      failure: {
+        ...result.failure,
+        migration: { filename: migration.filename, sha256: digest },
+      },
+    });
+    expect(older.failure.migration).toEqual({
+      filename: migration.filename,
+      sha256: digest,
+    });
+    expect(
+      renderRunResultReport({ path: null, result: older }).split("\n"),
+    ).toContain("Failed migration: 20260201000000_add_status.sql");
+    for (const invalid of [
+      { ...migration, position: 0 },
+      { ...migration, statement: "3" },
+      { ...migration, line: 1.5 },
+      { ...migration, sql: "PRIVATE_SQL_CANARY" },
+      { ...migration, target: "" },
+      { filename: migration.filename, sha256: digest, target: "primary" },
+    ])
+      expect(() =>
+        parseRunResult({
+          ...result,
+          failure: { ...result.failure, migration: invalid },
+        }),
+      ).toThrow(/run result is invalid/u);
+  });
 });
