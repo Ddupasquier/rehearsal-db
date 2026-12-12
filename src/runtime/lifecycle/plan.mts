@@ -41,6 +41,7 @@ import {
 } from "../../shared/node_runtime.mjs";
 import { readRehearsalServiceEnvironment } from "./service_environment.mjs";
 import {
+  assertConfiguredCommand,
   checkPostgresqlImage,
   checkSupabaseCli,
   DoctorCheckFailure,
@@ -274,25 +275,6 @@ const baselineCreatedAt = (generationId: string): string | null => {
   return match
     ? `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`
     : null;
-};
-
-const assertConfiguredCommand = async ({
-  command,
-  projectRoot,
-}: {
-  command: string;
-  projectRoot: string;
-}): Promise<string> => {
-  const match = /^(npm|pnpm|yarn)\s+(?:run\s+)?([^\s]+)/u.exec(command);
-  if (!match) return `declared command: ${command}`;
-  const packageJson = JSON.parse(
-    await readFile(join(projectRoot, "package.json"), "utf8"),
-  ) as { scripts?: Record<string, string> };
-  const scriptName = match[2]!;
-  if (!packageJson.scripts?.[scriptName]) {
-    throw new Error(`package.json has no ${scriptName} script.`);
-  }
-  return `package script ${scriptName} exists`;
 };
 
 const loadPlanInputs = async (

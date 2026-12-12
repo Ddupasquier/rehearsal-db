@@ -4,12 +4,17 @@ import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { RehearsalConfigPathOptions } from "../../project/configuration.mjs";
-import { REHEARSAL_VERSION } from "../../shared/diagnostics.mjs";
+import {
+  REHEARSAL_VERSION,
+  RehearsalError,
+} from "../../shared/diagnostics.mjs";
+import { assertConfiguredCommand } from "../../runtime/lifecycle/doctor_command_checks.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
 import { inspectHostPlatform } from "../../shared/host_platform.mjs";
 import {
   readSqliteBaseline,
+  readSqliteMigrations,
   sqliteCandidatePlan,
   unfinishedSqliteAttempts,
 } from "../../baseline/producers/sqlite_baseline.mjs";
@@ -318,6 +323,9 @@ export const runSqliteDoctor = async (loaded: Loaded) => {
     },
   ];
   try {
+    // Read the migration folder first, so a misnamed file is named even before
+    // the first baseline exists.
+    readSqliteMigrations(loaded);
     sqliteCandidatePlan(loaded);
     checks.push({
       id: "baseline",
@@ -326,16 +334,46 @@ export const runSqliteDoctor = async (loaded: Loaded) => {
       detail: "Checksums and the exact declared migration prefix verify.",
       remediation: "Review the baseline.",
     });
-  } catch {
+  } catch (error) {
+    // A reviewed refusal, such as no baseline yet or a misnamed migration, names
+    // its own cause and fix; anything else keeps the generic wording.
+    const reviewed = error instanceof RehearsalError ? error : undefined;
     checks.push({
       id: "baseline",
       label: "SQLite baseline and SQL history",
       status: "fail",
-      detail: "No valid matching SQLite baseline is available.",
+      detail:
+        reviewed?.message ?? "No valid matching SQLite baseline is available.",
       remediation:
+        reviewed?.suggestions[0] ??
         "Review the source, exhaustive SQLite privacy policy and current-file ledger, then create the SQLite baseline.",
     });
   }
+  // `run` and `open` start the application and run its proof, as on PostgreSQL.
+  let applicationDetail: string;
+  let applicationReady = true;
+  try {
+    const start = await assertConfiguredCommand({
+      command: loaded.config.application.startCommand,
+      projectRoot: loaded.projectRoot,
+    });
+    const proof = await assertConfiguredCommand({
+      command: loaded.config.application.proofCommand,
+      projectRoot: loaded.projectRoot,
+    });
+    applicationDetail = `${start}; ${proof}`;
+  } catch (error) {
+    applicationReady = false;
+    applicationDetail = error instanceof Error ? error.message : String(error);
+  }
+  checks.push({
+    id: "application-command",
+    label: "Application commands",
+    status: applicationReady ? "pass" : "fail",
+    detail: applicationDetail,
+    remediation:
+      "Declare existing project commands for application launch and proof.",
+  });
   const attempts = unfinishedSqliteAttempts(loaded);
   return {
     backend: "native" as const,

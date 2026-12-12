@@ -1,9 +1,12 @@
 /**
- * Purpose: Doctor's checks of local commands (the Supabase CLI and the
- * PostgreSQL image). Each probe outcome gets its own message and guidance, so
- * a slow CLI is never reported as a missing one.
+ * Purpose: Doctor's checks of local commands (the Supabase CLI, the
+ * PostgreSQL image and the configured application commands). Each probe
+ * outcome gets its own message and guidance, so a slow CLI is never reported
+ * as a missing one.
  */
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   describeProbeFailure,
   probeCommand,
@@ -104,4 +107,27 @@ export const checkPostgresqlImage = ({
     `Docker ${describeProbeFailure(probe)} for \`image inspect ${image}\` after ${probeSeconds(probe.elapsedMs)}.`,
     `Run \`docker image inspect ${image}\` to see Docker's own error, then retry.`,
   );
+};
+
+/**
+ * Confirm an `npm`, `pnpm` or `yarn` script command names a script in
+ * package.json. Any other command is reported as declared; nothing runs.
+ */
+export const assertConfiguredCommand = async ({
+  command,
+  projectRoot,
+}: {
+  command: string;
+  projectRoot: string;
+}): Promise<string> => {
+  const match = /^(npm|pnpm|yarn)\s+(?:run\s+)?([^\s]+)/u.exec(command);
+  if (!match) return `declared command: ${command}`;
+  const packageJson = JSON.parse(
+    await readFile(join(projectRoot, "package.json"), "utf8"),
+  ) as { scripts?: Record<string, string> };
+  const scriptName = match[2]!;
+  if (!packageJson.scripts?.[scriptName]) {
+    throw new Error(`package.json has no ${scriptName} script.`);
+  }
+  return `package script ${scriptName} exists`;
 };
