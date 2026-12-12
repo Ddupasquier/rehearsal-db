@@ -112,6 +112,13 @@ a Changelog, and published versions follow Semantic Versioning.
   up on `PATH`, so on macOS without `/usr/sbin` on `PATH`, `try` refused with an
   Ubuntu install hint. On Linux, an `lsof` elsewhere on `PATH` could pass the check
   and leave reset and discard to fail. The hint now fits the platform.
+- In a project with dependent targets, `candidates`, `explain` and
+  `inspect migrations` label the digest `run --confirm-candidates` takes as the
+  combined digest. `inspect migrations` used to print only the primary target's
+  digest, under the same "Candidate digest" label; it now labels that one as the
+  primary target's and also prints the combined digest, which its JSON adds as
+  `combinedCandidateSha256`. When another target cannot be inspected, that field is
+  `null` and the primary target's report is still shown.
 
 ## [2.10.0] - 2026-12-11
 

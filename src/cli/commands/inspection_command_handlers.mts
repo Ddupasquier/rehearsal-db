@@ -26,6 +26,7 @@ import type { CommandDefinition } from "../command_contract.mjs";
 import { inspectProjectOperationState } from "../../shared/operation_guard.mjs";
 import { inspectRehearsalResources } from "../../runtime/resources/resource_inventory.mjs";
 import { loadRuntimeTopology } from "../../runtime/lifecycle/topology.mjs";
+import { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { renderRunResultReport } from "../results/run_result.mjs";
 import {
   projectRelativePath,
@@ -259,7 +260,25 @@ export const createInspectionCommandHandlers =
       "inspect-migrations",
       ["inspect migrations"],
       async ({ planOptions }) => {
-        const data = await inspectRehearsalMigrations(planOptions);
+        const inspection = await inspectRehearsalMigrations(planOptions);
+        // With dependent targets this lists the primary target only, and
+        // run --confirm-candidates takes the digest of every target's candidates.
+        const { config } = await loadRehearsalConfig(planOptions);
+        let data: typeof inspection & {
+          combinedCandidateSha256?: string | null;
+        } = inspection;
+        if (config.dependentTargets.length) {
+          let combinedCandidateSha256: string | null;
+          try {
+            ({ candidateSha256: combinedCandidateSha256 } =
+              await topologyCandidateSummary(planOptions));
+          } catch {
+            // run refuses too until every target can be inspected, and
+            // candidates reports why; this target's report stays available.
+            combinedCandidateSha256 = null;
+          }
+          data = { ...inspection, combinedCandidateSha256 };
+        }
         return renderedCommand({
           data,
           render: (result, verbosity) =>

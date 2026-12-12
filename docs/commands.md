@@ -792,6 +792,9 @@ When the selected config declares `dependentTargets`, the ordinary `doctor`, `ex
 `candidates`, `run`, `start`, `migrate`, `reset`, `status`, `verify`, `stop`, `discard`,
 and `cleanup` commands cover the complete runtime stack. Candidate and cleanup changes
 use one combined digest, so automation approves the exact cross-target set.
+`inspect migrations` still lists the primary target only: its `candidateSha256` covers
+that target, and its `combinedCandidateSha256` is the digest `run --confirm-candidates`
+takes, or `null` while a target cannot be inspected; `candidates` then reports why.
 
 ## Migration review
 
