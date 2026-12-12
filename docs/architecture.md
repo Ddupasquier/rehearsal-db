@@ -203,7 +203,9 @@ responsibility.
 Static Migration Insights has a separate additive contract from migration-plan v1 and
 post-failure SQLSTATE diagnosis. `runtime/migrations/inspection/migration_insights_input.mts` owns bounded
 regular-file reads and private exact-input text; the existing inventory, baseline-prefix
-and topology owners still calculate the candidate digest. Repeated shared-directory
+and topology owners still calculate the candidate digest. It follows only a baseline's
+`.rehearsal/current` link, after checking the generation folder and manifest it names,
+and gives every refusal a named rule, a project-relative path and the target. Repeated shared-directory
 inputs must keep the same raw hash; findings retrieve text only by its expected hash.
 `shared/held_path_ancestry.mts` retains canonical directory identities and timestamps
 to refuse detected concurrent ancestry changes. This is not atomic `openat` resolution
