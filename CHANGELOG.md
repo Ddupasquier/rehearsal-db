@@ -47,6 +47,11 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- Knex migrations run on a Docker engine that uses the containerd image store, which
+  newer Docker installs use by default. That store reports the worker image by its
+  pinned index rather than its platform's config digest, so every Knex run refused with
+  "The reviewed local Knex worker image or engine is unavailable or changed". Rehearsal
+  accepts either ID; the architecture, OS and Node version checks are unchanged.
 - The documentation now says that interactive commands check npm for a newer release
   and how to turn that off, names the qualified PostgreSQL and Supabase CLI versions,
   points newcomers to `try` before the tutorial, marks Pro as paused, and uses the

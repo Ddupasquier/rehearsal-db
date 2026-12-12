@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   worker: false,
   remote: false,
   capabilities: null,
+  image: null,
 }));
 vi.mock(
   "../../../../../dist/src/runtime/engines/local_docker_context.mjs",
@@ -59,6 +60,7 @@ vi.mock("node:child_process", () => ({
           Os: "linux",
           Id: "sha256:683727a317323c89635f1c9584c722c91dbfa0741cbfb9e2468162867aaf31f7",
           Config: { Env: ["NODE_VERSION=24.21.0"] },
+          ...state.image,
         },
       ]);
     } else throw Error("Unallowlisted Docker call");
@@ -71,11 +73,50 @@ vi.mock("node:child_process", () => ({
   },
 }));
 import { inspectKnexWorkerEngine } from "../../../../../dist/src/targets/native/knex/knex_worker_engine.mjs";
+import {
+  KNEX_WORKER_INDEX_DIGEST,
+  KNEX_WORKER_PLATFORM_IMAGES,
+  KNEX_WORKER_POLICY,
+} from "../../../../../dist/src/runtime/migrations/native/knex/knex_isolation_contract.mjs";
 afterEach(() => {
   state.calls = [];
   state.selections = [];
   state.missing = state.worker = state.remote = false;
   state.capabilities = null;
+  state.image = null;
+});
+it("admits the pinned index as the image ID that Docker's containerd image store reports", () => {
+  expect(
+    KNEX_WORKER_POLICY.image.endsWith(`@${KNEX_WORKER_INDEX_DIGEST}`),
+  ).toBe(true);
+  state.image = { Id: KNEX_WORKER_INDEX_DIGEST };
+  const result = inspectKnexWorkerEngine({
+    cwd: "/external/project",
+    projectId: "test-project",
+  });
+  expect(result.imageId).toBe(KNEX_WORKER_INDEX_DIGEST);
+  expect(
+    state.calls.every(
+      (c) =>
+        !["create", "run", "start", "rm", "pull", "tag"].includes(c.args[2]),
+    ),
+  ).toBe(true);
+});
+it("refuses any other image ID, the other platform's config, architecture, OS or Node version", () => {
+  for (const image of [
+    { Id: `sha256:${"e".repeat(64)}` },
+    { Id: KNEX_WORKER_PLATFORM_IMAGES.amd64.manifest },
+    { Id: KNEX_WORKER_PLATFORM_IMAGES.arm64.manifest },
+    { Id: KNEX_WORKER_PLATFORM_IMAGES.amd64.config },
+    { Id: KNEX_WORKER_INDEX_DIGEST, Architecture: "amd64" },
+    { Id: KNEX_WORKER_INDEX_DIGEST, Os: "windows" },
+    { Id: KNEX_WORKER_INDEX_DIGEST, Config: { Env: ["NODE_VERSION=22.0.0"] } },
+  ]) {
+    state.image = image;
+    expect(() => inspectKnexWorkerEngine({ cwd: "/external/project" })).toThrow(
+      /no image was pulled/,
+    );
+  }
 });
 it("pins all preflight probes to exact local endpoint/config and makes no mutation", () => {
   const result = inspectKnexWorkerEngine({

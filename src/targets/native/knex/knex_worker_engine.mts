@@ -7,6 +7,7 @@ import {
   runtimeDockerContext,
 } from "../../../runtime/engines/local_docker_context.mjs";
 import {
+  KNEX_WORKER_INDEX_DIGEST,
   KNEX_WORKER_POLICY,
   KNEX_WORKER_PLATFORM_IMAGES,
 } from "../../../runtime/migrations/native/knex/knex_isolation_contract.mjs";
@@ -118,9 +119,12 @@ export const inspectKnexWorkerEngine = ({
     )
   )
     throw refused();
+  // The classic image store reports the platform config digest as the image ID; the
+  // containerd image store reports the pinned index. Either is the reviewed image.
   if (
     image.Os !== "linux" ||
-    image.Id !== KNEX_WORKER_PLATFORM_IMAGES[arch].config ||
+    (image.Id !== KNEX_WORKER_PLATFORM_IMAGES[arch].config &&
+      image.Id !== KNEX_WORKER_INDEX_DIGEST) ||
     !Array.isArray(image.Config?.Env) ||
     !image.Config.Env.includes("NODE_VERSION=24.21.0")
   )

@@ -20,6 +20,13 @@ export const KNEX_WORKER_POLICY = Object.freeze({
 export const KNEX_WORKER_POLICY_SHA256 = createHash("sha256")
   .update(JSON.stringify(KNEX_WORKER_POLICY))
   .digest("hex");
+/**
+ * The image index pinned in KNEX_WORKER_POLICY.image. Docker's containerd image store
+ * reports it as the worker image's ID; the classic store reports the platform's config
+ * digest below. Both are content addresses of the same reviewed image.
+ */
+export const KNEX_WORKER_INDEX_DIGEST =
+  "sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20";
 export const KNEX_WORKER_PLATFORM_IMAGES = Object.freeze({
   amd64: {
     manifest:
