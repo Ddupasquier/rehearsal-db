@@ -1,7 +1,6 @@
 /** Engine-scoped metadata and readiness; never starts Docker or an application. */
 import { join } from "node:path";
 import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { RehearsalConfigPathOptions } from "../../project/configuration.mjs";
 import {
@@ -9,7 +8,6 @@ import {
   RehearsalError,
 } from "../../shared/diagnostics.mjs";
 import { assertConfiguredCommand } from "../../runtime/lifecycle/doctor_command_checks.mjs";
-import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
 import { inspectHostPlatform } from "../../shared/host_platform.mjs";
 import {
@@ -19,6 +17,11 @@ import {
   unfinishedSqliteAttempts,
 } from "../../baseline/producers/sqlite_baseline.mjs";
 import { sqliteSha256 } from "./sqlite_files.mjs";
+import {
+  sqliteOpenHandleInspector,
+  sqliteOpenHandleInspectorRemedy,
+  sqliteOpenHandleInspectorResponds,
+} from "./sqlite_open_handles.mjs";
 import {
   QUALIFIED_SQLITE_VERSIONS,
   SQLITE_RUNTIME_REMEDIATION,
@@ -268,12 +271,8 @@ export const runSqliteDoctor = async (loaded: Loaded) => {
     configPath: loaded.configPath,
   });
   const host = await inspectHostPlatform({ projectRoot: loaded.projectRoot });
-  const lsof = spawnSync("lsof", ["-v"], {
-    env: createCleanProcessEnvironment(),
-    timeout: 2000,
-    maxBuffer: 65536,
-    encoding: "utf8",
-  });
+  const inspector = sqliteOpenHandleInspector() ?? "lsof",
+    inspectorRuns = sqliteOpenHandleInspectorResponds();
   const checks: Array<{
     id: string;
     label: string;
@@ -313,13 +312,11 @@ export const runSqliteDoctor = async (loaded: Loaded) => {
     {
       id: "sqlite-open-handles",
       label: "Exact open-handle inspection",
-      status: !lsof.error && lsof.status === 0 ? "pass" : "fail",
-      detail:
-        !lsof.error && lsof.status === 0
-          ? "Bounded lsof inspection is available."
-          : "File-handle ownership cannot be established for reset/discard.",
-      remediation:
-        "Provide the documented host open-handle inspector before destructive SQLite actions.",
+      status: inspectorRuns ? "pass" : "fail",
+      detail: inspectorRuns
+        ? `Bounded inspection with ${inspector} is available.`
+        : `${inspector} did not run, so file-handle ownership cannot be established for reset/discard.`,
+      remediation: `${sqliteOpenHandleInspectorRemedy()}, then run rehearsal doctor again.`,
     },
   ];
   try {

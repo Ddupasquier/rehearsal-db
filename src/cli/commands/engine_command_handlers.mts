@@ -4,7 +4,10 @@ import {
   planEngineShutdown,
   shutdownEngine,
   ENGINE_LIFECYCLE_REASON_LABELS,
+  type EngineLifecycleReason,
 } from "../../runtime/engines/engine_lifecycle.mjs";
+import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../runtime/engines/docker_availability.mjs";
+import { resolveProbeExecutable } from "../../runtime/lifecycle/command_probe.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import { fileURLToPath } from "node:url";
 import {
@@ -39,11 +42,33 @@ export const withEngineCommandCancellation = async <Value,>(
   }
 };
 
+const COLIMA_MISSING =
+  "The colima command was not found on PATH. engine stop shuts down only the default Colima VM; other engines keep their own controls.";
+
+/** Looks the command up on PATH without running it. */
+const commandOnPath = (command: string): boolean =>
+  resolveProbeExecutable(command, process.env) !== null;
+
+/**
+ * Status and preview JSON keep their fixed reasons. Readable output also names a
+ * docker or colima command missing from PATH.
+ */
+const readableReason = (
+  reason: EngineLifecycleReason,
+  onPath: (command: string) => boolean,
+): string =>
+  reason === "selection-unverified" && !onPath("docker")
+    ? `${DOCKER_UNAVAILABLE_GUIDANCE.cli_missing.detail} No local Docker engine was selected.`
+    : reason === "profile-unavailable" && !onPath("colima")
+      ? COLIMA_MISSING
+      : ENGINE_LIFECYCLE_REASON_LABELS[reason];
+
 export const createEngineCommandHandlers = (
   services: {
     inspect?: typeof inspectEngineLifecycle;
     plan?: typeof planEngineShutdown;
     stop?: typeof shutdownEngine;
+    onPath?: (command: string) => boolean;
   } = {},
 ): readonly CommandDefinition[] => [
   exactCommands("engine-status", ["engine status"], async ({ planOptions }) => {
@@ -52,8 +77,20 @@ export const createEngineCommandHandlers = (
     });
     return renderedCommand({
       data,
-      render: (value) =>
-        `ENGINE STATUS\nSelected engine: ${value.selected?.state ?? "unknown"}.\nColima default VM: ${value.colimaDefault.state}.\n${ENGINE_LIFECYCLE_REASON_LABELS[value.colimaDefault.reason]}`,
+      render: (value) => {
+        const onPath = services.onPath ?? commandOnPath,
+          dockerMissing =
+            value.selected?.state === "unknown" && !onPath("docker");
+        return [
+          "ENGINE STATUS",
+          `Selected engine: ${value.selected?.state ?? "unknown"}.${dockerMissing ? ` ${DOCKER_UNAVAILABLE_GUIDANCE.cli_missing.detail}` : ""}`,
+          `Colima default VM: ${value.colimaDefault.state}.`,
+          readableReason(value.colimaDefault.reason, onPath),
+          ...(dockerMissing
+            ? [`Try: ${DOCKER_UNAVAILABLE_GUIDANCE.cli_missing.remediation}`]
+            : []),
+        ].join("\n");
+      },
     });
   }),
   exactCommands(
@@ -77,7 +114,7 @@ export const createEngineCommandHandlers = (
             const impact = value.impact
               ? `${value.impact.runningCount} running container(s) are affected by whole-VM shutdown.\n${value.impact.containers.map((container) => `  ${container.name}: ${container.state}`).join("\n")}\n`
               : "Affected workload inspection is unavailable.\n";
-            return `VM SHUTDOWN — REVIEW\n${ENGINE_LIFECYCLE_REASON_LABELS[value.reason]}\n${impact}Databases, volumes and images are not deleted.\n${value.state === "review-required" && value.consentDigest ? `After reviewing all shared workloads, rerun engine stop --confirm-engine-stop=${value.consentDigest}.` : "No VM shutdown was requested."}`;
+            return `VM SHUTDOWN — REVIEW\n${readableReason(value.reason, services.onPath ?? commandOnPath)}\n${impact}Databases, volumes and images are not deleted.\n${value.state === "review-required" && value.consentDigest ? `After reviewing all shared workloads, rerun engine stop --confirm-engine-stop=${value.consentDigest}.` : "No VM shutdown was requested."}`;
           },
         });
       }

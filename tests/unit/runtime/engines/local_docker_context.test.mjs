@@ -202,6 +202,10 @@ describe("explicit Docker selection", () => {
       category: "runtime_dependency_failure",
       code: "DOCKER_CLI_MISSING",
       message: "The docker command was not found on PATH.",
+      suggestions: [
+        expect.stringMatching(/^Install a Docker-compatible engine/u),
+        "Without a container engine you can still run the commands rehearsal inspect capabilities lists as offline, such as rehearsal run --dry-run, rehearsal candidates and rehearsal inspect migrations.",
+      ],
     });
   });
   it("honors context over host without leaking selectors or credentials", () => {

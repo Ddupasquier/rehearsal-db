@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRehearsalConfig } from "../../../../dist/src/project/configuration.mjs";
 import { runSqliteDoctor } from "../../../../dist/src/targets/sqlite/sqlite_inspection.mjs";
+import {
+  sqliteOpenHandleInspector,
+  sqliteOpenHandleInspectorRemedy,
+  sqliteOpenHandleInspectorResponds,
+} from "../../../../dist/src/targets/sqlite/sqlite_open_handles.mjs";
 import { qualifiedSqlite as qualified } from "../../../helpers/qualified_sqlite_runtime.mjs";
 
 const roots = [];
@@ -60,6 +65,19 @@ describe.skipIf(!qualified)("SQLite doctor", () => {
       status: "pass",
       detail: "package script dev exists; package script test exists",
     });
+    const inspector = sqliteOpenHandleInspector();
+    expect(check(report, "sqlite-open-handles")).toMatchObject(
+      sqliteOpenHandleInspectorResponds()
+        ? {
+            status: "pass",
+            detail: `Bounded inspection with ${inspector} is available.`,
+          }
+        : {
+            status: "fail",
+            detail: `${inspector} did not run, so file-handle ownership cannot be established for reset/discard.`,
+            remediation: `${sqliteOpenHandleInspectorRemedy()}, then run rehearsal doctor again.`,
+          },
+    );
   });
 
   it("names why the baseline check fails instead of a generic message", async () => {

@@ -63,6 +63,12 @@ describe("cleanup presentation", () => {
     expect(output).toContain("Docker usage: unavailable");
     expect(output).toContain("No active baseline found");
     expect(output).toContain("No runtime found");
+    current.docker.available = false;
+    const unreachable = renderCleanup({ mode: "preview", plan: current });
+    expect(unreachable).toContain(
+      "  ! Docker is unavailable; this project's containers and volumes could not be inspected",
+    );
+    expect(unreachable).not.toContain("No runtime found");
     expect(output).toContain(
       "Docker is unavailable; images could not be inspected",
     );
@@ -141,6 +147,39 @@ describe("cleanup presentation", () => {
       "second: removed 0 old baseline generations; runtime preserved; removed 1 unused image tag.",
     );
     expect(applied).not.toContain("Exact confirmation:");
+  });
+
+  it("does not report a stack target's runtime absent when Docker could not inspect it", () => {
+    const preview = renderCleanup({
+      mode: "preview",
+      plan: {
+        targets: [
+          {
+            name: "checked",
+            plan: {
+              ...target(),
+              runtime: { included: false, detected: false },
+              docker: { available: true },
+            },
+          },
+          {
+            name: "unreachable",
+            plan: {
+              ...target(),
+              runtime: { included: false, detected: false },
+              docker: { available: false },
+            },
+          },
+        ],
+        digest,
+      },
+    });
+    const [checked, unreachable] = preview.split("unreachable — ");
+    expect(checked).toContain("  ✓ No runtime found");
+    expect(unreachable).toContain(
+      "  ! Docker is unavailable; this project's containers and volumes could not be inspected",
+    );
+    expect(unreachable).not.toContain("No runtime found");
   });
 
   it.each([

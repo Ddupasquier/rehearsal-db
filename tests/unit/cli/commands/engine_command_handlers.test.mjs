@@ -216,4 +216,65 @@ describe("configuration-independent engine CLI", () => {
     });
     expect(result.render("normal")).toContain("not established");
   });
+  it("names a missing docker or colima command in readable output and keeps the JSON reasons", async () => {
+    const status = {
+      schemaVersion: 1,
+      selected: {
+        state: "unknown",
+        context: null,
+        endpointIdentity: null,
+        daemonId: null,
+      },
+      colimaDefault: {
+        profile: "default",
+        state: "unknown",
+        shutdownSupported: false,
+        reason: "profile-unavailable",
+      },
+      safety,
+    };
+    const inspect = vi.fn(async () => status);
+    const missing = await execute(
+      { inspect, onPath: () => false },
+      "engine status",
+    );
+    expect(missing.data).toBe(status);
+    expect(missing.render("normal").split("\n")).toEqual([
+      "ENGINE STATUS",
+      "Selected engine: unknown. The docker command was not found on PATH.",
+      "Colima default VM: unknown.",
+      "The colima command was not found on PATH. engine stop shuts down only the default Colima VM; other engines keep their own controls.",
+      expect.stringMatching(/^Try: Install a Docker-compatible engine/u),
+    ]);
+    const installed = await execute(
+      { inspect, onPath: () => true },
+      "engine status",
+    );
+    expect(installed.render("normal").split("\n")).toEqual([
+      "ENGINE STATUS",
+      "Selected engine: unknown.",
+      "Colima default VM: unknown.",
+      "The exact Colima default profile could not be observed safely.",
+    ]);
+    const preview = {
+      schemaVersion: 1,
+      action: "engine-stop",
+      state: "unsupported",
+      reason: "selection-unverified",
+      consentDigest: null,
+      engine: null,
+      impact: null,
+      safety,
+    };
+    const plan = vi.fn(async () => preview);
+    const review = await execute(
+      { plan, onPath: (command) => command !== "docker" },
+      "engine stop",
+    );
+    expect(review.data).toBe(preview);
+    expect(review.render("normal")).toContain(
+      "The docker command was not found on PATH. No local Docker engine was selected.",
+    );
+    expect(review.render("normal")).toContain("No VM shutdown was requested.");
+  });
 });

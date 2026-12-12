@@ -89,6 +89,11 @@ Doctor tells two cases apart:
 Other selection problems, such as an ambiguous or remote context, keep the general
 message. Restarting the computer is rarely necessary.
 
+Until an engine runs, the commands `rehearsal inspect capabilities` lists as offline
+still work, such as `run --dry-run`, `candidates` and `inspect migrations`. When the
+`docker` command is missing, container commands name them as they refuse. SQLite
+projects need no Docker at all.
+
 For an unexpected Colima start or stop, inspect `npx @rehearsal-db/core environments` and
 review the [runtime ownership settings](runtime-lifecycle.md). Read-only commands never
 start it; automatic startup and owned-idle stopping require explicit settings.

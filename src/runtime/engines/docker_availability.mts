@@ -42,6 +42,10 @@ export const DOCKER_UNAVAILABLE_GUIDANCE: Readonly<
   }),
 });
 
+/** What still works with no container engine: the commands `inspect capabilities` lists as offline. */
+export const CONTAINER_FREE_ALTERNATIVES =
+  "Without a container engine you can still run the commands rehearsal inspect capabilities lists as offline, such as rehearsal run --dry-run, rehearsal candidates and rehearsal inspect migrations.";
+
 export const dockerUnavailableError = (
   reason: DockerUnavailableReason,
 ): RehearsalError =>
@@ -53,5 +57,8 @@ export const dockerUnavailableError = (
         : "DOCKER_ENGINE_NOT_RUNNING",
     message: DOCKER_UNAVAILABLE_GUIDANCE[reason].detail,
     refused: "Rehearsal did not start, stop or change any container.",
-    suggestions: [DOCKER_UNAVAILABLE_GUIDANCE[reason].remediation],
+    suggestions: [
+      DOCKER_UNAVAILABLE_GUIDANCE[reason].remediation,
+      CONTAINER_FREE_ALTERNATIVES,
+    ],
   });

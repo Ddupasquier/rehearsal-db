@@ -33,8 +33,10 @@ owned file. It does not need a database server, Docker, or a VM.
 
 - A local filesystem supporting SQLite locks and stable file-creation identities.
   Other operating systems, including native Windows, remain unqualified for this SQLite slice.
-- The documented system `lsof` inspector for exact open-handle checks before
-  reset/discard. Unknown inspection results refuse those operations.
+- The system `lsof` at `/usr/sbin/lsof` on macOS or `/usr/bin/lsof` on Linux and
+  WSL 2, for exact open-handle checks before reset/discard. `doctor` and `try` check
+  that same file whatever `PATH` holds. Unknown inspection results refuse those
+  operations.
 - The system `ps` inspector for bounded observations of the owned worker's memory.
 - A project-local SQLite source, an explicit SQL migration directory, reviewed
   privacy decisions, and an application proof command.

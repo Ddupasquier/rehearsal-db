@@ -46,6 +46,21 @@ a Changelog, and published versions follow Semantic Versioning.
   Supabase reported a missing records file as an internal failure (exit code 10) and
   a missing ledger as a migration failure (exit code 7), without the path; SQLite
   printed a raw `ENOENT` from `lstat` (exit code 9).
+- When the `docker` command is not on `PATH`, container commands such as `start`,
+  `stop` and `stop-stale` also say what still works: the commands
+  `inspect capabilities` lists as offline, such as `run --dry-run`, `candidates` and
+  `inspect migrations`.
+- `engine status` and the `engine stop` preview say when the `docker` or `colima`
+  command is not on `PATH`, and status adds how to install an engine. They used to
+  report the engine as unknown and the Colima profile as one that "could not be
+  observed safely". The JSON is unchanged.
+- The `cleanup` preview no longer reports "No runtime found" when Docker is
+  unavailable. It says the project's containers and volumes could not be inspected.
+- SQLite `doctor` and `try` check the `lsof` that the SQLite sandbox runs:
+  `/usr/sbin/lsof` on macOS and `/usr/bin/lsof` on Linux. They used to look `lsof`
+  up on `PATH`, so on macOS without `/usr/sbin` on `PATH`, `try` refused with an
+  Ubuntu install hint. On Linux, an `lsof` elsewhere on `PATH` could pass the check
+  and leave reset and discard to fail. The hint now fits the platform.
 
 ## [2.10.0] - 2026-12-11
 

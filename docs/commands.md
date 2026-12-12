@@ -709,6 +709,10 @@ so they remain excluded unless you explicitly add `--include-images`. Database v
 belonging to other projects are never included. This follows
 [Docker's conservative pruning guidance](https://docs.docker.com/engine/manage-resources/pruning/).
 
+Without a reachable Docker engine, the preview still covers baseline generations. Its
+runtime line then says the project's containers and volumes could not be inspected,
+rather than that no runtime exists.
+
 ## Common options
 
 | Option                                 | Meaning                                                                                         |
@@ -1025,7 +1029,9 @@ daemon ID and `running`, `unavailable`, `unknown` or `unsupported-host` state),
 `colimaDefault` (profile `default`, independent state, `shutdownSupported` and
 fixed `reason`), and `safety`. A failed daemon probe does not prove a VM stopped.
 Colima can remove its Docker context when it stops; a subsequent default Docker
-selection is not inferred to be Colima.
+selection is not inferred to be Colima. When the `docker` or `colima` command is not
+on `PATH`, the readable status and preview say so, and status adds how to install an
+engine; the JSON keeps the same states and reasons.
 
 Preview `data` contains `schemaVersion: 1`, `action: "engine-stop"`, `state`
 (`review-required`, `already-stopped`, `unsupported` or `blocked`), fixed `reason`,

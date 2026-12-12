@@ -21,7 +21,14 @@ interface CleanupTargetPlan {
     readonly inspected: boolean;
     readonly candidates: readonly CleanupImage[];
   };
+  readonly docker?: { readonly available?: boolean };
 }
+
+/** Without a reachable daemon only the runtime folder was checked, not containers or volumes. */
+const noRuntimeLine = (plan: CleanupTargetPlan): string =>
+  plan.docker?.available === false
+    ? "  ! Docker is unavailable; this project's containers and volumes could not be inspected"
+    : "  ✓ No runtime found";
 
 interface AppliedCleanup {
   readonly baselines: { readonly removed: readonly string[] };
@@ -35,6 +42,7 @@ interface CleanupResult {
     | (CleanupTargetPlan & {
         readonly digest: string;
         readonly docker: {
+          readonly available?: boolean;
           readonly resources: readonly unknown[];
           readonly disk: {
             readonly usedBytes: number;
@@ -95,7 +103,7 @@ export const renderCleanup = (result: CleanupResult): string => {
           ? `  ${target.plan.baselines.removed.length ? "→" : "✓"} ${formatCount(target.plan.baselines.removed.length, "old baseline generation")} selected; keeping ${target.plan.baselines.retained.length}`
           : "  ○ No active baseline found",
         !target.plan.runtime.detected
-          ? "  ✓ No runtime found"
+          ? noRuntimeLine(target.plan)
           : target.plan.runtime.included
             ? `  → Runtime ${target.plan.projectId} selected`
             : `  ○ Runtime ${target.plan.projectId} preserved`,
@@ -168,7 +176,7 @@ export const renderCleanup = (result: CleanupResult): string => {
     "",
     "Disposable runtime",
     !plan.runtime.detected
-      ? "  ✓ No runtime found"
+      ? noRuntimeLine(plan)
       : plan.runtime.included
         ? "  → Current project runtime selected"
         : "  ○ Current project runtime preserved (add --include-runtime to select it)",
