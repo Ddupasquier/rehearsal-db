@@ -32,6 +32,13 @@ a Changelog, and published versions follow Semantic Versioning.
   readable path, the expected `YYYYMMDDHHMMSS_name.sql` and how to fix it, with exit
   code 7. PostgreSQL and Supabase showed the folder as a percent-encoded `file://`
   URL with no hint; SQLite reported a 1,000-file limit and exited 3.
+- SQLite `doctor` checks that the configured start and proof commands name existing
+  package scripts, as PostgreSQL's `doctor` does. It used to report READY when, for
+  example, `npm run dev` had no `dev` script, and `run` then failed at application
+  start.
+- SQLite `doctor` says why its baseline check fails, such as no baseline yet or a
+  misnamed migration, which it now finds before the first baseline exists. It used to
+  report only "No valid matching SQLite baseline is available."
 
 ## [2.10.0] - 2026-12-11
 

@@ -233,6 +233,10 @@ Before the first baseline exists, `candidates`, `explain`, `run`, `status`, `ver
 `reset` and `discard` stop with `SQLITE_BASELINE_MISSING` (exit code 4) and the same
 guidance as `doctor`.
 
+`run` and `open` start the application and run its proof, so `doctor` also checks that
+the `npm`, `pnpm` or `yarn` scripts named by `application.startCommand` and
+`application.proofCommand` exist.
+
 Review the returned candidate digest and exact files. Pass that digest explicitly:
 
 ```sh
