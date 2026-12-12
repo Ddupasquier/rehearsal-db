@@ -33,6 +33,11 @@ import type { RehearsalConfigPathOptions } from "../../project/configuration.mjs
 import { createCandidateMigrationReceipt } from "../recovery/restore.mjs";
 import { readMigrationFileInventory } from "../migrations/migration_history.mjs";
 import { readConfiguredMigrationSource } from "../migrations/native/native_migration_source.mjs";
+import {
+  draftCommand,
+  draftableMigrations,
+  isDraftable,
+} from "../../baseline/producers/draft_choices.mjs";
 import { REHEARSAL_VERSION } from "../../shared/diagnostics.mjs";
 import { requireContainerTarget } from "../../targets/target.mjs";
 import {
@@ -135,31 +140,53 @@ const verifyPath = async (path: string, kind: "directory" | "file") => {
   return details;
 };
 
+/** Doctor checks that read the active baseline, which cannot run before there is one. */
+const BASELINE_DEPENDENT_CHECKS = new Set([
+  "baseline-permissions",
+  "migration-history",
+]);
+
+/** Whether a failure is the missing `current` link of a project with no baseline yet. */
+const isMissingBaseline = (
+  error: unknown,
+  { baselinePointer }: Pick<DoctorPaths, "baselinePointer">,
+): boolean => {
+  if (!hasErrorCode(error, "ENOENT")) return false;
+  const { path, syscall } = error as NodeJS.ErrnoException;
+  // The artifact root may be resolved through a symlink, so also accept its readlink.
+  return (
+    typeof path === "string" &&
+    (path === baselinePointer ||
+      (syscall === "readlink" && basename(path) === basename(baselinePointer)))
+  );
+};
+
 /**
  * A missing input is the usual first-run state: name it relative to the project
  * instead of printing the raw ENOENT and its absolute path.
  */
 const missingPathDetail = (
   error: unknown,
-  { projectRoot, baselinePointer }: DoctorPaths,
+  paths: DoctorPaths,
 ): string | undefined => {
   if (!hasErrorCode(error, "ENOENT")) return undefined;
   const path = (error as NodeJS.ErrnoException).path;
   if (typeof path !== "string") return undefined;
-  const fromRoot = relative(projectRoot, path);
+  const fromRoot = relative(paths.projectRoot, path);
   const shown =
     fromRoot && !fromRoot.startsWith("..") && !isAbsolute(fromRoot)
       ? fromRoot
       : basename(path);
-  // The artifact root may be resolved through a symlink, so also accept its readlink.
-  const baseline =
-    path === baselinePointer ||
-    ((error as NodeJS.ErrnoException).syscall === "readlink" &&
-      basename(path) === basename(baselinePointer));
-  return baseline
+  return isMissingBaseline(error, paths)
     ? `No baseline has been created yet (${shown} does not exist).`
     : `${shown} does not exist.`;
 };
+
+/** The command that creates a first baseline for this project. */
+const createBaselineRemediation = async (loaded: LoadedRehearsalConfig) =>
+  isDraftable(loaded)
+    ? `Run ${draftCommand(await draftableMigrations(loaded))} to preview a ledger, synthetic records and a privacy policy, then add --write and run the baseline create command it prints.`
+    : "Prepare the baseline records and ledger as described in https://ddupasquier.github.io/rehearsal-db/baselines/, then run rehearsal baseline create --records=<records> --ledger=<ledger>.";
 
 interface DoctorPaths {
   readonly projectRoot: string;
@@ -680,6 +707,12 @@ export const runRehearsalDoctor = async (
   };
   const supabaseAuthentication = config.supabase?.authentication ?? null;
   const nodeRuntime = inspectRehearsalNodeRuntime();
+  const doctorPaths: DoctorPaths = {
+    projectRoot,
+    baselinePointer: join(paths.artifactDirectory, "current"),
+  };
+  // Set by the baseline check when the project has no baseline yet.
+  let baselineMissing = false;
   const checkDefinitions: DoctorCheckDefinition[] = [
     {
       id: "node",
@@ -961,10 +994,19 @@ export const runRehearsalDoctor = async (
       id: "baseline",
       label: "Baseline integrity",
       run: async () => {
-        const baseline = await verifyActiveBaseline({
-          artifactRoot: paths.artifactDirectory,
-        });
-        return `${baseline.generationId}; ${baseline.rowCount} rows; checksums verified`;
+        try {
+          const baseline = await verifyActiveBaseline({
+            artifactRoot: paths.artifactDirectory,
+          });
+          return `${baseline.generationId}; ${baseline.rowCount} rows; checksums verified`;
+        } catch (error) {
+          if (!isMissingBaseline(error, doctorPaths)) throw error;
+          baselineMissing = true;
+          throw new DoctorCheckFailure(
+            missingPathDetail(error, doctorPaths)!,
+            await createBaselineRemediation(loaded),
+          );
+        }
       },
       remediation:
         "Create or restore a verified sanitized baseline before running Rehearsal.",
@@ -1036,13 +1078,11 @@ export const runRehearsalDoctor = async (
   ];
   const checks = [];
   for (const definition of checkDefinitions) {
+    // With no baseline yet, the baseline check says so once; these need one to run.
+    if (baselineMissing && BASELINE_DEPENDENT_CHECKS.has(definition.id))
+      continue;
     checks.push(
-      await resultCheck(
-        withMissingPathDetail(definition, {
-          projectRoot,
-          baselinePointer: join(paths.artifactDirectory, "current"),
-        }),
-      ),
+      await resultCheck(withMissingPathDetail(definition, doctorPaths)),
     );
   }
   return {
