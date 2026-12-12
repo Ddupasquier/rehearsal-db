@@ -5,15 +5,15 @@ open the [documentation home](index.md).
 
 ## Getting started
 
-| Your goal                           | Best next page                                                     |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| See what ships and what comes next  | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md) |
-| Add Rehearsal to a project          | [Getting started](getting-started.md)                              |
-| Use the visual database workbench   | [VS Code extension](vscode.md)                                     |
-| Try it in a disposable project      | [Hands-on tutorial](tutorial.md)                                   |
-| Update an existing installation     | [Releases and updates](updating.md)                                |
-| Fix a setup or runtime problem      | [Troubleshooting](troubleshooting.md)                              |
-| Browse the friendlier web-docs home | [Documentation home](index.md)                                     |
+| Your goal                           | Best next page                                                                                            |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| See what ships and what comes next  | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md)                                        |
+| Add Rehearsal to a project          | [Getting started](getting-started.md)                                                                     |
+| Use the visual database workbench   | [VS Code extension](vscode.md)                                                                            |
+| Try it in a disposable project      | [`try` a sample rehearsal](commands.md#try-a-sample-rehearsal), then the [hands-on tutorial](tutorial.md) |
+| Update an existing installation     | [Releases and updates](updating.md)                                                                       |
+| Fix a setup or runtime problem      | [Troubleshooting](troubleshooting.md)                                                                     |
+| Browse the friendlier web-docs home | [Documentation home](index.md)                                                                            |
 
 ## User reference
 
@@ -45,10 +45,10 @@ Look up only what you need for your next decision. Start with
 
 For people developing and publishing Rehearsal itself:
 
-- [Repository architecture](architecture.md)
+- [Repository architecture](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/architecture.md)
 - [Building and testing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md)
 - [Release verification](stability.md)
-- [Maintainers: publishing Rehearsal](releasing.md)
+- [Maintainers: publishing Rehearsal](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/releasing.md)
 
 To preview the styled documentation locally, run `npm run docs:preview`, then open the
 address it prints.

@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) { throw 'WSL distribution inspection failed; no setup w
 if (-not $Distribution -or -not $Project) {
   Write-Output $Inventory
   Write-Output 'Check an existing Linux-home project: .\setup.ps1 -Distribution Ubuntu -Project "/home/you/my app"'
-  Write-Output 'Default is check only. Add -InstallCli to explicitly install the CLI, then use the Remote - WSL Extensions view for the editor. No distribution, Node, Docker or database is installed or started by this check.'
+  Write-Output 'Default is check only. Add -InstallCli to explicitly install the CLI, then install the editor extension from a VS Code window connected to WSL. No distribution, Node, Docker or database is installed or started by this check.'
   exit 0
 }
 if ($Distribution.StartsWith('-') -or $Distribution -match '[\x00-\x1f\x7f"]' -or $Project -match '[\x00-\x1f\x7f"\\]') {
@@ -26,7 +26,7 @@ if ($NodePath -ne 'node' -and (-not $NodePath.StartsWith('/') -or $NodePath -mat
   throw '-NodePath must be an absolute Linux Node executable path, without control characters, double quotes or Windows separators.'
 }
 if ($Install -or $InstallExtension) {
-  throw 'No installation was started. Use -InstallCli for the CLI, then open VS Code Remote - WSL and install Rehearsal DB from that window''s Extensions view. This helper will not guess the editor host.'
+  throw 'No installation was started. Use -InstallCli for the CLI, then open the project in VS Code connected to WSL and install Rehearsal DB from that window''s Extensions view. This helper will not guess the editor host.'
 }
 $Row = '(?m)^\s*\*?\s*' + [regex]::Escape($Distribution) + '\s+.+\s+2\s*$'
 if ($Inventory -notmatch $Row) { throw 'The selected distribution is not proven WSL 2. Review wsl --list --verbose; this helper never converts a distribution.' }

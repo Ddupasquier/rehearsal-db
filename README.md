@@ -118,6 +118,10 @@ before using destructive actions.
 - Failed migrations cannot leave a runtime marked as trusted.
 - Cleanup is limited to resources with the exact Rehearsal ownership labels.
 
+Interactive commands make a brief npm check for newer Rehearsal releases. Turn it off
+with `REHEARSAL_UPDATE_CHECK=off` or in the guide's **Check for updates**; see
+[Updating](docs/updating.md).
+
 Rehearsal is not a backup system or a production deployment tool. Work on a branch and
 keep a project backup. A successful rehearsal only proves the behavior your tests and
 checks exercise; it does not cover every user workflow.

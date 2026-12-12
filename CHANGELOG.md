@@ -40,8 +40,18 @@ a Changelog, and published versions follow Semantic Versioning.
   In a SQLite project whose configuration leaves it unset, a sandbox built before
   upgrading is reported out of date once (`SQLITE_SANDBOX_STALE`); `run` or `reset`
   rebuilds it.
+- The npm package no longer ships the maintainer pages `docs/architecture.md`,
+  `docs/releasing.md` and `BENCHMARKS.md`, and the documentation site no longer lists
+  them. They stay in the repository.
+- The setup helpers in `installers/` install Core 2.10.0 instead of 2.5.0.
 
 ### Fixed
+
+- The documentation now says that interactive commands check npm for a newer release
+  and how to turn that off, names the qualified PostgreSQL and Supabase CLI versions,
+  points newcomers to `try` before the tutorial, marks Pro as paused, and uses the
+  current name of VS Code's WSL connection. The glossary covers the terms the guides
+  use.
 
 - `inspect insights` reads a target whose `migrationDirectory` passes through a
   Rehearsal baseline's `.rehearsal/current` link, such as a dependent target that uses

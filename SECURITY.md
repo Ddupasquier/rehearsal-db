@@ -19,6 +19,6 @@ The threat boundary and remaining responsibilities live in
 [docs/security-model.md](docs/security-model.md). Every
 release candidate must pass secret-pattern checks, dependency and package-content
 audits, installed-consumer fixtures and private-reporting verification. The
-[release runbook](docs/releasing.md) owns exact-artifact gates;
+[release runbook](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/releasing.md) owns exact-artifact gates;
 [compatibility](COMPATIBILITY.md) defines supported scope. Historical platform runs
 do not qualify a different artifact or integration.
