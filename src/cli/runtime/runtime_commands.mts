@@ -71,7 +71,13 @@ import {
   runtimeEngineFailureGuidance,
   runtimePortFailureGuidance,
 } from "./runtime_failure_summary.mjs";
-import { readManagerMigrationFailure } from "../../runtime/migrations/migration_failure.mjs";
+import {
+  classifyManagerFailure,
+  managerDebugEnvironment,
+  managerMigrationFailure,
+  type ConfirmedMigrations,
+} from "./manager_failure.mjs";
+export { classifyManagerFailure } from "./manager_failure.mjs";
 import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuration_binding.mjs";
 import {
   assertLocalDockerContext,
@@ -84,51 +90,9 @@ import {
   terminalStyle,
 } from "../presentation/terminal.mjs";
 import type { RehearsalCliFlags } from "../arguments.mjs";
-import type { RehearsalErrorCategory } from "../../shared/diagnostics.mjs";
 import type { CliSessionState } from "../command_contract.mjs";
 
 type RuntimeTopology = Awaited<ReturnType<typeof loadRuntimeTopology>>;
-
-const RUNTIME_STARTUP_FAILURE_PATTERN =
-  /container\b.*\b(?:is not ready|starting|unhealthy)|health(?:check)?\b.*\b(?:failed|starting|unhealthy)|out of memory|\boom\b|no space left|resource temporarily unavailable/iu;
-
-export const classifyManagerFailure = ({
-  action,
-  output,
-  inferredCategory,
-}: {
-  action: RuntimeAction;
-  output: string;
-  inferredCategory: RehearsalErrorCategory;
-}): RehearsalErrorCategory => {
-  if (
-    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase) migration failed \(/mu.test(
-      output,
-    )
-  )
-    return "baseline_invalid";
-  if (
-    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase) migration failed \(/mu.test(
-      output,
-    )
-  )
-    return "migration_candidate_failure";
-  if (
-    RUNTIME_STARTUP_FAILURE_PATTERN.test(output) ||
-    /(?:PostgreSQL|Supabase) startup failed \(/u.test(output) ||
-    /^Error:\s*supabase start(?:\s|$)/imu.test(output)
-  ) {
-    return "runtime_dependency_failure";
-  }
-  if (
-    action === "migrate" ||
-    (action === "run" &&
-      /migrateRuntime|candidate migration|migration up/iu.test(output))
-  ) {
-    return "migration_candidate_failure";
-  }
-  return inferredCategory;
-};
 
 export const parseDockerCapacity = (output: string) => {
   const [cpuText, memoryText, runningText, totalText] = output
@@ -295,6 +259,7 @@ export const createRuntimeCommands = ({
     configPath = flags.configPath,
     confirmation = flags.confirmation,
     targetName,
+    candidates,
     operationId,
     dockerContext,
     dockerIdentity,
@@ -306,6 +271,7 @@ export const createRuntimeCommands = ({
     configPath?: string;
     confirmation?: string;
     targetName?: string;
+    candidates?: ConfirmedMigrations;
     operationId?: string;
     dockerContext?: string;
     dockerIdentity?: string;
@@ -392,6 +358,7 @@ export const createRuntimeCommands = ({
         : {}),
       ...(dockerDaemonId ? { REHEARSAL_DOCKER_DAEMON_ID: dockerDaemonId } : {}),
       REHEARSAL_CONFIGURATION_SHA256: configurationSha256,
+      ...managerDebugEnvironment(flags),
       ...(process.env.ELECTRON_RUN_AS_NODE === "1"
         ? { ELECTRON_RUN_AS_NODE: "1" }
         : {}),
@@ -448,9 +415,14 @@ export const createRuntimeCommands = ({
         inferredCategory: inferred.category,
       });
       const startupFailure = category === "runtime_dependency_failure";
-      const migrationFailure = readManagerMigrationFailure(
-        nativeDiagnostic.output,
-      );
+      const migration = managerMigrationFailure({
+        output: nativeDiagnostic.output,
+        action,
+        category,
+        target: targetName ?? "primary",
+        candidates,
+        debug: flags.verbosity === "debug",
+      });
       const portGuidance = runtimePortFailureGuidance(conciseOutput);
       const engineGuidance = runtimeEngineFailureGuidance(conciseOutput);
       const genericStartup =
@@ -467,13 +439,15 @@ export const createRuntimeCommands = ({
       throw new RehearsalError({
         category,
         code: `MANAGER_${action.toUpperCase()}_FAILED`,
-        message: `The local Rehearsal ${action} operation did not complete.${migrationFailure ? ` ${migrationFailure.summary}` : ""}`,
+        message:
+          migration?.message ??
+          `The local Rehearsal ${action} operation did not complete.`,
         expected: "the isolated runtime operation to finish and verify",
         actual: conciseOutput || `exit ${result.status}`,
         context: {
           action,
           target: targetName ?? "primary",
-          ...(migrationFailure ? { migrationFailure } : {}),
+          ...migration?.context,
           ...nativeDiagnostic.context,
           ...(engineCapacity
             ? {
@@ -484,12 +458,19 @@ export const createRuntimeCommands = ({
               }
             : {}),
         },
-        refused: "The runtime was not reported as trusted.",
+        // A failed migration's next step is in its suggestions, not a refusal.
+        ...(migration
+          ? {}
+          : { refused: "The runtime was not reported as trusted." }),
         suggestions: [
-          ...(migrationFailure?.suggestions ?? []),
+          ...(migration?.suggestions ?? []),
           ...portGuidance,
           ...engineGuidance,
-          "Review the concise failure above, then rerun rehearsal doctor before retrying.",
+          ...(migration
+            ? []
+            : [
+                "Review the concise failure above, then rerun rehearsal doctor before retrying.",
+              ]),
           ...(memoryHint ? [memoryHint] : []),
           ...(genericStartup
             ? [
@@ -497,9 +478,16 @@ export const createRuntimeCommands = ({
                 "Run docker stats --no-stream to identify active containers using the shared engine.",
               ]
             : []),
-          "Use --debug only when the safe diagnostic detail is needed.",
+          ...(migration
+            ? []
+            : ["Use --debug only when the safe diagnostic detail is needed."]),
         ],
-        cause: new Error(conciseOutput || `exit ${result.status}`),
+        cause: new Error(
+          [
+            conciseOutput || `exit ${result.status}`,
+            ...(migration?.debugLines ?? []),
+          ].join("\n"),
+        ),
       });
     }
     const durationMs = performance.now() - runtimeStartedMs;

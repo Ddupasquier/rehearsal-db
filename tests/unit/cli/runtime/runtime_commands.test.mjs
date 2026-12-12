@@ -21,6 +21,14 @@ import { parseDockerMemoryUsage } from "../../../../dist/src/cli/runtime/engine_
 import rehearsalFixture from "../../../fixtures/rehearsal-project/rehearsal.config.mjs";
 import { renderCliFailureOutput } from "../../../../dist/src/cli/presentation/failure_output.mjs";
 import {
+  diagnoseMigrationFailure,
+  renderMigrationFailureDiagnostic,
+} from "../../../../dist/src/runtime/migrations/migration_failure.mjs";
+import {
+  renderMigrationLocationFrame,
+  renderMigrationProviderErrorFrame,
+} from "../../../../dist/src/runtime/migrations/migration_failure_location.mjs";
+import {
   applicationArgumentCases,
   invalidApplicationCommandCases,
 } from "../../../helpers/application_command_cases.mjs";
@@ -739,3 +747,141 @@ console.error('Error: The runtime operation failed and its owned runtime could n
     }
   },
 );
+
+describe("failed migration naming", () => {
+  const failed = "20261208230000_account_data_deletion.sql";
+  const confirmed = [
+    { filename: "20261201000000_create_accounts.sql", sha256: "a".repeat(64) },
+    { filename: failed, sha256: "b".repeat(64) },
+  ];
+  const failMigration = async ({
+    verbosity = "normal",
+    candidates = confirmed,
+    location = true,
+  } = {}) => {
+    const directory = await mkdtemp(join(tmpdir(), "rehearsal-failed-file-"));
+    const lines = [
+      "The confirmed candidate Supabase migration failed (exit 1; stderr 2067 bytes). SQL and provider output are withheld.",
+      renderMigrationFailureDiagnostic(
+        diagnoseMigrationFailure({
+          provider: "supabase",
+          stderr: 'ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
+        }),
+      ),
+      ...(location
+        ? [
+            renderMigrationLocationFrame({
+              schemaVersion: 1,
+              filename: failed,
+              statement: 1,
+              line: null,
+            }),
+          ]
+        : []),
+    ];
+    const providerError = renderMigrationProviderErrorFrame({
+      schemaVersion: 1,
+      message: 'ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
+      token: "SELEC",
+    });
+    await writeFile(
+      join(directory, "manager.mjs"),
+      `const lines = ${JSON.stringify(lines)};
+if (process.env.REHEARSAL_DEBUG_PROVIDER_ERRORS === "1") lines.push(${JSON.stringify(providerError)});
+console.error("Error: " + lines.join("\\n"));
+process.exit(1);
+`,
+    );
+    await copyFile(
+      join(
+        process.cwd(),
+        "tests/fixtures/rehearsal-project/rehearsal.config.mjs",
+      ),
+      join(directory, "rehearsal.config.mjs"),
+    );
+    try {
+      await createRuntimeCommands({
+        packageRoot: directory,
+        projectRoot: directory,
+        managerPath: join(directory, "manager.mjs"),
+        getActivePackageFingerprint: () => null,
+        resolveEngineSelection: () => ({
+          context: "fixture-local",
+          endpoint: "unix:///fixture.sock",
+          identity: "a".repeat(64),
+          selectionSource: "default-context",
+        }),
+        inspectEngineCapacity: () => undefined,
+      }).runManager({
+        action: "run",
+        flags: { json: true, plain: true, verbosity },
+        configPath: "rehearsal.config.mjs",
+        ...(candidates ? { candidates } : {}),
+      });
+    } catch (error) {
+      return error;
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+    throw new Error("The manager was expected to fail.");
+  };
+
+  it("names the file, its position and statement, and says what to fix", async () => {
+    const failure = await failMigration();
+    expect(failure.category).toBe("migration_candidate_failure");
+    expect(failure.message).toBe(
+      `${failed} failed at statement 1 (migration 2 of 2 for primary). The database reported a SQL syntax error.`,
+    );
+    expect(failure.context.failedMigration).toEqual({
+      target: "primary",
+      filename: failed,
+      sha256: "b".repeat(64),
+      position: 2,
+      count: 2,
+      statement: 1,
+      line: null,
+    });
+    expect(failure.suggestions[0]).toBe(
+      `Fix ${failed} at statement 1, review the new candidate set with rehearsal candidates, then run rehearsal run again.`,
+    );
+    expect(failure.refused).toBeUndefined();
+    expect(failure.suggestions.join("\n")).not.toContain("rehearsal doctor");
+    expect(failure.suggestions.at(-1)).toMatch(/^Run again with --debug /u);
+    const human = renderCliFailureOutput(failure, []).text;
+    expect(human).not.toContain("Refused:");
+    expect(human).not.toContain("Provider error");
+  });
+
+  it("shows the provider's first error line and token only with --debug", async () => {
+    const failure = await failMigration({ verbosity: "debug" });
+    const human = renderCliFailureOutput(failure, ["--debug"]).text;
+    expect(human).toContain(
+      'Provider error (shown for --debug): ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
+    );
+    expect(human).toContain("Token at the error position: SELEC");
+    expect(failure.suggestions.join("\n")).not.toContain("--debug");
+  });
+
+  it("names a file outside the confirmed list without a position", async () => {
+    const failure = await failMigration({ candidates: confirmed.slice(0, 1) });
+    expect(failure.message).toMatch(
+      new RegExp(
+        `^${failed} failed at statement 1 \\(candidate for primary\\)\\. `,
+      ),
+    );
+    expect(failure.context.failedMigration).toMatchObject({
+      sha256: null,
+      position: null,
+      count: null,
+    });
+  });
+
+  it("keeps the general message when the manager names no file", async () => {
+    const failure = await failMigration({ location: false });
+    expect(failure.message).toBe(
+      "The local Rehearsal run operation did not complete. The database reported a SQL syntax error.",
+    );
+    expect(failure.context).not.toHaveProperty("failedMigration");
+    expect(failure.refused).toBeUndefined();
+  });
+});

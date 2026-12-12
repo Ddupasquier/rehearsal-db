@@ -13,7 +13,12 @@ import {
 
 const aggregateMigrationFailure = (
   error: AggregateError,
-): MigrationFailureDiagnostic | undefined => {
+):
+  | Readonly<{
+      migrationFailure: MigrationFailureDiagnostic;
+      failedMigration?: object;
+    }>
+  | undefined => {
   try {
     let original: unknown = error;
     for (let depth = 0; depth <= 4; depth += 1) {
@@ -29,10 +34,20 @@ const aggregateMigrationFailure = (
         typeof original.context === "object" &&
         !Array.isArray(original.context) &&
         "migrationFailure" in original.context
-      )
-        return parseMigrationFailureDiagnostic(
-          original.context.migrationFailure,
-        );
+      ) {
+        const { failedMigration } = original.context as {
+          failedMigration?: unknown;
+        };
+        return {
+          migrationFailure: parseMigrationFailureDiagnostic(
+            original.context.migrationFailure,
+          ),
+          // The CLI's own attribution; the saved result validates it again.
+          ...(failedMigration !== null && typeof failedMigration === "object"
+            ? { failedMigration }
+            : {}),
+        };
+      }
       return undefined;
     }
   } catch {
@@ -47,8 +62,8 @@ export const normalizeCliFailure = (
 ): RehearsalError => {
   const failure = normalizeRehearsalError(error, overrides);
   if (!(error instanceof AggregateError)) return failure;
-  const migrationFailure = aggregateMigrationFailure(error);
-  if (migrationFailure === undefined) return failure;
+  const migration = aggregateMigrationFailure(error);
+  if (migration === undefined) return failure;
   // Keep outer category/exit and cleanup warning. Project no original/sibling text.
   return new RehearsalError({
     category: failure.category,
@@ -56,9 +71,12 @@ export const normalizeCliFailure = (
     message: failure.message,
     expected: failure.expected,
     actual: failure.actual,
-    context: { migrationFailure },
+    context: migration,
     ...(failure.refused === undefined ? {} : { refused: failure.refused }),
-    suggestions: [...migrationFailure.suggestions, ...failure.suggestions],
+    suggestions: [
+      ...migration.migrationFailure.suggestions,
+      ...failure.suggestions,
+    ],
     cause: failure.cause,
   });
 };

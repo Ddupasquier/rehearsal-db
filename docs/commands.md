@@ -127,6 +127,19 @@ These lines are terminal output only; `--json` output is unchanged.
 ✗ 20260201000000_add_status.sql failed · details in .rehearsal/results/20261205T120000Z-run-1a2b3c4d.json
 ```
 
+When a migration fails, the failure's first line names the file, where the database
+tool says it failed and the file's place among the confirmed migrations:
+
+```text
+Rehearsal stopped: 20261208230000_account_data_deletion.sql failed at statement 1 (migration 14 of 14 for primary). The database reported a SQL syntax error.
+```
+
+Supabase reports the statement, counted from 1 within the file; psql reports the line
+where the failing statement ends. The first suggestion names the file to fix. SQL text
+and the tool's output stay withheld. With `--debug`, the output adds the tool's first
+error line and the token at its error position; that line can contain names or values
+from your schema or data.
+
 Once a command passes its candidate confirmation, Rehearsal saves a summary in the
 primary target's `.rehearsal/results/`: one file per result plus a copy named
 `latest.json`. The directory is owner-only (`0700`), each file is `0600` and written
@@ -136,7 +149,8 @@ If a summary cannot be saved, the command keeps its own outcome and exit code, s
 on the final line and adds a JSON warning. `--json` output from these commands is
 otherwise unchanged.
 
-`npx @rehearsal-db/core result` shows the latest summary. With `--json`, `data.state` is
+`npx @rehearsal-db/core result` shows the latest summary, including a
+`Failed migration:` line when a migration failed. With `--json`, `data.state` is
 `present` or `absent`, `data.path` names the result file and `data.result` holds the
 summary (schema version `1`): `resultId`, `command`, `outcome` (`passed`, `failed` or
 `cancelled`), `line`, `startedAt`, `finishedAt`, `durationMs`, `runtimeDurationMs`,
@@ -144,8 +158,12 @@ summary (schema version `1`): `resultId`, `command`, `outcome` (`passed`, `faile
 `candidateSha256`, `migrations` (a `run`'s confirmed candidate files with `target`,
 `filename` and `sha256`; empty for `verify` and `reset`), `proofs` (`kind`, `target`,
 `command`, `outcome`, `exitCode`) and `failure` (`category`, `code`, `exitCode`,
-`diagnosticId`, `message`, `suggestions` and, when known, the failed migration's
-`filename` and `sha256`). Unknown schema versions and fields are refused.
+`diagnosticId`, `message`, `suggestions` and `migration`). `failure.migration` is
+`null` unless Rehearsal knows which file failed. Then it holds `target`, `filename`,
+`sha256`, `position` (counted from 1 among that target's `migrations`, or `null` when
+the file is not one of them, such as a baseline file), and `statement` and `line` as
+the database tool reported them, or `null`. Results saved by earlier versions hold
+only `filename` and `sha256`. Unknown schema versions and fields are refused.
 
 Summaries hold no row values, SQL, command output, environment values or connection
 strings, and messages pass the same redaction as terminal output. A failed project command also
@@ -508,8 +526,14 @@ fixed `summary` and fixed `suggestions`. Classification uses recognized native S
 envelopes, never SQL-text guessing. Unknown evidence does not establish syntax failure.
 Direct manager failures separately name the target in `error.context.target`; raw
 SQL, row values, provider DETAIL, absolute paths and connection strings are not
-included. Optional attempted-input metadata is described below; it does not locate
-the failing SQL statement. Existing exit codes and `MANAGER_RUN_FAILED` / `MANAGER_MIGRATE_FAILED`
+included. When the database tool reports which file failed,
+`error.context.failedMigration` holds `target`, `filename`, `sha256` (or `null`), the
+file's `position` and `count` within that target's confirmed files (both `null` when it
+is not one of them, such as a baseline file), and the reported `statement` or `line`
+(the other is `null`). Supabase names the file it was applying and the statement; psql
+reports the line. These failures carry no `refused` text, and their first suggestion
+names the file to fix. Optional attempted-input metadata is described below; it does
+not locate the failing SQL statement. Existing exit codes and `MANAGER_RUN_FAILED` / `MANAGER_MIGRATE_FAILED`
 codes are unchanged. If cleanup also fails, the outer failure keeps its existing
 category, exit and cleanup warning while retaining the original fixed migration
 diagnosis. A diagnosis is not borrowed from a cleanup error, and is not evidence that
@@ -523,7 +547,7 @@ This identifies the attempted input, not the exact origin of failing SQL; statem
 functions and included files can fail elsewhere. No statement counting, provider caret,
 or batch candidate count is converted into a source position. Baseline snapshot paths
 are not exposed; unavailable or ambiguous attribution is omitted, including the
-current Supabase batch path. The editor opens a project-local input only after fresh
+Supabase batch path, whose failed file `failedMigration` names instead. The editor opens a project-local input only after fresh
 containment, regular-file, identity and exact-byte checks; a changed file needs manual
 review instead of a stale link.
 
@@ -721,7 +745,7 @@ rather than that no runtime exists.
 | `--version`, `-V`                      | Print the installed package version and exit.                                                   |
 | `--json`                               | Return the versioned machine-readable result.                                                   |
 | `--verbose`                            | Show more safe detail.                                                                          |
-| `--debug`                              | Show the most diagnostic detail; still review it before sharing.                                |
+| `--debug`                              | Show the most detail, such as a failed migration's first database error; review before sharing. |
 | `--plain`                              | Disable decorative interactive prompts.                                                         |
 | `--config=<path>`                      | Use only this config for planning and every runtime action.                                     |
 | `--target=<name>`                      | Choose a setup provider or configured runtime target; impact commands require an explicit name. |

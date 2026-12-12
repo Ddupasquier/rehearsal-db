@@ -113,9 +113,11 @@ Migration SQLSTATE: 23502.
 Rows do not satisfy a NOT NULL requirement.
 ```
 
-The safe explanation recommends reviewing NULL values and backfilling incompatible
-rows. SQL and provider row details remain private. A constraint failure is **not** a
-syntax error: PostgreSQL reported that the data violates the requirement.
+The failure's first line names `20260101000200_require_widget_description.sql`, the
+line psql reported for the failing statement and the file's place among the two
+candidates. The safe explanation recommends reviewing NULL values and backfilling
+incompatible rows. SQL and provider row details remain private. A constraint failure
+is **not** a syntax error: PostgreSQL reported that the data violates the requirement.
 
 Rehearsal must not report the failed runtime as trusted. Its owned failure cleanup may
 remove the disposable runtime; a cleanup warning means resources may remain. The

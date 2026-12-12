@@ -24,6 +24,13 @@ import {
   diagnoseMigrationFailure,
   renderMigrationFailureDiagnostic,
 } from "../../runtime/migrations/migration_failure.mjs";
+import {
+  isMigrationFailureFilename,
+  migrationFailureFrames,
+  providerErrorDetailRequested,
+  readProviderError,
+  readPsqlFailureLine,
+} from "../../runtime/migrations/migration_failure_location.mjs";
 
 export const POSTGRESQL_COMMAND_BUDGETS = Object.freeze({
   metadata: 10_000,
@@ -155,11 +162,14 @@ export const postgresqlPsqlArguments = ({
   database,
   databaseUser,
   purpose = "sql",
+  verbosity = "sqlstate",
 }: {
   containerName: string;
   database: string;
   databaseUser: string;
   purpose?: "sql" | "migration" | "restore";
+  /** `verbose` adds the message and SQL excerpt to stderr, which Rehearsal still withholds. */
+  verbosity?: "sqlstate" | "verbose";
 }) => [
   "exec",
   "--interactive",
@@ -176,11 +186,14 @@ export const postgresqlPsqlArguments = ({
   "--set",
   "ON_ERROR_STOP=1",
   "--set",
-  "VERBOSITY=sqlstate",
+  `VERBOSITY=${verbosity}`,
   "--username",
   databaseUser,
   "--dbname",
   database,
+  // Reading the piped bytes as a script makes psql prefix errors with
+  // `psql:<stdin>:<line>:`, which names where a migration failed.
+  ...(purpose === "migration" ? ["--file=-"] : []),
 ];
 /** Custom project adapters retain their existing synchronous callback only. */
 export const runPostgresqlAdapterSql = (
@@ -216,6 +229,8 @@ export const runOwnedPostgresqlSql = async ({
   sql,
   migrationKind,
   migrationSource,
+  migrationFilename,
+  providerErrorDetail = providerErrorDetailRequested(),
   runProcessImplementation = runOwnedProcess,
 }: {
   containerName: string;
@@ -225,6 +240,10 @@ export const runOwnedPostgresqlSql = async ({
   sql: string;
   migrationKind: "baseline" | "candidate";
   migrationSource?: MigrationFailureSource;
+  /** The reviewed file these bytes came from, named with psql's line when it fails. */
+  migrationFilename?: string;
+  /** Keep the provider's first error line for `--debug`; off unless the CLI asked. */
+  providerErrorDetail?: boolean;
   runProcessImplementation?: typeof runOwnedProcess;
 }): Promise<void> => {
   const result = await runPostgresqlCommand(
@@ -234,6 +253,7 @@ export const runOwnedPostgresqlSql = async ({
       database,
       databaseUser,
       purpose: "migration",
+      verbosity: providerErrorDetail ? "verbose" : "sqlstate",
     }),
     {
       cwd: repositoryRoot,
@@ -247,7 +267,36 @@ export const runOwnedPostgresqlSql = async ({
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(
-      `The ${migrationKind === "candidate" ? "confirmed candidate" : "baseline"} PostgreSQL migration failed (exit ${Number.isInteger(result.status) ? result.status : "unknown"}; stderr ${result.stderrByteCount} bytes). SQL and provider output are withheld.\n${renderMigrationFailureDiagnostic({ ...diagnoseMigrationFailure({ provider: "postgresql", stderr: result.stderr }), ...(migrationSource === undefined ? {} : { source: parseMigrationFailureSource(migrationSource) }) })}`,
+      [
+        `The ${migrationKind === "candidate" ? "confirmed candidate" : "baseline"} PostgreSQL migration failed (exit ${Number.isInteger(result.status) ? result.status : "unknown"}; stderr ${result.stderrByteCount} bytes). SQL and provider output are withheld.`,
+        renderMigrationFailureDiagnostic({
+          ...diagnoseMigrationFailure({
+            provider: "postgresql",
+            stderr: result.stderr,
+          }),
+          ...(migrationSource === undefined
+            ? {}
+            : { source: parseMigrationFailureSource(migrationSource) }),
+        }),
+        ...migrationFailureFrames({
+          location:
+            migrationFilename !== undefined &&
+            isMigrationFailureFilename(migrationFilename)
+              ? {
+                  schemaVersion: 1,
+                  filename: migrationFilename,
+                  statement: null,
+                  line: readPsqlFailureLine(result.stderr),
+                }
+              : undefined,
+          providerError: providerErrorDetail
+            ? readProviderError({
+                provider: "postgresql",
+                stderr: result.stderr,
+              })
+            : undefined,
+        }),
+      ].join("\n"),
     );
   }
 };
@@ -259,7 +308,7 @@ export const runOwnedPostgresqlMigration = async ({
   ...options
 }: Omit<
   Parameters<typeof runOwnedPostgresqlSql>[0],
-  "sql" | "migrationSource"
+  "sql" | "migrationSource" | "migrationFilename"
 > & { migration: MigrationFileEntry; directory: string }): Promise<void> => {
   const path = join(directory, migration.filename);
   const canonicalPath = await realpath(path);
@@ -298,6 +347,7 @@ export const runOwnedPostgresqlMigration = async ({
     ...options,
     migrationKind,
     sql,
+    migrationFilename: migration.filename,
     ...(migrationSource === undefined ? {} : { migrationSource }),
   });
 };

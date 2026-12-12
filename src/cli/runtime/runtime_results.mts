@@ -8,6 +8,7 @@ import {
 import {
   createRunResult,
   isRunResultCommand,
+  type RunResultFailedMigration,
   type RunResultInput,
   type RunResultMigration,
   type RunResultProof,
@@ -106,22 +107,39 @@ const failedProof = (context: unknown): RunResultProof[] => {
   ];
 };
 
-const failedMigration = (context: unknown) => {
-  // PostgreSQL and Supabase report `migrationFailure.source`; SQLite reports `migration`.
-  const source =
-    context !== null && typeof context === "object"
-      ? "migrationFailure" in context
-        ? (context.migrationFailure as { source?: unknown }).source
-        : "migration" in context
-          ? context.migration
-          : undefined
-      : undefined;
-  return source !== null &&
-    typeof source === "object" &&
-    "filename" in source &&
-    "sha256" in source
-    ? { filename: String(source.filename), sha256: String(source.sha256) }
+const ordinal = (value: unknown): number | null =>
+  Number.isSafeInteger(value) && (value as number) >= 1
+    ? (value as number)
     : null;
+
+/** The failed file, its target and its position among this result's `migrations`. */
+const failedMigration = (
+  context: unknown,
+  migrations: readonly RunResultMigration[],
+): RunResultFailedMigration | null => {
+  if (context === null || typeof context !== "object") return null;
+  const value = context as Record<string, unknown>;
+  // The CLI names the file a provider reported (`failedMigration`). Without one,
+  // PostgreSQL reports `migrationFailure.source` and SQLite reports `migration`.
+  const located = value.failedMigration as Record<string, unknown> | undefined;
+  const source = (located ??
+    (value.migrationFailure as { source?: unknown } | undefined)?.source ??
+    value.migration) as Record<string, unknown> | null | undefined;
+  if (!source || typeof source !== "object") return null;
+  const target = String(located?.target ?? value.target ?? "primary");
+  const own = migrations.filter((migration) => migration.target === target);
+  const index = own.findIndex(({ filename }) => filename === source.filename);
+  const sha256 =
+    typeof source.sha256 === "string" ? source.sha256 : own[index]?.sha256;
+  if (typeof source.filename !== "string" || sha256 === undefined) return null;
+  return {
+    target,
+    filename: source.filename,
+    sha256,
+    position: index >= 0 && own[index]!.sha256 === sha256 ? index + 1 : null,
+    statement: ordinal(located?.statement),
+    line: ordinal(located?.line),
+  };
 };
 
 export const createRuntimeResultRecorder = ({
@@ -223,7 +241,13 @@ export const createRuntimeResultRecorder = ({
           suggestions: failure.suggestions
             .slice(0, 8)
             .map((suggestion) => bounded(suggestion)),
-          migration: failedMigration(failure.context),
+          migration: failedMigration(
+            failure.context,
+            command === "run"
+              ? ((state.candidateSet as CandidateSet | undefined)?.migrations ??
+                  [])
+              : [],
+          ),
         },
       });
       attachFailureOutcomeLine(error, line);

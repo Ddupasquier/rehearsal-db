@@ -9,6 +9,10 @@ import {
 import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import { runOwnedSupabaseMigration } from "../../../../dist/src/targets/supabase/supabase_process.mjs";
 import { readManagerMigrationFailure } from "../../../../dist/src/runtime/migrations/migration_failure.mjs";
+import {
+  readMigrationLocationFrame,
+  readMigrationProviderErrorFrame,
+} from "../../../../dist/src/runtime/migrations/migration_failure_location.mjs";
 import { createUnitTemporaryDirectory } from "../../../helpers/unit_temporary_global.mjs";
 
 const roots = [];
@@ -227,4 +231,104 @@ describe("PostgreSQL migration failure boundary", () => {
       );
     },
   );
+
+  it("names the reviewed file with psql's line and keeps provider text for --debug only", async () => {
+    const { root, directory, migration } = await inputForTest("select broken;");
+    const run = (providerErrorDetail, stderr) => {
+      const runProcessImplementation = vi.fn(async () => ({
+        status: 3,
+        signal: null,
+        stdout: "",
+        stderr,
+        stdoutByteCount: 0,
+        stderrByteCount: Buffer.byteLength(stderr),
+      }));
+      return runOwnedPostgresqlMigration({
+        containerName: "synthetic-owned",
+        database: "postgres",
+        databaseUser: "postgres",
+        repositoryRoot: root,
+        migration,
+        directory,
+        migrationKind: "candidate",
+        providerErrorDetail,
+        runProcessImplementation,
+      }).catch((error) => ({
+        message: `Error: ${error.message}`,
+        args: runProcessImplementation.mock.calls[0][0].args,
+      }));
+    };
+    const quiet = await run(false, "psql:<stdin>:7: ERROR:  42601");
+    expect(readMigrationLocationFrame(quiet.message)).toEqual({
+      schemaVersion: 1,
+      filename: migration.filename,
+      statement: null,
+      line: 7,
+    });
+    expect(readMigrationProviderErrorFrame(quiet.message)).toBeUndefined();
+    expect(quiet.args).toContain("VERBOSITY=sqlstate");
+    expect(quiet.args).toContain("--file=-");
+
+    const debug = await run(
+      true,
+      'psql:<stdin>:7: ERROR:  42601: syntax error at or near "selec"\nLINE 7: selec PRIVATE_SQL_CANARY;\n        ^',
+    );
+    expect(debug.args).toContain("VERBOSITY=verbose");
+    expect(readManagerMigrationFailure(debug.message)?.sqlState).toBe("42601");
+    expect(readMigrationLocationFrame(debug.message)).toMatchObject({
+      line: 7,
+    });
+    expect(readMigrationProviderErrorFrame(debug.message)).toEqual({
+      schemaVersion: 1,
+      message: 'ERROR: 42601: syntax error at or near "selec"',
+      token: "selec",
+    });
+    expect(debug.message).not.toContain("PRIVATE_");
+  });
+
+  it("names the Supabase file and statement, and the provider line only for --debug", async () => {
+    const stderr = [
+      "Applying migration 20261201000000_create_accounts.sql...",
+      "Applying migration 20261208230000_account_data_deletion.sql...",
+      'ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
+      "At statement: 0",
+      "SELEC PRIVATE_SQL_CANARY;",
+      "^",
+    ].join("\n");
+    const run = (providerErrorDetail) =>
+      runOwnedSupabaseMigration({
+        environment: {},
+        repositoryRoot: process.cwd(),
+        runtimeWorkdir: "synthetic-owned",
+        filenames: [
+          "20261201000000_create_accounts.sql",
+          "20261208230000_account_data_deletion.sql",
+        ],
+        providerErrorDetail,
+        runProcessImplementation: async () => ({
+          status: 1,
+          signal: null,
+          stdout: "",
+          stderr,
+          stdoutByteCount: 0,
+          stderrByteCount: Buffer.byteLength(stderr),
+        }),
+      }).catch((error) => `Error: ${error.message}`);
+    const quiet = await run(false);
+    expect(readManagerMigrationFailure(quiet)?.sqlState).toBe("42601");
+    expect(readMigrationLocationFrame(quiet)).toEqual({
+      schemaVersion: 1,
+      filename: "20261208230000_account_data_deletion.sql",
+      statement: 1,
+      line: null,
+    });
+    expect(readMigrationProviderErrorFrame(quiet)).toBeUndefined();
+    expect(quiet).not.toContain("PRIVATE_");
+    expect(quiet).not.toContain("SELEC");
+    expect(readMigrationProviderErrorFrame(await run(true))).toEqual({
+      schemaVersion: 1,
+      message: 'ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
+      token: "SELEC",
+    });
+  });
 });

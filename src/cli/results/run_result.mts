@@ -31,6 +31,22 @@ export interface RunResultProof {
   readonly exitCode: number | null;
 }
 
+/**
+ * The file a failed run stopped on. `position` counts from 1 within its target's
+ * `migrations`; `statement` and `line` are what the provider reported. Results saved
+ * before these fields existed keep only `filename` and `sha256`.
+ */
+export type RunResultFailedMigration =
+  | Readonly<{
+      target: string;
+      filename: string;
+      sha256: string;
+      position: number | null;
+      statement: number | null;
+      line: number | null;
+    }>
+  | Readonly<{ filename: string; sha256: string }>;
+
 export interface RunResultFailure {
   readonly category: RehearsalErrorCategory;
   readonly code: string;
@@ -38,7 +54,7 @@ export interface RunResultFailure {
   readonly diagnosticId: string;
   readonly message: string;
   readonly suggestions: readonly string[];
-  readonly migration: Readonly<{ filename: string; sha256: string }> | null;
+  readonly migration: RunResultFailedMigration | null;
 }
 
 export interface RunResult {
@@ -94,6 +110,28 @@ const PROOF_LABELS: Readonly<Record<RunResultProofKind, string>> = {
 
 const count = (value: number, noun: string): string =>
   `${value} ${noun}${value === 1 ? "" : "s"}`;
+
+/** "x.sql at statement 1 (migration 14 of 14 for primary)"; older results name only the file. */
+export const describeFailedMigration = (
+  migration: RunResultFailedMigration,
+  migrations: readonly RunResultMigration[],
+): string => {
+  if (!("target" in migration)) return migration.filename;
+  const point =
+    migration.statement !== null
+      ? ` at statement ${migration.statement}`
+      : migration.line !== null
+        ? ` at line ${migration.line}`
+        : "";
+  const total = migrations.filter(
+    ({ target }) => target === migration.target,
+  ).length;
+  return `${migration.filename}${point} (${
+    migration.position === null
+      ? `for ${migration.target}`
+      : `migration ${migration.position} of ${total} for ${migration.target}`
+  })`;
+};
 
 /** The plain final line. `saved` names the summary file or why it could not be written. */
 export const renderRunResultLine = (
@@ -190,6 +228,9 @@ export const renderRunResultReport = ({
     result.failure
       ? `Failure: ${result.failure.code} (${CATEGORY_LABELS[result.failure.category]}) · diagnostic ${result.failure.diagnosticId}`
       : null,
+    result.failure?.migration
+      ? `Failed migration: ${describeFailedMigration(result.failure.migration, result.migrations)}`
+      : null,
     result.failure?.message ?? null,
     ...(result.failure?.suggestions ?? []).map((value) => `Try: ${value}`),
     path ? `Saved: ${path}` : null,
@@ -231,6 +272,14 @@ const integer = (value: unknown, field: string): number =>
   Number.isSafeInteger(value) && (value as number) >= 0
     ? (value as number)
     : fail(field);
+const ordinal = (value: unknown, field: string): number | null =>
+  value === null
+    ? null
+    : Number.isSafeInteger(value) &&
+        (value as number) >= 1 &&
+        (value as number) <= 1_000_000
+      ? (value as number)
+      : fail(field);
 const timestamp = (value: unknown, field: string): string =>
   typeof value === "string" &&
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
@@ -284,6 +333,30 @@ const parseProof = (value: unknown): RunResultProof => {
   });
 };
 
+const parseFailedMigration = (value: unknown): RunResultFailedMigration => {
+  const source = record(value, "failure.migration");
+  const file = {
+    filename: text(source.filename, "failure.migration.filename", 255),
+    sha256: sha256(source.sha256, "failure.migration.sha256"),
+  };
+  if (Object.keys(source).length === 2) {
+    closed(source, ["filename", "sha256"], "failure.migration");
+    return Object.freeze(file);
+  }
+  closed(
+    source,
+    ["target", "filename", "sha256", "position", "statement", "line"],
+    "failure.migration",
+  );
+  return Object.freeze({
+    target: text(source.target, "failure.migration.target", 64),
+    ...file,
+    position: ordinal(source.position, "failure.migration.position"),
+    statement: ordinal(source.statement, "failure.migration.statement"),
+    line: ordinal(source.line, "failure.migration.line"),
+  });
+};
+
 const parseFailure = (value: unknown): RunResultFailure => {
   const entry = record(value, "failure");
   closed(
@@ -320,14 +393,7 @@ const parseFailure = (value: unknown): RunResultFailure => {
       "failure.suggestions",
       8,
     ),
-    migration: nullable(entry.migration, (migration) => {
-      const source = record(migration, "failure.migration");
-      closed(source, ["filename", "sha256"], "failure.migration");
-      return Object.freeze({
-        filename: text(source.filename, "failure.migration.filename", 255),
-        sha256: sha256(source.sha256, "failure.migration.sha256"),
-      });
-    }),
+    migration: nullable(entry.migration, parseFailedMigration),
   });
 };
 

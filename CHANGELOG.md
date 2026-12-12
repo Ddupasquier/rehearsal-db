@@ -16,9 +16,20 @@ a Changelog, and published versions follow Semantic Versioning.
   baseline includes the whole journal, so `--through` names its last entry. `setup`
   and the guide offer the draft to these projects too. Knex and Prisma 8 projects
   still prepare their inputs by hand.
+- A failed migration names the file, where the database tool says it failed and the
+  file's place in the run, such as "failed at statement 1 (migration 14 of 14 for
+  primary)". Supabase reports the statement and psql the line; Supabase failures used
+  to name no file. The first suggestion names the file to fix, JSON adds
+  `error.context.failedMigration`, and the saved result's `failure.migration` adds
+  `target`, `position`, `statement` and `line`, which `result` shows as a
+  `Failed migration:` line. `--debug` adds the tool's first error line and the token
+  at its error position; SQL and provider output otherwise stay withheld.
 
 ### Fixed
 
+- A failed migration no longer ends with "Refused: The runtime was not reported as
+  trusted.", which read like a second failure, or suggests `rehearsal doctor`, which
+  cannot find the failing file.
 - SQL migrations whose names use hyphens or capital letters, such as
   `20260101000000_create-profiles.sql` from `supabase migration new`, work in
   PostgreSQL, Supabase and SQLite baselines. PostgreSQL and Supabase baseline creation

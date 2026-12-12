@@ -210,9 +210,9 @@ Windows database execution still uses the [WSL 2 compatibility preview](https://
 
 ## A candidate migration failed, but SQL and provider output are withheld
 
-Rehearsal keeps SQL, row values, constraint names and raw provider output private.
-When the provider supplies a recognized SQLSTATE envelope, it reports that code plus
-a fixed explanation and next step. PostgreSQL codes are
+By default, Rehearsal keeps SQL, row values, constraint names and raw provider output
+private. When the provider supplies a recognized SQLSTATE envelope, it reports that
+code plus a fixed explanation and next step. PostgreSQL codes are
 [provider-defined conditions](https://www.postgresql.org/docs/17/errcodes-appendix.html),
 not guesses from the SQL text:
 
@@ -224,6 +224,15 @@ not guesses from the SQL text:
 | `23505`           | Uniqueness violation   | Review duplicates before enforcing uniqueness.                                            |
 | `23514`           | CHECK violation        | Existing or newly written rows do not satisfy the constraint; review/backfill them.       |
 | `42P01` / `42703` | Missing table / column | Review schema qualification and migration ordering; this is not a confirmed syntax error. |
+
+The failure also names the file and where the database tool says it failed: Supabase
+reports the statement, counted from 1 within the file, and psql reports the line where
+the failing statement ends. It gives the file's place among the confirmed migrations,
+such as `migration 14 of 14 for primary`. Fix that file, review the new candidate set
+with `rehearsal candidates`, then run again. To see the tool's own first error line,
+run again with `--debug`. Rehearsal then also shows the token at the error position and
+keeps the rest of the SQL withheld. That line can contain names or values from your
+schema or data, so review it before sharing.
 
 Unsupported or conflicting evidence remains unknown. The [CLI reference](commands.md)
 describes structured failure output and attempted-input navigation. Diagnosis does not
