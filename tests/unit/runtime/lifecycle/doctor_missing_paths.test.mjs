@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -19,6 +19,7 @@ vi.mock("../../../../dist/src/project/configuration.mjs", async (original) => ({
   loadRehearsalConfig: boundary.load,
 }));
 import { runRehearsalDoctor } from "../../../../dist/src/runtime/lifecycle/plan.mjs";
+import { createAndActivateBaseline } from "../../../../dist/src/baseline/artifact.mjs";
 
 let root;
 beforeEach(async () => {
@@ -81,6 +82,109 @@ it("says no baseline exists yet when the active pointer is missing", async () =>
     detail: `No baseline has been created yet (${join(".rehearsal", "current")} does not exist).`,
   });
   expect(baseline.remediation).toContain("baseline");
+});
+
+const BASELINE_CHECKS = [
+  "baseline",
+  "baseline-permissions",
+  "migration-history",
+];
+const baselineChecks = async () =>
+  (await runRehearsalDoctor({ projectRoot: root })).checks.filter((entry) =>
+    BASELINE_CHECKS.includes(entry.id),
+  );
+it("reports a missing baseline once, with the command that drafts one", async () => {
+  await writeFile(
+    join(root, "migrations", "20260101000000_create_widgets.sql"),
+    "create table widgets(id integer);\n",
+  );
+  await writeFile(
+    join(root, "migrations", "20260102000000_add_label.sql"),
+    "alter table widgets add column label text;\n",
+  );
+  const checks = await baselineChecks();
+  expect(checks.map((entry) => entry.id)).toEqual(["baseline"]);
+  expect(checks[0]).toMatchObject({
+    status: "fail",
+    detail: `No baseline has been created yet (${join(".rehearsal", "current")} does not exist).`,
+    remediation:
+      "Run rehearsal baseline draft --through=20260102000000_add_label.sql to preview a ledger, synthetic records and a privacy policy, then add --write and run the baseline create command it prints.",
+  });
+  expect(JSON.stringify(checks)).not.toContain(root);
+  expect(JSON.stringify(checks)).not.toContain("ENOENT");
+});
+
+it("reports a missing Supabase baseline once too", async () => {
+  const loaded = await boundary.load();
+  boundary.load.mockResolvedValue({
+    ...loaded,
+    paths: { ...loaded.paths, rehearsalConfig: join(root, "config.toml") },
+    config: {
+      ...loaded.config,
+      runtime: {
+        ...loaded.config.runtime,
+        target: "supabase",
+        ports: { api: 58321 },
+      },
+      postgresql: undefined,
+      supabase: { serviceEnvironmentVariables: [] },
+    },
+  });
+  const checks = await baselineChecks();
+  expect(checks.map((entry) => entry.id)).toEqual(["baseline"]);
+  expect(checks[0].detail).toBe(
+    `No baseline has been created yet (${join(".rehearsal", "current")} does not exist).`,
+  );
+  expect(checks[0].remediation).toContain(
+    "rehearsal baseline draft --through=<migration>",
+  );
+});
+
+it("names baseline create for a project baseline draft cannot draft", async () => {
+  const loaded = await boundary.load();
+  boundary.load.mockResolvedValue({
+    ...loaded,
+    config: {
+      ...loaded.config,
+      postgresql: {
+        ...loaded.config.postgresql,
+        migrationTool: { kind: "knex" },
+      },
+    },
+  });
+  const [baseline, ...rest] = await baselineChecks();
+  expect(rest).toEqual([]);
+  expect(baseline.remediation).toBe(
+    "Prepare the baseline records and ledger as described in https://ddupasquier.github.io/rehearsal-db/baselines/, then run rehearsal baseline create --records=<records> --ledger=<ledger>.",
+  );
+});
+
+it("still runs the checks that read a baseline when its link exists", async () => {
+  // A link to a generation that is gone is a broken baseline, not a missing one.
+  await mkdir(join(root, ".rehearsal"), { mode: 0o700 });
+  await symlink(
+    join("generations", "20260101T000000Z-aaaaaaaaaaaa"),
+    join(root, ".rehearsal", "current"),
+  );
+  expect((await baselineChecks()).map((entry) => entry.id)).toEqual(
+    BASELINE_CHECKS,
+  );
+  await rm(join(root, ".rehearsal"), { recursive: true, force: true });
+  await createAndActivateBaseline({
+    artifactRoot: join(root, ".rehearsal"),
+    generationId: "20260101T000000Z-bbbbbbbbbbbb",
+    records: [{ table: "widgets", row: { id: 1 } }],
+    metadata: {
+      migrationCutoff: "20260101000000",
+      migrationHistorySha256: "a".repeat(64),
+      sanitizationPolicySha256: "b".repeat(64),
+    },
+    expectedTables: ["widgets"],
+    migrationFiles: [],
+  });
+  const checks = await baselineChecks();
+  expect(checks.map((entry) => entry.id)).toEqual(BASELINE_CHECKS);
+  expect(checks[0]).toMatchObject({ status: "pass" });
 });
 
 it("keeps failures other than a missing path unchanged", async () => {

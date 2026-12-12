@@ -130,6 +130,13 @@ a Changelog, and published versions follow Semantic Versioning.
   `combinedCandidateSha256`. When another target cannot be inspected, that field is
   `null` and the primary target's report is still shown.
 
+- Before a project's first baseline, `doctor` on PostgreSQL and Supabase says once
+  that no baseline exists yet, and its suggestion names the command that creates one:
+  the project's `baseline draft --through=<newest migration>`, or `baseline create`
+  for projects a draft does not support. The baseline permission and migration
+  history checks are left out until a baseline exists, instead of repeating the same
+  failure with suggestions that did not apply.
+
 ## [2.10.0] - 2026-12-11
 
 ### Added

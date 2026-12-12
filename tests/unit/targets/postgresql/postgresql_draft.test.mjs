@@ -50,7 +50,7 @@ const { draftPostgresqlBaseline } =
 const { renderBaselineDraft } =
   await import("../../../../dist/src/cli/presentation/baseline_draft_rendering.mjs");
 const { draftableMigrations, isDraftable } =
-  await import("../../../../dist/src/cli/guided_draft.mjs");
+  await import("../../../../dist/src/baseline/producers/draft_choices.mjs");
 const { validateRuntimeSanitizationPolicy } =
   await import("../../../../dist/src/baseline/sanitization_policy.mjs");
 const { parseDrizzleMigrationIdentity } =

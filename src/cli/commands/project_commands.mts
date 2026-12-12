@@ -37,7 +37,7 @@ import {
   draftCommand,
   draftableMigrations,
   isDraftable,
-} from "../guided_draft.mjs";
+} from "../../baseline/producers/draft_choices.mjs";
 
 type CleanupStackPlan = Readonly<{
   digest: string;

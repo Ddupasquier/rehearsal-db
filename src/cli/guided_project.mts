@@ -1,10 +1,10 @@
 /** Read-only project state for guided navigation; no setup or runtime mutations. */
 import { access, readFile } from "node:fs/promises";
 import {
-  draftRecordsPath,
   draftableMigrations,
   isDraftable,
-} from "./guided_draft.mjs";
+} from "../baseline/producers/draft_choices.mjs";
+import { draftRecordsPath } from "./guided_draft.mjs";
 import { join, relative } from "node:path";
 import {
   detectedRuntimeTarget,
