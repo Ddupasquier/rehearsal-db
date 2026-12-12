@@ -399,9 +399,8 @@ describe("documented CLI contract", () => {
     expect(guide).toContain("SHA256SUMS");
     expect(guide).toContain("Install from VSIX");
     expect(guide).toContain("Rehearsal: Open Dashboard");
-    expect(guide).toContain(
-      "You do not need the extension source repository or Test Lab.",
-    );
+    expect(guide).toContain("You do not need the extension source repository.");
+    expect(guide).not.toContain("Test Lab");
     expect(guide).not.toContain(
       "Public purchase and download instructions will appear here only after",
     );

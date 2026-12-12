@@ -12,19 +12,19 @@ without an account, card or trial.
 
 ## Pick the path that fits today
 
-| I want to…                               | Go here                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------ |
-| See what ships and what comes next       | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md) |
-| Rehearse an owned SQLite file            | [SQLite workflow and limits](sqlite.md)                            |
-| Set up my own project                    | [Getting started](getting-started.md)                              |
-| Use the free visual workbench in VS Code | [Install VS Code Starter](vscode.md)                               |
-| Try Rehearsal without touching my app    | [Hands-on tutorial](tutorial.md)                                   |
-| Check changes, compatibility or updates  | [Releases and updates](updating.md)                                |
-| Understand what makes a copy safe        | [Baselines](baselines.md) and [Sanitization](sanitization.md)      |
-| Look up a command or setting             | [CLI commands](commands.md) and [Configuration](configuration.md)  |
-| Reduce Docker and Supabase resource use  | [Container runtime lifecycle](runtime-lifecycle.md)                |
-| Add editor and compiler type checks      | [TypeScript](typescript.md)                                        |
-| Fix something that did not work          | [Troubleshooting](troubleshooting.md)                              |
+| I want to…                               | Go here                                                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| See what ships and what comes next       | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md)                                        |
+| Rehearse an owned SQLite file            | [SQLite workflow and limits](sqlite.md)                                                                   |
+| Set up my own project                    | [Getting started](getting-started.md)                                                                     |
+| Use the free visual workbench in VS Code | [Install VS Code Starter](vscode.md)                                                                      |
+| Try Rehearsal without touching my app    | [`try` a sample rehearsal](commands.md#try-a-sample-rehearsal), then the [hands-on tutorial](tutorial.md) |
+| Check changes, compatibility or updates  | [Releases and updates](updating.md)                                                                       |
+| Understand what makes a copy safe        | [Baselines](baselines.md) and [Sanitization](sanitization.md)                                             |
+| Look up a command or setting             | [CLI commands](commands.md) and [Configuration](configuration.md)                                         |
+| Reduce Docker and Supabase resource use  | [Container runtime lifecycle](runtime-lifecycle.md)                                                       |
+| Add editor and compiler type checks      | [TypeScript](typescript.md)                                                                               |
+| Fix something that did not work          | [Troubleshooting](troubleshooting.md)                                                                     |
 
 ## The short version
 

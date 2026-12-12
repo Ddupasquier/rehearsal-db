@@ -34,13 +34,13 @@ continue.
 Longer-term priorities are reliability, database targets, broader container support,
 then further ORM integrations. The statuses below describe availability, not a schedule.
 
-| Intended outcome                                                   | Status      | Follow the work                                                                                                          |
-| ------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
-| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                        |
-| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                        |
-| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                  |
-| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                      |
-| **Offer optional Pro editor workflows**                            | **Planned** | [Commercial-readiness direction](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/commercial-readiness.md) |
+| Intended outcome                                                   | Status      | Follow the work                                                                         |
+| ------------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------- |
+| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                       |
+| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)       |
+| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174) |
+| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)     |
+| **Offer optional Pro editor workflows**                            | **Paused**  | [VS Code Starter](vscode.md)                                                            |
 
 Use [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
 for supported environments and [Troubleshooting](troubleshooting.md) for known problems.

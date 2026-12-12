@@ -64,25 +64,19 @@ describe("documentation site", () => {
     for (const slug of navigationSlugs) expect(pageBySlug.has(slug)).toBe(true);
   });
 
-  it("separates ordinary updates from maintainer publication instructions", async () => {
+  it("keeps maintainer instructions out of the user site", async () => {
     expect(groups.map((group) => group.label)).toEqual([
       "Getting started",
       "User reference",
-      "Maintainers",
     ]);
-    expect(
-      groups.find((group) => group.label === "User reference").pages,
-    ).toContain("updating");
-    expect(groups.find((group) => group.label === "Maintainers").pages).toEqual(
-      ["architecture", "stability", "releasing"],
-    );
-    for (const group of groups.filter(
-      (group) => group.label !== "Maintainers",
-    )) {
-      expect(group.pages).not.toContain("releasing");
-      expect(group.pages).not.toContain("architecture");
-      expect(group.pages).not.toContain("stability");
-    }
+    const reference = groups.find(
+      (group) => group.label === "User reference",
+    ).pages;
+    expect(reference).toContain("updating");
+    // The compatibility promise serves API consumers; it stays published.
+    expect(reference).toContain("stability");
+    for (const slug of ["architecture", "releasing"])
+      expect(pageBySlug.has(slug)).toBe(false);
     const [updating, publishing] = await Promise.all([
       readFile(join(repositoryRoot, "docs/updating.md"), "utf8"),
       readFile(join(repositoryRoot, "docs/releasing.md"), "utf8"),

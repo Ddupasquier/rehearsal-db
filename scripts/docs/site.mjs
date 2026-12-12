@@ -40,12 +40,8 @@ export const groups = Object.freeze([
       "adapters",
       "glossary",
       "roadmap",
+      "stability",
     ],
-  },
-  {
-    label: "Maintainers",
-    eyebrow: "Contribute and publish",
-    pages: ["architecture", "stability", "releasing"],
   },
 ]);
 
@@ -210,22 +206,6 @@ export const pages = Object.freeze([
     title: "Container runtime lifecycle",
     description:
       "Keep Docker and Supabase environments on demand without risking another project's data.",
-  },
-  {
-    slug: "architecture",
-    source: "architecture.md",
-    title: "Repository architecture",
-    shortTitle: "Architecture",
-    description:
-      "How the source tree keeps project, runtime, and safety concerns separate.",
-  },
-  {
-    slug: "releasing",
-    source: "releasing.md",
-    title: "Maintainers: publishing Rehearsal",
-    shortTitle: "Publishing releases",
-    description:
-      "For maintainers: publish exact tested bytes through the trusted release process.",
   },
 ]);
 

@@ -72,7 +72,7 @@ Docker's signed apt repository protect installation integrity; they are not inde
 publisher authentication.
 
 Actual reports identify the artifact, OS, CPU and exercised boundary. WSL evidence does
-not qualify Supabase/Auth/Storage, a real Remote-WSL editor session, every distribution,
+not qualify Supabase/Auth/Storage, a real VS Code session connected to WSL, every distribution,
 architecture or assistive technology. Editor controller tests and real Extension Host or
 browser observations are separate evidence. A configured workflow alone proves no pass.
 
@@ -80,8 +80,8 @@ browser observations are separate evidence. A configured workflow alone proves n
 
 | Profile                           | Required release and qualified scope                                                                                                                                                                                                                                  |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Timestamped SQL on PostgreSQL     | A dedicated local `postgres` Docker image. Hosted URLs and unmanaged servers are refused.                                                                                                                                                                             |
-| Supabase                          | The owned local service stack; Auth and Storage behavior apply only to this target.                                                                                                                                                                                   |
+| Timestamped SQL on PostgreSQL     | A dedicated local `postgres` Docker image; PostgreSQL **17** (`postgres:17-alpine`) is the qualified version. Hosted URLs and unmanaged servers are refused.                                                                                                          |
+| Supabase                          | The owned local service stack, verified with Supabase CLI **2.117.0**; Auth and Storage behavior apply only to this target.                                                                                                                                           |
 | Prisma Migrate **7.10.1**         | Core **2.1+**, Starter **0.1.26+** with native-history support; format **3**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                                                |
 | Prisma ORM **8.0.0-rc.25**        | Core **2.4.0+**, Starter **0.1.31+**; distinct `prisma8Migrations: 1` and format **7**. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24, with VS Code 1.143.0 for installed Starter review.                                                                   |
 | Drizzle                           | Core **2.2+**, Starter **0.1.27+** with format **4** support. Kit **0.31.11**, ORM **0.45.4**, pg **8.23.1**; PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                             |
