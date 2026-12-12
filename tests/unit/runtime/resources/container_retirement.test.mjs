@@ -40,6 +40,9 @@ const fixture = () => {
             RW: true,
           },
         ],
+        binds: ["retained-data:/data"],
+        hostMounts: null,
+        volumesFrom: null,
       },
     ],
     [
@@ -84,7 +87,14 @@ const fixture = () => {
     else if (a[0] === "info") result.stdout = daemon;
     else if (a[0] === "container" && a[1] === "inspect") {
       const value = containers.get(a.at(-1));
-      if (!value) result.status = 1;
+      const format = a[a.indexOf("--format") + 1] ?? "";
+      // Like Docker: the template runs on raw JSON with missingkey=error, and
+      // that JSON omits HostConfig.Mounts when no --mount was given.
+      if (
+        !value ||
+        (format.includes(".HostConfig.Mounts}}") && !value.hostMounts)
+      )
+        result.status = 1;
       else result.stdout = JSON.stringify(value);
     } else if (a[0] === "volume" && a[1] === "inspect") {
       const value = volumes.get(a.at(-1));
@@ -95,9 +105,24 @@ const fixture = () => {
       result.stdout = containers.has(target) ? target : "";
     } else if (a[0] === "container" && a[1] === "rm") {
       onRemove(result);
-      const c = containers.get(a[2]);
+      const target = a.at(-1);
+      const c = containers.get(target);
       if (c?.running) result.status = 1;
-      else if (result.status === 0) containers.delete(a[2]);
+      else if (result.status === 0) {
+        containers.delete(target);
+        // Docker's --volumes deletes only mounts created without a source name.
+        if (a.includes("--volumes") && c) {
+          const named = new Set([
+            ...(c.binds ?? []).map((bind) => bind.split(":")[0]),
+            ...(c.hostMounts ?? []).flatMap((m) =>
+              m.Type === "volume" && m.Source ? [m.Source] : [],
+            ),
+          ]);
+          for (const mount of c.mounts)
+            if (mount.Type === "volume" && !named.has(mount.Name))
+              volumes.delete(mount.Name);
+        }
+      }
     } else throw new Error("Unexpected fixture command");
     return result;
   };
@@ -213,8 +238,71 @@ describe("explicit completed disposable container retirement", () => {
     expect(f.volumes.has("retained-data")).toBe(true);
     const removals = f.calls.filter((a) => a.includes("rm"));
     expect(removals).toEqual([
-      ["--host", binding.endpoint, "container", "rm", id],
+      ["--host", binding.endpoint, "container", "rm", "--volumes", id],
     ]);
+  });
+  it("removes a completed container's anonymous volumes and keeps every named volume", () => {
+    const f = fixture();
+    const anonymous = "e".repeat(64);
+    const container = f.containers.get(id);
+    container.mounts.push(
+      { Type: "volume", Name: anonymous, Destination: "/scratch", RW: true },
+      { Type: "volume", Name: "mounted-data", Destination: "/more", RW: true },
+    );
+    container.hostMounts = [
+      { Type: "volume", Source: "mounted-data", Target: "/more" },
+      { Type: "tmpfs", Target: "/tmp" },
+    ];
+    for (const name of [anonymous, "mounted-data"])
+      f.volumes.set(name, {
+        name,
+        createdAt: "2026-10-24T00:00:00Z",
+        driver: "local",
+      });
+    const p = plan(f);
+    expect(
+      p.snapshots[0].mounts
+        .filter((mount) => mount.type === "volume")
+        .map(({ name, anonymous: unnamed }) => [name, unnamed]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["retained-data", false],
+        ["mounted-data", false],
+        [anonymous, true],
+      ]),
+    );
+    expect(retire(f, p)).toMatchObject({
+      status: "completed",
+      outcomes: [
+        { status: "removed", containerRemoved: true, volumesPreserved: true },
+      ],
+    });
+    expect(f.volumes.has(anonymous)).toBe(false);
+    expect(f.volumes.has("retained-data")).toBe(true);
+    expect(f.volumes.has("mounted-data")).toBe(true);
+  });
+  it("refuses containers that inherit mounts from another container", () => {
+    const f = fixture();
+    f.containers.get(id).volumesFrom = ["source-container"];
+    expect(() => plan(f)).toThrow(/refused/);
+    const missing = fixture();
+    delete missing.containers.get(id).binds;
+    expect(() => plan(missing)).toThrow(/refused/);
+  });
+  it("reports named-volume preservation as unknown when a volume cannot be inspected after a failed removal", () => {
+    const f = fixture(),
+      p = plan(f);
+    f.onRemove((result) => {
+      f.containers.delete(id);
+      f.volumes.delete("retained-data");
+      result.status = 1;
+    });
+    expect(retire(f, p)).toMatchObject({
+      status: "partial",
+      outcomes: [
+        { status: "failed", containerRemoved: true, volumesPreserved: null },
+      ],
+    });
   });
   it("supports trusted completion hooks but requires exact manual consent", () => {
     const f = fixture(),

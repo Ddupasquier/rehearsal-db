@@ -78,8 +78,10 @@ describe("stop stale environment plan", () => {
     expect(preview.preserves).toContain("shared engine");
     expect(preview.digest).toBe(plan().digest);
     // Fixed before extracting the shared review evaluator: annotations must not change exact approval scope.
+    // The digest binds the normalized configuration, so it moved once when the
+    // retention default became 1; with retention 2 it is still 6dc7d66e….
     expect(plan().digest).toBe(
-      "6dc7d66ecde45ad5a9d51e4848f9eff560748dfa398d3c1727a15a2ff024fd74",
+      "9fb9fde9784e52a4ed498b01692760ea163065419e95edd19308fc2a692d6614",
     );
   });
   it("omits disabled, fresh, absent, stopped, ambiguous, or unknown-activity environments", () => {

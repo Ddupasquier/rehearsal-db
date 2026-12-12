@@ -207,6 +207,9 @@ export const createProjectCommands = ({
           configPath: target.configPath,
           includeRuntime: flags.includeRuntime,
           includeImages: flags.includeImages && target.primary,
+          // The primary configuration declares every target, so it alone
+          // looks for runtimes the project no longer names.
+          includeOrphanedRuntimes: target.primary,
           imagesOnly: flags.imagesOnly,
           ...(flags.imageIds === undefined || !target.primary
             ? {}
@@ -252,6 +255,7 @@ export const createProjectCommands = ({
           configPath: target.configPath,
           includeRuntime: target.plan.runtime.included,
           includeImages: target.plan.images.requested,
+          includeOrphanedRuntimes: target.plan.orphanedRuntimes.requested,
           imagesOnly: target.plan.imagesOnly,
           ...(target.plan.selectedImageIds === undefined
             ? {}

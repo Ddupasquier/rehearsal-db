@@ -192,6 +192,9 @@ instead of treating missing Storage or relationship evidence as zero.
 Baseline files can still be sensitive after sanitization. Rehearsal stores them under the
 ignored `.rehearsal/` directory with checksums and read-only files. Keep them off shared
 drives, use encrypted disks, retain them only as long as needed, and never commit them.
+Generation folders stay writable by you, so `rm -r` or a file manager can delete one
+without a permission change; Rehearsal verifies every file against the manifest before
+using a generation.
 
 Whenever Rehearsal writes to a `.rehearsal/` directory, for any target, it makes sure the
 directory contains a `.gitignore` with `*`, so Git ignores everything inside even when the

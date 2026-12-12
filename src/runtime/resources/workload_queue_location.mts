@@ -3,8 +3,9 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, readlink } from "node:fs/promises";
 import { userInfo } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
+import { rehearsalUserStateDirectory } from "../../shared/user_state_directory.mjs";
 
 let scopePromise: Promise<string> | undefined;
 const currentScope = async (): Promise<string> => {
@@ -40,17 +41,7 @@ const currentScope = async (): Promise<string> => {
 export const workloadQueueDirectory = async (
   stateDirectory?: string,
 ): Promise<string> => {
-  const home = userInfo().homedir;
-  const root =
-    stateDirectory ??
-    process.env.REHEARSAL_USER_STATE_DIRECTORY ??
-    (process.platform === "darwin"
-      ? join(home, "Library", "Application Support", "Rehearsal")
-      : join(home, ".local", "state", "rehearsal"));
-  if (!isAbsolute(root) || root.includes("\0"))
-    throw new Error(
-      "REHEARSAL_USER_STATE_DIRECTORY must be an absolute local state directory.",
-    );
+  const root = rehearsalUserStateDirectory(stateDirectory);
   scopePromise ??= currentScope();
   return join(root, "workloads-v1", await scopePromise);
 };

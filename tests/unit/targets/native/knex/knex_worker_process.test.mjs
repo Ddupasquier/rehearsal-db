@@ -261,7 +261,7 @@ it.skipIf(process.platform === "win32")(
       dataDeletionRequested: false,
     });
     expect(state.operations.filter((x) => x[0] === "rm")).toEqual([
-      ["rm", "a".repeat(64)],
+      ["rm", "--volumes", "a".repeat(64)],
     ]);
     expect(state.operations.flat()).not.toContain("-v");
     expect(
@@ -362,7 +362,7 @@ it.skipIf(process.platform === "win32")(
     expect(result.error).toBeTruthy();
     expect(() => process.kill(pid, 0)).toThrow();
     expect(state.operations.filter((x) => x[0] === "rm")).toEqual([
-      ["rm", "a".repeat(64)],
+      ["rm", "--volumes", "a".repeat(64)],
     ]);
   },
 );

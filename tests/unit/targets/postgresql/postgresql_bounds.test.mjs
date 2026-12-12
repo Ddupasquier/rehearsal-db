@@ -201,7 +201,7 @@ it("proves exact absence after both removals before permitting recovery deletion
   const f = resourceFixture();
   await f.resources.removeResources();
   expect(f.calls.filter((args) => args[1] === "rm")).toEqual([
-    ["container", "rm", "--force", f.id],
+    ["container", "rm", "--force", "--volumes", f.id],
     ["volume", "rm", "--force", "owned-postgresql-data"],
   ]);
   expect(f.calls.at(-1).slice(0, 2)).toEqual(["volume", "ls"]);

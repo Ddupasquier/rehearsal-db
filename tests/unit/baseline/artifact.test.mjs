@@ -116,6 +116,36 @@ describe("Rehearsal baseline artifacts", () => {
     expect(await listIncompleteBaselineBuilds({ artifactRoot })).toEqual([]);
   });
 
+  it("keeps generation files read-only while ordinary tools can delete a generation", async () => {
+    const artifactRoot = await createArtifactRoot();
+    const generationId = "20260912T120000Z-aaaaaaaaaaaa";
+    await createAndActivateBaseline({
+      artifactRoot,
+      generationId,
+      metadata,
+      expectedTables: ["profiles"],
+      records: [{ table: "profiles", row: { id: "synthetic" } }],
+      migrationFiles: [
+        {
+          filename: "20260911223000_baseline.sql",
+          content: "create table public.example(id bigint);\n",
+        },
+      ],
+    });
+    const generation = join(artifactRoot, "generations", generationId);
+    const mode = async (...parts) => (await lstat(join(...parts))).mode;
+    expect((await mode(generation, "baseline-manifest.json")) & 0o222).toBe(0);
+    expect(
+      (await mode(generation, "migrations", "20260911223000_baseline.sql")) &
+        0o222,
+    ).toBe(0);
+    expect((await mode(generation)) & 0o200).toBe(0o200);
+    expect((await mode(generation, "migrations")) & 0o200).toBe(0o200);
+    // A plain recursive delete works without changing permissions first.
+    await rm(generation, { recursive: true });
+    await expect(lstat(generation)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("lists privacy-safe retained generation summaries newest first", async () => {
     const artifactRoot = await createArtifactRoot();
     for (const generationId of [

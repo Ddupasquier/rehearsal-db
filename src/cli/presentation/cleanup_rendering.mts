@@ -7,6 +7,16 @@ interface CleanupImage {
   readonly tags: readonly string[];
 }
 
+interface CleanupOrphanedRuntime {
+  readonly target: string;
+  readonly runtimeId: string;
+  readonly configPath: string;
+  readonly configRemoved: boolean;
+  readonly createdAt: string | null;
+  readonly bytes: number | null;
+  readonly volumes: readonly string[];
+}
+
 interface CleanupTargetPlan {
   readonly project: string;
   readonly projectId: string;
@@ -21,8 +31,21 @@ interface CleanupTargetPlan {
     readonly inspected: boolean;
     readonly candidates: readonly CleanupImage[];
   };
+  readonly orphanedRuntimes?: {
+    readonly requested: boolean;
+    readonly inspected: boolean;
+    readonly unavailable?: "docker" | "record";
+    readonly runtimes: readonly CleanupOrphanedRuntime[];
+  };
   readonly docker?: { readonly available?: boolean };
 }
+
+/** Every resource one target's plan selects. */
+export const selectedCleanupCount = (plan: CleanupTargetPlan): number =>
+  plan.baselines.removed.length +
+  (plan.runtime.included && plan.runtime.detected ? 1 : 0) +
+  plan.images.candidates.length +
+  (plan.orphanedRuntimes?.runtimes.length ?? 0);
 
 /** Without a reachable daemon only the runtime folder was checked, not containers or volumes. */
 const noRuntimeLine = (plan: CleanupTargetPlan): string =>
@@ -33,6 +56,7 @@ const noRuntimeLine = (plan: CleanupTargetPlan): string =>
 interface AppliedCleanup {
   readonly baselines: { readonly removed: readonly string[] };
   readonly runtimeRemoved: boolean;
+  readonly orphanedRuntimesRemoved?: readonly string[];
   readonly imagesRemoved: readonly string[];
 }
 
@@ -83,15 +107,51 @@ export const formatBytes = (bytes: number): string => {
   return `${value >= 10 || unit === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unit] ?? "B"}`;
 };
 
+const targetLabels: Readonly<Record<string, string>> = {
+  supabase: "Supabase",
+  postgresql: "PostgreSQL",
+};
+
+/** Runtimes this project started under IDs its configuration no longer names. */
+const orphanedRuntimeLines = (
+  plan: CleanupTargetPlan,
+  indent = "  ",
+): string[] => {
+  const orphans = plan.orphanedRuntimes;
+  if (!orphans?.requested) return [];
+  if (!orphans.inspected)
+    return [
+      orphans.unavailable === "record"
+        ? `${indent}! Rehearsal's runtime record could not be read; earlier runtimes were not inspected`
+        : `${indent}! Docker is unavailable; earlier runtimes could not be inspected`,
+    ];
+  if (!orphans.runtimes.length)
+    return [`${indent}✓ No earlier runtimes found for this project`];
+  const measured = orphans.runtimes.every((runtime) => runtime.bytes !== null);
+  const total = orphans.runtimes.reduce(
+    (sum, runtime) => sum + (runtime.bytes ?? 0),
+    0,
+  );
+  return [
+    `${indent}→ ${formatCount(orphans.runtimes.length, "earlier runtime")} this project's configuration no longer names${measured ? `; approximately ${formatBytes(total)}` : ""}`,
+    ...orphans.runtimes.map((runtime) =>
+      [
+        `${indent}  ${runtime.runtimeId} (${targetLabels[runtime.target] ?? runtime.target}): ${formatCount(runtime.volumes.length, "volume")}`,
+        runtime.bytes === null ? "size unknown" : formatBytes(runtime.bytes),
+        ...(runtime.createdAt
+          ? [`created ${runtime.createdAt.slice(0, 10)}`]
+          : []),
+        `started from ${runtime.configPath}${runtime.configRemoved ? " (since removed)" : ""}`,
+      ].join(", "),
+    ),
+  ];
+};
+
 export const renderCleanup = (result: CleanupResult): string => {
   const plan = result.plan;
   if ("targets" in plan) {
     const selectedCount = plan.targets.reduce(
-      (total, target) =>
-        total +
-        target.plan.baselines.removed.length +
-        (target.plan.runtime.included && target.plan.runtime.detected ? 1 : 0) +
-        target.plan.images.candidates.length,
+      (total, target) => total + selectedCleanupCount(target.plan),
       0,
     );
     return [
@@ -107,6 +167,7 @@ export const renderCleanup = (result: CleanupResult): string => {
           : target.plan.runtime.included
             ? `  → Runtime ${target.plan.projectId} selected`
             : `  ○ Runtime ${target.plan.projectId} preserved`,
+        ...orphanedRuntimeLines(target.plan),
         ...(target.plan.images.requested
           ? target.plan.images.inspected
             ? target.plan.images.candidates.length
@@ -133,7 +194,7 @@ export const renderCleanup = (result: CleanupResult): string => {
         : result.applied && "targets" in result.applied
           ? result.applied.targets.map(
               (target) =>
-                `${target.name}: removed ${formatCount(target.applied.baselines.removed.length, "old baseline generation")}; runtime ${target.applied.runtimeRemoved ? "removed" : "preserved"}; removed ${formatCount(target.applied.imagesRemoved.length, "unused image tag")}.`,
+                `${target.name}: removed ${formatCount(target.applied.baselines.removed.length, "old baseline generation")}; runtime ${target.applied.runtimeRemoved ? "removed" : "preserved"}${target.applied.orphanedRuntimesRemoved?.length ? `; removed ${formatCount(target.applied.orphanedRuntimesRemoved.length, "earlier runtime")}` : ""}; removed ${formatCount(target.applied.imagesRemoved.length, "unused image tag")}.`,
             )
           : []),
     ].join("\n");
@@ -151,10 +212,11 @@ export const renderCleanup = (result: CleanupResult): string => {
       typeof resource.Size === "string" &&
       typeof resource.Reclaimable === "string",
   );
-  const selectedCount =
-    plan.baselines.removed.length +
-    (plan.runtime.included && plan.runtime.detected ? 1 : 0) +
-    plan.images.candidates.length;
+  const selectedCount = selectedCleanupCount(plan);
+  const applied =
+    result.applied && !("targets" in result.applied)
+      ? result.applied
+      : undefined;
   return [
     `REHEARSAL CLEANUP — ${result.mode.toUpperCase()}`,
     `Project: ${plan.project}`,
@@ -180,6 +242,9 @@ export const renderCleanup = (result: CleanupResult): string => {
       : plan.runtime.included
         ? "  → Current project runtime selected"
         : "  ○ Current project runtime preserved (add --include-runtime to select it)",
+    ...(plan.orphanedRuntimes?.requested
+      ? ["", "Earlier runtimes", ...orphanedRuntimeLines(plan)]
+      : []),
     "",
     "Shared Docker images",
     !plan.images.requested
@@ -208,13 +273,16 @@ export const renderCleanup = (result: CleanupResult): string => {
             "Use --include-runtime or --include-images only when you want those shared resources considered.",
           ]
       : [
-          `Removed ${formatCount(!result.applied || "targets" in result.applied ? 0 : result.applied.baselines.removed.length, "old baseline generation")}.`,
-          result.applied &&
-          !("targets" in result.applied) &&
-          result.applied.runtimeRemoved
+          `Removed ${formatCount(applied?.baselines.removed.length ?? 0, "old baseline generation")}.`,
+          applied?.runtimeRemoved
             ? "Removed this project's disposable runtime and volumes."
             : "Preserved this project's disposable runtime.",
-          `Removed ${formatCount(!result.applied || "targets" in result.applied ? 0 : result.applied.imagesRemoved.length, "unused image tag")}.`,
+          ...(plan.orphanedRuntimes?.requested
+            ? [
+                `Removed ${formatCount(applied?.orphanedRuntimesRemoved?.length ?? 0, "earlier runtime")}.`,
+              ]
+            : []),
+          `Removed ${formatCount(applied?.imagesRemoved.length ?? 0, "unused image tag")}.`,
         ]),
   ].join("\n");
 };

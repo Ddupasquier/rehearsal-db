@@ -649,7 +649,6 @@ export const createAndActivateBaseline = async ({
         join(migrationDirectory, "meta", "_journal.json"),
         migrationJournal,
       );
-      await chmod(join(migrationDirectory, "meta"), 0o500);
     } else if (migrationLock !== undefined || migrationJournal !== undefined)
       throw new Error(
         "Migration lock requires a native-tool baseline binding.",
@@ -706,23 +705,12 @@ export const createAndActivateBaseline = async ({
         migration.content,
       );
       migrationManifest[migration.filename] = { sha256: contentHash };
-      if (nativeBinding?.kind === "prisma")
-        await chmod(
-          dirname(join(migrationDirectory, migration.filename)),
-          0o500,
-        );
     }
     if (nativeBinding?.kind === "knex") {
-      const directories = new Set<string>();
       for (const file of migrationSupportFiles) {
         const target = join(migrationDirectory, file.filename);
         await mkdir(dirname(target), { recursive: true, mode: 0o700 });
         await writeImmutableFile(target, file.content);
-        let parent = dirname(target);
-        while (parent !== migrationDirectory) {
-          directories.add(parent);
-          parent = dirname(parent);
-        }
       }
       const inventory = await readKnexMigrationInventory(
         pathToFileURL(`${migrationDirectory}/`),
@@ -740,10 +728,6 @@ export const createAndActivateBaseline = async ({
           JSON.stringify(metadata.knexHistory?.entries)
       )
         throw new Error("Knex baseline code differs from receipt.");
-      for (const directory of [...directories].sort(
-        (a, b) => b.length - a.length,
-      ))
-        await chmod(directory, 0o500);
     }
     if (nativeBinding?.kind === "prisma") {
       const inventory = await readPrismaMigrationInventory(
@@ -781,7 +765,6 @@ export const createAndActivateBaseline = async ({
           "Drizzle native inventory differs from baseline history.",
         );
     }
-    await chmod(migrationDirectory, 0o500);
 
     const assetManifest: Record<string, StorageAssetReceipt> = {};
     let totalAssetBytes = 0;
@@ -894,7 +877,9 @@ export const createAndActivateBaseline = async ({
     );
     await rename(buildDirectory, finalDirectory);
     finalCreated = true;
-    await chmod(finalDirectory, 0o500);
+    // Files stay read-only, but directories stay owner-writable so ordinary tools
+    // can delete a generation. Every use re-verifies names and checksums against
+    // the manifest, so directory modes are not the integrity boundary.
 
     if (activate) {
       await activateBaselineGeneration({
@@ -1378,7 +1363,7 @@ export const listIncompleteBaselineBuilds = async ({
 
 export const planBaselineGenerationPrune = async ({
   artifactRoot,
-  retain = 2,
+  retain = 1,
 }: {
   artifactRoot: string;
   retain?: number;
@@ -1423,7 +1408,7 @@ export const planBaselineGenerationPrune = async ({
 
 export const planBaselineReplacementPrune = async ({
   artifactRoot,
-  retain = 2,
+  retain = 1,
 }: {
   artifactRoot: string;
   retain?: number;
@@ -1466,7 +1451,7 @@ export const planBaselineReplacementPrune = async ({
 
 export const pruneBaselineGenerations = async ({
   artifactRoot,
-  retain = 2,
+  retain = 1,
   expectedRemoved,
 }: {
   artifactRoot: string;

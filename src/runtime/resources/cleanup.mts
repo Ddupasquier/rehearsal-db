@@ -1,6 +1,7 @@
 /**
  * Purpose: Preview and apply narrowly scoped Rehearsal cleanup without global
- * Docker pruning or deletion of unowned database resources.
+ * Docker pruning or deletion of unowned database resources. Earlier runtimes
+ * are selected only with a per-machine record and Docker ownership labels.
  */
 
 import { spawnSync } from "node:child_process";
@@ -15,6 +16,7 @@ import {
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { requireContainerTarget } from "../../targets/target.mjs";
+import { loadRuntimeTopology } from "../lifecycle/topology.mjs";
 import {
   assertLocalDockerContext,
   scopedDockerEnvironment,
@@ -28,8 +30,19 @@ import {
   selectOlderUnusedSupabaseImages,
   selectImageCleanupSubset,
 } from "./resource_images.mjs";
+import {
+  inspectOrphanedRuntimes,
+  removeOrphanedRuntime,
+  selectOrphanCandidates,
+  type OrphanedRuntime,
+} from "./orphaned_runtimes.mjs";
+import {
+  forgetRecordedRuntime,
+  readRecordedRuntimes,
+} from "./runtime_record.mjs";
 export { selectOlderUnusedSupabaseImages } from "./resource_images.mjs";
 export { parsePosixDiskUsage } from "./resource_inventory.mjs";
+export type { OrphanedRuntime } from "./orphaned_runtimes.mjs";
 
 type LoadedConfiguration = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
@@ -80,6 +93,8 @@ interface CleanupInspection {
     projectRoot: string,
     session?: DockerSession | null,
   ) => ImageCandidate[];
+  /** Per-machine runtime record location; defaults to the user state directory. */
+  readonly stateDirectory?: string;
 }
 
 export interface RehearsalCleanupPlan {
@@ -103,6 +118,13 @@ export interface RehearsalCleanupPlan {
     requested: boolean;
     inspected: boolean;
     candidates: ImageCandidate[];
+  }>;
+  /** Runtimes this project started under IDs its configuration no longer names. */
+  readonly orphanedRuntimes: Readonly<{
+    requested: boolean;
+    inspected: boolean;
+    unavailable?: "docker" | "record";
+    runtimes: OrphanedRuntime[];
   }>;
   readonly docker: DockerUsage;
   readonly digest: string;
@@ -376,19 +398,33 @@ const inspectBaselineCleanup = async ({
   }
 };
 
+/** Image and earlier-runtime removal bind the reviewed endpoint and daemon. */
+const bindsDockerEngine = (plan: Omit<RehearsalCleanupPlan, "digest">) =>
+  plan.images.requested || plan.orphanedRuntimes.runtimes.length > 0;
+
 const cleanupIdentity = (plan: Omit<RehearsalCleanupPlan, "digest">) => ({
   projectId: plan.projectId,
-  cleanupProtocol: 2,
-  engineIdentity: plan.images.requested
+  cleanupProtocol: 3,
+  engineIdentity: bindsDockerEngine(plan)
     ? (plan.docker.engineIdentity ?? null)
     : null,
-  daemonId: plan.images.requested ? (plan.docker.daemonId ?? null) : null,
+  daemonId: bindsDockerEngine(plan) ? (plan.docker.daemonId ?? null) : null,
   imagesOnly: plan.imagesOnly,
   protectedRuntime: plan.runtime.protected,
   retainBaselineGenerations: plan.retainBaselineGenerations,
   baselineGenerations: plan.baselines.removed,
   runtime: plan.runtime.included && plan.runtime.detected,
   images: plan.images.candidates.map(({ id, tags }) => ({ id, tags })),
+  orphanedRuntimesRequested: plan.orphanedRuntimes.requested,
+  orphanedRuntimes: plan.orphanedRuntimes.runtimes.map(
+    ({ target, runtimeId, containers, volumes, networks }) => ({
+      target,
+      runtimeId,
+      containers,
+      volumes,
+      networks,
+    }),
+  ),
 });
 
 const cleanupDigest = (plan: Omit<RehearsalCleanupPlan, "digest">): string =>
@@ -396,11 +432,77 @@ const cleanupDigest = (plan: Omit<RehearsalCleanupPlan, "digest">): string =>
     .update(JSON.stringify(cleanupIdentity(plan)))
     .digest("hex");
 
+/**
+ * Earlier runtimes are inspected once per project, from the configuration that
+ * declares the whole topology, so every target's current runtime stays in use.
+ */
+const planOrphanedRuntimes = async ({
+  loaded,
+  session,
+  stateDirectory,
+}: {
+  loaded: LoadedConfiguration;
+  session: DockerSession | null;
+  stateDirectory: string | undefined;
+}): Promise<RehearsalCleanupPlan["orphanedRuntimes"]> => {
+  const topology = await loadRuntimeTopology({
+    projectRoot: loaded.projectRoot,
+    configPath: loaded.configPath,
+  });
+  let records: Awaited<ReturnType<typeof readRecordedRuntimes>>["records"];
+  try {
+    ({ records } = await readRecordedRuntimes(
+      stateDirectory === undefined ? {} : { stateDirectory },
+    ));
+  } catch {
+    return {
+      requested: true,
+      inspected: false,
+      unavailable: "record",
+      runtimes: [],
+    };
+  }
+  const candidates = await selectOrphanCandidates({
+    records,
+    projectRoot: loaded.projectRoot,
+    referenced: topology.targets.flatMap((target) =>
+      target.config.runtime.target === "sqlite"
+        ? []
+        : [
+            {
+              target: target.config.runtime.target,
+              runtimeId: target.config.runtime.projectId,
+              configPath: target.configPath,
+            },
+          ],
+    ),
+  });
+  if (!candidates.length)
+    return { requested: true, inspected: true, runtimes: [] };
+  if (!session?.daemonId)
+    return {
+      requested: true,
+      inspected: false,
+      unavailable: "docker",
+      runtimes: [],
+    };
+  return {
+    requested: true,
+    inspected: true,
+    runtimes: await inspectOrphanedRuntimes({
+      query: session.query,
+      candidates,
+      projectRoot: loaded.projectRoot,
+    }),
+  };
+};
+
 export const planRehearsalCleanup = async ({
   projectRoot = process.cwd(),
   configPath,
   includeRuntime = false,
   includeImages = false,
+  includeOrphanedRuntimes = true,
   selectedImageIds,
   imagesOnly = false,
   inspection = {},
@@ -409,6 +511,8 @@ export const planRehearsalCleanup = async ({
   configPath?: string;
   includeRuntime?: boolean;
   includeImages?: boolean;
+  /** Look for runtimes this project started under IDs it no longer names. */
+  includeOrphanedRuntimes?: boolean;
   selectedImageIds?: readonly string[];
   imagesOnly?: boolean;
   inspection?: CleanupInspection;
@@ -482,6 +586,14 @@ export const planRehearsalCleanup = async ({
           )
         : [],
   };
+  const orphanedRuntimes =
+    includeOrphanedRuntimes && !imagesOnly
+      ? await planOrphanedRuntimes({
+          loaded,
+          session,
+          stateDirectory: inspection.stateDirectory,
+        })
+      : { requested: false, inspected: false, runtimes: [] };
   const plan: Omit<RehearsalCleanupPlan, "digest"> = {
     project: loaded.config.project.name,
     projectId: loaded.config.runtime.projectId,
@@ -503,6 +615,7 @@ export const planRehearsalCleanup = async ({
       protected: loaded.config.runtime.protected,
     },
     images,
+    orphanedRuntimes,
     docker,
   };
   return Object.freeze({ ...plan, digest: cleanupDigest(plan) });
@@ -568,6 +681,51 @@ const removePlannedImages = ({
   return removed;
 };
 
+const removePlannedOrphanedRuntimes = async ({
+  runtimes,
+  projectRoot,
+  engineIdentity,
+  daemonId,
+  runner,
+  stateDirectory,
+}: {
+  runtimes: readonly OrphanedRuntime[];
+  projectRoot: string;
+  engineIdentity: string | null;
+  daemonId: string | null;
+  runner?: DockerContextRunner;
+  stateDirectory: string | undefined;
+}): Promise<string[]> => {
+  if (!runtimes.length) return [];
+  if (!engineIdentity || !daemonId)
+    throw new Error(
+      "Earlier-runtime cleanup requires a fresh endpoint and daemon-bound preview. Nothing further was removed.",
+    );
+  const session = selectedDocker(projectRoot, runner);
+  if (
+    session.engine.identity !== engineIdentity ||
+    session.daemonId !== daemonId
+  )
+    throw new Error(
+      "The Docker endpoint or daemon changed after preview. Nothing further was removed; preview again.",
+    );
+  const removed: string[] = [];
+  for (const runtime of runtimes) {
+    removeOrphanedRuntime({
+      query: session.query,
+      revalidate: session.revalidate,
+      runtime,
+    });
+    await forgetRecordedRuntime({
+      target: runtime.target,
+      runtimeId: runtime.runtimeId,
+      ...(stateDirectory === undefined ? {} : { stateDirectory }),
+    });
+    removed.push(runtime.runtimeId);
+  }
+  return removed;
+};
+
 export const applyRehearsalCleanup = async ({
   plan,
   confirmation,
@@ -593,6 +751,7 @@ export const applyRehearsalCleanup = async ({
     ...(configPath === undefined ? {} : { configPath }),
     includeRuntime: plan.runtime.included,
     includeImages: plan.images.inspected,
+    includeOrphanedRuntimes: plan.orphanedRuntimes.requested,
     imagesOnly: plan.imagesOnly,
     ...(plan.selectedImageIds === undefined
       ? {}
@@ -615,6 +774,14 @@ export const applyRehearsalCleanup = async ({
   const loaded = await loadRehearsalConfig({
     projectRoot,
     ...(configPath === undefined ? {} : { configPath }),
+  });
+  const orphanedRuntimesRemoved = await removePlannedOrphanedRuntimes({
+    runtimes: refreshed.orphanedRuntimes.runtimes,
+    projectRoot: loaded.projectRoot,
+    engineIdentity: refreshed.docker.engineIdentity ?? null,
+    daemonId: refreshed.docker.daemonId ?? null,
+    ...(inspection?.run ? { runner: inspection.run } : {}),
+    stateDirectory: inspection?.stateDirectory,
   });
   const baselines = refreshed.baselines.available
     ? await pruneBaselineGenerations({
@@ -644,6 +811,7 @@ export const applyRehearsalCleanup = async ({
     projectId: refreshed.projectId,
     baselines,
     runtimeRemoved: refreshed.runtime.included && refreshed.runtime.detected,
+    orphanedRuntimesRemoved,
     imagesRemoved: images,
   };
 };

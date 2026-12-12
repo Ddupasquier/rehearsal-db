@@ -171,7 +171,7 @@ describe("Rehearsal plan", () => {
       proofCommand: "npm test",
       readiness: null,
     });
-    expect(first.cleanup).toEqual({ retainBaselineGenerations: 2 });
+    expect(first.cleanup).toEqual({ retainBaselineGenerations: 1 });
     expect(first.guarantee).toBe("No production resources will be contacted.");
   });
 

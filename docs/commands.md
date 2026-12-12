@@ -717,8 +717,9 @@ Start with a preview:
 npx @rehearsal-db/core cleanup
 ```
 
-By default, cleanup selects only old baseline generations beyond the retention setting
-in `rehearsal.config.mjs`. Add options to broaden the preview:
+By default, cleanup selects old baseline generations beyond the retention setting in
+`rehearsal.config.mjs` and earlier runtimes of this project. Add options to broaden the
+preview:
 
 | Command option      | Additional resources considered                                        |
 | ------------------- | ---------------------------------------------------------------------- |
@@ -733,9 +734,21 @@ so they remain excluded unless you explicitly add `--include-images`. Database v
 belonging to other projects are never included. This follows
 [Docker's conservative pruning guidance](https://docs.docker.com/engine/manage-resources/pruning/).
 
+An earlier runtime is a Supabase or PostgreSQL runtime this project started under a
+runtime ID its configuration no longer names, for example after `runtime.projectId`
+changed. Every start records the runtime ID with the project folder and configuration
+file in a private per-machine record, so the runtime stays traceable after that change.
+Cleanup lists an earlier runtime only while Docker still holds containers, volumes or
+networks with its ownership label, and shows its volume count, size, creation date and
+the configuration file that started it. A runtime started from another project folder,
+or from a configuration file that still exists outside this configuration, is not
+listed, and neither is one last started before Rehearsal kept the record. `--write`
+removes the listed resources and their record only if they are unchanged since the
+preview.
+
 Without a reachable Docker engine, the preview still covers baseline generations. Its
-runtime line then says the project's containers and volumes could not be inspected,
-rather than that no runtime exists.
+runtime and earlier-runtime lines then say the project's containers and volumes could
+not be inspected, rather than that none exist.
 
 ## Common options
 
@@ -1121,13 +1134,16 @@ npx --no-install @rehearsal-db/core cleanup containers --proposal=completed-cont
 
 Declare completion only after checking the owning session and preserving any required
 container writable-layer files and diagnostics. A stopped container is not proof of
-completion. The generic API preserves Docker volumes and bind-mounted files; its caller
-owns the application's reconstruction procedure. It does not create a PostgreSQL resume
+completion. The generic API preserves named Docker volumes and bind-mounted files and
+removes anonymous volumes with the container; its caller owns the application's
+reconstruction procedure. It does not create a PostgreSQL resume
 receipt for an arbitrary manually adopted container. Existing private runtime markers,
 credentials and recovery receipts must remain available.
 
-The preview pins exact IDs, labels, mounted volume identities and local daemon. Apply
-rechecks them and uses non-forced container removal without deleting volumes. Inspect
+The preview pins exact IDs, labels, mounted volume identities and local daemon, and
+refuses a container that mounts another container's volumes. Apply rechecks them and
+uses non-forced container removal, which takes the container's anonymous volumes with
+it and keeps named volumes. Inspect
 each outcome on failure; unknown preservation is never reported as success. This does
 not remove shared images, retained databases or foreign workloads. See the
 [owning lifecycle policy](runtime-lifecycle.md#completed-container-retirement).

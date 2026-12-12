@@ -182,6 +182,171 @@ describe("cleanup presentation", () => {
     expect(unreachable).not.toContain("No runtime found");
   });
 
+  it("shows a stack's earlier runtimes under the primary target and confirms them alone", () => {
+    const quiet = () => ({
+      ...target(),
+      baselines: { available: true, removed: [], retained: ["current"] },
+      runtime: { included: false, detected: true },
+      images: { requested: false, inspected: false, candidates: [] },
+    });
+    const current = {
+      targets: [
+        {
+          name: "first",
+          plan: {
+            ...quiet(),
+            orphanedRuntimes: {
+              requested: true,
+              inspected: true,
+              runtimes: [
+                {
+                  target: "postgresql",
+                  runtimeId: "shop-retired",
+                  configPath: "rehearsal.config.mjs",
+                  configRemoved: false,
+                  createdAt: "2026-09-01T00:00:00.000Z",
+                  bytes: 2048,
+                  volumes: ["shop-retired-postgresql-data"],
+                },
+              ],
+            },
+          },
+        },
+        {
+          name: "second",
+          plan: {
+            ...quiet(),
+            orphanedRuntimes: {
+              requested: false,
+              inspected: false,
+              runtimes: [],
+            },
+          },
+        },
+      ],
+      digest,
+    };
+    const preview = renderCleanup({ mode: "preview", plan: current });
+    const [first, second] = preview.split("second — ");
+    expect(first).toContain(
+      "  → 1 earlier runtime this project's configuration no longer names; approximately 2.0 KiB",
+    );
+    expect(first).toContain(
+      "    shop-retired (PostgreSQL): 1 volume, 2.0 KiB, created 2026-09-01, started from rehearsal.config.mjs",
+    );
+    expect(second).not.toContain("earlier runtime");
+    expect(preview).toContain(
+      `Exact confirmation: --confirm-cleanup=${digest}`,
+    );
+    const applied = renderCleanup({
+      mode: "written",
+      plan: current,
+      applied: {
+        targets: [
+          {
+            name: "first",
+            applied: {
+              baselines: { removed: [] },
+              runtimeRemoved: false,
+              orphanedRuntimesRemoved: ["shop-retired"],
+              imagesRemoved: [],
+            },
+          },
+          {
+            name: "second",
+            applied: {
+              baselines: { removed: [] },
+              runtimeRemoved: false,
+              imagesRemoved: [],
+            },
+          },
+        ],
+      },
+    });
+    expect(applied).toContain(
+      "first: removed 0 old baseline generations; runtime preserved; removed 1 earlier runtime; removed 0 unused image tags.",
+    );
+    expect(applied).toContain(
+      "second: removed 0 old baseline generations; runtime preserved; removed 0 unused image tags.",
+    );
+  });
+
+  it("lists earlier runtimes with size, date and origin, counts them, and reports their removal", () => {
+    const current = plan();
+    current.baselines = { available: true, removed: [], retained: ["current"] };
+    current.runtime = { included: false, detected: true };
+    current.images = { requested: false, inspected: false, candidates: [] };
+    current.orphanedRuntimes = {
+      requested: true,
+      inspected: true,
+      runtimes: [
+        {
+          target: "supabase",
+          runtimeId: "shop-old",
+          configPath: "rehearsal.config.mjs",
+          configRemoved: false,
+          createdAt: "2026-10-12T08:00:00.000Z",
+          bytes: 1536 * 1024 * 1024,
+          volumes: ["supabase_db_shop-old", "supabase_storage_shop-old"],
+        },
+        {
+          target: "postgresql",
+          runtimeId: "shop-retired",
+          configPath: "rehearsal.old.config.mjs",
+          configRemoved: true,
+          createdAt: null,
+          bytes: null,
+          volumes: ["shop-retired-postgresql-data"],
+        },
+      ],
+    };
+    const preview = renderCleanup({ mode: "preview", plan: current });
+    expect(preview).toContain("Earlier runtimes");
+    expect(preview).toContain(
+      "  → 2 earlier runtimes this project's configuration no longer names",
+    );
+    expect(preview).not.toContain("approximately");
+    expect(preview).toContain(
+      "    shop-old (Supabase): 2 volumes, 1.5 GiB, created 2026-10-12, started from rehearsal.config.mjs",
+    );
+    expect(preview).toContain(
+      "    shop-retired (PostgreSQL): 1 volume, size unknown, started from rehearsal.old.config.mjs (since removed)",
+    );
+    expect(preview).toContain(
+      `Exact confirmation: --confirm-cleanup=${digest}`,
+    );
+    const written = renderCleanup({
+      mode: "written",
+      plan: current,
+      applied: {
+        baselines: { removed: [] },
+        runtimeRemoved: false,
+        orphanedRuntimesRemoved: ["shop-old", "shop-retired"],
+        imagesRemoved: [],
+      },
+    });
+    expect(written).toContain("Removed 2 earlier runtimes.");
+    current.orphanedRuntimes = {
+      requested: true,
+      inspected: false,
+      unavailable: "docker",
+      runtimes: [],
+    };
+    expect(renderCleanup({ mode: "preview", plan: current })).toContain(
+      "  ! Docker is unavailable; earlier runtimes could not be inspected",
+    );
+    current.orphanedRuntimes = {
+      requested: true,
+      inspected: true,
+      runtimes: [],
+    };
+    const clean = renderCleanup({ mode: "preview", plan: current });
+    expect(clean).toContain("  ✓ No earlier runtimes found for this project");
+    expect(clean).toContain(
+      "Nothing has been removed, and nothing is currently selected.",
+    );
+  });
+
   it.each([
     [Number.NaN, "0 B"],
     [Number.POSITIVE_INFINITY, "0 B"],

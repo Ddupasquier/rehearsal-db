@@ -141,7 +141,7 @@ describe("Rehearsal configuration", () => {
       run: "stop-after-run",
       open: "stop-on-application-exit",
     });
-    expect(loaded.config.cleanup).toEqual({ retainBaselineGenerations: 2 });
+    expect(loaded.config.cleanup).toEqual({ retainBaselineGenerations: 1 });
     expect(loaded.config.preparation).toBeNull();
     expect(loaded.config.dependentTargets).toEqual([]);
   });
@@ -563,7 +563,7 @@ describe("Rehearsal configuration", () => {
     expect(source).toContain('"stop-after-run"');
     expect(source).toContain('"stop-on-application-exit"');
     expect(source).toContain("cleanup:");
-    expect(source).toContain("retainBaselineGenerations: 2");
+    expect(source).toContain("retainBaselineGenerations: 1");
     expect(source).toContain("dependentTargets:");
     expect(source).toContain('configPath: "rehearsal.publication.config.mjs"');
     expect(source).toContain(

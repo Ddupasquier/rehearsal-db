@@ -65,6 +65,7 @@ import { inspectSupabaseRuntimeStatus } from "./supabase/supabase_status.mjs";
 import { getOperationCancellationSignal } from "../shared/cancellation.mjs";
 import { runOwnedRestore } from "../runtime/recovery/restore_process.mjs";
 import { runOwnedSupabaseMigration } from "./supabase/supabase_process.mjs";
+import { recordConfiguredRuntime } from "../runtime/resources/runtime_record.mjs";
 
 const repositoryRoot = process.cwd();
 const invocation = parseRuntimeInvocation();
@@ -546,6 +547,7 @@ const resetRuntime = async () => {
   return withOwnedRuntimeRollback({
     operation: async function resetRuntimeOperation() {
       await prepareRuntimeWorkdir(active);
+      await recordConfiguredRuntime("supabase", loadedConfiguration);
       const environment = startLocalSupabase({
         cwd: repositoryRoot,
         workdir: runtimeWorkdir,
@@ -611,6 +613,7 @@ const startRuntime = async () => {
     mismatchMessage:
       "The local Rehearsal runtime does not match the active baseline; run db:rehearsal:reset.",
   });
+  await recordConfiguredRuntime("supabase", loadedConfiguration);
   const environment = startLocalSupabase({
     cwd: repositoryRoot,
     workdir: runtimeWorkdir,

@@ -141,7 +141,10 @@ export const createPostgresqlResourceManagement = ({
         throw new Error(
           "PostgreSQL container ownership changed; recovery was preserved.",
         );
-      await query(["container", "rm", "--force", ownedContainer], "cleanup");
+      await query(
+        ["container", "rm", "--force", "--volumes", ownedContainer],
+        "cleanup",
+      );
     }
     if (await resourceIdentity("container", containerName))
       throw new Error(
