@@ -57,6 +57,7 @@ import {
 import { parseRuntimeInvocation } from "./target.mjs";
 import { guardRuntimeManagerAction } from "../runtime/lifecycle/runtime_manager_guards.mjs";
 import { assertPostgresqlStartupResult } from "./port_start_failure.mjs";
+import { recordConfiguredRuntime } from "../runtime/resources/runtime_record.mjs";
 import {
   buildRuntimeFinalizationSql,
   buildRuntimePostSchemaSql,
@@ -575,6 +576,7 @@ const createContainer = async (password: string): Promise<void> => {
       `The configured local PostgreSQL image is unavailable: ${image}. Pull it explicitly, review it, then retry.`,
     );
   }
+  await recordConfiguredRuntime("postgresql", loadedConfiguration);
   await runCommand(
     "docker",
     ["volume", "create", "--label", label, volumeName],
@@ -724,6 +726,7 @@ const startRuntime = async (expectedBaseline?: BaselineManifest) => {
     marker.databasePassword.length < 32
   )
     throw new Error(mismatchMessage);
+  await recordConfiguredRuntime("postgresql", loadedConfiguration);
   await retainedContainerLifecycle.resumeIfMissing(marker);
   if (
     !(await commandSucceeds("docker", [

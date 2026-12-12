@@ -1,4 +1,6 @@
 /** Explicit completed-disposable ownership; never age-based or forced cleanup.
+ * Removal takes the container's anonymous volumes with it and preserves every
+ * named volume, matching Docker's own named-mount rule.
  * Cooperative local-owner contract, not isolation from a malicious local user. */
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -36,6 +38,8 @@ export interface ContainerRetirementSnapshot {
     name: string | null;
     destination: string;
     writable: boolean;
+    /** Created without a source name, so `rm --volumes` deletes it. */
+    anonymous: boolean;
   }[];
 }
 export interface ContainerRetirementVolume {
@@ -84,7 +88,42 @@ const run: ContainerRetirementRunner = (command, args, environment) =>
     maxBuffer: 1024 * 1024,
   });
 const inspectFormat =
-  '{"id":{{json .Id}},"labels":{{json .Config.Labels}},"state":{{json .State.Status}},"running":{{json .State.Running}},"paused":{{json .State.Paused}},"restarting":{{json .State.Restarting}},"startedAt":{{json .State.StartedAt}},"finishedAt":{{json .State.FinishedAt}},"restartCount":{{json .RestartCount}},"image":{{json .Image}},"mounts":{{json .Mounts}}}';
+  '{"id":{{json .Id}},"labels":{{json .Config.Labels}},"state":{{json .State.Status}},"running":{{json .State.Running}},"paused":{{json .State.Paused}},"restarting":{{json .State.Restarting}},"startedAt":{{json .State.StartedAt}},"finishedAt":{{json .State.FinishedAt}},"restartCount":{{json .RestartCount}},"image":{{json .Image}},"mounts":{{json .Mounts}},"binds":{{json .HostConfig.Binds}},"hostMounts":{{json .HostConfig.Mounts}},"volumesFrom":{{json .HostConfig.VolumesFrom}}}';
+const volumeNamePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/u;
+/** Docker deletes a volume on `rm --volumes` only when its mount names no source. */
+const namedVolumeSources = (value: Record<string, unknown>): Set<string> => {
+  const { binds, hostMounts, volumesFrom } = value;
+  if (
+    !(binds === null || (Array.isArray(binds) && binds.length <= 128)) ||
+    !(
+      hostMounts === null ||
+      (Array.isArray(hostMounts) && hostMounts.length <= 128)
+    ) ||
+    // Inherited mounts keep another container's naming; never classify them.
+    !(
+      volumesFrom === null ||
+      (Array.isArray(volumesFrom) && !volumesFrom.length)
+    )
+  )
+    refuse();
+  const named = new Set<string>();
+  for (const bind of (binds as unknown[] | null) ?? []) {
+    if (!safeText(bind)) refuse();
+    const source = bind.split(":")[0]!;
+    if (volumeNamePattern.test(source)) named.add(source);
+  }
+  for (const raw of (hostMounts as unknown[] | null) ?? []) {
+    if (!raw || typeof raw !== "object") refuse();
+    const mount = raw as Record<string, unknown>;
+    if (mount.Source !== undefined && typeof mount.Source !== "string")
+      refuse();
+    if (mount.Type === "volume" && mount.Source) {
+      if (!volumeNamePattern.test(mount.Source as string)) refuse();
+      named.add(mount.Source as string);
+    }
+  }
+  return named;
+};
 const validate = (
   binding: ContainerRetirementBinding,
   claims: readonly ContainerRetirementClaim[],
@@ -319,6 +358,7 @@ const inspect = function* (
     .map((key) => (value.labels as Record<string, unknown>)[key])
     .filter((v) => v !== undefined);
   if (new Set(projectOwners).size > 1) refuse();
+  const named = namedVolumeSources(value);
   const mounts = value.mounts
     .map((raw: unknown) => {
       if (!raw || typeof raw !== "object") return refuse();
@@ -328,8 +368,7 @@ const inspect = function* (
         !safeText(m.Destination) ||
         typeof m.RW !== "boolean" ||
         (m.Type === "volume" &&
-          (typeof m.Name !== "string" ||
-            !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/u.test(m.Name)))
+          (typeof m.Name !== "string" || !volumeNamePattern.test(m.Name)))
       )
         return refuse();
       return {
@@ -337,6 +376,7 @@ const inspect = function* (
         name: m.Type === "volume" ? (m.Name as string) : null,
         destination: m.Destination,
         writable: m.RW,
+        anonymous: m.Type === "volume" && !named.has(m.Name as string),
       };
     })
     .sort((left, right) => {
@@ -387,6 +427,11 @@ const inspectVolume = function* (
     refuse();
   return { name, createdAt: value.createdAt, driver: value.driver };
 };
+const namedVolumeNames = (snapshot: ContainerRetirementSnapshot) => [
+  ...new Set(
+    snapshot.mounts.flatMap((m) => (m.name && !m.anonymous ? [m.name] : [])),
+  ),
+];
 const planRetirementSteps = function* ({
   binding,
   claims,
@@ -465,9 +510,11 @@ const retireContainerSteps = function* ({
           hash(plan.volumes.find((v) => v.name === name))
         )
           refuse();
+      const namedVolumes = namedVolumeNames(current);
       attempted = true;
       removed = null;
-      yield* query(["container", "rm", claim.fullId]);
+      // --volumes deletes only anonymous volumes; Docker keeps every named one.
+      yield* query(["container", "rm", "--volumes", claim.fullId]);
       const remaining = yield* query([
         "container",
         "ls",
@@ -480,7 +527,7 @@ const retireContainerSteps = function* ({
       ]);
       if (remaining.trim() !== "") refuse();
       removed = true;
-      for (const name of volumes)
+      for (const name of namedVolumes)
         if (
           hash(yield* inspectVolume(query, name)) !==
           hash(plan.volumes.find((v) => v.name === name))
@@ -514,16 +561,16 @@ const retireContainerSteps = function* ({
               : remaining.trim() === claim.fullId
                 ? false
                 : null;
-          const names = plan.snapshots[index]!.mounts.flatMap((m) =>
-            m.name ? [m.name] : [],
-          );
-          preserved = true;
-          for (const name of names)
+          let verified = true;
+          for (const name of namedVolumeNames(plan.snapshots[index]!))
             if (
               hash(yield* inspectVolume(query, name)) !==
               hash(plan.volumes.find((v) => v.name === name))
             )
-              preserved = false;
+              verified = false;
+          // Assign only after every named volume was inspected; a failed
+          // inspection leaves preservation unknown rather than claimed.
+          preserved = verified;
         } catch {
           /* engine/volume proof unknown; never claim success */
         }

@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAndActivateBaseline } from "../../../../dist/src/baseline/artifact.mjs";
 import {
   applyRehearsalCleanup,
@@ -20,6 +20,10 @@ import {
   parsePosixDiskUsage,
   selectOlderUnusedSupabaseImages,
 } from "../../../../dist/src/runtime/resources/cleanup.mjs";
+import {
+  readRecordedRuntimes,
+  recordRuntime,
+} from "../../../../dist/src/runtime/resources/runtime_record.mjs";
 
 const roots = [];
 const makeTreeWritable = async (path) => {
@@ -87,6 +91,13 @@ const makeProject = async () => {
   }
   return root;
 };
+
+// Never read or write the developer's own per-machine runtime record.
+beforeEach(async () => {
+  const state = await mkdtemp(join(tmpdir(), "rehearsal-cleanup-state-"));
+  roots.push(state);
+  vi.stubEnv("REHEARSAL_USER_STATE_DIRECTORY", state);
+});
 
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -630,4 +641,224 @@ describe("selected cleanup engine binding", () => {
       expect(f.removed).toEqual([]);
     },
   );
+});
+
+/** A synthetic engine with labelled resources for earlier-runtime cleanup. */
+const earlierRuntimeFixture = () => {
+  const state = {
+    context: "reviewed",
+    endpoint: "unix:///synthetic/cleanup.sock",
+    daemon: "reviewed-daemon",
+  };
+  const resources = [];
+  const calls = [];
+  const add = (kind, name, runtimeId, created) =>
+    resources.push({
+      kind,
+      name,
+      labels: { "com.supabase.cli.project": runtimeId },
+      created,
+    });
+  const labelValue = (args) => {
+    const index = args.indexOf("--filter");
+    if (index < 0) return null;
+    const filter = args[index + 1].slice("label=".length);
+    return filter.slice(filter.indexOf("=") + 1);
+  };
+  const run = (_command, args) => {
+    calls.push([...args]);
+    const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
+    if (args[0] === "context") {
+      if (args[1] === "show" || args[1] === "ls") return ok(state.context);
+      return ok(
+        args[3] ===
+          "{{if or .TLSMaterial .Endpoints.docker.SkipTLSVerify}}true{{else}}false{{end}}"
+          ? "false"
+          : JSON.stringify(state.endpoint),
+      );
+    }
+    const a = args.slice(2);
+    if (a[0] === "info") return ok(JSON.stringify(state.daemon));
+    if (a[0] === "system" && a.includes("--verbose"))
+      return ok(
+        JSON.stringify({
+          Volumes: resources
+            .filter((r) => r.kind === "volume")
+            .map((r) => ({ Name: r.name, Size: "250MB" })),
+        }),
+      );
+    if (a[0] === "system") return ok();
+    if (a[1] === "ls") {
+      const runtimeId = labelValue(a);
+      return ok(
+        resources
+          .filter(
+            (r) =>
+              r.kind === a[0] &&
+              (runtimeId === null ||
+                r.labels["com.supabase.cli.project"] === runtimeId),
+          )
+          .map((r) => r.name)
+          .join("\n"),
+      );
+    }
+    if (a[1] === "inspect")
+      return ok(
+        a
+          .slice(4)
+          .map((name) => {
+            const r = resources.find((x) => x.kind === a[0] && x.name === name);
+            return JSON.stringify({ labels: r.labels, created: r.created });
+          })
+          .join("\n"),
+      );
+    if (a[1] === "rm") {
+      for (const name of a.slice(2).filter((x) => !x.startsWith("--"))) {
+        const index = resources.findIndex(
+          (r) => r.kind === a[0] && r.name === name,
+        );
+        if (index >= 0) resources.splice(index, 1);
+      }
+      return ok();
+    }
+    throw new Error(`Unexpected synthetic cleanup command: ${a.join(" ")}`);
+  };
+  return { state, resources, calls, add, inspection: { run } };
+};
+
+describe("earlier runtimes", () => {
+  const recordFor = async (root, runtimeId) =>
+    recordRuntime({
+      target: "supabase",
+      runtimeId,
+      projectRoot: root,
+      configPath: join(root, "rehearsal.config.mjs"),
+      now: new Date("2026-10-01T00:00:00Z"),
+    });
+
+  it("previews a runtime the configuration no longer names, then removes it and its record", async () => {
+    const root = await makeProject(),
+      f = earlierRuntimeFixture();
+    await recordFor(root, "cleanup-test-old");
+    await recordFor(root, "cleanup-test-rehearsal");
+    f.add(
+      "container",
+      "a".repeat(64),
+      "cleanup-test-old",
+      "2026-10-14T09:00:00Z",
+    );
+    f.add(
+      "volume",
+      "supabase_db_cleanup-test-old",
+      "cleanup-test-old",
+      "2026-10-12T08:00:00Z",
+    );
+    f.add(
+      "network",
+      "b".repeat(64),
+      "cleanup-test-old",
+      "2026-10-12T08:00:00Z",
+    );
+    f.add(
+      "volume",
+      "supabase_db_cleanup-test-rehearsal",
+      "cleanup-test-rehearsal",
+      "2026-12-01T00:00:00Z",
+    );
+    const plan = await planRehearsalCleanup({
+      projectRoot: root,
+      inspection: f.inspection,
+    });
+    expect(plan.orphanedRuntimes).toEqual({
+      requested: true,
+      inspected: true,
+      runtimes: [
+        {
+          target: "supabase",
+          runtimeId: "cleanup-test-old",
+          configPath: "rehearsal.config.mjs",
+          configRemoved: false,
+          recordedAt: "2026-10-01T00:00:00.000Z",
+          createdAt: "2026-10-12T08:00:00.000Z",
+          bytes: 250_000_000,
+          containers: ["a".repeat(64)],
+          volumes: ["supabase_db_cleanup-test-old"],
+          networks: ["b".repeat(64)],
+        },
+      ],
+    });
+    expect(JSON.stringify(plan)).not.toContain(await realpath(root));
+    expect(f.calls.some((args) => args.includes("rm"))).toBe(false);
+    const done = await applyRehearsalCleanup({
+      projectRoot: root,
+      plan,
+      confirmation: plan.digest,
+      inspection: f.inspection,
+    });
+    expect(done.orphanedRuntimesRemoved).toEqual(["cleanup-test-old"]);
+    expect(f.resources.map((r) => r.name)).toEqual([
+      "supabase_db_cleanup-test-rehearsal",
+    ]);
+    expect(
+      (await readRecordedRuntimes()).records.map((r) => r.runtimeId),
+    ).toEqual(["cleanup-test-rehearsal"]);
+  });
+
+  it("refuses to remove an earlier runtime that changed after the preview", async () => {
+    const root = await makeProject(),
+      f = earlierRuntimeFixture();
+    await recordFor(root, "cleanup-test-old");
+    f.add(
+      "volume",
+      "supabase_db_cleanup-test-old",
+      "cleanup-test-old",
+      "2026-10-12T08:00:00Z",
+    );
+    const plan = await planRehearsalCleanup({
+      projectRoot: root,
+      inspection: f.inspection,
+    });
+    f.add(
+      "volume",
+      "supabase_storage_cleanup-test-old",
+      "cleanup-test-old",
+      "2026-12-12T00:00:00Z",
+    );
+    await expect(
+      applyRehearsalCleanup({
+        projectRoot: root,
+        plan,
+        confirmation: plan.digest,
+        inspection: f.inspection,
+      }),
+    ).rejects.toThrow("changed after the preview");
+    expect(f.resources).toHaveLength(2);
+  });
+
+  it("reports earlier runtimes as uninspected without Docker and skips them for image-only cleanup", async () => {
+    const root = await makeProject();
+    await recordFor(root, "cleanup-test-old");
+    const plan = await planRehearsalCleanup({
+      projectRoot: root,
+      inspection: isolatedInspection,
+    });
+    expect(plan.orphanedRuntimes).toEqual({
+      requested: true,
+      inspected: false,
+      unavailable: "docker",
+      runtimes: [],
+    });
+    expect(plan.baselines.removed).toHaveLength(1);
+    const imagesOnly = await planRehearsalCleanup({
+      projectRoot: root,
+      includeImages: true,
+      imagesOnly: true,
+      inspection: isolatedInspection,
+    });
+    expect(imagesOnly.orphanedRuntimes).toEqual({
+      requested: false,
+      inspected: false,
+      runtimes: [],
+    });
+  });
 });

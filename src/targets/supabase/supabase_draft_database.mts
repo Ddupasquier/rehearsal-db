@@ -43,6 +43,7 @@ import {
   runLocalCommand,
   startLocalSupabase,
 } from "./supabase_environment.mjs";
+import { recordRuntime } from "../../runtime/resources/runtime_record.mjs";
 
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
@@ -218,6 +219,12 @@ export const draftSupabaseDatabase = async ({
         mode: 0o600,
       },
     );
+    await recordRuntime({
+      target: "supabase",
+      runtimeId: draftId,
+      projectRoot,
+      configPath: loaded.configPath,
+    });
     attempted = true;
     startLocalSupabase({
       cwd: projectRoot,

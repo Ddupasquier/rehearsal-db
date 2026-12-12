@@ -368,6 +368,9 @@ it("factory retires a stopped shell with private receipts and resumes its origin
           restartCount: 0,
           image: container.image,
           mounts,
+          binds: [receipt.volumeName + ":/var/lib/postgresql/data"],
+          hostMounts: null,
+          volumesFrom: null,
         });
       return ok({
         id: container.id,
@@ -384,7 +387,7 @@ it("factory retires a stopped shell with private receipts and resumes its origin
       return ok();
     }
     if (a[0] === "container" && a[1] === "rm") {
-      expect(a).toEqual(["container", "rm", oldId]);
+      expect(a).toEqual(["container", "rm", "--volumes", oldId]);
       expect(container.running).toBe(false);
       const prepared = JSON.parse(readFileSync(receiptPath, "utf8"));
       expect(prepared.state).toBe("prepared");
@@ -529,14 +532,16 @@ it("factory retires a stopped shell with private receipts and resumes its origin
       labels,
     });
     expect(calls.filter((a) => a.includes("rm"))).toEqual([
-      ["--host", local.endpoint, "container", "rm", oldId],
+      ["--host", local.endpoint, "container", "rm", "--volumes", oldId],
     ]);
+    // --volumes appears only on the container removal above, where Docker
+    // deletes anonymous volumes; the named data volume is never removed.
     expect(
       calls.some(
         (a) =>
           a.includes("--force") ||
-          a.includes("--volumes") ||
-          a.includes("prune"),
+          a.includes("prune") ||
+          (a.includes("volume") && a.includes("rm")),
       ),
     ).toBe(false);
   } finally {

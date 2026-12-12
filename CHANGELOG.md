@@ -24,9 +24,34 @@ a Changelog, and published versions follow Semantic Versioning.
   `target`, `position`, `statement` and `line`, which `result` shows as a
   `Failed migration:` line. `--debug` adds the tool's first error line and the token
   at its error position; SQL and provider output otherwise stay withheld.
+- `cleanup` lists earlier runtimes: Supabase and PostgreSQL runtimes this project
+  started under a runtime ID its configuration no longer names, for example after
+  `runtime.projectId` changed. Each shows its volume count, size, creation date and
+  the configuration file that started it, and `cleanup --write` removes them with the
+  rest of the confirmed preview. Rehearsal now records each runtime when it starts,
+  in `runtimes-v1` under the user state directory; a runtime last started by an
+  earlier version has no record and is not listed.
+
+### Changed
+
+- `cleanup.retainBaselineGenerations` defaults to 1, so cleanup keeps only the active
+  baseline generation. Set 2 or more to keep earlier generations as rollback copies.
+  Configurations written by earlier `setup` versions set 2 and keep it until changed.
+  In a SQLite project whose configuration leaves it unset, a sandbox built before
+  upgrading is reported out of date once (`SQLITE_SANDBOX_STALE`); `run` or `reset`
+  rebuilds it.
 
 ### Fixed
 
+- Baseline generation folders can be deleted with `rm -r` or a file manager. Rehearsal
+  made them read-only, so deleting one needed a permission change first. Their files
+  stay read-only and are still checked against the manifest before use.
+- Removing a container also removes its anonymous volumes, which Docker creates when an
+  image declares a volume Rehearsal does not mount by name. PostgreSQL `stop` and
+  runtime removal, Supabase runtime removal, the Knex worker and `cleanup containers`
+  used to leave them behind. Named volumes, which hold database data, are kept as before.
+- When container retirement fails and a volume cannot then be inspected, its
+  preservation is reported as unknown. It used to be reported as preserved.
 - The GitHub Action can rehearse a pull request that adds a Drizzle or Knex migration.
   `baseline create` used to refuse a Drizzle or Knex ledger that left migrations
   pending, so the step failed at the baseline. Now, as for plain SQL and Prisma

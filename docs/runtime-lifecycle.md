@@ -211,7 +211,8 @@ not engine ownership; they do not enable Colima shutdown. The separate
 
 Stopping preserves database and Storage volumes, applied migrations and sandbox edits.
 In builds advertising `rehearsalContracts.containerRetirement: 1`, PostgreSQL stop also
-retires its exact stopped container shell automatically, without force or volume removal.
+retires its exact stopped container shell automatically, without force. Its named data
+volume stays; anonymous volumes the image created go with the container.
 It writes a private recovery receipt before removal. Start reconstructs the container from
 the verified receipt, original image and unchanged data volume; missing or changed recovery
 evidence refuses instead of resetting the database. Supabase uses its provider-owned stop
@@ -303,9 +304,10 @@ exact ownership labels. Manual callers preview `cleanup containers` and confirm 
 digest. See the [command reference](commands.md#completed-container-retirement).
 
 Retirement requires immutable container IDs, a pinned local endpoint and daemon identity,
-unchanged ownership and stopped state. It removes only the container writable layer, using
-neither force nor volume-removal flags. Volume names, creation identities and drivers are
-verified before and after. Running races, changed engines, conflicting ownership and unknown
+unchanged ownership and stopped state. It removes the container writable layer and the
+container's anonymous volumes, without force. Named volumes stay: their names, creation
+identities and drivers are verified before and after. A container that mounts another
+container's volumes is refused. Running races, changed engines, conflicting ownership and unknown
 state refuse. A partial operation reports each known or unknown outcome and stops the batch.
 Caller-owned bind-mounted files and evidence remain outside deletion scope.
 
@@ -570,7 +572,8 @@ docker inspect --format '{{json .Config.Labels}} {{.HostConfig.RestartPolicy.Nam
 ```
 
 Do not remove anonymous volumes or old images based on names alone. Use `rehearsal
-cleanup` for package-owned baseline retention and its reviewed, opt-in image cleanup.
+cleanup` for package-owned baseline retention, runtimes left under an earlier runtime
+ID, and its reviewed, opt-in image cleanup.
 Stopped owned runtimes are marked `preview-required`; nothing is deleted from inventory.
 Use `rehearsal cleanup --include-runtime` from that configuration for the exact reviewed
 removal plan. Ambiguous, foreign, and unlabeled resources are never cleanup candidates.

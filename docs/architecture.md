@@ -113,6 +113,12 @@ typed registry and produce the same result contract:
   owns cooperative lifecycle admission; its store owns bounded private atomic tickets,
   and its location helper binds the local user, boot and PID namespace independently
   of per-command temporary directories. No background scheduler is installed.
+- `runtime/resources/cleanup.mts` plans and applies `cleanup`. `runtime_record.mts`
+  keeps the private per-machine record of each Supabase and PostgreSQL runtime a
+  project starts, in the directory `shared/user_state_directory.mts` resolves, and
+  `orphaned_runtimes.mts` lists and removes recorded runtimes the configuration no
+  longer names. Selection needs the same project folder, a recorded runtime ID and
+  Docker's ownership labels; removal proves them again first.
 - `engine_command_handlers.mts` exposes configuration-independent engine status and
   reviewed VM shutdown. `runtime/engines/engine_lifecycle.mts` owns the closed result,
   shared-workload review and coordination; `engine_colima_backend.mts` owns the

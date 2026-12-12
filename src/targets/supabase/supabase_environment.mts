@@ -602,7 +602,8 @@ export const removeLocalSupabaseProjectResources = ({
       });
   }
   if (containers.length) {
-    runLocalCommand("docker", ["rm", "--force", ...containers], {
+    // --volumes removes only anonymous volumes; labelled named volumes follow.
+    runLocalCommand("docker", ["rm", "--force", "--volumes", ...containers], {
       capture: true,
       cwd,
     });

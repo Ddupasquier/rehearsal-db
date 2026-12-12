@@ -1,6 +1,6 @@
 /** Portable Prisma 8 baseline receipts, separate from timestamp and Prisma 7 formats. */
 import { createHash } from "node:crypto";
-import { mkdir, chmod } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   parsePrisma8CompiledBundle,
@@ -114,18 +114,11 @@ export const writePrisma8BaselineFiles = async (
 ) => {
   // The pure parser closes the permitted path grammar and bounds before any write.
   parsePrisma8CompiledBundle(files);
-  const directories = new Set<string>();
   for (const [name, bytes] of files) {
-    const parent = dirname(join(directory, name));
-    await mkdir(parent, { recursive: true, mode: 0o700 });
-    for (
-      let current = parent;
-      current !== directory;
-      current = dirname(current)
-    )
-      directories.add(current);
+    await mkdir(dirname(join(directory, name)), {
+      recursive: true,
+      mode: 0o700,
+    });
     await write(join(directory, name), bytes);
   }
-  for (const path of [...directories].sort((a, b) => b.length - a.length))
-    await chmod(path, 0o500);
 };

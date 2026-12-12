@@ -10,7 +10,10 @@ import {
   renderGuidedNodeHelp,
   renderSqliteBaselineHelp,
 } from "./presentation/guided_help.mjs";
-import { renderCleanup } from "./presentation/cleanup_rendering.mjs";
+import {
+  renderCleanup,
+  selectedCleanupCount,
+} from "./presentation/cleanup_rendering.mjs";
 import {
   detectedMigrationHistory,
   detectedRuntimeTarget,
@@ -551,18 +554,10 @@ const guideCleanup = async ({
   const selectedCount =
     "targets" in cleanupPlan
       ? cleanupPlan.targets.reduce(
-          (total, target) =>
-            total +
-            target.plan.baselines.removed.length +
-            (target.plan.runtime.included && target.plan.runtime.detected
-              ? 1
-              : 0) +
-            target.plan.images.candidates.length,
+          (total, target) => total + selectedCleanupCount(target.plan),
           0,
         )
-      : cleanupPlan.baselines.removed.length +
-        (cleanupPlan.runtime.included && cleanupPlan.runtime.detected ? 1 : 0) +
-        cleanupPlan.images.candidates.length;
+      : selectedCleanupCount(cleanupPlan);
   if (selectedCount === 0) return "home";
   const accepted = await promptForConfirmation(
     "Remove exactly the resources shown above?",

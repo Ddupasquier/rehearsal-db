@@ -502,7 +502,7 @@ export const runKnexWorker = async ({
                 !["created", "exited"].includes(stopped.State?.Status)
               )
                 throw failure(failureStage);
-              docker(["rm", fullId]);
+              docker(["rm", "--volumes", fullId]);
               const ids = docker([
                 "ps",
                 "--all",

@@ -98,8 +98,9 @@ export default defineRehearsalConfig({
 	},
 
 	// Keep this many baseline generations, always including the active one.
+	// Raise it to keep earlier generations as rollback copies.
 	cleanup: {
-		retainBaselineGenerations: 2,
+		retainBaselineGenerations: 1,
 	},
 
 	// Review policies, not an automatic data-deletion service. No background daemon.
@@ -237,8 +238,9 @@ export default defineRehearsalConfig({
 	},
 
 	// Keep this many baseline generations, always including the active one.
+	// Raise it to keep earlier generations as rollback copies.
 	cleanup: {
-		retainBaselineGenerations: 2,
+		retainBaselineGenerations: 1,
 	},
 
 	// Review policies, not an automatic data-deletion service. No background daemon.

@@ -215,7 +215,7 @@ export const REHEARSAL_DEFAULTS = Object.freeze({
     open: "stop-on-application-exit" as OpenPersistenceMode,
     openIdleTimeoutSeconds: null,
   }),
-  cleanup: Object.freeze({ retainBaselineGenerations: 2 }),
+  cleanup: Object.freeze({ retainBaselineGenerations: 1 }),
   resources: Object.freeze({
     staleAfterSeconds: null,
     retainedEnvironmentCount: 2,
