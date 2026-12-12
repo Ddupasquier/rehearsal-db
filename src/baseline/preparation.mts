@@ -1,5 +1,6 @@
 import { readConfiguredPrisma8Source } from "../runtime/migrations/native/prisma8_source.mjs";
 import {
+  assertCompletePrisma8Ledger,
   verifyPrisma8Ledger,
   readPrisma8LedgerFile,
 } from "./producers/prisma8_ledger.mjs";
@@ -322,12 +323,14 @@ export const inspectBaselineInputFiles = async ({
   let migrationHistory: (MigrationLedgerEntry | AnyMigrationFileEntry)[];
   if (loaded.config.postgresql?.migrationTool?.kind === "prisma8") {
     const source = await readConfiguredPrisma8Source(loaded);
-    verifyPrisma8Ledger({
-      value: ledgerRows,
-      entries: source.entries,
-      profileHash: source.binding.profileHash,
-      complete: true,
-    });
+    assertCompletePrisma8Ledger(
+      verifyPrisma8Ledger({
+        value: ledgerRows,
+        entries: source.entries,
+        profileHash: source.binding.profileHash,
+      }),
+      source.entries.length,
+    );
     migrationHistory = source.entries;
   } else if (loaded.config.postgresql?.migrationTool?.kind === "knex") {
     const inventory = await readKnexMigrationInventory(
@@ -337,11 +340,8 @@ export const inspectBaselineInputFiles = async ({
       rows: ledgerRows,
       entries: inventory.entries,
     });
-    if (history.length !== inventory.entries.length)
-      throw new Error(
-        "Knex baseline requires the complete source history applied; pending migration entries are not supported during baseline creation.",
-      );
-    migrationHistory = inventory.entries;
+    // Migrations after the ledger's last row stay pending: the candidates.
+    migrationHistory = inventory.entries.slice(0, history.length);
   } else if (loaded.config.postgresql?.migrationTool?.kind === "drizzle") {
     const inventory = await readDrizzleMigrationInventory(
       pathToFileURL(`${loaded.paths.migrationDirectory}/`),
@@ -350,11 +350,10 @@ export const inspectBaselineInputFiles = async ({
       rows: ledgerRows,
       entries: inventory.entries,
     });
-    if (history.length !== inventory.entries.length)
-      throw new Error(
-        "Drizzle baseline requires the complete source journal applied; pending journal entries are not supported during baseline creation.",
-      );
-    migrationHistory = drizzleMigrationFiles(inventory.entries);
+    // Journal entries after the ledger's last row stay pending: the candidates.
+    migrationHistory = drizzleMigrationFiles(
+      inventory.entries.slice(0, history.length),
+    );
   } else if (loaded.config.postgresql?.migrationTool) {
     const inventory = await readPrismaMigrationInventory(
       pathToFileURL(`${loaded.paths.migrationDirectory}/`),

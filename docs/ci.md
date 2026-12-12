@@ -31,6 +31,26 @@ code. When no migrations are pending, it succeeds without running.
 The action never uploads or downloads a baseline. Its saved result stays on the runner
 and is removed with it.
 
+## Migration tools
+
+The baseline holds the migrations your committed ledger records as applied. Every
+migration after the ledger's last entry, including the ones the pull request adds, is a
+candidate the action rehearses.
+
+| Migration tool                    | In the action                                                                                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plain SQL on SQLite or PostgreSQL | Supported.                                                                                                                                          |
+| Prisma Migrate 7                  | Supported.                                                                                                                                          |
+| Drizzle and Knex                  | Supported from the first Core release after 2.10.0. Core 2.10.0 refuses a ledger that leaves migrations pending, so the step fails at the baseline. |
+| Prisma 8 release candidate        | Not supported. Its baseline must hold every migration in the graph, so a pull request that adds one fails at the baseline.                          |
+
+When the step fails with "Rehearsal could not create the baseline from the committed
+records.", nothing was rehearsed, and the lines under it give Core's reason. Usually the
+committed ledger no longer matches the migrations it names, for example after an applied
+migration was edited, or the policy's cutoff is not the ledger's last entry. Draft the
+inputs again with [`baseline draft`](baselines.md#draft-the-first-baseline), or prepare
+them as described in [Baselines](baselines.md), and commit them.
+
 ## SQLite example
 
 SQLite needs no Docker. Pin a Node.js release whose bundled SQLite Rehearsal has

@@ -12,10 +12,10 @@ a Changelog, and published versions follow Semantic Versioning.
   running Prisma or drizzle-kit, and writes the ledger rows the tool itself keeps:
   `migration_name`, `checksum`, `finished_at` and `rolled_back_at` for Prisma, and
   `id`, `hash` and `created_at` for Drizzle. A new privacy policy gets the native
-  cutoff. `--through` takes a Prisma migration folder or its version; a Drizzle
-  baseline includes the whole journal, so `--through` names its last entry. `setup`
-  and the guide offer the draft to these projects too. Knex and Prisma 8 projects
-  still prepare their inputs by hand.
+  cutoff. `--through` takes a Prisma migration folder or its version, or a Drizzle
+  journal entry's tag or SQL file name; later migrations stay pending. `setup` and the
+  guide offer the draft to these projects too. Knex and Prisma 8 projects still prepare
+  their inputs by hand.
 - A failed migration names the file, where the database tool says it failed and the
   file's place in the run, such as "failed at statement 1 (migration 14 of 14 for
   primary)". Supabase reports the statement and psql the line; Supabase failures used
@@ -27,6 +27,13 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- The GitHub Action can rehearse a pull request that adds a Drizzle or Knex migration.
+  `baseline create` used to refuse a Drizzle or Knex ledger that left migrations
+  pending, so the step failed at the baseline. Now, as for plain SQL and Prisma
+  Migrate 7, the baseline holds the migrations the ledger records as applied and the
+  rest are candidates. A Drizzle baseline then stores the journal cut to the applied
+  entries; the project's files are not changed. Prisma 8 still needs every migration
+  applied and now says why, instead of calling the ledger malformed.
 - A failed migration no longer ends with "Refused: The runtime was not reported as
   trusted.", which read like a second failure, or suggests `rehearsal doctor`, which
   cannot find the failing file.

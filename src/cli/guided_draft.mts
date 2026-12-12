@@ -60,9 +60,8 @@ export const draftRecordsPath = (loaded: Loaded) =>
     : POSTGRESQL_DRAFT_RECORDS;
 
 /**
- * The migrations a draft can run through, in order: file names, Prisma folders, or
- * Drizzle's last journal entry, since its baseline includes the whole journal. None
- * when the history is missing or unreadable.
+ * The migrations a draft can run through, in order: file names, Prisma folders or
+ * Drizzle journal entries. None when the history is missing or unreadable.
  */
 export const draftableMigrations = async (
   loaded: Loaded,

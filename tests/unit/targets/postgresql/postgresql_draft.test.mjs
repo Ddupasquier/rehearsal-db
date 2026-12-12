@@ -796,8 +796,10 @@ describe("Drizzle baseline draft", () => {
   it("drafts the whole journal's native ledger and cutoff that baseline create checks", async () => {
     const { root, loaded } = await drizzle();
     expect(isDraftable(loaded)).toBe(true);
-    // A Drizzle baseline includes the whole journal, so the guide offers its last entry.
-    expect(await draftableMigrations(loaded)).toEqual(["0002_add_notes.sql"]);
+    // The guide offers every journal entry, as it offers every Prisma folder.
+    expect(await draftableMigrations(loaded)).toEqual(
+      DRIZZLE_TAGS.map((tag) => `${tag}.sql`),
+    );
     const preview = await draftPostgresqlBaseline(loaded, {
       through: "0002_add_notes",
       write: false,
@@ -838,7 +840,7 @@ describe("Drizzle baseline draft", () => {
         created_at: 1720000000000 + index * 1000,
       })),
     );
-    // baseline create's own checks: every journal entry applied, the exact cutoff.
+    // baseline create's own checks: the applied entries and the exact cutoff.
     const { entries } = await readDrizzleMigrationInventory(
       pathToFileURL(`${join(root, "drizzle")}/`),
     );
@@ -862,19 +864,57 @@ describe("Drizzle baseline draft", () => {
     expect(again.ledgerFile.action).toBe("unchanged");
   });
 
-  it("refuses a cutoff before the journal's last entry before starting a database", async () => {
+  it("drafts through an earlier journal entry and leaves the later ones pending", async () => {
+    const { root, loaded } = await drizzle();
+    const preview = await draftPostgresqlBaseline(loaded, {
+      through: "0001_create_invoices",
+      write: false,
+    });
+    expect(preview).toMatchObject({
+      migrationTool: "drizzle",
+      through: "0001_create_invoices.sql",
+      ledger: DRIZZLE_TAGS.slice(0, 2).map((tag) => ({
+        filename: `${tag}.sql`,
+      })),
+      laterMigrations: ["0002_add_notes.sql"],
+    });
+    expect(database.migrations.map(({ filename }) => filename)).toEqual(
+      DRIZZLE_TAGS.slice(0, 2).map((tag) => `${tag}.sql`),
+    );
+    await draftPostgresqlBaseline(loaded, {
+      through: "0001_create_invoices",
+      write: true,
+    });
+    const ledger = JSON.parse(
+      await readFile(join(root, "rehearsal/migration-ledger.json"), "utf8"),
+    );
+    expect(ledger).toEqual(
+      DRIZZLE_TAGS.slice(0, 2).map((tag, index) => ({
+        id: index + 1,
+        hash: sha256(Object.values(MIGRATIONS)[index]),
+        created_at: 1720000000000 + index * 1000,
+      })),
+    );
+    // baseline create keeps these two entries; the third stays a candidate.
+    const { entries } = await readDrizzleMigrationInventory(
+      pathToFileURL(`${join(root, "drizzle")}/`),
+    );
+    expect(
+      verifyDrizzleMigrationLedger({ rows: ledger, entries }),
+    ).toHaveLength(2);
+    const policy = JSON.parse(
+      await readFile(join(root, "rehearsal/sanitization-policy.json"), "utf8"),
+    );
+    expect(parseDrizzleMigrationIdentity(policy.migrationCutoff)).toEqual({
+      kind: "drizzle",
+      idx: 1,
+      when: 1720000001000,
+      tag: "0001_create_invoices",
+    });
+  });
+
+  it("refuses an unknown journal entry before starting a database", async () => {
     const { loaded } = await drizzle();
-    const partial = await refusal(
-      draftPostgresqlBaseline(loaded, {
-        through: "0001_create_invoices",
-        write: false,
-      }),
-    );
-    expect(partial.code).toBe("BASELINE_DRAFT_JOURNAL_INCOMPLETE");
-    expect(partial.message).toContain("0002_add_notes");
-    expect(partial.suggestions[0]).toBe(
-      "Run rehearsal baseline draft --through=0002_add_notes.",
-    );
     const unknown = await refusal(
       draftPostgresqlBaseline(loaded, {
         through: "0009_missing",

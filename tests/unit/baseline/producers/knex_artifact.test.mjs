@@ -87,19 +87,71 @@ it("creates format5 with byte-exact code/support, native ledger ID gaps and expl
     ),
   ).toEqual(source);
 });
-it("refuses pending source history before reading records or creating artifacts", async () => {
+it("keeps the applied migrations and every support file when the ledger stops early, leaving the rest as candidates", async () => {
   const f = await fixture();
-  let read = false;
+  await build(f, {
+    ledger: f.ledger.slice(0, 1),
+    cutoff: { kind: "knex", name: "001_initial.cjs" },
+  });
+  const b = await verifyActiveBaseline({
+    artifactRoot: f.loaded.paths.artifactDirectory,
+  });
+  expect(b.formatVersion).toBe(5);
+  expect(b.migrationCutoff).toEqual({ kind: "knex", name: "001_initial.cjs" });
+  expect(Object.keys(b.migrations)).toEqual(["001_initial.cjs"]);
+  expect(b.knexHistory.entries.map((e) => e.filename)).toEqual([
+    "001_initial.cjs",
+  ]);
+  expect(b.knexHistory.files.map((x) => x.filename)).toEqual([
+    "001_initial.cjs",
+    "support/helper.cjs",
+  ]);
+  expect(b.nativeMigrations.codeFiles).toEqual(b.knexHistory.files);
+  expect(b.nativeMigrations.bundleSha256).toBe(
+    createHash("sha256")
+      .update(JSON.stringify(b.knexHistory.files))
+      .digest("hex"),
+  );
   await expect(
-    build(f, {
-      ledger: f.ledger.slice(0, 1),
-      records: (async function* () {
-        read = true;
-        yield { table: "widgets", row: { id: 1 } };
-      })(),
-    }),
-  ).rejects.toThrow(/complete source history/);
-  expect(read).toBe(false);
+    access(
+      join(
+        f.loaded.paths.artifactDirectory,
+        "generations",
+        b.generationId,
+        "migrations/002_index.cjs",
+      ),
+    ),
+  ).rejects.toThrow();
+  const current = await readConfiguredMigrationSource(f.loaded);
+  expect(
+    createCandidateMigrationReceipt({
+      baselineManifest: b,
+      currentFiles: current.entries,
+      nativeMigrations: current.binding,
+    }).candidates.map((e) => e.nativeIdentity),
+  ).toEqual([{ kind: "knex", name: "002_index.cjs" }]);
+});
+it("refuses a cutoff past the ledger's last applied migration, or an empty ledger, before reading records or creating artifacts", async () => {
+  const f = await fixture();
+  for (const [ledger, message] of [
+    [
+      f.ledger.slice(0, 1),
+      /cutoff must be 001_initial\.cjs, the last migration/,
+    ],
+    [[], /at least one applied migration/],
+  ]) {
+    let read = false;
+    await expect(
+      build(f, {
+        ledger,
+        records: (async function* () {
+          read = true;
+          yield { table: "widgets", row: { id: 1 } };
+        })(),
+      }),
+    ).rejects.toThrow(message);
+    expect(read).toBe(false);
+  }
   await expect(access(f.loaded.paths.artifactDirectory)).rejects.toThrow();
 });
 it("accepts append with exact native prefix but refuses modified historical support bytes", async () => {

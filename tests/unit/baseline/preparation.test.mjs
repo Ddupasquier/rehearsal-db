@@ -309,18 +309,43 @@ describe("baseline preparation", () => {
     await expect(stat(engineAudit)).rejects.toMatchObject({ code: "ENOENT" });
     expect(manifest.migrationCutoff).toEqual(inspected.migrationCutoff);
   });
-  it("rejects pending Knex history for the Knex-specific reason before artifact writes", async () => {
+  it("leaves a Knex migration the ledger has not applied out of the baseline through the public CLI", async () => {
     const { root, options } = await makeKnexProject();
     await writeFile(
       join(root, "knex/migrations/002_pending.cjs"),
-      "throw Error('MUST_NOT_EXECUTE');",
+      "throw Error('PRIVATE_KNEX_MUST_NOT_EXECUTE');",
     );
-    await expect(inspectBaselineInputFiles(options)).rejects.toThrow(
-      "Knex baseline requires the complete source history applied",
-    );
-    await expect(stat(join(root, ".rehearsal"))).rejects.toMatchObject({
-      code: "ENOENT",
+    const inspected = await inspectBaselineInputFiles(options);
+    expect(inspected.migrationCount).toBe(1);
+    expect(inspected.migrationHistory.map((entry) => entry.filename)).toEqual([
+      "001_widgets.cjs",
+    ]);
+    expect(inspected.migrationCutoff).toEqual({
+      kind: "knex",
+      name: "001_widgets.cjs",
     });
+    const result = await execute(
+      process.execPath,
+      [
+        cliPath,
+        "baseline",
+        "create",
+        "--records=" + options.recordsPath,
+        "--ledger=" + options.ledgerPath,
+        "--json",
+      ],
+      { cwd: root, env: process.env },
+    );
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "success",
+      data: { migrationCount: 1 },
+    });
+    expect(result.stdout).not.toContain("PRIVATE_KNEX_MUST_NOT_EXECUTE");
+    const manifest = await verifyActiveBaseline({
+      artifactRoot: join(root, ".rehearsal"),
+    });
+    expect(Object.keys(manifest.migrations)).toEqual(["001_widgets.cjs"]);
+    expect(manifest.migrationCutoff).toEqual(inspected.migrationCutoff);
   });
   it("refuses malformed and other-producer ledger shapes for selected Knex before writes", async () => {
     const { root, options } = await makeKnexProject();
