@@ -163,6 +163,23 @@ export const readSqliteMigrations = (
   return entries;
 };
 
+/** Name a missing records or ledger input, with the draft that creates them, instead of a raw lstat failure. */
+const sqliteInputPath = (loaded: Loaded, value: string, label: string) => {
+  const requested = resolve(loaded.projectRoot, value);
+  if (!sqlitePathExists(sqliteProjectPath(loaded.projectRoot, requested, true)))
+    throw new RehearsalError({
+      category: "configuration_invalid",
+      code: "BASELINE_INPUT_INVALID",
+      message: `${label} ${JSON.stringify(value)} does not exist.`,
+      refused: "No baseline was created and the active baseline is unchanged.",
+      suggestions: [
+        "Check the path; it is relative to the project root and must name a file inside the project.",
+        "`rehearsal baseline draft --through=<migration> --write` creates rehearsal/synthetic.sqlite and rehearsal/sqlite-ledger.json.",
+      ],
+    });
+  return sqliteProjectPath(loaded.projectRoot, requested);
+};
+
 export const createSqliteBaseline = async (
   loaded: Loaded,
   { recordsPath, ledgerPath }: { recordsPath: string; ledgerPath: string },
@@ -172,10 +189,7 @@ export const createSqliteBaseline = async (
       "SQLITE_INPUT_INVALID",
       "SQLite configuration is required.",
     );
-  const source = sqliteProjectPath(
-    loaded.projectRoot,
-    resolve(loaded.projectRoot, recordsPath),
-  );
+  const source = sqliteInputPath(loaded, recordsPath, "Records path");
   // The configured source, or the synthetic records `baseline draft` wrote.
   const drafted = resolve(loaded.projectRoot, SQLITE_DRAFT_RECORDS);
   if (
@@ -194,10 +208,7 @@ export const createSqliteBaseline = async (
     );
   const files = readSqliteMigrations(loaded);
   const ledger = readSqliteJson<unknown>(
-    sqliteProjectPath(
-      loaded.projectRoot,
-      resolve(loaded.projectRoot, ledgerPath),
-    ),
+    sqliteInputPath(loaded, ledgerPath, "Migration ledger path"),
   );
   if (
     !Array.isArray(ledger) ||

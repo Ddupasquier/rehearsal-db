@@ -547,6 +547,12 @@ marked as a review-required draft also return `configuration_invalid` /
 complete the privacy review before retrying `baseline refresh`. These refusals do not
 grant source access, export rows, or replace the current baseline.
 
+A `baseline prepare` or `baseline create` input that does not exist returns
+`configuration_invalid` with code `BASELINE_INPUT_INVALID` (exit `2`) and names the
+path. For PostgreSQL and Supabase the same applies to an empty path, a path outside the
+project and a missing Storage asset file. Nothing is written and the active baseline is
+unchanged.
+
 Editor integrations should resolve the project's installed `@rehearsal-db/core`
 manifest and its declared `rehearsal` binary. They should not import private package
 files, search for a global installation, invoke through a shell, or parse styled output.
