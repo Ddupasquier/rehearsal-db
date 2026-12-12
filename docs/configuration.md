@@ -1134,6 +1134,8 @@ not host JavaScript or a SQL translator. Only copied reviewed inputs and the ful
 resolved SDK are mounted read-only. The fixed reviewed Node 24.21.0 image must
 already exist locally; no image is pulled. Its pinned index is
 `sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20`.
+Docker's classic image store reports the image by its platform's config digest and
+the containerd image store by that index; Rehearsal accepts either.
 The initial execution path requires macOS, Linux or WSL with supported POSIX mount paths; native Windows host execution refuses before reset. A local selected Linux Docker daemon must report and enforce the required controls:
 network `none`, nonroot UID 65532, read-only root/binds, private PID/IPC/cgroup
 namespaces, dropped capabilities, no-new-privileges, built-in seccomp, no Docker
