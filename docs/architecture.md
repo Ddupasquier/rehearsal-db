@@ -81,7 +81,12 @@ application layer. Scripted commands and the interactive guide resolve through t
 typed registry and produce the same result contract:
 
 - `rehearsal.mts` owns process lifecycle, project locking, guided-loop coordination, and
-  top-level error handling. It does not implement commands.
+  top-level error handling. It does not implement commands. A locked command
+  fingerprints the installed package (`shared/operation_guard.mts`: the path and exact
+  bytes of `package.json`, `dist/src` and `dist/scripts/runtime`) when it starts and
+  checks it again when it ends; runtime commands also check it just before and after the
+  manager runs. The reads run concurrently, because on a slow drive with an evicted
+  cache one-by-one reads wait on every file.
 - `arguments.mts` owns the command-line contract and mutation classification.
 - `command_contract.mts`, `command_registry.mts`, and `command_output.mts` define command
   context, handler selection, stable JSON envelopes, human rendering, and exit codes.

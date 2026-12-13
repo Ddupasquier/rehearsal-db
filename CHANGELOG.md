@@ -34,6 +34,11 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Changed
 
+- Commands that change a project start faster from a slow drive. The check that the
+  installed package does not change during the command now reads up to 16 of its files
+  at once instead of one at a time. On a USB drive whose file cache had been evicted,
+  a full pass was 1.1 to 2.7 times faster; warm passes still take about 20 ms. The
+  check still hashes the exact bytes of every packaged file.
 - `cleanup.retainBaselineGenerations` defaults to 1, so cleanup keeps only the active
   baseline generation. Set 2 or more to keep earlier generations as rollback copies.
   Configurations written by earlier `setup` versions set 2 and keep it until changed.

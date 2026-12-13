@@ -303,7 +303,7 @@ export const createRuntimeCommands = ({
       configSha256 ?? runtimeConfigurationSha256(loaded.config);
     const fingerprint = getActivePackageFingerprint();
     if (fingerprint) {
-      assertInstalledPackageFingerprint({
+      await assertInstalledPackageFingerprint({
         packageRoot,
         expected: fingerprint,
       });
@@ -377,7 +377,7 @@ export const createRuntimeCommands = ({
     throwIfOperationCancelled();
     const currentFingerprint = getActivePackageFingerprint();
     if (currentFingerprint) {
-      assertInstalledPackageFingerprint({
+      await assertInstalledPackageFingerprint({
         packageRoot,
         expected: currentFingerprint,
       });
