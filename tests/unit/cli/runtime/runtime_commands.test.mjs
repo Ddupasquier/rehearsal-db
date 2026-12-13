@@ -13,11 +13,11 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { serializeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import {
-  classifyManagerFailure,
   createRuntimeCommands,
   parseColimaMemory,
   parseDockerCapacity,
 } from "../../../../dist/src/cli/runtime/runtime_commands.mjs";
+import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/manager_failure.mjs";
 import { parseDockerMemoryUsage } from "../../../../dist/src/cli/runtime/engine_memory.mjs";
 import rehearsalFixture from "../../../fixtures/rehearsal-project/rehearsal.config.mjs";
 import { renderCliFailureOutput } from "../../../../dist/src/cli/presentation/failure_output.mjs";

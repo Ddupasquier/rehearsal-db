@@ -7,7 +7,7 @@ import {
   runtimePortFailureGuidance,
 } from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
 import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../../../dist/src/runtime/engines/docker_availability.mjs";
-import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/runtime_commands.mjs";
+import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/manager_failure.mjs";
 import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import {
   diagnoseMigrationFailure,
