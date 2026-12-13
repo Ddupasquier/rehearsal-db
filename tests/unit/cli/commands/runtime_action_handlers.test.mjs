@@ -40,6 +40,8 @@ const services = ({
   mode = "stop-after-run",
   proofError,
   readiness = null,
+  candidates = 0,
+  candidateError,
 } = {}) => {
   const activeTopology = topology(mode);
   activeTopology.primary.config.application.readiness = readiness;
@@ -63,7 +65,17 @@ const services = ({
       };
     }),
     runRuntimeStack,
+    countCandidates: vi.fn(async () => {
+      if (candidateError) throw candidateError;
+      return candidates;
+    }),
   };
+};
+
+const launchReadiness = {
+  url: "http://127.0.0.1:5173/health",
+  expectedStatus: 200,
+  timeoutSeconds: 5,
 };
 
 describe("runtime action lifecycle policy", () => {
@@ -181,5 +193,84 @@ describe("runtime action lifecycle policy", () => {
     expect(
       injected.runRuntimeStack.mock.calls.map(([call]) => call.command),
     ).toEqual(["run", "discard"]);
+  });
+});
+
+describe("reset next step", () => {
+  const reset = async (options) => {
+    const injected = services({ mode: "keep-until-stop", ...options });
+    const [handler] = createRuntimeActionHandlers(injected);
+    const result = await handler.handle({ ...context(), command: "reset" });
+    const output = result.render("normal");
+    return { injected, result, lastLine: output.split("\n").at(-1), output };
+  };
+
+  it("names run with the number of waiting candidate migrations in the terminal and JSON", async () => {
+    for (const { candidates, readiness, expected } of [
+      {
+        candidates: 1,
+        readiness: launchReadiness,
+        expected:
+          "Next: 1 candidate migration is waiting; run rehearsal run to rehearse it, or rehearsal open or rehearsal verify.",
+      },
+      {
+        candidates: 14,
+        readiness: launchReadiness,
+        expected:
+          "Next: 14 candidate migrations are waiting; run rehearsal run to rehearse them, or rehearsal open or rehearsal verify.",
+      },
+      {
+        candidates: 14,
+        readiness: null,
+        expected:
+          "Next: 14 candidate migrations are waiting; run rehearsal run to rehearse them, or rehearsal verify. No application launch is configured.",
+      },
+    ]) {
+      const { injected, result, lastLine } = await reset({
+        candidates,
+        readiness,
+      });
+      expect(lastLine).toBe(expected);
+      expect(result.data.nextAction).toBe(expected);
+      expect(injected.countCandidates).toHaveBeenCalledOnce();
+      expect(injected.countCandidates).toHaveBeenCalledWith(
+        context().planOptions,
+      );
+    }
+  });
+
+  it("keeps the open or verify hint when no candidates are waiting or they cannot be read", async () => {
+    for (const options of [
+      { candidates: 0 },
+      { candidateError: new Error("migration history unreadable") },
+    ]) {
+      for (const [readiness, expected] of [
+        [launchReadiness, "Next: run rehearsal open or rehearsal verify."],
+        [
+          null,
+          "Next: run rehearsal verify or inspect the local database; no application launch is configured.",
+        ],
+      ]) {
+        const { result, lastLine, output } = await reset({
+          ...options,
+          readiness,
+        });
+        expect(lastLine).toBe(expected);
+        expect(result.data.nextAction).toBe(expected);
+        expect(result.data.action).toBe("reset");
+        expect(output).not.toContain("rehearsal run");
+      }
+    }
+  });
+
+  it("reads candidates and adds a JSON next step only after a reset", async () => {
+    for (const command of ["run", "start", "migrate", "verify", "stop"]) {
+      const injected = services({ mode: "keep-until-stop", candidates: 3 });
+      const [handler] = createRuntimeActionHandlers(injected);
+      const result = await handler.handle({ ...context(), command });
+      expect(injected.countCandidates).not.toHaveBeenCalled();
+      expect(result.data).not.toHaveProperty("nextAction");
+      expect(result.render("normal")).not.toContain("waiting");
+    }
   });
 });

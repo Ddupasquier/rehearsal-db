@@ -11,7 +11,10 @@ import {
   statementLine,
 } from "../../../../dist/src/targets/sqlite/sqlite_worker_refusals.mjs";
 import { readSqliteWorkerRefusal } from "../../../../dist/src/targets/sqlite/sqlite_worker_process.mjs";
-import { sqliteManagerFailure } from "../../../../dist/src/cli/runtime/sqlite_failure.mjs";
+import {
+  sqliteManagerFailure,
+  sqliteSandboxRefusal,
+} from "../../../../dist/src/cli/runtime/sqlite_failure.mjs";
 import { executeSqliteRuntime } from "../../../../dist/src/targets/sqlite/sqlite_manager.mjs";
 import { renderDoctor } from "../../../../dist/src/cli/runtime/runtime_readiness_rendering.mjs";
 import { loadRehearsalConfig } from "../../../../dist/src/project/configuration.mjs";
@@ -291,6 +294,34 @@ describe("SQLite manager failures in the CLI", () => {
     expect(error.suggestions.join(" ")).toContain(
       "`npx @rehearsal-db/core run`",
     );
+  });
+  it("gives open the same sandbox refusals the manager gives start", () => {
+    const fields = ({ category, code, message, refused, suggestions }) => ({
+      category,
+      code,
+      message,
+      refused,
+      suggestions,
+    });
+    for (const code of [
+      "SQLITE_SANDBOX_MISSING",
+      "SQLITE_SANDBOX_STALE",
+      "SQLITE_RUNTIME_DIRTY",
+    ])
+      expect(fields(sqliteSandboxRefusal(code))).toEqual(
+        fields(
+          sqliteManagerFailure(
+            `${code}: SQLite operation refused or failed; private details withheld.`,
+          ),
+        ),
+      );
+    for (const code of [
+      "SQLITE_OPERATION_FAILED",
+      "SQLITE_OWNERSHIP_UNPROVEN",
+      "SQLITE_BASELINE_MISSING",
+      undefined,
+    ])
+      expect(sqliteSandboxRefusal(code)).toBeUndefined();
   });
 });
 

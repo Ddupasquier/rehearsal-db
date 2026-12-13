@@ -44,6 +44,11 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Changed
 
+- Commands that change a project start faster from a slow drive. The check that the
+  installed package does not change during the command now reads up to 16 of its files
+  at once instead of one at a time. On a USB drive whose file cache had been evicted,
+  a full pass was 1.1 to 2.7 times faster; warm passes still take about 20 ms. The
+  check still hashes the exact bytes of every packaged file.
 - `cleanup.retainBaselineGenerations` defaults to 1, so cleanup keeps only the active
   baseline generation. Set 2 or more to keep earlier generations as rollback copies.
   Configurations written by earlier `setup` versions set 2 and keep it until changed.
@@ -54,9 +59,29 @@ a Changelog, and published versions follow Semantic Versioning.
   `docs/releasing.md` and `BENCHMARKS.md`, and the documentation site no longer lists
   them. They stay in the repository.
 - The setup helpers in `installers/` install Core 2.10.0 instead of 2.5.0.
+- After `reset`, the next step names `rehearsal run` and the number of candidate
+  migrations waiting, keeping `open` and `verify` as alternatives. With none waiting
+  the hint is unchanged. `reset --json` returns the same sentence in
+  `data.nextAction`.
 
 ### Fixed
 
+- The confirmation before `run` counts and lists files already applied to the current
+  sandbox, which `run` applies again after restoring the baseline, and says how many
+  of them are. It used to show, for example, "1 candidate migration" when `run` was
+  about to apply two. The candidate digest is unchanged.
+- SQLite `open` before the first `run` or `reset` gives the same `SQLITE_SANDBOX_MISSING`
+  refusal as `start` (exit code 9), naming the command that creates the sandbox. It used
+  to report a general runtime dependency failure that suggested `doctor`. An
+  out-of-date or unfinished sandbox gets the `SQLITE_SANDBOX_STALE` or
+  `SQLITE_RUNTIME_DIRTY` refusal `start` gives.
+- When the Docker engine cannot see a Knex project's folder, for example a project on
+  an external drive that Colima does not share, the failure says so and names the
+  folder to share, with the Colima and Docker Desktop settings that share it. It used
+  to stop with an unclassified worker failure and keep a recovery record for a worker
+  that was never created. Rehearsal now drops that record only after confirming that
+  no container answers to the worker's name or token; otherwise it keeps it. The
+  native failure's new reason is `engine-folder-unshared`.
 - Checks that read project files, such as native toolchains, migration folders,
   baselines, receipts and Insights input, no longer refuse at random when another app
   changes a folder above the project, for example by saving a settings file in the home
@@ -157,6 +182,11 @@ a Changelog, and published versions follow Semantic Versioning.
   for projects a draft does not support. The baseline permission and migration
   history checks are left out until a baseline exists, instead of repeating the same
   failure with suggestions that did not apply.
+- A missing sanitization policy is reported once by `doctor`, in the sanitization
+  policy check: "No sanitization policy has been created yet", with the step that
+  creates one, `baseline draft --through=<newest migration>` or `baseline prepare` for
+  projects a draft does not support. The project paths check no longer fails a second
+  time for the same file. Check IDs and statuses are unchanged.
 
 ## [2.10.0] - 2026-12-11
 

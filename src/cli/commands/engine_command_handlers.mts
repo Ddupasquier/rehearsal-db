@@ -129,9 +129,9 @@ export const createEngineCommandHandlers = (
       const packageRoot = fileURLToPath(
         new URL("../../../..", import.meta.url),
       );
-      const expected = createInstalledPackageFingerprint({ packageRoot });
+      const expected = await createInstalledPackageFingerprint({ packageRoot });
       const observed = await withEngineCommandCancellation(async (signal) => {
-        assertInstalledPackageFingerprint({ packageRoot, expected });
+        await assertInstalledPackageFingerprint({ packageRoot, expected });
         try {
           return await (services.stop ?? shutdownEngine)({
             cwd,
@@ -139,7 +139,7 @@ export const createEngineCommandHandlers = (
             signal,
           });
         } finally {
-          assertInstalledPackageFingerprint({ packageRoot, expected });
+          await assertInstalledPackageFingerprint({ packageRoot, expected });
         }
       });
       const confirmed =

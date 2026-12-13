@@ -2,8 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readKnexFailureFrame } from "../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import { readKnexManagerFailure } from "../../targets/native/knex/knex_worker_observation.mjs";
 /** Orchestrate isolated database runtimes and project-owned application proofs. */
-import { spawnSync } from "node:child_process";
-import type { SpawnSyncReturns } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -45,7 +44,10 @@ import {
   startupOutputSaver,
   type ProjectCommandOutputStorage,
 } from "./project_command.mjs";
-import { sqliteManagerFailure } from "./sqlite_failure.mjs";
+import {
+  sqliteManagerFailure,
+  sqliteSandboxRefusal,
+} from "./sqlite_failure.mjs";
 import { engineFreeMemory, lowEngineMemoryHint } from "./engine_memory.mjs";
 import {
   getOwnedOperationProgressId,
@@ -67,6 +69,7 @@ import {
   type RuntimeAction,
 } from "./runtime_stack_runner.mjs";
 import {
+  knexUnsharedFolderFailure,
   summarizeRuntimeManagerFailure,
   runtimeEngineFailureGuidance,
   runtimePortFailureGuidance,
@@ -77,7 +80,6 @@ import {
   managerMigrationFailure,
   type ConfirmedMigrations,
 } from "./manager_failure.mjs";
-export { classifyManagerFailure } from "./manager_failure.mjs";
 import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuration_binding.mjs";
 import {
   assertLocalDockerContext,
@@ -90,6 +92,7 @@ import {
   terminalStyle,
 } from "../presentation/terminal.mjs";
 import type { RehearsalCliFlags } from "../arguments.mjs";
+import { candidateConfirmationCopy } from "../presentation/candidate_confirmation_copy.mjs";
 import type { CliSessionState } from "../command_contract.mjs";
 
 type RuntimeTopology = Awaited<ReturnType<typeof loadRuntimeTopology>>;
@@ -300,7 +303,7 @@ export const createRuntimeCommands = ({
       configSha256 ?? runtimeConfigurationSha256(loaded.config);
     const fingerprint = getActivePackageFingerprint();
     if (fingerprint) {
-      assertInstalledPackageFingerprint({
+      await assertInstalledPackageFingerprint({
         packageRoot,
         expected: fingerprint,
       });
@@ -374,7 +377,7 @@ export const createRuntimeCommands = ({
     throwIfOperationCancelled();
     const currentFingerprint = getActivePackageFingerprint();
     if (currentFingerprint) {
-      assertInstalledPackageFingerprint({
+      await assertInstalledPackageFingerprint({
         packageRoot,
         expected: currentFingerprint,
       });
@@ -423,6 +426,10 @@ export const createRuntimeCommands = ({
         candidates,
         debug: flags.verbosity === "debug",
       });
+      const unshared = knexUnsharedFolderFailure(
+        nativeDiagnostic.context,
+        loaded.projectRoot,
+      );
       const portGuidance = runtimePortFailureGuidance(conciseOutput);
       const engineGuidance = runtimeEngineFailureGuidance(conciseOutput);
       const genericStartup =
@@ -441,6 +448,7 @@ export const createRuntimeCommands = ({
         code: `MANAGER_${action.toUpperCase()}_FAILED`,
         message:
           migration?.message ??
+          unshared?.message ??
           `The local Rehearsal ${action} operation did not complete.`,
         expected: "the isolated runtime operation to finish and verify",
         actual: conciseOutput || `exit ${result.status}`,
@@ -464,6 +472,7 @@ export const createRuntimeCommands = ({
           : { refused: "The runtime was not reported as trusted." }),
         suggestions: [
           ...(migration?.suggestions ?? []),
+          ...(unshared?.suggestions ?? []),
           ...portGuidance,
           ...engineGuidance,
           ...(migration
@@ -674,15 +683,22 @@ export const createRuntimeCommands = ({
       topology.targets.map((target) =>
         target.config.runtime.target === "sqlite"
           ? import("../../targets/sqlite/sqlite_manager.mjs").then(
-              async ({ readVerifiedSqliteRuntimeReceipt }) =>
-                Boolean(
-                  await readVerifiedSqliteRuntimeReceipt(
-                    await loadRehearsalConfig({
-                      projectRoot: topology.projectRoot,
-                      configPath: target.configPath,
-                    }),
-                  ),
-                ),
+              async ({ readVerifiedSqliteRuntimeReceipt }) => {
+                let refusal: unknown;
+                const receipt = await readVerifiedSqliteRuntimeReceipt(
+                  await loadRehearsalConfig({
+                    projectRoot: topology.projectRoot,
+                    configPath: target.configPath,
+                  }),
+                  (error) => (refusal = error),
+                );
+                // A missing, out-of-date or unfinished sandbox: start's refusal.
+                const sandbox = receipt
+                  ? undefined
+                  : sqliteSandboxRefusal((refusal as { code?: unknown })?.code);
+                if (sandbox) throw sandbox;
+                return Boolean(receipt);
+              },
             )
           : access(join(target.paths.runtimeWorkdir, "baseline.json"))
               .then(() => true)
@@ -885,8 +901,14 @@ export const createRuntimeCommands = ({
       command,
     );
     // A run restores the baseline, then applies every file after it, including any
-    // already applied to the current runtime; keep exactly that suffix for its result.
-    const suffix: { target: string; filename: string; sha256: string }[] = [];
+    // already applied to the current runtime; keep exactly that suffix for its result
+    // and its confirmation.
+    const suffix: {
+      target: string;
+      filename: string;
+      sha256: string;
+      status: string;
+    }[] = [];
     const summary = await topologyCandidateSummary(
       planOptions,
       (target, found) =>
@@ -894,8 +916,8 @@ export const createRuntimeCommands = ({
           .filter(({ status }) =>
             ["candidate", "applied_to_current_runtime"].includes(status),
           )
-          .forEach(({ filename, sha256 }) =>
-            suffix.push({ target: target.name, filename, sha256 }),
+          .forEach(({ filename, sha256, status }) =>
+            suffix.push({ target: target.name, filename, sha256, status }),
           ),
     );
     session.runtimeTopology = summary.topology;
@@ -907,7 +929,11 @@ export const createRuntimeCommands = ({
     );
     session.candidateSet = {
       candidateSha256: summary.candidateSha256,
-      migrations: suffix,
+      migrations: suffix.map(({ target, filename, sha256 }) => ({
+        target,
+        filename,
+        sha256,
+      })),
     };
     if (summary.candidateCount === 0 && !sqliteConsent) return true;
     if (flags.confirmation === summary.candidateSha256) return true;
@@ -938,30 +964,21 @@ export const createRuntimeCommands = ({
         ],
       });
     }
+    const confirmation = candidateConfirmationCopy({
+      command,
+      migrations: suffix,
+      targetCount: summary.targets.length,
+      candidateSha256: summary.candidateSha256,
+    });
     console.log(
       [
         "",
-        terminalStyle(
-          flags,
-          "1",
-          `${summary.candidateCount} candidate migration${summary.candidateCount === 1 ? "" : "s"}`,
-        ),
+        terminalStyle(flags, "1", confirmation.heading),
         "",
-        ...summary.candidates.map((migration) =>
-          summary.targets.length > 1
-            ? `  → ${migration.target}: ${migration.filename}`
-            : `  → ${migration.filename}`,
-        ),
-        "",
-        `Candidate set: ${summary.candidateSha256.slice(0, 12)}`,
-        "",
-        `Rehearsal will apply only this exact set to ${summary.targets.length === 1 ? "the disposable local runtime" : "the isolated local runtime stack"}.`,
+        ...confirmation.lines,
       ].join("\n"),
     );
-    const accepted = await promptForConfirmation(
-      `Apply exactly ${summary.candidateCount === 1 ? "this migration" : "these migrations"}?`,
-      flags,
-    );
+    const accepted = await promptForConfirmation(confirmation.question, flags);
     if (!accepted) {
       console.log("No changes made.");
       return false;

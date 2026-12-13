@@ -66,13 +66,112 @@ const check = async (id) =>
   );
 
 it("names a missing project file relative to the project instead of a raw ENOENT", async () => {
+  await rm(join(root, "migrations"), { recursive: true });
   const paths = await check("paths");
   expect(paths).toMatchObject({ status: "fail" });
-  expect(paths.detail).toBe(
-    `${join("infrastructure", "rehearsal", "sanitization-policy.json")} does not exist.`,
-  );
+  expect(paths.detail).toBe("migrations does not exist.");
   expect(paths.detail).not.toContain(root);
   expect(paths.detail).not.toContain("ENOENT");
+});
+
+const POLICY = join("infrastructure", "rehearsal", "sanitization-policy.json");
+const policyFailures = (report) =>
+  report.checks.filter(
+    (entry) =>
+      entry.status === "fail" && JSON.stringify(entry).includes(POLICY),
+  );
+it("reports a missing sanitization policy once, with the step that creates it", async () => {
+  await writeFile(
+    join(root, "migrations", "20260101000000_create_widgets.sql"),
+    "create table widgets(id integer);\n",
+  );
+  const report = await runRehearsalDoctor({ projectRoot: root });
+  expect(report.checks.find((entry) => entry.id === "paths")).toMatchObject({
+    status: "pass",
+    detail: "migrations exist",
+  });
+  expect(policyFailures(report)).toEqual([
+    expect.objectContaining({
+      id: "sanitization-policy",
+      status: "fail",
+      detail: `No sanitization policy has been created yet (${POLICY} does not exist).`,
+      remediation:
+        "Run rehearsal baseline draft --through=20260101000000_create_widgets.sql to preview a ledger, synthetic records and a privacy policy, then add --write and review the policy it writes.",
+    }),
+  ]);
+  expect(JSON.stringify(report.checks)).not.toContain(root);
+  expect(JSON.stringify(report.checks)).not.toContain("ENOENT");
+  // Every check still reports under its usual ID, with the usual statuses.
+  await mkdir(join(root, "infrastructure", "rehearsal"), { recursive: true });
+  await writeFile(join(root, POLICY), "{}\n");
+  const withPolicy = await runRehearsalDoctor({ projectRoot: root });
+  expect(report.checks.map((entry) => entry.id)).toEqual(
+    withPolicy.checks.map((entry) => entry.id),
+  );
+  expect(
+    new Set(report.checks.map((entry) => entry.status)).isSubsetOf(
+      new Set(["pass", "fail"]),
+    ),
+  ).toBe(true);
+  expect(withPolicy.checks.find((entry) => entry.id === "paths")).toMatchObject(
+    {
+      status: "pass",
+      detail: "migrations and sanitization policy exist",
+    },
+  );
+  // A policy that exists but fails review keeps its own failure.
+  expect(
+    withPolicy.checks.find((entry) => entry.id === "sanitization-policy")
+      .detail,
+  ).not.toContain("has been created yet");
+});
+
+it("names baseline prepare for a missing policy baseline draft cannot draft", async () => {
+  const loaded = await boundary.load();
+  boundary.load.mockResolvedValue({
+    ...loaded,
+    config: {
+      ...loaded.config,
+      postgresql: {
+        ...loaded.config.postgresql,
+        migrationTool: { kind: "knex" },
+      },
+    },
+  });
+  const [policy, ...rest] = policyFailures(
+    await runRehearsalDoctor({ projectRoot: root }),
+  );
+  expect(rest).toEqual([]);
+  expect(policy.remediation).toBe(
+    "Run rehearsal baseline prepare --records=<records> --ledger=<ledger> to preview a fail-closed policy draft, then add --write and complete every REVIEW REQUIRED decision.",
+  );
+});
+
+it("reports a missing Supabase policy once too", async () => {
+  const loaded = await boundary.load();
+  await writeFile(join(root, "config.toml"), "");
+  boundary.load.mockResolvedValue({
+    ...loaded,
+    paths: { ...loaded.paths, rehearsalConfig: join(root, "config.toml") },
+    config: {
+      ...loaded.config,
+      runtime: {
+        ...loaded.config.runtime,
+        target: "supabase",
+        ports: { api: 58321 },
+      },
+      postgresql: undefined,
+      supabase: { serviceEnvironmentVariables: [] },
+    },
+  });
+  const report = await runRehearsalDoctor({ projectRoot: root });
+  expect(report.checks.find((entry) => entry.id === "paths")).toMatchObject({
+    status: "pass",
+    detail: "migrations and local runtime config exist",
+  });
+  expect(policyFailures(report).map((entry) => entry.id)).toEqual([
+    "sanitization-policy",
+  ]);
 });
 
 it("says no baseline exists yet when the active pointer is missing", async () => {

@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   remote: false,
   capabilities: null,
   image: null,
+  failure: null,
 }));
 vi.mock(
   "../../../../../dist/src/runtime/engines/local_docker_context.mjs",
@@ -37,6 +38,13 @@ vi.mock("node:child_process", () => ({
     let stdout = "",
       status = 0;
     const tail = args.slice(2);
+    if (state.failure && tail[0] === state.failure.command)
+      return {
+        status: 125,
+        stdout: "",
+        stderr: state.failure.stderr,
+        error: state.failure.error,
+      };
     if (tail.join(" ") === "info --format {{.ID}}") stdout = "owned-daemon";
     else if (tail.join(" ") === "info --format {{json .}}")
       stdout = JSON.stringify(
@@ -84,6 +92,57 @@ afterEach(() => {
   state.missing = state.worker = state.remote = false;
   state.capabilities = null;
   state.image = null;
+  state.failure = null;
+});
+const UNSHARED =
+  "docker: Error response from daemon: invalid mount config for type \"bind\": bind source path does not exist: /PRIVATE_PATH_CANARY/.rehearsal/runtime/.knex-worker-0/inputs\nRun 'docker create --help' for more information\n";
+const failedCall = (docker, args) => {
+  try {
+    docker(args);
+  } catch (error) {
+    return error;
+  }
+  throw Error("The Docker call did not fail");
+};
+it("names a create the engine refuses because it cannot see a mounted folder, without the path", () => {
+  const { docker } = inspectKnexWorkerEngine({
+    cwd: "/external/project",
+    projectId: "test-project",
+  });
+  state.failure = { command: "create", stderr: UNSHARED };
+  const error = failedCall(docker, ["create", "--pull=never"]);
+  expect(error.code).toBe("KNEX_WORKER_UNSHARED_SOURCE");
+  expect(error.message).toMatch(/cannot see a folder the worker mounts/);
+  expect(JSON.stringify({ message: error.message, ...error })).not.toContain(
+    "PRIVATE_PATH_CANARY",
+  );
+});
+it("keeps the general refusal for other create failures, failed launches, oversized output and other commands", () => {
+  const { docker } = inspectKnexWorkerEngine({
+    cwd: "/external/project",
+    projectId: "test-project",
+  });
+  for (const failure of [
+    {
+      command: "create",
+      stderr:
+        "docker: Error response from daemon: Conflict. The container name is already in use.",
+    },
+    {
+      command: "create",
+      stderr: UNSHARED,
+      error: Object.assign(Error("spawnSync docker ETIMEDOUT"), {
+        code: "ETIMEDOUT",
+      }),
+    },
+    { command: "create", stderr: "x".repeat(4096) + UNSHARED },
+    { command: "start", stderr: UNSHARED },
+  ]) {
+    state.failure = failure;
+    const error = failedCall(docker, [failure.command, "--pull=never"]);
+    expect(error.code).toBeUndefined();
+    expect(error.message).toMatch(/no image was pulled/);
+  }
 });
 it("admits the pinned index as the image ID that Docker's containerd image store reports", () => {
   expect(
