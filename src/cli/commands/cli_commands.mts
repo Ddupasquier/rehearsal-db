@@ -16,6 +16,7 @@ import { createRuntimeActionHandlers } from "./runtime_action_handlers.mjs";
 import { createSourceCommandHandlers } from "./source_command_handlers.mjs";
 import { createTryCommandHandlers } from "./try_command_handlers.mjs";
 import { createRuntimeResultRecorder } from "../runtime/runtime_results.mjs";
+import { topologyCandidateSummary } from "../runtime/runtime_planning.mjs";
 import type { createProjectCommands } from "./project_commands.mjs";
 import type { createRuntimeCommands } from "../runtime/runtime_commands.mjs";
 import type { createRefreshWorkflow } from "./source_commands.mjs";
@@ -66,6 +67,8 @@ export const createCliCommandRegistry = ({
       prepareDependentTargets: runtimeCommands.prepareDependentTargets,
       proveRuntimeStack: runtimeCommands.proveRuntimeStack,
       runRuntimeStack: runtimeCommands.runRuntimeStack,
+      countCandidates: async (planOptions) =>
+        (await topologyCandidateSummary(planOptions)).candidateCount,
       recordRuntimeResult: createRuntimeResultRecorder(),
     }),
   ]);
