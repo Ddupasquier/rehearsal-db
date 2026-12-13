@@ -123,7 +123,7 @@ export const inspectReceiptProvenance = async ({
       isAbsolute(local)
     )
       throw invalid();
-    const held = await holdPathAncestry(dirname(path));
+    const held = await holdPathAncestry(dirname(path), { projectRoot: root });
     try {
       const leaf = await lstat(path, { bigint: true });
       if (

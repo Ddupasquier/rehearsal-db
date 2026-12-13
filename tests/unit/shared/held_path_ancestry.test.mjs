@@ -274,3 +274,190 @@ describe("held canonical path ancestry", () => {
     expectAllClosed();
   });
 });
+
+describe("timestamps from the project folder down", () => {
+  const acquireIn = async (directory, projectRoot) => {
+    const result = await holdPathAncestry(directory, { projectRoot });
+    held.push(result);
+    return result;
+  };
+  const shifted = (target, key) => (path, details) =>
+    path !== target
+      ? details
+      : new Proxy(details, {
+          get(original, property) {
+            if (property === key) return original[key] + 1n;
+            return Reflect.get(original, property);
+          },
+        });
+
+  it("ignores unrelated entries created, replaced or removed above the named project folder", async () => {
+    const { root, upper, project, directory } = await fixture();
+    const ancestry = await acquireIn(directory, project);
+    for (const parent of [root, upper]) {
+      await writeFile(join(parent, "settings.json"), "{}");
+      await rename(join(parent, "settings.json"), join(parent, "saved.json"));
+      await rm(join(parent, "saved.json"));
+    }
+    await expect(ancestry.assertUnchanged()).resolves.toBeUndefined();
+    expect(await readFile(join(ancestry.path, "input.sql"), "utf8")).toBe(
+      "INSIDE_INPUT",
+    );
+    await ancestry.close();
+    expectAllClosed();
+  });
+
+  it("keeps holding the project while a folder above it churns", async () => {
+    const { upper, project, directory } = await fixture();
+    let churning = true;
+    const churn = (async () => {
+      for (let index = 0; churning; index++) {
+        const file = join(upper, `churn-${index}`);
+        await writeFile(file, "x");
+        await rm(file);
+      }
+    })();
+    try {
+      for (let round = 0; round < 20; round++) {
+        const ancestry = await acquireIn(directory, project);
+        await readFile(join(ancestry.path, "input.sql"), "utf8");
+        await ancestry.assertUnchanged();
+        await ancestry.close();
+      }
+    } finally {
+      churning = false;
+      await churn;
+    }
+    expectAllClosed();
+  });
+
+  it.each(["project", "directory"])(
+    "still refuses a new entry in the %s at or below the named project folder",
+    async (key) => {
+      const paths = await fixture();
+      const ancestry = await acquireIn(paths.directory, paths.project);
+      await mkdir(join(paths[key], "new-entry"));
+      await expect(ancestry.assertUnchanged()).rejects.toThrow(message);
+      expectAllClosed();
+    },
+  );
+
+  it.each(["project", "directory"])(
+    "still detects a %s rename and restore at or below the named project folder",
+    async (key) => {
+      const paths = await fixture();
+      const ancestry = await acquireIn(paths.directory, paths.project);
+      const moved = `${paths[key]}-moved`;
+      await rename(paths[key], moved);
+      await rename(moved, paths[key]);
+      await expect(ancestry.assertUnchanged()).rejects.toThrow(message);
+      expectAllClosed();
+    },
+  );
+
+  it("refuses a folder above the project replaced by another directory", async () => {
+    const { upper, project, directory } = await fixture();
+    const ancestry = await acquireIn(directory, project);
+    await rename(upper, `${upper}-moved`);
+    await mkdir(directory, { recursive: true });
+    await expect(ancestry.assertUnchanged()).rejects.toThrow(message);
+    expectAllClosed();
+  });
+
+  it("does not claim to detect a folder above the project swapped out and restored", async () => {
+    const { upper, project, directory } = await fixture();
+    const ancestry = await acquireIn(directory, project);
+    await rename(upper, `${upper}-moved`);
+    await rename(`${upper}-moved`, upper);
+    await expect(ancestry.assertUnchanged()).resolves.toBeUndefined();
+    await ancestry.close();
+    expectAllClosed();
+  });
+
+  it.each(["ctimeNs", "mtimeNs"])(
+    "accepts a divergent %s above the named project folder but not on it",
+    async (key) => {
+      const { upper, project, directory } = await fixture();
+      io.transformStat = shifted(upper, key);
+      const ancestry = await acquireIn(directory, project);
+      await expect(ancestry.assertUnchanged()).resolves.toBeUndefined();
+      await ancestry.close();
+      io.transformStat = shifted(project, key);
+      await expect(
+        holdPathAncestry(directory, { projectRoot: project }),
+      ).rejects.toThrow(message);
+      expectAllClosed();
+    },
+  );
+
+  it.each(["dev", "ino"])(
+    "refuses a divergent %s above the named project folder",
+    async (key) => {
+      const { upper, project, directory } = await fixture();
+      io.transformStat = shifted(upper, key);
+      await expect(
+        holdPathAncestry(directory, { projectRoot: project }),
+      ).rejects.toThrow(message);
+      expectAllClosed();
+    },
+  );
+
+  // The working directory is read once, when the ancestry is held.
+  const acquireWithWorkingDirectory = async (directory, workingDirectory) => {
+    const cwd = vi.spyOn(process, "cwd").mockImplementation(() => {
+      if (workingDirectory === null)
+        throw new Error("PRIVATE_MISSING_WORKING_DIRECTORY");
+      return workingDirectory;
+    });
+    try {
+      return await acquire(directory);
+    } finally {
+      cwd.mockRestore();
+    }
+  };
+
+  it("treats the canonical working directory as the project folder when none is named", async () => {
+    const { upper, project, directory } = await fixture();
+    const ancestry = await acquireWithWorkingDirectory(directory, project);
+    await writeFile(join(upper, "settings.json"), "{}");
+    await expect(ancestry.assertUnchanged()).resolves.toBeUndefined();
+    await mkdir(join(project, "new-entry"));
+    await expect(ancestry.assertUnchanged()).rejects.toThrow(message);
+    expectAllClosed();
+  });
+
+  it.each(["outside", "missing"])(
+    "keeps timestamps from the filesystem root when the working directory is %s",
+    async (kind) => {
+      const { upper, outside, directory } = await fixture();
+      const ancestry = await acquireWithWorkingDirectory(
+        directory,
+        kind === "outside" ? outside : null,
+      );
+      await writeFile(join(upper, "settings.json"), "{}");
+      await expect(ancestry.assertUnchanged()).rejects.toThrow(message);
+      expectAllClosed();
+    },
+  );
+
+  it("refuses a named project folder that is relative, aliased, unnormalized or does not contain the directory", async () => {
+    const { root, project, directory, outside } = await fixture();
+    const alias = join(root, "alias");
+    const deeper = join(directory, "deeper");
+    await symlink(project, alias);
+    await mkdir(deeper);
+    for (const projectRoot of [
+      "upper/project",
+      alias,
+      `${project}${sep}`,
+      `${project}${sep}migrations${sep}..`,
+      outside,
+      deeper,
+      join(root, "missing"),
+    ])
+      await expect(
+        holdPathAncestry(directory, { projectRoot }),
+      ).rejects.toThrow(message);
+    expect(io.handles).toEqual([]);
+  });
+});

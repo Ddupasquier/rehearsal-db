@@ -47,6 +47,12 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- Checks that read project files, such as native toolchains, migration folders,
+  baselines, receipts and Insights input, no longer refuse at random when another app
+  changes a folder above the project, for example by saving a settings file in the home
+  folder. The Knex toolchain check reported this as a wrong Knex install. Folders above
+  the project must still be the same folders on the same path, and every change check
+  inside the project is unchanged.
 - Knex migrations run on a Docker engine that uses the containerd image store, which
   newer Docker installs use by default. That store reports the worker image by its
   pinned index rather than its platform's config digest, so every Knex run refused with
