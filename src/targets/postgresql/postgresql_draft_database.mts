@@ -1,8 +1,11 @@
 /**
- * The PostgreSQL `baseline draft` database: one throwaway container with no published
- * port and no named volume. It applies the project's migrations through the chosen
- * one, adds synthetic rows, reads them back as NDJSON records and is always removed.
- * It never connects to any other database.
+ * The PostgreSQL `baseline draft` database: one throwaway container with no named
+ * volume. It applies the project's migrations through the chosen one, adds synthetic
+ * rows, reads them back as NDJSON records and is always removed. It never connects to
+ * any other database. SQL migrations run through `psql` inside it, with no published
+ * port. Knex and Prisma 8 migrations run with the project's own tool, through the
+ * same isolated runner a rehearsal uses, which reaches the database on a random
+ * loopback-only port.
  */
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -13,6 +16,10 @@ import {
 } from "../../runtime/lifecycle/policy.mjs";
 import type { MigrationFileEntry } from "../../runtime/migrations/migration_history.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
+import {
+  confirmKnexContainer,
+  runKnexAdminSql,
+} from "../native/knex/knex_admin_sql.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import { assertPostgresqlStartupResult } from "../port_start_failure.mjs";
 import { ensureConfiguredContainerRuntime } from "../supabase/supabase_environment.mjs";
@@ -44,6 +51,31 @@ export interface PostgresqlDraftTable {
   /** The migrations inserted these rows; the draft adds none of its own. */
   readonly seeded: boolean;
   readonly rows: readonly (readonly (string | number | null)[])[];
+}
+/** The draft database, as a migration tool's isolated runner reaches it. */
+export interface PostgresqlDraftTarget {
+  /** The draft container's full id; nothing else is ever addressed. */
+  readonly containerId: string;
+  /** The draft database's administrator on its loopback-only port. */
+  readonly databaseUrl: string;
+  /** Bounded SQL as that administrator, on this container only. */
+  readonly runSql: (sql: string) => string;
+  /** The container id, once it is confirmed to be still running. */
+  readonly assertOwnedTarget: () => string;
+}
+/** Migrations only their own tool can apply: Knex and Prisma 8. */
+export interface PostgresqlDraftExecution<Ledger> {
+  /**
+   * Apply the included migrations with the tool, then read back its ledger.
+   * `prepare` applies the project's reviewed runtime prerequisites; the tool runs
+   * it where a rehearsal does, before or inside its isolated phase.
+   */
+  readonly apply: (
+    target: PostgresqlDraftTarget,
+    prepare: () => Promise<void>,
+  ) => Promise<Ledger>;
+  /** Describes the user tables, leaving out the tool's own. */
+  readonly schemaSql: string;
 }
 export interface PostgresqlDraftDatabase {
   readonly schema: readonly PostgresqlDraftSchemaTable[];
@@ -79,13 +111,16 @@ export const draftFailure = (
     suggestions: [...suggestions],
   });
 
-export const draftPostgresqlDatabase = async ({
+export const draftPostgresqlDatabase = async <Ledger = never,>({
   loaded,
   migrations,
+  execution,
 }: {
   loaded: Loaded;
+  /** SQL migrations applied with psql; unused with `execution`. */
   migrations: readonly MigrationFileEntry[];
-}): Promise<PostgresqlDraftDatabase> => {
+  execution?: PostgresqlDraftExecution<Ledger>;
+}): Promise<PostgresqlDraftDatabase & { readonly ledger?: Ledger }> => {
   const { config, paths, projectRoot } = loaded;
   const postgresql = config.postgresql!;
   const projectId = config.runtime.projectId;
@@ -125,6 +160,7 @@ export const draftPostgresqlDatabase = async ({
     );
 
   const containerName = `${projectId}-postgresql-draft-${randomBytes(4).toString("hex")}`;
+  const password = randomBytes(24).toString("hex");
   const psql = async (sql: string) =>
     (
       await docker(
@@ -137,39 +173,84 @@ export const draftPostgresqlDatabase = async ({
       )
     ).stdout;
   try {
-    assertPostgresqlStartupResult(
-      await docker(
-        [
-          "run",
-          "--detach",
-          "--pull=never",
-          "--name",
-          containerName,
-          "--label",
-          `com.rehearsal-db.project=${projectId}`,
-          "--label",
-          "com.rehearsal-db.purpose=baseline-draft",
-          "--env",
-          `POSTGRES_PASSWORD=${randomBytes(24).toString("hex")}`,
-          "--env",
-          `POSTGRES_DB=${postgresql.database}`,
-          "--env",
-          `POSTGRES_USER=${postgresql.user}`,
-          postgresql.image,
-        ],
-        { allowFailure: true, purpose: "startup" },
-      ),
+    const started = await docker(
+      [
+        "run",
+        "--detach",
+        "--pull=never",
+        "--name",
+        containerName,
+        "--label",
+        `com.rehearsal-db.project=${projectId}`,
+        "--label",
+        "com.rehearsal-db.purpose=baseline-draft",
+        "--env",
+        `POSTGRES_PASSWORD=${password}`,
+        "--env",
+        `POSTGRES_DB=${postgresql.database}`,
+        "--env",
+        `POSTGRES_USER=${postgresql.user}`,
+        // A tool's isolated runner reaches the database only on loopback.
+        ...(execution ? ["--publish", "127.0.0.1::5432"] : []),
+        postgresql.image,
+      ],
+      { allowFailure: true, purpose: "startup" },
     );
+    assertPostgresqlStartupResult(started);
     await waitUntilReady(docker, containerName, postgresql);
 
-    if (paths.runtimePolicy)
-      await psql(
-        buildRuntimePrerequisiteSql(
-          validateRuntimePolicy(
-            JSON.parse(await readFile(paths.runtimePolicy, "utf8")),
+    const prepare = async () => {
+      if (paths.runtimePolicy)
+        await psql(
+          buildRuntimePrerequisiteSql(
+            validateRuntimePolicy(
+              JSON.parse(await readFile(paths.runtimePolicy, "utf8")),
+            ),
           ),
-        ),
+        );
+    };
+    if (execution) {
+      const containerId = String(started.stdout).trim();
+      if (!/^[a-f0-9]{64}$/u.test(containerId))
+        throw new Error("The draft PostgreSQL container has no usable id.");
+      const published = String(
+        (await docker(["port", containerId, "5432/tcp"])).stdout,
+      ).trim();
+      const port = /^127\.0\.0\.1:(\d{4,5})$/u.exec(published)?.[1];
+      if (!port)
+        throw new Error(
+          "The draft PostgreSQL container is not reachable on one loopback port.",
+        );
+      const assertOwnedTarget = () => {
+        confirmKnexContainer({ cwd: projectRoot, containerId });
+        return containerId;
+      };
+      const databaseUrl = new URL(`postgresql://127.0.0.1:${port}`);
+      databaseUrl.username = postgresql.user;
+      databaseUrl.password = password;
+      databaseUrl.pathname = `/${postgresql.database}`;
+      const ledger = await execution.apply(
+        {
+          containerId,
+          databaseUrl: databaseUrl.href,
+          runSql: (sql) =>
+            runKnexAdminSql({
+              cwd: projectRoot,
+              containerId: assertOwnedTarget(),
+              database: postgresql.database,
+              user: postgresql.user,
+              sql,
+            }),
+          assertOwnedTarget,
+        },
+        prepare,
       );
+      return {
+        ...(await draftTables({ psql, schemaSql: execution.schemaSql })),
+        ledger,
+      };
+    }
+    await prepare();
     for (const migration of migrations) {
       try {
         await runOwnedPostgresqlMigration({

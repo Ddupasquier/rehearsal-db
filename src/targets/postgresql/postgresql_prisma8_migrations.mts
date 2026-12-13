@@ -22,6 +22,8 @@ import {
 import { deployPrisma8Migrations } from "../native/prisma8_migration_process.mjs";
 import { PostgresqlTransportError } from "./postgresql_process.mjs";
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
+/** One JSON document holding the Prisma 8 marker and ledger rows, in ledger order. */
+export const PRISMA8_LEDGER_SQL = `select json_build_object('marker', (select row_to_json(m) from (select space,core_hash,profile_hash,invariants,meta from prisma_contract.marker order by space limit 2) m), 'ledger', (select coalesce(json_agg(l), '[]'::json) from (select space,migration_name,migration_hash,origin_core_hash,destination_core_hash from prisma_contract.ledger order by id limit 10001) l))::text;`;
 export const createPrisma8PostgresqlMigrationRuntime = ({
   loaded,
   runSql,
@@ -40,11 +42,7 @@ export const createPrisma8PostgresqlMigrationRuntime = ({
     await assertOwnedTarget();
     try {
       return normalizePrisma8Ledger(
-        JSON.parse(
-          await runSql(
-            `select json_build_object('marker', (select row_to_json(m) from (select space,core_hash,profile_hash,invariants,meta from prisma_contract.marker order by space limit 2) m), 'ledger', (select coalesce(json_agg(l), '[]'::json) from (select space,migration_name,migration_hash,origin_core_hash,destination_core_hash from prisma_contract.ledger order by id limit 10001) l))::text;`,
-          ),
-        ),
+        JSON.parse(await runSql(PRISMA8_LEDGER_SQL)),
       );
     } catch (error) {
       if (error instanceof PostgresqlTransportError) throw error;

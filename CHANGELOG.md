@@ -7,6 +7,17 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- `baseline draft` also drafts Knex and Prisma 8 projects. Only their own tool can
+  apply these migrations, so the draft runs Knex or the Prisma 8 SDK in the isolated
+  runner a rehearsal uses, after the project's runtime prerequisites, against the
+  throwaway container published on a random port bound to `127.0.0.1`. It writes the
+  ledger the tool recorded there and, for a new privacy policy, the native cutoff;
+  the tool's own tables never become records. For Knex, `--through` takes a migration
+  file name, with or without `.cjs`, and later files stay candidates. A Prisma 8
+  baseline holds the whole compiled graph, so its `--through` must name the newest
+  migration folder. `setup`, `doctor` and the guide offer the draft to these projects
+  too. When the Docker engine cannot see the project folder, a Knex draft fails with
+  `BASELINE_DRAFT_ENGINE_FOLDER_UNSHARED` and names the folder to share, as `run` does.
 - `baseline draft` also drafts PostgreSQL projects that use Prisma Migrate 7 or
   Drizzle. It applies their migration SQL in the same throwaway container, without
   running Prisma or drizzle-kit, and writes the ledger rows the tool itself keeps:
@@ -14,8 +25,7 @@ a Changelog, and published versions follow Semantic Versioning.
   `id`, `hash` and `created_at` for Drizzle. A new privacy policy gets the native
   cutoff. `--through` takes a Prisma migration folder or its version, or a Drizzle
   journal entry's tag or SQL file name; later migrations stay pending. `setup` and the
-  guide offer the draft to these projects too. Knex and Prisma 8 projects still prepare
-  their inputs by hand.
+  guide offer the draft to these projects too.
 - A failed migration names the file, where the database tool says it failed and the
   file's place in the run, such as "failed at statement 1 (migration 14 of 14 for
   primary)". Supabase reports the statement and psql the line; Supabase failures used

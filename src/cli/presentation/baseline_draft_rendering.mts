@@ -24,7 +24,7 @@ export const renderBaselineDraft = (
     result.ledger;
   const tool =
     "migrationTool" in result && result.migrationTool
-      ? `${{ prisma: "Prisma Migrate", drizzle: "Drizzle" }[result.migrationTool]} `
+      ? `${{ prisma: "Prisma Migrate", drizzle: "Drizzle", knex: "Knex", prisma8: "Prisma 8" }[result.migrationTool]} `
       : "";
   const lines = [
     `${tool}${{ sqlite: "SQLite", postgresql: "PostgreSQL", supabase: "Supabase" }[result.target]} baseline draft through ${result.through}${result.mode === "preview" ? " (preview)" : ""}`,

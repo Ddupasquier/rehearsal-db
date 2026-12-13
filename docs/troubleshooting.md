@@ -79,9 +79,9 @@ projects. If the policy already exists somewhere else, point `rehearsal.config.m
 once and leaves out the baseline permission and migration history checks until a
 baseline exists. Its suggestion names the command for your project: usually
 `rehearsal baseline draft --through=<migration>`, then the `baseline create` command
-the draft prints. Knex and Prisma 8 projects prepare their records and ledger first
-(see [Baselines](baselines.md)). Then run `rehearsal doctor` again. `candidates`,
-`start` and `status` report the same thing until a baseline exists.
+the draft prints (see [Baselines](baselines.md#draft-the-first-baseline)). Then run
+`rehearsal doctor` again. `candidates`, `start` and `status` report the same thing until
+a baseline exists.
 
 ## Doctor says Docker is unavailable
 

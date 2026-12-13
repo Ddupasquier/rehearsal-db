@@ -69,15 +69,25 @@ export const SUPABASE_MANAGED_SCHEMAS = Object.freeze([
 
 /**
  * One JSON document describing every user table the migrations created, outside
- * `excludedSchemas` (plain lowercase names).
+ * `excludedSchemas` and `excludedTables` (plain lowercase names; tables as
+ * `schema.table`). A migration tool's own ledger tables are excluded this way.
  */
 export const postgresqlDraftSchemaSql = (
   excludedSchemas: readonly string[] = [],
+  excludedTables: readonly string[] = [],
 ) => {
   if (
     !excludedSchemas.every((schema) => /^[a-z_][a-z0-9_]{0,62}$/u.test(schema))
   )
     throw new Error("A draft schema exclusion is not a plain schema name.");
+  if (
+    !excludedTables.every((table) =>
+      /^[a-z_][a-z0-9_]{0,62}\.[a-z_][a-z0-9_]{0,62}$/u.test(table),
+    )
+  )
+    throw new Error(
+      "A draft table exclusion is not a plain schema.table name.",
+    );
   const excluded = [
     "pg_catalog",
     "information_schema",
@@ -86,12 +96,15 @@ export const postgresqlDraftSchemaSql = (
   ]
     .map((schema) => `'${schema}'`)
     .join(", ");
+  const tables = excludedTables.length
+    ? `\n    and (n.nspname || '.' || c.relname) not in (${excludedTables.map((table) => `'${table}'`).join(", ")})`
+    : "";
   return `with rels as (
   select c.oid, n.nspname as schema_name, c.relname as table_name
   from pg_catalog.pg_class c
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r', 'p') and not c.relispartition
-    and n.nspname not in (${excluded})
+    and n.nspname not in (${excluded})${tables}
     and n.nspname not like 'pg\\_toast%' and n.nspname not like 'pg\\_temp%'
     and not exists (
       select 1 from pg_catalog.pg_depend d

@@ -75,9 +75,10 @@ Add `--assets=<manifest.json>` to `baseline create` only for approved local Supa
 Storage files. `baseline create` and `baseline prepare` are local-only.
 
 `baseline draft` supports SQLite, Supabase and PostgreSQL projects with plain SQL,
-Prisma Migrate 7 or Drizzle migrations. It never opens your database: it builds a new
-one from your migrations through `--through` (a file name, Prisma folder or 14-digit
-version; for Drizzle, the journal's last tag) and adds three synthetic rows per table. Tables your migrations already fill keep their rows. With
+Prisma Migrate 7, Prisma 8, Drizzle or Knex migrations. It never opens your database: it
+builds a new one from your migrations through `--through` (a file name, Prisma folder or
+14-digit version; for Drizzle, the journal's last tag; for Knex, a migration file; for
+Prisma 8, the graph's newest migration folder) and adds three synthetic rows per table. Tables your migrations already fill keep their rows. With
 `--write` it creates the ledger, the records and, only when none exists, the configured
 privacy policy with every column `KEEP`; it never overwrites a file. Then run the
 `baseline create` command it prints.
@@ -88,7 +89,9 @@ privacy policy with every column `KEEP`; it never overwrites a file. Then run th
   `rehearsal/synthetic-data.ndjson`. It builds the database in a throwaway container
   from the configured image, with no published port, and removes it afterwards; see
   [Baselines](baselines.md#draft-the-first-baseline). Prisma Migrate 7 and Drizzle
-  projects get their tool's own ledger rows.
+  projects get their tool's own ledger rows. Knex and Prisma 8 projects get the ledger
+  their own tool records when the draft runs it in a rehearsal's isolated runner, on a
+  port bound to `127.0.0.1` only.
 - Supabase writes the same two files. It builds the database in a throwaway local stack
   under its own project ID, records the statements the Supabase CLI applied as the
   ledger, and stops and removes the stack afterwards.
