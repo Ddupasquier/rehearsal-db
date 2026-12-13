@@ -24,6 +24,7 @@ import {
 import { readConfiguredPrisma8Source } from "../../runtime/migrations/native/prisma8_source.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import { deployKnexMigrations } from "../../targets/native/knex/knex_migration_process.mjs";
+import { withKnexMigrationPhase } from "../../targets/native/knex/knex_migration_phase.mjs";
 import { withKnexRestrictedRole } from "../../targets/native/knex/knex_restricted_role.mjs";
 import { deployPrisma8Migrations } from "../../targets/native/prisma8_migration_process.mjs";
 import type {
@@ -290,31 +291,34 @@ const knexHistory = async (
             ).sha256,
           });
           // As in a rehearsal, prerequisites run inside the restricted worker phase,
-          // which the deploy then joins.
-          await withKnexRestrictedRole({
-            projectId,
-            database,
-            runtimeWorkdir: workdir,
-            runSql: target.runSql,
-            assertOwnedTarget: target.assertOwnedTarget,
-            verifyTarget: async () => target.assertOwnedTarget(),
-            work: async () => {
-              await prepare();
-              await deployKnexMigrations({
-                projectRoot: loaded.projectRoot,
-                tool,
-                directory,
-                runtimeWorkdir: workdir,
-                projectId,
-                entries: copy.entries,
-                binding,
-                databaseUrl: target.databaseUrl,
-                runSql: target.runSql,
-                assertOwnedTarget: target.assertOwnedTarget,
-                assertExpectedBaseline: assertUnchanged,
-              });
-            },
-          });
+          // which the deploy then joins. Like a rehearsal's replay, it is the baseline
+          // phase, named once the role is cleaned up.
+          await withKnexMigrationPhase("baseline", () =>
+            withKnexRestrictedRole({
+              projectId,
+              database,
+              runtimeWorkdir: workdir,
+              runSql: target.runSql,
+              assertOwnedTarget: target.assertOwnedTarget,
+              verifyTarget: async () => target.assertOwnedTarget(),
+              work: async () => {
+                await prepare();
+                await deployKnexMigrations({
+                  projectRoot: loaded.projectRoot,
+                  tool,
+                  directory,
+                  runtimeWorkdir: workdir,
+                  projectId,
+                  entries: copy.entries,
+                  binding,
+                  databaseUrl: target.databaseUrl,
+                  runSql: target.runSql,
+                  assertOwnedTarget: target.assertOwnedTarget,
+                  assertExpectedBaseline: assertUnchanged,
+                });
+              },
+            }),
+          );
           let rows: ReturnType<typeof verifyKnexMigrationLedger>;
           try {
             rows = verifyKnexMigrationLedger({

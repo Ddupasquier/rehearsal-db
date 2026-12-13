@@ -197,6 +197,12 @@ a Changelog, and published versions follow Semantic Versioning.
   project that had none. The draft runs the tool from a private folder inside the
   runtime folder and now also removes the runtime folders it created, while they are
   empty. A runtime folder the project already had stays as it was.
+- A failed Knex migration made `run` report an internal failure (exit 10). As for a
+  failed Drizzle Kit or Prisma migration, it is now a candidate migration failure
+  (exit 6), or an invalid baseline (exit 4) when the baseline's own migrations fail to
+  replay, and the message names the phase: "The confirmed candidate native migration
+  failed (Knex migrate, exit 1)." A Knex worker failure whose cleanup Rehearsal could
+  not confirm keeps its own message and its recovery evidence.
 
 ## [2.10.0] - 2026-12-11
 

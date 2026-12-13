@@ -1343,7 +1343,10 @@ describe("Knex baseline draft", () => {
     const { root, loaded } = await knex();
     database.runSql = () => JSON.stringify(knexRows(2));
     await mkdir(join(root, ".rehearsal/runtime/sandbox"), { recursive: true });
-    await writeFile(join(root, ".rehearsal/runtime/sandbox/state.json"), "{}\n");
+    await writeFile(
+      join(root, ".rehearsal/runtime/sandbox/state.json"),
+      "{}\n",
+    );
     await draftPostgresqlBaseline(loaded, {
       through: "002_create_invoices.cjs",
       write: false,
@@ -1376,6 +1379,25 @@ describe("Knex baseline draft", () => {
     expect(failed.message).toContain("Knex could not apply your migrations");
     expect(failed.actual).toBe(
       "Native migration failed; provider output is withheld.",
+    );
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
+
+    // A migration the worker ran and saw fail is named as a baseline replay, as in a
+    // rehearsal; the closed failure evidence is kept.
+    tools.failure = markKnexFailure(
+      new Error(
+        "Isolated Knex worker execution or cleanup could not be verified; private output is withheld and the data volume is retained.",
+      ),
+      {
+        phase: "worker",
+        stage: "worker-result-nonzero",
+        reason: "execution-unconfirmed",
+      },
+    );
+    const reported = await draft("001_create_customers.cjs");
+    expect(reported.code).toBe("BASELINE_DRAFT_MIGRATION_FAILED");
+    expect(reported.actual).toBe(
+      "The baseline native migration failed (Knex migrate, exit 1). SQL, credentials and provider output are withheld.",
     );
     expect(existsSync(join(root, ".rehearsal"))).toBe(false);
 
