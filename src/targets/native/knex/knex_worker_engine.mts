@@ -15,6 +15,9 @@ const refused = () =>
   new Error(
     "The reviewed local Knex worker image or engine is unavailable or changed; no image was pulled and no runtime data was changed.",
   );
+/** Docker's refusal when the engine does not share a bind mount's source folder. */
+const UNSHARED_SOURCE =
+  /invalid mount config for type "bind": bind source path does not exist: /u;
 export const inspectKnexWorkerEngine = ({
   cwd,
   projectId,
@@ -60,7 +63,19 @@ export const inspectKnexWorkerEngine = ({
       maxBuffer: 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    if (r.error || r.status !== 0) throw refused();
+    if (r.error || r.status !== 0) {
+      // Only the pattern is read; the engine's text names private paths.
+      if (
+        !r.error &&
+        args[0] === "create" &&
+        UNSHARED_SOURCE.test(String(r.stderr ?? "").slice(0, 4096))
+      )
+        throw Object.assign(
+          new Error("The Docker engine cannot see a folder the worker mounts."),
+          { code: "KNEX_WORKER_UNSHARED_SOURCE" },
+        );
+      throw refused();
+    }
     return r.stdout.trim();
   };
   const daemon = docker(["info", "--format", "{{.ID}}"]);

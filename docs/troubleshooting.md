@@ -64,9 +64,16 @@ for integration-specific runtime limits.
 ## Doctor says a file or the baseline does not exist
 
 On a new project, doctor names each missing input relative to the project, for example
-`infrastructure/rehearsal/sanitization-policy.json does not exist.` Create the file the
-check names, or point `rehearsal.config.mjs` at its real location. Run `rehearsal setup`
-to preview the first-run files.
+`database/migrations does not exist.` Create the file the check names, or point
+`rehearsal.config.mjs` at its real location. Run `rehearsal setup` to preview the
+first-run files.
+
+`No sanitization policy has been created yet` means the policy file, usually
+`infrastructure/rehearsal/sanitization-policy.json`, is missing. Doctor reports it once,
+in the sanitization policy check, and its suggestion names the step that creates the
+policy: usually `rehearsal baseline draft --through=<migration>`, or
+`rehearsal baseline prepare --records=<path> --ledger=<path>` for Knex and Prisma 8
+projects. If the policy already exists somewhere else, point `rehearsal.config.mjs` at it.
 
 `No baseline has been created yet` means `.rehearsal/current` is missing. Doctor says so
 once and leaves out the baseline permission and migration history checks until a
@@ -146,6 +153,25 @@ npx @rehearsal-db/core cleanup --include-images --write --confirm-cleanup=PASTE_
 For a full Colima disk, follow the engine's reviewed capacity procedure and
 [resource guidance](runtime-lifecycle.md). VM changes can affect other projects.
 Never substitute global Docker or volume pruning for scoped Rehearsal cleanup.
+
+## The Docker engine cannot see the project folder
+
+Knex migrations run in an isolated worker container. Rehearsal copies the migrations,
+Knex and the worker's programs into the project's runtime folder and mounts them
+read-only. When the engine cannot see the project, the command fails with
+`The Docker engine cannot see <project folder>`. No worker is created.
+
+This happens when the project is outside the folders the engine shares, for example on
+an external drive while Colima shares only your home folder. Share the project folder,
+then run the command again:
+
+- **Colima:** add the folder to `mounts` in your profile's `colima.yaml`
+  (`~/.colima/default/colima.yaml` for the default profile), then run `colima stop` and
+  `colima start`. Read-only (`writable: false`) is enough. Once `mounts` lists any
+  folder, Colima shares only the folders listed, so keep your home folder in the list
+  if other projects need it. Stopping Colima stops every container it runs, including
+  other projects' stacks.
+- **Docker Desktop:** add the folder under Settings > Resources > File sharing.
 
 ## The guide does not show styled menus
 

@@ -19,7 +19,7 @@ import {
 /** One strictly inspected disposable worker. No host SDK execution or engine fallback. */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { KNEX_WORKER_POLICY } from "../../../runtime/migrations/native/knex/knex_isolation_contract.mjs";
 import {
@@ -99,6 +99,46 @@ export const runKnexWorker = async ({
         creationDispatched = false,
         cleaned = false,
         original: unknown;
+      /**
+       * The engine refused the mounts because it cannot see their folder. Once neither
+       * the worker's name nor its token label shows a container, nothing was created:
+       * forget the intent and name the cause. Anything else keeps the intent.
+       */
+      const refuseUnsharedFolder = async (error: unknown) => {
+        if (
+          (error as { code?: unknown })?.code !== "KNEX_WORKER_UNSHARED_SOURCE"
+        )
+          return;
+        for (const filter of [
+          `name=^/?rehearsal-knex-${token}$`,
+          `label=com.rehearsal-db.worker-token=${token}`,
+        ])
+          if (
+            docker([
+              "ps",
+              "--all",
+              "--no-trunc",
+              "--filter",
+              filter,
+              "--format",
+              "{{.ID}}",
+            ]) !== ""
+          )
+            return;
+        await rm(join(workspace, "worker-intent.json"));
+        creationDispatched = false;
+        observation.host.cleanup.worker = "confirmed";
+        throw markKnexFailure(
+          new Error(
+            "The Docker engine cannot see the project folder, so the isolated Knex worker's inputs could not be mounted; no worker was created.",
+          ),
+          {
+            phase: "worker",
+            stage: "worker-create",
+            reason: "engine-folder-unshared",
+          },
+        );
+      };
       const assertWorker = (observeBeforeCleanup = false) => {
         if (observeBeforeCleanup) observation.host.container = null;
         revalidate();
@@ -138,40 +178,46 @@ export const runKnexWorker = async ({
         );
         creationDispatched = true;
         observation.host.cleanup.worker = "unconfirmed";
-        const created = docker([
-          "create",
-          "--pull=never",
-          "--interactive",
-          "--name",
-          `rehearsal-knex-${token}`,
-          "--network=none",
-          "--read-only",
-          "--user=65532:65532",
-          "--cap-drop=ALL",
-          "--security-opt=no-new-privileges",
-          "--ipc=private",
-          "--cgroupns=private",
-          "--pids-limit=32",
-          "--memory=268435456",
-          "--memory-swap=268435456",
-          "--cpus=1",
-          "--log-driver=none",
-          "--restart=no",
-          "--no-healthcheck",
-          "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=67108864,mode=1777",
-          ...Object.entries(labels).flatMap(([k, v]) => [
-            "--label",
-            `${k}=${v}`,
-          ]),
-          ...mounts.flatMap((m) => [
-            "--mount",
-            `type=bind,src=${m.source},dst=${m.destination},readonly,bind-propagation=rprivate`,
-          ]),
-          "--workdir=/inputs",
-          "--entrypoint=/usr/local/bin/node",
-          KNEX_WORKER_POLICY.image,
-          "/runner/bootstrap.mjs",
-        ]);
+        let created: string;
+        try {
+          created = docker([
+            "create",
+            "--pull=never",
+            "--interactive",
+            "--name",
+            `rehearsal-knex-${token}`,
+            "--network=none",
+            "--read-only",
+            "--user=65532:65532",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--ipc=private",
+            "--cgroupns=private",
+            "--pids-limit=32",
+            "--memory=268435456",
+            "--memory-swap=268435456",
+            "--cpus=1",
+            "--log-driver=none",
+            "--restart=no",
+            "--no-healthcheck",
+            "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=67108864,mode=1777",
+            ...Object.entries(labels).flatMap(([k, v]) => [
+              "--label",
+              `${k}=${v}`,
+            ]),
+            ...mounts.flatMap((m) => [
+              "--mount",
+              `type=bind,src=${m.source},dst=${m.destination},readonly,bind-propagation=rprivate`,
+            ]),
+            "--workdir=/inputs",
+            "--entrypoint=/usr/local/bin/node",
+            KNEX_WORKER_POLICY.image,
+            "/runner/bootstrap.mjs",
+          ]);
+        } catch (error) {
+          await refuseUnsharedFolder(error);
+          throw error;
+        }
         if (!/^[a-f0-9]{64}$/u.test(created))
           throw new AggregateError(
             [],

@@ -327,6 +327,119 @@ it("ambiguous creation retains a private intent and never treats returned junk a
       .kind,
   ).toBe("knex-worker-intent");
 });
+/** The engine wrapper's coded refusal for a mount source the engine cannot see. */
+const refuseCreate = ({ unshared = true, lookup = () => "" } = {}) => {
+  const normal = state.docker;
+  state.docker = (args) => {
+    if (
+      args[0] !== "create" &&
+      !(args[0] === "ps" && args.includes("--filter"))
+    )
+      return normal(args);
+    state.operations.push(args);
+    if (args[0] === "ps") return lookup(args[args.indexOf("--filter") + 1]);
+    throw unshared
+      ? Object.assign(
+          Error("The Docker engine cannot see a folder the worker mounts."),
+          { code: "KNEX_WORKER_UNSHARED_SOURCE" },
+        )
+      : Error("PRIVATE_ENGINE_REFUSAL");
+  };
+};
+const lookups = () =>
+  state.operations
+    .filter((x) => x[0] === "ps" && x.includes("--filter"))
+    .map((x) => x[x.indexOf("--filter") + 1]);
+it("names an engine that cannot see the project folder and forgets the intent once no worker answers to its name or token", async () => {
+  const f = await fixture();
+  refuseCreate();
+  let error;
+  try {
+    await runKnexWorker(f.options);
+  } catch (e) {
+    error = e;
+  }
+  expect(error).toBeInstanceOf(Error);
+  expect(error).not.toBeInstanceOf(AggregateError);
+  expect(readKnexFailure(error)).toEqual({
+    schemaVersion: 1,
+    kind: "knex-native-failure",
+    primary: {
+      phase: "worker",
+      stage: "worker-create",
+      reason: "engine-folder-unshared",
+    },
+    cleanup: null,
+  });
+  const [name, label] = lookups();
+  const token = /^name=\^\/\?rehearsal-knex-([0-9a-f-]{36})\$$/u.exec(
+    name,
+  )?.[1];
+  expect(token).toBeTruthy();
+  expect(label).toBe(`label=com.rehearsal-db.worker-token=${token}`);
+  expect(lookups()).toHaveLength(2);
+  expect(
+    state.operations.some((x) => ["rm", "stop", "kill"].includes(x[0])),
+  ).toBe(false);
+  await expect(
+    readFile(join(f.workspace, "worker-intent.json"), "utf8"),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+});
+it.each([
+  [
+    "a container answers to the worker's name",
+    (filter) => (filter.startsWith("name=") ? "a".repeat(64) : ""),
+  ],
+  [
+    "a container carries the worker's token",
+    (filter) => (filter.startsWith("label=") ? "a".repeat(64) : ""),
+  ],
+  [
+    "the engine refuses the lookup",
+    () => {
+      throw Error("PRIVATE_LOOKUP_REFUSAL");
+    },
+  ],
+])(
+  "keeps the intent after an unshared-folder refusal when %s",
+  async (_name, lookup) => {
+    const f = await fixture();
+    refuseCreate({ lookup });
+    let error;
+    try {
+      await runKnexWorker(f.options);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AggregateError);
+    expect(readKnexFailure(error)).toMatchObject({
+      primary: { stage: "worker-create" },
+      cleanup: { reason: "cleanup-unconfirmed" },
+    });
+    expect(readKnexFailure(error).primary.reason).not.toBe(
+      "engine-folder-unshared",
+    );
+    expect(String(error)).not.toMatch(/PRIVATE/);
+    expect(
+      state.operations.some((x) => ["rm", "stop", "kill"].includes(x[0])),
+    ).toBe(false);
+    expect(
+      JSON.parse(
+        await readFile(join(f.workspace, "worker-intent.json"), "utf8"),
+      ).kind,
+    ).toBe("knex-worker-intent");
+  },
+);
+it("keeps the intent without looking for the worker when the engine refuses creation for another reason", async () => {
+  const f = await fixture();
+  refuseCreate({ unshared: false });
+  await expect(runKnexWorker(f.options)).rejects.toBeInstanceOf(AggregateError);
+  expect(lookups()).toEqual([]);
+  expect(
+    JSON.parse(await readFile(join(f.workspace, "worker-intent.json"), "utf8"))
+      .kind,
+  ).toBe("knex-worker-intent");
+});
 it("refuses a changed trusted runner copy before spawning an attachment", async () => {
   const f = await fixture(),
     file = join(f.workspace, "runner/child.mjs");
