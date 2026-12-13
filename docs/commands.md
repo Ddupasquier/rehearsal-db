@@ -113,6 +113,12 @@ existing config.
 | `npx @rehearsal-db/core discard`                               | Remove this project's disposable runtime and volume.                |
 | `npx @rehearsal-db/core cleanup`                               | Preview conservative cleanup without removing anything.             |
 
+After `reset`, the next step names `rehearsal run` when candidate migrations are
+waiting, with their count, for example
+`Next: 2 candidate migrations are waiting; run rehearsal run to rehearse them, or rehearsal open or rehearsal verify.`
+With none waiting, it names `verify`, and `open` when an application launch is
+configured. `reset --json` returns the same sentence in `data.nextAction`.
+
 ### Run results
 
 `run`, `verify` and `reset` end with one line that says what happened. When `run` fails
@@ -210,9 +216,11 @@ evaluate the owner-only engine receipt after all configured targets stop. Colima
 stopped only when Rehearsal started that exact VM boot and Docker has zero running
 containers. Otherwise the command preserves the shared engine and prints the reason.
 
-In a terminal, the guide displays candidate filenames and asks for confirmation. In a
-script, copy the digest from `candidates` into `--confirm-candidates`. Adding, removing,
-reordering, or editing a migration changes that digest.
+In a terminal, the guide displays candidate filenames and asks for confirmation. Before
+`run`, the list also names files already applied to the current sandbox, because `run`
+restores the baseline and applies them again, so the count matches the files `run`
+applies. In a script, copy the digest from `candidates` into `--confirm-candidates`.
+Adding, removing, reordering, or editing a migration changes that digest.
 
 `open` does not reset the runtime or apply migrations. It starts and verifies every
 configured database target, runs dependent preparation commands, and launches

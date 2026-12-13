@@ -93,6 +93,7 @@ import {
   terminalStyle,
 } from "../presentation/terminal.mjs";
 import type { RehearsalCliFlags } from "../arguments.mjs";
+import { candidateConfirmationCopy } from "../presentation/candidate_confirmation_copy.mjs";
 import type { CliSessionState } from "../command_contract.mjs";
 
 type RuntimeTopology = Awaited<ReturnType<typeof loadRuntimeTopology>>;
@@ -895,8 +896,14 @@ export const createRuntimeCommands = ({
       command,
     );
     // A run restores the baseline, then applies every file after it, including any
-    // already applied to the current runtime; keep exactly that suffix for its result.
-    const suffix: { target: string; filename: string; sha256: string }[] = [];
+    // already applied to the current runtime; keep exactly that suffix for its result
+    // and its confirmation.
+    const suffix: {
+      target: string;
+      filename: string;
+      sha256: string;
+      status: string;
+    }[] = [];
     const summary = await topologyCandidateSummary(
       planOptions,
       (target, found) =>
@@ -904,8 +911,8 @@ export const createRuntimeCommands = ({
           .filter(({ status }) =>
             ["candidate", "applied_to_current_runtime"].includes(status),
           )
-          .forEach(({ filename, sha256 }) =>
-            suffix.push({ target: target.name, filename, sha256 }),
+          .forEach(({ filename, sha256, status }) =>
+            suffix.push({ target: target.name, filename, sha256, status }),
           ),
     );
     session.runtimeTopology = summary.topology;
@@ -917,7 +924,11 @@ export const createRuntimeCommands = ({
     );
     session.candidateSet = {
       candidateSha256: summary.candidateSha256,
-      migrations: suffix,
+      migrations: suffix.map(({ target, filename, sha256 }) => ({
+        target,
+        filename,
+        sha256,
+      })),
     };
     if (summary.candidateCount === 0 && !sqliteConsent) return true;
     if (flags.confirmation === summary.candidateSha256) return true;
@@ -948,30 +959,21 @@ export const createRuntimeCommands = ({
         ],
       });
     }
+    const confirmation = candidateConfirmationCopy({
+      command,
+      migrations: suffix,
+      targetCount: summary.targets.length,
+      candidateSha256: summary.candidateSha256,
+    });
     console.log(
       [
         "",
-        terminalStyle(
-          flags,
-          "1",
-          `${summary.candidateCount} candidate migration${summary.candidateCount === 1 ? "" : "s"}`,
-        ),
+        terminalStyle(flags, "1", confirmation.heading),
         "",
-        ...summary.candidates.map((migration) =>
-          summary.targets.length > 1
-            ? `  → ${migration.target}: ${migration.filename}`
-            : `  → ${migration.filename}`,
-        ),
-        "",
-        `Candidate set: ${summary.candidateSha256.slice(0, 12)}`,
-        "",
-        `Rehearsal will apply only this exact set to ${summary.targets.length === 1 ? "the disposable local runtime" : "the isolated local runtime stack"}.`,
+        ...confirmation.lines,
       ].join("\n"),
     );
-    const accepted = await promptForConfirmation(
-      `Apply exactly ${summary.candidateCount === 1 ? "this migration" : "these migrations"}?`,
-      flags,
-    );
+    const accepted = await promptForConfirmation(confirmation.question, flags);
     if (!accepted) {
       console.log("No changes made.");
       return false;
