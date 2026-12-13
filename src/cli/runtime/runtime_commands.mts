@@ -45,7 +45,10 @@ import {
   startupOutputSaver,
   type ProjectCommandOutputStorage,
 } from "./project_command.mjs";
-import { sqliteManagerFailure } from "./sqlite_failure.mjs";
+import {
+  sqliteManagerFailure,
+  sqliteSandboxRefusal,
+} from "./sqlite_failure.mjs";
 import { engineFreeMemory, lowEngineMemoryHint } from "./engine_memory.mjs";
 import {
   getOwnedOperationProgressId,
@@ -675,15 +678,22 @@ export const createRuntimeCommands = ({
       topology.targets.map((target) =>
         target.config.runtime.target === "sqlite"
           ? import("../../targets/sqlite/sqlite_manager.mjs").then(
-              async ({ readVerifiedSqliteRuntimeReceipt }) =>
-                Boolean(
-                  await readVerifiedSqliteRuntimeReceipt(
-                    await loadRehearsalConfig({
-                      projectRoot: topology.projectRoot,
-                      configPath: target.configPath,
-                    }),
-                  ),
-                ),
+              async ({ readVerifiedSqliteRuntimeReceipt }) => {
+                let refusal: unknown;
+                const receipt = await readVerifiedSqliteRuntimeReceipt(
+                  await loadRehearsalConfig({
+                    projectRoot: topology.projectRoot,
+                    configPath: target.configPath,
+                  }),
+                  (error) => (refusal = error),
+                );
+                // A missing, out-of-date or unfinished sandbox: start's refusal.
+                const sandbox = receipt
+                  ? undefined
+                  : sqliteSandboxRefusal((refusal as { code?: unknown })?.code);
+                if (sandbox) throw sandbox;
+                return Boolean(receipt);
+              },
             )
           : access(join(target.paths.runtimeWorkdir, "baseline.json"))
               .then(() => true)
