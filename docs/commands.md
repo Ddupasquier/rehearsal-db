@@ -113,6 +113,12 @@ existing config.
 | `npx @rehearsal-db/core discard`                               | Remove this project's disposable runtime and volume.                |
 | `npx @rehearsal-db/core cleanup`                               | Preview conservative cleanup without removing anything.             |
 
+After `reset`, the next step names `rehearsal run` when candidate migrations are
+waiting, with their count, for example
+`Next: 2 candidate migrations are waiting; run rehearsal run to rehearse them, or rehearsal open or rehearsal verify.`
+With none waiting, it names `verify`, and `open` when an application launch is
+configured. `reset --json` returns the same sentence in `data.nextAction`.
+
 ### Run results
 
 `run`, `verify` and `reset` end with one line that says what happened. When `run` fails

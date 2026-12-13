@@ -44,6 +44,10 @@ a Changelog, and published versions follow Semantic Versioning.
   `docs/releasing.md` and `BENCHMARKS.md`, and the documentation site no longer lists
   them. They stay in the repository.
 - The setup helpers in `installers/` install Core 2.10.0 instead of 2.5.0.
+- After `reset`, the next step names `rehearsal run` and the number of candidate
+  migrations waiting, keeping `open` and `verify` as alternatives. With none waiting
+  the hint is unchanged. `reset --json` returns the same sentence in
+  `data.nextAction`.
 
 ### Fixed
 
