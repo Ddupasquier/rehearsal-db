@@ -27,9 +27,10 @@ Command inspection and review without a ready engine are available in
 with `rehearsal try` and a one-line result for each run. Core 2.8 adds a
 [GitHub Action](ci.md) for pull requests and SQLite setup, and Starter 1.2 rehearses a
 migration from the editor. Core 2.10 adds Knex migrations in an isolated worker and
-first-baseline drafts, and Starter 1.3 reviews Knex migrations. Other new feature expansion
-remains paused while developers try existing workflows; bug fixes and setup improvements
-continue.
+first-baseline drafts, and Starter 1.3 reviews Knex migrations. Core 2.11 drafts first
+baselines for every supported migration tool and rehearses Drizzle and Knex pull requests,
+and Starter 1.4 names a failed migration and keeps waiting counts current. Feature work
+resumes after these releases, alongside bug fixes and setup improvements.
 
 Longer-term priorities are reliability, database targets, broader container support,
 then further ORM integrations. The statuses below describe availability, not a schedule.

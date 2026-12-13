@@ -9,9 +9,9 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
-### Core 2.11.0 candidate
+### Core 2.11.0
 
-The 2.11.0 candidate drafts first baselines for Prisma Migrate 7, Prisma 8, Drizzle and
+Core 2.11.0 drafts first baselines for Prisma Migrate 7, Prisma 8, Drizzle and
 Knex projects too, and a failed migration names its file, where the tool failed and its
 place in the run. A failed Drizzle Kit, Prisma Migrate or Prisma 8 migration now exits
 with code 6, a candidate migration failure, or 4 when the baseline's own migrations fail
@@ -116,11 +116,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.10.0
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.11.0
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.10.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.11.0
 npx --no-install @rehearsal-db/core --version
 ```
 
