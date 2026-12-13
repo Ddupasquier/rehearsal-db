@@ -357,7 +357,9 @@ const prisma8History = async (
         // As in a rehearsal, prerequisites run before the tool.
         await prepare();
         return withDraftWorkdir(loaded, "prisma8", async (workdir) => {
+          // Like a plain SQL draft, the tool replays the future baseline's migrations.
           await deployPrisma8Migrations({
+            phase: "baseline",
             projectRoot: loaded.projectRoot,
             tool,
             directory: loaded.paths.migrationDirectory,

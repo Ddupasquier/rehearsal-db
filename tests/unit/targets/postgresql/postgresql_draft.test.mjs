@@ -1503,6 +1503,7 @@ describe("Prisma 8 baseline draft", () => {
     expect(database.events).toEqual(["prepare", "deploy"]);
     const [deploy] = tools.prisma8;
     expect(deploy).toMatchObject({
+      phase: "baseline",
       projectRoot: root,
       directory: join(root, "migrations"),
       contractFile: join(root, "src/prisma/contract.json"),
