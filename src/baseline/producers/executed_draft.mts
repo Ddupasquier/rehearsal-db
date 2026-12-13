@@ -4,8 +4,8 @@
  * uses, and the drafted ledger is what the tool recorded there, never the history of
  * the project's own database.
  */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { mkdir, mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { MigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
@@ -90,22 +90,62 @@ const ledgerMismatch = (tool: ExecutedDraftTool) =>
     "Rehearsal wrote no file and removed the draft database.",
   );
 
-/** A private folder for the tool's runner, inside the project's runtime folder. */
-const draftWorkdir = async (loaded: Loaded) => {
-  await mkdir(loaded.paths.runtimeWorkdir, { recursive: true, mode: 0o700 });
-  return mkdtemp(join(loaded.paths.runtimeWorkdir, "baseline-draft-"));
+/**
+ * Remove the folders the draft created on the way to its private folder, innermost
+ * first, while each is empty. Anything another command put there since stays.
+ */
+const removeCreatedFolders = async (
+  runtimeWorkdir: string,
+  created: string | undefined,
+) => {
+  if (!created) return;
+  const outermost = resolve(created);
+  for (
+    let folder = resolve(runtimeWorkdir);
+    folder === outermost || folder.startsWith(`${outermost}${sep}`);
+    folder = dirname(folder)
+  ) {
+    try {
+      await rmdir(folder);
+    } catch {
+      return;
+    }
+  }
 };
 
 /**
- * Run the tool, then remove its private folder. A cleanup the runner could not
- * confirm keeps that folder, and the failure says where it is.
+ * A private folder for the tool's runner, inside the project's runtime folder, and the
+ * outermost folder created on the way there when the runtime folder was new.
+ */
+const draftWorkdir = async (loaded: Loaded) => {
+  const created = await mkdir(loaded.paths.runtimeWorkdir, {
+    recursive: true,
+    mode: 0o700,
+  });
+  try {
+    return {
+      workdir: await mkdtemp(
+        join(loaded.paths.runtimeWorkdir, "baseline-draft-"),
+      ),
+      created,
+    };
+  } catch (error) {
+    await removeCreatedFolders(loaded.paths.runtimeWorkdir, created);
+    throw error;
+  }
+};
+
+/**
+ * Run the tool, then remove its private folder and the runtime folders the draft
+ * created, so a preview leaves the project as it found it. A cleanup the runner could
+ * not confirm keeps that folder, and the failure says where it is.
  */
 const withDraftWorkdir = async <T,>(
   loaded: Loaded,
   tool: ExecutedDraftTool,
   work: (workdir: string) => Promise<T>,
 ): Promise<T> => {
-  const workdir = await draftWorkdir(loaded);
+  const { workdir, created } = await draftWorkdir(loaded);
   let keep = false;
   try {
     return await work(workdir);
@@ -145,7 +185,10 @@ const withDraftWorkdir = async <T,>(
       ],
     });
   } finally {
-    if (!keep) await rm(workdir, { recursive: true, force: true });
+    if (!keep) {
+      await rm(workdir, { recursive: true, force: true });
+      await removeCreatedFolders(loaded.paths.runtimeWorkdir, created);
+    }
   }
 };
 

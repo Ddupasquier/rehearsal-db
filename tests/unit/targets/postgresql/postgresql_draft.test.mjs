@@ -1287,8 +1287,9 @@ describe("Knex baseline draft", () => {
       "002_create_invoices.cjs",
       "support/columns.cjs",
     ]);
-    // The private folder is gone, and Knex's own tables are not drafted as records.
-    expect(runtimeEntries(root)).toEqual([]);
+    // The private folder and the runtime folders the draft created are gone, and
+    // Knex's own tables are not drafted as records.
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
     expect(database.schemaSql).toContain(
       "not in ('public.knex_migrations', 'public.knex_migrations_lock')",
     );
@@ -1338,6 +1339,29 @@ describe("Knex baseline draft", () => {
     expect(again.ledgerFile.action).toBe("unchanged");
   });
 
+  it("keeps a runtime folder that existed before the draft, and what it holds", async () => {
+    const { root, loaded } = await knex();
+    database.runSql = () => JSON.stringify(knexRows(2));
+    await mkdir(join(root, ".rehearsal/runtime/sandbox"), { recursive: true });
+    await writeFile(join(root, ".rehearsal/runtime/sandbox/state.json"), "{}\n");
+    await draftPostgresqlBaseline(loaded, {
+      through: "002_create_invoices.cjs",
+      write: false,
+    });
+    expect(runtimeEntries(root)).toEqual(["sandbox"]);
+    expect(readdirSync(join(root, ".rehearsal/runtime/sandbox"))).toEqual([
+      "state.json",
+    ]);
+
+    // An empty runtime folder the project already had stays too.
+    await rm(join(root, ".rehearsal/runtime/sandbox"), { recursive: true });
+    await draftPostgresqlBaseline(loaded, {
+      through: "002_create_invoices.cjs",
+      write: false,
+    });
+    expect(runtimeEntries(root)).toEqual([]);
+  });
+
   it("writes nothing when Knex fails, changes or records other migrations, and keeps the runner's folder only when its cleanup is unconfirmed", async () => {
     const { root, loaded } = await knex();
     const draft = (through) =>
@@ -1353,7 +1377,7 @@ describe("Knex baseline draft", () => {
     expect(failed.actual).toBe(
       "Native migration failed; provider output is withheld.",
     );
-    expect(runtimeEntries(root)).toEqual([]);
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
 
     // An engine that cannot see the project is named, as in a rehearsal; no migration ran.
     tools.failure = markKnexFailure(
@@ -1377,7 +1401,7 @@ describe("Knex baseline draft", () => {
         /^Share .+ with the Docker engine, then run the command again\. On Colima, /u,
       ),
     ]);
-    expect(runtimeEntries(root)).toEqual([]);
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
     expect(existsSync(join(root, "rehearsal"))).toBe(false);
 
     tools.failure = null;
@@ -1515,7 +1539,7 @@ describe("Prisma 8 baseline draft", () => {
         join(root, ".rehearsal/runtime/baseline-draft-"),
       ),
     ).toBe(true);
-    expect(readdirSync(join(root, ".rehearsal/runtime"))).toEqual([]);
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
     expect(database.schemaSql).toContain("'prisma_contract'");
     expect(renderBaselineDraft(preview)).toContain(
       "Prisma 8 PostgreSQL baseline draft through change_b (preview)",
@@ -1563,7 +1587,7 @@ describe("Prisma 8 baseline draft", () => {
       draftPostgresqlBaseline(loaded, { through: "change_b", write: true }),
     );
     expect(partial.code).toBe("BASELINE_DRAFT_LEDGER_MISMATCH");
-    expect(readdirSync(join(root, ".rehearsal/runtime"))).toEqual([]);
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
     expect(existsSync(join(root, "rehearsal"))).toBe(false);
   });
 });

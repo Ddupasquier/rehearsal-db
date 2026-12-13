@@ -193,6 +193,10 @@ a Changelog, and published versions follow Semantic Versioning.
   creates one, `baseline draft --through=<newest migration>` or `baseline prepare` for
   projects a draft does not support. The project paths check no longer fails a second
   time for the same file. Check IDs and statuses are unchanged.
+- A Knex or Prisma 8 `baseline draft` leaves no empty `.rehearsal/runtime` folder in a
+  project that had none. The draft runs the tool from a private folder inside the
+  runtime folder and now also removes the runtime folders it created, while they are
+  empty. A runtime folder the project already had stays as it was.
 
 ## [2.10.0] - 2026-12-11
 
