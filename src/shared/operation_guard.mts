@@ -11,7 +11,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { readFileSync, readdirSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { REHEARSAL_VERSION, RehearsalError } from "./diagnostics.mjs";
 import type { MigrationFailureDiagnostic } from "../runtime/migrations/migration_failure.mjs";
@@ -189,43 +189,80 @@ const readPrivateLockOwner = async (ownerPath: string): Promise<LockOwner> => {
   return parseLockOwner(await readFile(ownerPath, "utf8"));
 };
 
-const packageFiles = (root: string, directory = root): string[] =>
-  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) return packageFiles(root, path);
-    if (!entry.isFile()) return [];
-    return [relative(root, path)];
-  });
+const packageFiles = async (
+  root: string,
+  directory: string,
+): Promise<string[]> =>
+  (
+    await Promise.all(
+      (await readdir(directory, { withFileTypes: true })).map((entry) => {
+        const path = join(directory, entry.name);
+        if (entry.isDirectory()) return packageFiles(root, path);
+        return entry.isFile() ? [relative(root, path)] : [];
+      }),
+    )
+  ).flat();
 
-export const createInstalledPackageFingerprint = ({
+/**
+ * Reads this many package files at once. On a slow drive whose cache has been evicted,
+ * one-by-one reads wait on the drive for every file; concurrent reads let it serve them
+ * together. Measured on a USB drive: 1.1 to 2.7 times faster for 400 to 700 files.
+ */
+const PACKAGE_READ_CONCURRENCY = 16;
+
+/** The path and exact bytes of every packaged file, in sorted order. */
+export const createInstalledPackageFingerprint = async ({
   packageRoot,
 }: {
   packageRoot: string;
-}): InstalledPackageFingerprint => {
+}): Promise<InstalledPackageFingerprint> => {
   const files = [
     "package.json",
-    ...["dist/src", "dist/scripts/runtime"].flatMap((directory) =>
-      packageFiles(packageRoot, join(packageRoot, directory)),
-    ),
+    ...(
+      await Promise.all(
+        ["dist/src", "dist/scripts/runtime"].map((directory) =>
+          packageFiles(packageRoot, join(packageRoot, directory)),
+        ),
+      )
+    ).flat(),
   ].sort();
+  const contents: Buffer[] = [];
+  let next = 0,
+    failed = false;
+  await Promise.all(
+    Array.from(
+      { length: Math.min(PACKAGE_READ_CONCURRENCY, files.length) },
+      async () => {
+        while (!failed && next < files.length) {
+          const index = next++;
+          try {
+            contents[index] = await readFile(join(packageRoot, files[index]!));
+          } catch (error) {
+            failed = true;
+            throw error;
+          }
+        }
+      },
+    ),
+  );
   const hash = createHash("sha256");
-  for (const file of files) {
+  files.forEach((file, index) => {
     hash.update(file);
     hash.update("\0");
-    hash.update(readFileSync(join(packageRoot, file)));
+    hash.update(contents[index]!);
     hash.update("\0");
-  }
+  });
   return Object.freeze({ files: files.length, sha256: hash.digest("hex") });
 };
 
-export const assertInstalledPackageFingerprint = ({
+export const assertInstalledPackageFingerprint = async ({
   packageRoot,
   expected,
 }: {
   packageRoot: string;
   expected: InstalledPackageFingerprint;
-}): InstalledPackageFingerprint => {
-  const actual = createInstalledPackageFingerprint({ packageRoot });
+}): Promise<InstalledPackageFingerprint> => {
+  const actual = await createInstalledPackageFingerprint({ packageRoot });
   if (actual.files !== expected?.files || actual.sha256 !== expected?.sha256) {
     throw new Error(
       "The installed Rehearsal package changed during this operation. Reinstall the intended version, then start a new command.",
