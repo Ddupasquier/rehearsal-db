@@ -1,12 +1,12 @@
 /** Keep useful manager failures rather than debug advice and trailing Node stacks. */
 import { redactDiagnosticValue } from "../../shared/diagnostics.mjs";
-import type { KnexFailureDiagnostic } from "../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import {
   readManagerMigrationFailure,
   renderMigrationFailureDiagnostic,
 } from "../../runtime/migrations/migration_failure.mjs";
 import { portStartupGuidance } from "../../targets/port_start_failure.mjs";
 import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../runtime/engines/docker_availability.mjs";
+export { knexUnsharedFolderFailure } from "../../runtime/migrations/native/knex/knex_unshared_folder.mjs";
 
 export const runtimePortFailureGuidance = (
   output: string,
@@ -27,23 +27,6 @@ export const runtimePortFailureGuidance = (
       ).split("\n")
     : [];
 };
-
-/**
- * The Docker engine could not see the project folder: the isolated Knex worker mounts its
- * inputs from the runtime folder, which always sits inside the project.
- */
-export const knexUnsharedFolderFailure = (
-  { nativeFailure }: { nativeFailure?: KnexFailureDiagnostic },
-  projectRoot: string,
-) =>
-  nativeFailure?.primary.reason === "engine-folder-unshared"
-    ? {
-        message: `The Docker engine cannot see ${projectRoot}, so the isolated Knex worker could not mount this project's migrations. No worker was created.`,
-        suggestions: [
-          `Share ${projectRoot} with the Docker engine, then run the command again. On Colima, add it to the mounts list in your profile's colima.yaml and restart Colima; on Docker Desktop, add it under Settings > Resources > File sharing. Read-only sharing is enough.`,
-        ],
-      }
-    : undefined;
 
 /** A stopped engine or a missing CLI has a fixed fix; other evidence keeps the generic advice. */
 export const runtimeEngineFailureGuidance = (

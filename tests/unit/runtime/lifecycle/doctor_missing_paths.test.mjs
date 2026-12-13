@@ -127,15 +127,19 @@ it("reports a missing sanitization policy once, with the step that creates it", 
 });
 
 it("names baseline prepare for a missing policy baseline draft cannot draft", async () => {
+  // A Supabase project with no Supabase config file is one the draft cannot build.
   const loaded = await boundary.load();
   boundary.load.mockResolvedValue({
     ...loaded,
     config: {
       ...loaded.config,
-      postgresql: {
-        ...loaded.config.postgresql,
-        migrationTool: { kind: "knex" },
+      runtime: {
+        ...loaded.config.runtime,
+        target: "supabase",
+        ports: { api: 58321 },
       },
+      postgresql: undefined,
+      supabase: { serviceEnvironmentVariables: [] },
     },
   });
   const [policy, ...rest] = policyFailures(
@@ -275,6 +279,13 @@ it("names the draft command for Knex and Prisma 8 projects too", async () => {
     const [baseline, ...rest] = await baselineChecks();
     expect(rest).toEqual([]);
     expect(baseline.remediation).toContain(
+      "rehearsal baseline draft --through=<migration>",
+    );
+    const [policy, ...others] = policyFailures(
+      await runRehearsalDoctor({ projectRoot: root }),
+    );
+    expect(others).toEqual([]);
+    expect(policy.remediation).toContain(
       "rehearsal baseline draft --through=<migration>",
     );
   }

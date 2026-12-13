@@ -14,7 +14,9 @@ import {
   readKnexMigrationInventory,
   verifyKnexMigrationLedger,
 } from "../../runtime/migrations/native/knex/knex_history.mjs";
+import { readKnexFailure } from "../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import { inspectKnexToolchain } from "../../runtime/migrations/native/knex/knex_toolchain.mjs";
+import { knexUnsharedFolderFailure } from "../../runtime/migrations/native/knex/knex_unshared_folder.mjs";
 import {
   parsePrisma8CompiledBundle,
   readPrisma8CompiledFiles,
@@ -110,6 +112,21 @@ const withDraftWorkdir = async <T,>(
   } catch (error) {
     if (error instanceof AggregateError) keep = true;
     if (error instanceof RehearsalError) throw error;
+    // As in a rehearsal, an engine that cannot see the project is named; no migration ran.
+    const unshared = knexUnsharedFolderFailure(
+      { nativeFailure: readKnexFailure(error) },
+      loaded.projectRoot,
+    );
+    if (unshared)
+      throw new RehearsalError({
+        category: "runtime_dependency_failure",
+        code: "BASELINE_DRAFT_ENGINE_FOLDER_UNSHARED",
+        message: unshared.message,
+        expected: "the Docker engine shares the project folder",
+        actual: error instanceof Error ? error.message : "unknown failure",
+        refused: "Rehearsal wrote no file and removed the draft database.",
+        suggestions: unshared.suggestions,
+      });
     const kept = relative(loaded.projectRoot, workdir);
     throw new RehearsalError({
       category: "migration_candidate_failure",

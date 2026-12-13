@@ -16,6 +16,7 @@ import {
   postgresqlValueLiteral,
   withSeededRows,
 } from "../../../../dist/src/targets/postgresql/postgresql_draft_rows.mjs";
+import { markKnexFailure } from "../../../../dist/src/runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 
 const database = vi.hoisted(() => ({
   calls: 0,
@@ -1353,6 +1354,31 @@ describe("Knex baseline draft", () => {
       "Native migration failed; provider output is withheld.",
     );
     expect(runtimeEntries(root)).toEqual([]);
+
+    // An engine that cannot see the project is named, as in a rehearsal; no migration ran.
+    tools.failure = markKnexFailure(
+      new Error(
+        "The Docker engine cannot see the project folder, so the isolated Knex worker's inputs could not be mounted; no worker was created.",
+      ),
+      {
+        phase: "worker",
+        stage: "worker-create",
+        reason: "engine-folder-unshared",
+      },
+    );
+    const unshared = await draft("001_create_customers.cjs");
+    expect(unshared).toMatchObject({
+      category: "runtime_dependency_failure",
+      code: "BASELINE_DRAFT_ENGINE_FOLDER_UNSHARED",
+      message: `The Docker engine cannot see ${loaded.projectRoot}, so the isolated Knex worker could not mount this project's migrations. No worker was created.`,
+    });
+    expect(unshared.suggestions).toEqual([
+      expect.stringMatching(
+        /^Share .+ with the Docker engine, then run the command again\. On Colima, /u,
+      ),
+    ]);
+    expect(runtimeEntries(root)).toEqual([]);
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
 
     tools.failure = null;
     tools.mutate = () =>
