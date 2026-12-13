@@ -12,8 +12,12 @@ import {
   type DrizzleMigrationFileEntry,
 } from "../../runtime/migrations/migration_identity.mjs";
 import type { DrizzleMigrationTool } from "../../project/configuration/configuration_migration_tool.mjs";
-import { deployNativeMigrations } from "./native_migration_process.mjs";
+import {
+  deployNativeMigrations,
+  type NativeMigrationPhase,
+} from "./native_migration_process.mjs";
 export const deployDrizzleMigrations = async (options: {
+  phase: NativeMigrationPhase;
   projectRoot: string;
   tool: DrizzleMigrationTool;
   directory: string;

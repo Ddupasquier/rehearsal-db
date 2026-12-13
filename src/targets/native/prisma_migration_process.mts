@@ -8,8 +8,12 @@ import {
   type NativeMigrationBinding,
 } from "../../runtime/migrations/native/native_migration_contract.mjs";
 import type { MigrationFileEntry } from "../../runtime/migrations/migration_history.mjs";
-import { deployNativeMigrations } from "./native_migration_process.mjs";
+import {
+  deployNativeMigrations,
+  type NativeMigrationPhase,
+} from "./native_migration_process.mjs";
 export const deployPrismaMigrations = async (options: {
+  phase: NativeMigrationPhase;
   projectRoot: string;
   packageDirectory: string;
   directory: string;

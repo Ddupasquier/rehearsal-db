@@ -26,13 +26,13 @@ export const classifyManagerFailure = ({
   inferredCategory: RehearsalErrorCategory;
 }): RehearsalErrorCategory => {
   if (
-    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|native) migration failed \(/mu.test(
       output,
     )
   )
     return "baseline_invalid";
   if (
-    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|native) migration failed \(/mu.test(
       output,
     )
   )
