@@ -19,6 +19,7 @@ import {
 } from "../../runtime/migrations/native/knex/knex_history.mjs";
 import { inspectKnexToolchain } from "../../runtime/migrations/native/knex/knex_toolchain.mjs";
 import { deployKnexMigrations } from "../native/knex/knex_migration_process.mjs";
+import { withKnexMigrationPhase } from "../native/knex/knex_migration_phase.mjs";
 import {
   drizzleMigrationFiles,
   drizzleNativeEntries,
@@ -426,22 +427,25 @@ applied_at timestamptz not null default now());`);
         const inventory = await readKnexMigrationInventory(
           pathToFileURL(`${directory}/`),
         );
-        await withRestrictedPhase("worker", async () => {
-          await beforeReplay?.();
-          await deployKnexMigrations({
-            projectRoot: loaded.projectRoot,
-            tool,
-            directory,
-            runtimeWorkdir: loaded.paths.runtimeWorkdir,
-            projectId: loaded.config.runtime.projectId,
-            entries: inventory.entries,
-            binding: { ...producer, toolchainSha256: toolchain.sha256 },
-            databaseUrl,
-            runSql: runKnexSql,
-            assertOwnedTarget: knexOwnedTarget,
-            assertExpectedBaseline: () => assertExpectedBaseline(baseline),
-          });
-        });
+        // The replay's failure is named once its worker role is cleaned up.
+        await withKnexMigrationPhase("baseline", () =>
+          withRestrictedPhase("worker", async () => {
+            await beforeReplay?.();
+            await deployKnexMigrations({
+              projectRoot: loaded.projectRoot,
+              tool,
+              directory,
+              runtimeWorkdir: loaded.paths.runtimeWorkdir,
+              projectId: loaded.config.runtime.projectId,
+              entries: inventory.entries,
+              binding: { ...producer, toolchainSha256: toolchain.sha256 },
+              databaseUrl,
+              runSql: runKnexSql,
+              assertOwnedTarget: knexOwnedTarget,
+              assertExpectedBaseline: () => assertExpectedBaseline(baseline),
+            });
+          }),
+        );
         await withRestrictedPhase("verify", () =>
           verifyLedger({ currentFiles: inventory.entries, baseline }),
         );
@@ -520,19 +524,22 @@ applied_at timestamptz not null default now());`);
           return entry;
         });
         await verifyKnexTarget();
-        await deployKnexMigrations({
-          projectRoot: loaded.projectRoot,
-          tool,
-          directory: loaded.paths.migrationDirectory,
-          runtimeWorkdir: loaded.paths.runtimeWorkdir,
-          projectId: loaded.config.runtime.projectId,
-          entries,
-          binding: parseNativeMigrationBinding(receipt.nativeMigrations),
-          databaseUrl,
-          runSql: runKnexSql,
-          assertOwnedTarget: knexOwnedTarget,
-          assertExpectedBaseline: () => assertExpectedBaseline(baseline),
-        });
+        // The deploy holds its own worker role here.
+        await withKnexMigrationPhase("candidate", () =>
+          deployKnexMigrations({
+            projectRoot: loaded.projectRoot,
+            tool,
+            directory: loaded.paths.migrationDirectory,
+            runtimeWorkdir: loaded.paths.runtimeWorkdir,
+            projectId: loaded.config.runtime.projectId,
+            entries,
+            binding: parseNativeMigrationBinding(receipt.nativeMigrations),
+            databaseUrl,
+            runSql: runKnexSql,
+            assertOwnedTarget: knexOwnedTarget,
+            assertExpectedBaseline: () => assertExpectedBaseline(baseline),
+          }),
+        );
       } else if (tool?.kind === "drizzle") {
         const entries = receipt.currentFiles.map((entry) => {
           if (!isDrizzleMigrationFile(entry))

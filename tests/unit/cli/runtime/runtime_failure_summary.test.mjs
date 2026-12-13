@@ -143,6 +143,7 @@ describe("runtime manager failure summary", () => {
   it("categorizes a failed native migration tool by its phase, not by its withheld-output note", () => {
     for (const tool of [
       "Drizzle Kit migrate",
+      "Knex migrate",
       "Prisma Migrate",
       "Prisma 8 compiled migrate",
     ])

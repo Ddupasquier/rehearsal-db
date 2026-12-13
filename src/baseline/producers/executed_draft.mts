@@ -4,8 +4,8 @@
  * uses, and the drafted ledger is what the tool recorded there, never the history of
  * the project's own database.
  */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { mkdir, mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { MigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
@@ -24,6 +24,7 @@ import {
 import { readConfiguredPrisma8Source } from "../../runtime/migrations/native/prisma8_source.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import { deployKnexMigrations } from "../../targets/native/knex/knex_migration_process.mjs";
+import { withKnexMigrationPhase } from "../../targets/native/knex/knex_migration_phase.mjs";
 import { withKnexRestrictedRole } from "../../targets/native/knex/knex_restricted_role.mjs";
 import { deployPrisma8Migrations } from "../../targets/native/prisma8_migration_process.mjs";
 import type {
@@ -90,22 +91,62 @@ const ledgerMismatch = (tool: ExecutedDraftTool) =>
     "Rehearsal wrote no file and removed the draft database.",
   );
 
-/** A private folder for the tool's runner, inside the project's runtime folder. */
-const draftWorkdir = async (loaded: Loaded) => {
-  await mkdir(loaded.paths.runtimeWorkdir, { recursive: true, mode: 0o700 });
-  return mkdtemp(join(loaded.paths.runtimeWorkdir, "baseline-draft-"));
+/**
+ * Remove the folders the draft created on the way to its private folder, innermost
+ * first, while each is empty. Anything another command put there since stays.
+ */
+const removeCreatedFolders = async (
+  runtimeWorkdir: string,
+  created: string | undefined,
+) => {
+  if (!created) return;
+  const outermost = resolve(created);
+  for (
+    let folder = resolve(runtimeWorkdir);
+    folder === outermost || folder.startsWith(`${outermost}${sep}`);
+    folder = dirname(folder)
+  ) {
+    try {
+      await rmdir(folder);
+    } catch {
+      return;
+    }
+  }
 };
 
 /**
- * Run the tool, then remove its private folder. A cleanup the runner could not
- * confirm keeps that folder, and the failure says where it is.
+ * A private folder for the tool's runner, inside the project's runtime folder, and the
+ * outermost folder created on the way there when the runtime folder was new.
+ */
+const draftWorkdir = async (loaded: Loaded) => {
+  const created = await mkdir(loaded.paths.runtimeWorkdir, {
+    recursive: true,
+    mode: 0o700,
+  });
+  try {
+    return {
+      workdir: await mkdtemp(
+        join(loaded.paths.runtimeWorkdir, "baseline-draft-"),
+      ),
+      created,
+    };
+  } catch (error) {
+    await removeCreatedFolders(loaded.paths.runtimeWorkdir, created);
+    throw error;
+  }
+};
+
+/**
+ * Run the tool, then remove its private folder and the runtime folders the draft
+ * created, so a preview leaves the project as it found it. A cleanup the runner could
+ * not confirm keeps that folder, and the failure says where it is.
  */
 const withDraftWorkdir = async <T,>(
   loaded: Loaded,
   tool: ExecutedDraftTool,
   work: (workdir: string) => Promise<T>,
 ): Promise<T> => {
-  const workdir = await draftWorkdir(loaded);
+  const { workdir, created } = await draftWorkdir(loaded);
   let keep = false;
   try {
     return await work(workdir);
@@ -145,7 +186,10 @@ const withDraftWorkdir = async <T,>(
       ],
     });
   } finally {
-    if (!keep) await rm(workdir, { recursive: true, force: true });
+    if (!keep) {
+      await rm(workdir, { recursive: true, force: true });
+      await removeCreatedFolders(loaded.paths.runtimeWorkdir, created);
+    }
   }
 };
 
@@ -247,31 +291,34 @@ const knexHistory = async (
             ).sha256,
           });
           // As in a rehearsal, prerequisites run inside the restricted worker phase,
-          // which the deploy then joins.
-          await withKnexRestrictedRole({
-            projectId,
-            database,
-            runtimeWorkdir: workdir,
-            runSql: target.runSql,
-            assertOwnedTarget: target.assertOwnedTarget,
-            verifyTarget: async () => target.assertOwnedTarget(),
-            work: async () => {
-              await prepare();
-              await deployKnexMigrations({
-                projectRoot: loaded.projectRoot,
-                tool,
-                directory,
-                runtimeWorkdir: workdir,
-                projectId,
-                entries: copy.entries,
-                binding,
-                databaseUrl: target.databaseUrl,
-                runSql: target.runSql,
-                assertOwnedTarget: target.assertOwnedTarget,
-                assertExpectedBaseline: assertUnchanged,
-              });
-            },
-          });
+          // which the deploy then joins. Like a rehearsal's replay, it is the baseline
+          // phase, named once the role is cleaned up.
+          await withKnexMigrationPhase("baseline", () =>
+            withKnexRestrictedRole({
+              projectId,
+              database,
+              runtimeWorkdir: workdir,
+              runSql: target.runSql,
+              assertOwnedTarget: target.assertOwnedTarget,
+              verifyTarget: async () => target.assertOwnedTarget(),
+              work: async () => {
+                await prepare();
+                await deployKnexMigrations({
+                  projectRoot: loaded.projectRoot,
+                  tool,
+                  directory,
+                  runtimeWorkdir: workdir,
+                  projectId,
+                  entries: copy.entries,
+                  binding,
+                  databaseUrl: target.databaseUrl,
+                  runSql: target.runSql,
+                  assertOwnedTarget: target.assertOwnedTarget,
+                  assertExpectedBaseline: assertUnchanged,
+                });
+              },
+            }),
+          );
           let rows: ReturnType<typeof verifyKnexMigrationLedger>;
           try {
             rows = verifyKnexMigrationLedger({

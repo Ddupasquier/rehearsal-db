@@ -184,8 +184,9 @@ replace the package-owned release gate or Test Lab.
 
 ### Optional remote verification
 
-When local resource guards refuse a heavy run, the existing full release check can
-run on an isolated GitHub-hosted runner instead:
+When local resource guards refuse a heavy run, or the Docker client lacks the buildx
+plugin that the resources scenario requires for its BuildKit scratch builds, the
+existing full release check can run on an isolated GitHub-hosted runner instead:
 
 ```bash
 gh workflow run verify.yml --ref YOUR_REVIEWED_RELEASE_BRANCH -f exact_release=true
