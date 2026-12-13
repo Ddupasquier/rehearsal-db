@@ -210,9 +210,11 @@ evaluate the owner-only engine receipt after all configured targets stop. Colima
 stopped only when Rehearsal started that exact VM boot and Docker has zero running
 containers. Otherwise the command preserves the shared engine and prints the reason.
 
-In a terminal, the guide displays candidate filenames and asks for confirmation. In a
-script, copy the digest from `candidates` into `--confirm-candidates`. Adding, removing,
-reordering, or editing a migration changes that digest.
+In a terminal, the guide displays candidate filenames and asks for confirmation. Before
+`run`, the list also names files already applied to the current sandbox, because `run`
+restores the baseline and applies them again, so the count matches the files `run`
+applies. In a script, copy the digest from `candidates` into `--confirm-candidates`.
+Adding, removing, reordering, or editing a migration changes that digest.
 
 `open` does not reset the runtime or apply migrations. It starts and verifies every
 configured database target, runs dependent preparation commands, and launches
