@@ -204,6 +204,12 @@ a Changelog, and published versions follow Semantic Versioning.
   failed (Knex migrate, exit 1)." A Knex worker failure whose cleanup Rehearsal could
   not confirm keeps its own message and its recovery evidence.
 
+### Documentation
+
+- The command reference and the CI guide say why a failed Prisma Migrate, Prisma 8,
+  Drizzle Kit or Knex migration names no file: Rehearsal withholds the tool's output,
+  and Drizzle Kit and Knex roll back every pending migration in one transaction.
+
 ## [2.10.0] - 2026-12-11
 
 ### Added

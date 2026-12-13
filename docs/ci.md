@@ -51,6 +51,13 @@ migration was edited, or the policy's cutoff is not the ledger's last entry. Dra
 inputs again with [`baseline draft`](baselines.md#draft-the-first-baseline), or prepare
 them as described in [Baselines](baselines.md), and commit them.
 
+A migration that fails during the rehearsal fails the step. For plain SQL, the one-line
+result in the job summary names the file and where the database stopped. Prisma
+Migrate, Drizzle Kit and Knex apply migrations with their own tools, and Rehearsal
+withholds their output, so the result names no file. Drizzle Kit and Knex apply all
+pending migrations in one transaction and roll every one back when one fails, so the
+database keeps no record of which migration stopped them.
+
 ## SQLite example
 
 SQLite needs no Docker. Pin a Node.js release whose bundled SQLite Rehearsal has
