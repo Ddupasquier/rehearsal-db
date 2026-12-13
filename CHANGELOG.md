@@ -193,6 +193,32 @@ a Changelog, and published versions follow Semantic Versioning.
   creates one, `baseline draft --through=<newest migration>` or `baseline prepare` for
   projects a draft does not support. The project paths check no longer fails a second
   time for the same file. Check IDs and statuses are unchanged.
+- A Knex or Prisma 8 `baseline draft` leaves no empty `.rehearsal/runtime` folder in a
+  project that had none. The draft runs the tool from a private folder inside the
+  runtime folder and now also removes the runtime folders it created, while they are
+  empty. A runtime folder the project already had stays as it was.
+- A failed Knex migration made `run` report an internal failure (exit 10). As for a
+  failed Drizzle Kit or Prisma migration, it is now a candidate migration failure
+  (exit 6), or an invalid baseline (exit 4) when the baseline's own migrations fail to
+  replay, and the message names the phase: "The confirmed candidate native migration
+  failed (Knex migrate, exit 1)." A Knex worker failure whose cleanup Rehearsal could
+  not confirm keeps its own message and its recovery evidence.
+
+### Documentation
+
+- The command reference and the CI guide say why a failed Prisma Migrate, Prisma 8,
+  Drizzle Kit or Knex migration names no file: Rehearsal withholds the tool's output,
+  and Drizzle Kit and Knex roll back every pending migration in one transaction.
+- Rehearsal never pulls images, so the CI guide's PostgreSQL example pulls
+  `postgres:17-alpine` before the action, and a Knex project also pulls the reviewed
+  worker image its isolated runner needs.
+
+### Maintenance
+
+- The release gate's resources scenario requires BuildKit and says so before it packs
+  or builds anything, rather than falling back to the legacy builder, which left an
+  untagged intermediate image behind. Its cleanup also removes any image that still
+  carries the run's own label.
 
 ## [2.10.0] - 2026-12-11
 

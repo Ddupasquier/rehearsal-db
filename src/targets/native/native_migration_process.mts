@@ -48,6 +48,17 @@ const NATIVE_FAILURE_LEAD: Readonly<Record<NativeMigrationPhase, string>> = {
   baseline: "The baseline",
   candidate: "The confirmed candidate",
 };
+export const isNativeMigrationPhase = (
+  phase: unknown,
+): phase is NativeMigrationPhase =>
+  typeof phase === "string" && Object.hasOwn(NATIVE_FAILURE_LEAD, phase);
+/** The fixed phase lead names the failure's category; the tool label alone did not. */
+export const nativeMigrationFailureMessage = (
+  phase: NativeMigrationPhase,
+  label: string,
+  status: number | null,
+) =>
+  `${NATIVE_FAILURE_LEAD[phase]} native migration failed (${label}, exit ${Number.isInteger(status) ? status : "unknown"}). SQL, credentials and provider output are withheld.`;
 export const deployNativeMigrations = async ({
   recipe,
   phase,
@@ -70,7 +81,7 @@ export const deployNativeMigrations = async ({
   assertExpectedBaseline: () => Promise<void>;
 }): Promise<void> => {
   throwIfOperationCancelled();
-  if (!Object.hasOwn(NATIVE_FAILURE_LEAD, phase))
+  if (!isNativeMigrationPhase(phase))
     throw new Error(
       "Native migration execution requires its baseline or candidate phase; no native migration command was started.",
     );
@@ -248,10 +259,9 @@ export const deployNativeMigrations = async ({
       throw new Error(
         "Native migration execution exceeded its 120-second bound; SQL and provider output are withheld.",
       );
-    // The fixed phase lead names the failure's category; the tool label alone did not.
     if (result.status !== 0 || result.error)
       throw new Error(
-        `${NATIVE_FAILURE_LEAD[phase]} native migration failed (${recipe.label}, exit ${Number.isInteger(result.status) ? result.status : "unknown"}). SQL, credentials and provider output are withheld.`,
+        nativeMigrationFailureMessage(phase, recipe.label, result.status),
       );
     if (
       (await assertOwnedTarget()) !== target ||

@@ -150,6 +150,12 @@ and the tool's output stay withheld. With `--debug`, the output adds the tool's 
 error line and the token at its error position; that line can contain names or values
 from your schema or data.
 
+Prisma Migrate, Prisma 8, Drizzle Kit and Knex apply migrations with their own tools,
+and Rehearsal withholds their output, also with `--debug`, so their failures name no
+file. Drizzle Kit and Knex also apply all pending migrations in one transaction and
+roll every one back when one fails, so the database keeps no record of which migration
+stopped them.
+
 Once a command passes its candidate confirmation, Rehearsal saves a summary in the
 primary target's `.rehearsal/results/`: one file per result plus a copy named
 `latest.json`. The directory is owner-only (`0700`), each file is `0600` and written

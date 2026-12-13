@@ -263,11 +263,13 @@ run again with `--debug`. Rehearsal then also shows the token at the error posit
 keeps the rest of the SQL withheld. That line can contain names or values from your
 schema or data, so review it before sharing.
 
-When Prisma Migrate, Prisma 8's compiled migrate or Drizzle Kit applies the migrations,
-the failure names the tool and whether a confirmed candidate or the baseline's own
-migrations failed, such as "The confirmed candidate native migration failed (Drizzle Kit
-migrate, exit 1)". It names no file, because the tool's output stays withheld. `run`
-exits 6 for a candidate and 4 for the baseline.
+When Prisma Migrate, Prisma 8's compiled migrate, Drizzle Kit or Knex applies the
+migrations, the failure names the tool and whether a confirmed candidate or the
+baseline's own migrations failed, such as "The confirmed candidate native migration
+failed (Drizzle Kit migrate, exit 1)". It names no file, because the tool's output stays
+withheld. `run` exits 6 for a candidate and 4 for the baseline. A Knex failure whose
+worker or database role cleanup Rehearsal could not confirm says so instead and keeps
+its recovery evidence; review `rehearsal status` before you reset.
 
 Unsupported or conflicting evidence remains unknown. The [CLI reference](commands.md)
 describes structured failure output and attempted-input navigation. Diagnosis does not

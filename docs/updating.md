@@ -15,7 +15,8 @@ The 2.11.0 candidate drafts first baselines for Prisma Migrate 7, Prisma 8, Driz
 Knex projects too, and a failed migration names its file, where the tool failed and its
 place in the run. A failed Drizzle Kit, Prisma Migrate or Prisma 8 migration now exits
 with code 6, a candidate migration failure, or 4 when the baseline's own migrations fail
-to replay; it used to exit with code 3. `cleanup.retainBaselineGenerations` now defaults
+to replay; it used to exit with code 3. A failed Knex migration exits the same way; it
+used to exit with code 10. `cleanup.retainBaselineGenerations` now defaults
 to 1, so cleanup keeps only the active baseline generation unless you set it.
 Configurations written by earlier `setup` versions set 2 and keep it. In a SQLite
 project that leaves it unset, a sandbox built before the update is reported out of date
