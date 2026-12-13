@@ -141,15 +141,19 @@ it("reports a missing Supabase baseline once too", async () => {
 });
 
 it("names baseline create for a project baseline draft cannot draft", async () => {
+  // A Supabase project with no Supabase config file is one the draft cannot build.
   const loaded = await boundary.load();
   boundary.load.mockResolvedValue({
     ...loaded,
     config: {
       ...loaded.config,
-      postgresql: {
-        ...loaded.config.postgresql,
-        migrationTool: { kind: "knex" },
+      runtime: {
+        ...loaded.config.runtime,
+        target: "supabase",
+        ports: { api: 58321 },
       },
+      postgresql: undefined,
+      supabase: { serviceEnvironmentVariables: [] },
     },
   });
   const [baseline, ...rest] = await baselineChecks();
@@ -157,6 +161,24 @@ it("names baseline create for a project baseline draft cannot draft", async () =
   expect(baseline.remediation).toBe(
     "Prepare the baseline records and ledger as described in https://ddupasquier.github.io/rehearsal-db/baselines/, then run rehearsal baseline create --records=<records> --ledger=<ledger>.",
   );
+});
+
+it("names the draft command for Knex and Prisma 8 projects too", async () => {
+  const loaded = await boundary.load();
+  for (const kind of ["knex", "prisma8"]) {
+    boundary.load.mockResolvedValue({
+      ...loaded,
+      config: {
+        ...loaded.config,
+        postgresql: { ...loaded.config.postgresql, migrationTool: { kind } },
+      },
+    });
+    const [baseline, ...rest] = await baselineChecks();
+    expect(rest).toEqual([]);
+    expect(baseline.remediation).toContain(
+      "rehearsal baseline draft --through=<migration>",
+    );
+  }
 });
 
 it("still runs the checks that read a baseline when its link exists", async () => {

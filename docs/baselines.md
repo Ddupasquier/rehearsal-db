@@ -79,9 +79,9 @@ must remain inside the project.
 
 ## Draft the first baseline
 
-For a Supabase project, or a PostgreSQL project with plain SQL, Prisma Migrate 7 or
-Drizzle migrations, `baseline draft` writes all three inputs from your migrations, so
-a first baseline needs no hand-written files:
+For a Supabase project, or a PostgreSQL project with plain SQL, Prisma Migrate 7,
+Prisma 8, Drizzle or Knex migrations, `baseline draft` writes all three inputs from your
+migrations, so a first baseline needs no hand-written files:
 
 ```bash
 npx @rehearsal-db/core baseline draft --through=20260101000000
@@ -108,16 +108,26 @@ Drizzle, it takes a journal entry's tag or SQL file name. Later migrations stay 
 as candidates. Prisma tables and columns need lowercase storage names (`@@map` and
 `@map`), as for any baseline.
 
+Knex migrations are code and Prisma 8 migrations are compiled operations, so only their
+own tool can apply them. For these, the draft runs that tool in the same isolated runner
+a rehearsal uses, against the throwaway container, which it then publishes on a random
+port bound to `127.0.0.1` only. Your project's runtime prerequisites run where a
+rehearsal runs them. Knex gets a private copy holding just the migrations through
+`--through` and your support files; `--through` takes a migration file name, with or
+without `.cjs`, and later files stay candidates. A Prisma 8 baseline holds the whole
+compiled graph, so `--through` must name its newest migration folder. Knex's and
+Prisma 8's own tables never become records.
+
 `--write` creates `rehearsal/migration-ledger.json` (for plain SQL, each migration's
 SQL exactly as applied; for Prisma and Drizzle, the rows the tool keeps in its own
-ledger table for those migrations; for Supabase, the statements the Supabase CLI
-recorded), `rehearsal/synthetic-data.ndjson` and, only when none exists, the
-configured policy with every column `KEEP`, with the native cutoff for Prisma and
-Drizzle. A native ledger records the throwaway database the draft built, not yours.
+ledger table for those migrations; for Knex and Prisma 8, the ledger the tool recorded
+when the draft ran it; for Supabase, the statements the Supabase CLI recorded),
+`rehearsal/synthetic-data.ndjson` and, only when none exists, the configured policy with
+every column `KEEP`, with the native cutoff for Prisma, Drizzle, Knex and Prisma 8. A
+native ledger records the throwaway database the draft built, not yours.
 That policy covers the synthetic records only; review it before you use real data. An
 existing policy is never changed: the preview lists the columns it is missing. Then
-run the printed `baseline create` command. Knex and Prisma 8 projects still prepare
-their inputs as described below.
+run the printed `baseline create` command.
 
 ## Create a baseline
 
@@ -246,9 +256,11 @@ not a fabricated timestamp or SQL statement ledger. The native ledger provides
 **no historical applied-file checksums**. Current bundle hashes protect reviewed
 bytes from subsequent drift but cannot attest originally applied bytes.
 
-The first baseline requires every source migration applied, before consuming rows
-or writing artifacts. Migration modules and nested support bytes are copied exactly;
-no source file or history is regenerated. Native execution may produce different
+The ledger may stop before the newest migration files, as in a pull request that adds
+migrations: the baseline holds the ones it records, and later files stay rehearsal
+candidates. Its cutoff must name the last recorded file, and Rehearsal checks this
+before consuming rows or writing artifacts. Migration modules and nested support bytes
+are copied exactly; no source file or history is regenerated. Native execution may produce different
 batch/serial values and migration timestamps when replaying that same filename
 prefix. Fresh replay does not reproduce historical batch grouping or times;
 data-dependent migration behavior may differ from its original production run. Existing SQL formats

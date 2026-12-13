@@ -12,6 +12,7 @@ import {
 } from "../native/knex/knex_admin_sql.mjs";
 import { inspectKnexWorkerEngine } from "../native/knex/knex_worker_engine.mjs";
 import {
+  KNEX_LEDGER_SQL,
   readKnexMigrationInventory,
   normalizeKnexMigrationLedger,
   verifyKnexMigrationLedger,
@@ -186,7 +187,7 @@ export const createPostgresqlMigrationRuntime = ({
           cwd: loaded.projectRoot,
           credentials: currentKnexSqlCredentials(),
           assertOwnedTarget: knexOwnedTarget,
-          sql: `select coalesce(json_agg(history), '[]'::json)::text from (select id,name,batch,migration_time::text from public.knex_migrations order by id limit 10001) history;`,
+          sql: KNEX_LEDGER_SQL,
         }),
       );
     } catch {

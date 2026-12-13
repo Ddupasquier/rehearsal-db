@@ -7,6 +7,16 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- `baseline draft` also drafts Knex and Prisma 8 projects. Only their own tool can
+  apply these migrations, so the draft runs Knex or the Prisma 8 SDK in the isolated
+  runner a rehearsal uses, after the project's runtime prerequisites, against the
+  throwaway container published on a random port bound to `127.0.0.1`. It writes the
+  ledger the tool recorded there and, for a new privacy policy, the native cutoff;
+  the tool's own tables never become records. For Knex, `--through` takes a migration
+  file name, with or without `.cjs`, and later files stay candidates. A Prisma 8
+  baseline holds the whole compiled graph, so its `--through` must name the newest
+  migration folder. `setup`, `doctor` and the guide offer the draft to these projects
+  too.
 - `baseline draft` also drafts PostgreSQL projects that use Prisma Migrate 7 or
   Drizzle. It applies their migration SQL in the same throwaway container, without
   running Prisma or drizzle-kit, and writes the ledger rows the tool itself keeps:

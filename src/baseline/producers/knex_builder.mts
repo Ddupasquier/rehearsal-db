@@ -6,6 +6,7 @@ import {
   readKnexMigrationInventory,
   verifyKnexMigrationLedger,
   parseKnexMigrationIdentity,
+  type KnexCodeFile,
 } from "../../runtime/migrations/native/knex/knex_history.mjs";
 import { inspectKnexToolchain } from "../../runtime/migrations/native/knex/knex_toolchain.mjs";
 import { KNEX_WORKER_POLICY_SHA256 } from "../../runtime/migrations/native/knex/knex_isolation_contract.mjs";
@@ -16,6 +17,32 @@ import {
   type BaselineStorageAsset,
 } from "../artifact.mjs";
 import type { MigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
+
+/** The reviewed Knex binding for one exact code bundle and installed toolchain. */
+export const knexNativeBinding = ({
+  codeFiles,
+  toolchainSha256,
+}: {
+  codeFiles: readonly KnexCodeFile[];
+  toolchainSha256: string;
+}) =>
+  parseNativeMigrationBinding({
+    schemaVersion: 1,
+    kind: "knex",
+    version: "3.3.0",
+    driver: "pg",
+    driverVersion: "8.23.1",
+    provider: "postgresql",
+    bundleSha256: createHash("sha256")
+      .update(JSON.stringify(codeFiles))
+      .digest("hex"),
+    codeFiles,
+    toolchainSha256,
+    isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
+    historicalFileChecksums: "unavailable",
+    ledger: { schema: "public", table: "knex_migrations" },
+  });
+
 export const createKnexBaseline = async ({
   loaded,
   records,
@@ -69,26 +96,13 @@ export const createKnexBaseline = async ({
   const files = inventory.files.filter(
     (x) => x.filename.includes("/") || appliedNames.has(x.filename),
   );
-  const bundleSha256 = createHash("sha256")
-    .update(JSON.stringify(files))
-    .digest("hex");
   const toolchain = await inspectKnexToolchain({
     projectRoot: loaded.projectRoot,
     tool,
   });
-  const binding = parseNativeMigrationBinding({
-    schemaVersion: 1,
-    kind: "knex",
-    version: "3.3.0",
-    driver: "pg",
-    driverVersion: "8.23.1",
-    provider: "postgresql",
-    bundleSha256,
+  const binding = knexNativeBinding({
     codeFiles: files,
     toolchainSha256: toolchain.sha256,
-    isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
-    historicalFileChecksums: "unavailable",
-    ledger: { schema: "public", table: "knex_migrations" },
   });
   const baseline = await createAndActivateBaseline({
     artifactRoot: loaded.paths.artifactDirectory,

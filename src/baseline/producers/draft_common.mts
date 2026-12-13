@@ -30,6 +30,16 @@ export const draftError = (
     suggestions: [...suggestions],
   });
 
+/** Whether a check returns without throwing. */
+export const passesCheck = (check: () => unknown) => {
+  try {
+    check();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** How a migration history names its migrations, for `--through` and its messages. */
 export interface DraftMigrationNaming {
   /** The name each migration goes by, in order; by default its file name. */

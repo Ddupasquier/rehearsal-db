@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,14 +23,107 @@ const database = vi.hoisted(() => ({
   result: null,
   ledger: null,
   migrations: null,
+  schemaSql: null,
+  runSql: null,
+  events: [],
+}));
+// Knex and Prisma 8 run their own tool against the draft database; these stand in for
+// that tool, the restricted role it runs under and the compiled Prisma 8 source.
+const tools = vi.hoisted(() => ({
+  knex: [],
+  prisma8: [],
+  roles: [],
+  failure: null,
+  mutate: null,
+  prisma8Source: null,
 }));
 vi.mock(
   "../../../../dist/src/targets/postgresql/postgresql_draft_database.mjs",
   () => ({
-    draftPostgresqlDatabase: async ({ migrations }) => {
+    draftPostgresqlDatabase: async ({ migrations, execution }) => {
       database.calls += 1;
       database.migrations = migrations;
-      return database.result;
+      if (!execution) return database.result;
+      database.schemaSql = execution.schemaSql;
+      const ledger = await execution.apply(
+        {
+          containerId: "c".repeat(64),
+          databaseUrl: "postgresql://postgres:draft@127.0.0.1:54321/postgres",
+          runSql: (sql) => database.runSql(sql),
+          assertOwnedTarget: () => "c".repeat(64),
+        },
+        async () => {
+          database.events.push("prepare");
+        },
+      );
+      return { ...database.result, ledger };
+    },
+  }),
+);
+vi.mock(
+  "../../../../dist/src/targets/native/knex/knex_migration_process.mjs",
+  () => ({
+    deployKnexMigrations: async (options) => {
+      database.events.push("deploy");
+      const { readdirSync, readFileSync } = await import("node:fs");
+      const copied = Object.fromEntries(
+        readdirSync(options.directory, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => {
+            const path = `${entry.parentPath}/${entry.name}`;
+            return [
+              path.slice(options.directory.length + 1),
+              readFileSync(path, "utf8"),
+            ];
+          }),
+      );
+      tools.knex.push({ ...options, copied });
+      await tools.mutate?.();
+      await options.assertExpectedBaseline();
+      if (tools.failure) throw tools.failure;
+    },
+  }),
+);
+vi.mock(
+  "../../../../dist/src/targets/native/knex/knex_restricted_role.mjs",
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    withKnexRestrictedRole: async (options) => {
+      database.events.push("role");
+      tools.roles.push(options);
+      expect(await options.verifyTarget()).toBe("c".repeat(64));
+      return options.work({ user: "restricted", password: "x" });
+    },
+  }),
+);
+vi.mock(
+  "../../../../dist/src/runtime/migrations/native/prisma8_source.mjs",
+  () => ({
+    readConfiguredPrisma8Source: async () => {
+      if (!tools.prisma8Source) throw new Error("No compiled Prisma 8 source.");
+      return tools.prisma8Source;
+    },
+  }),
+);
+vi.mock(
+  "../../../../dist/src/runtime/migrations/native/prisma8/prisma8_inventory.mjs",
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    readPrisma8CompiledFiles: async () => ({}),
+    parsePrisma8CompiledBundle: () => ({
+      entries: tools.prisma8Source?.entries ?? [],
+    }),
+  }),
+);
+vi.mock(
+  "../../../../dist/src/targets/native/prisma8_migration_process.mjs",
+  () => ({
+    deployPrisma8Migrations: async (options) => {
+      database.events.push("deploy");
+      tools.prisma8.push(options);
+      await tools.mutate?.();
+      await options.assertExpectedBaseline();
+      if (tools.failure) throw tools.failure;
     },
   }),
 );
@@ -59,6 +152,14 @@ const { readPrismaMigrationInventory, verifyPrismaMigrationLedger } =
   await import("../../../../dist/src/runtime/migrations/native/prisma/prisma_history.mjs");
 const { readDrizzleMigrationInventory, verifyDrizzleMigrationLedger } =
   await import("../../../../dist/src/runtime/migrations/native/drizzle/drizzle_history.mjs");
+const {
+  KNEX_LEDGER_SQL,
+  readKnexMigrationInventory,
+  verifyKnexMigrationLedger,
+} =
+  await import("../../../../dist/src/runtime/migrations/native/knex/knex_history.mjs");
+const { PRISMA8_LEDGER_SQL } =
+  await import("../../../../dist/src/targets/postgresql/postgresql_prisma8_migrations.mjs");
 
 const column = (name, type, base, category, options = {}) => ({
   name,
@@ -310,6 +411,15 @@ afterEach(async () => {
   database.result = null;
   database.ledger = null;
   database.migrations = null;
+  database.schemaSql = null;
+  database.runSql = null;
+  database.events = [];
+  tools.knex = [];
+  tools.prisma8 = [];
+  tools.roles = [];
+  tools.failure = null;
+  tools.mutate = null;
+  tools.prisma8Source = null;
   for (const root of roots.splice(0))
     await rm(root, { recursive: true, force: true });
 });
@@ -368,11 +478,20 @@ const project = async ({
   migrationTool,
   migrationDirectory = "database/migrations",
   files = MIGRATIONS,
+  rootFiles = {},
 } = {}) => {
   const root = await mkdtemp(join(tmpdir(), "postgresql-draft-"));
   roots.push(root);
-  for (const [name, text] of Object.entries(files)) {
-    const path = join(root, migrationDirectory, name);
+  for (const [name, text] of Object.entries({
+    ...Object.fromEntries(
+      Object.entries(files).map(([file, body]) => [
+        join(migrationDirectory, file),
+        body,
+      ]),
+    ),
+    ...rootFiles,
+  })) {
+    const path = join(root, name);
     await mkdir(join(path, ".."), { recursive: true });
     await writeFile(path, text);
   }
@@ -593,7 +712,7 @@ describe("PostgreSQL baseline draft", () => {
     ).toEqual(existing);
   });
 
-  it("refuses unknown cutoffs, Knex and Prisma 8 before starting a database", async () => {
+  it("refuses unknown cutoffs, unreadable native histories and a missing target before starting a database", async () => {
     const { loaded } = await project();
     const unknown = await refusal(
       draftPostgresqlBaseline(loaded, {
@@ -609,27 +728,32 @@ describe("PostgreSQL baseline draft", () => {
         postgresql: { ...loaded.config.postgresql, migrationTool: { kind } },
       },
     });
-    for (const kind of ["knex", "prisma8"]) {
-      const native = await refusal(
+    // Plain SQL files are not a Prisma, Knex or compiled Prisma 8 history.
+    for (const [kind, hint] of [
+      ["prisma", "migration_lock.toml"],
+      ["knex", "<name>.cjs"],
+      ["prisma8", "as Prisma 8 writes them"],
+    ]) {
+      expect(isDraftable(withTool(kind))).toBe(true);
+      const unreadable = await refusal(
         draftPostgresqlBaseline(withTool(kind), {
           through: "20260101000000",
           write: false,
         }),
       );
-      expect(native.code).toBe("BASELINE_DRAFT_TARGET_UNSUPPORTED");
-      expect(native.message).toContain("Prisma Migrate 7 or Drizzle");
-      expect(native.suggestions[0]).toContain("Knex and Prisma 8");
-      expect(isDraftable(withTool(kind))).toBe(false);
+      expect(unreadable.code).toBe("BASELINE_DRAFT_HISTORY_UNREADABLE");
+      expect(unreadable.suggestions[0]).toContain(hint);
     }
-    // Plain SQL files are not a Prisma history.
-    const unreadable = await refusal(
-      draftPostgresqlBaseline(withTool("prisma"), {
-        through: "20260101000000",
-        write: false,
-      }),
+    const unsupported = await refusal(
+      draftPostgresqlBaseline(
+        { ...loaded, config: { ...loaded.config, postgresql: undefined } },
+        { through: "20260101000000", write: false },
+      ),
     );
-    expect(unreadable.code).toBe("BASELINE_DRAFT_HISTORY_UNREADABLE");
-    expect(unreadable.suggestions[0]).toContain("migration_lock.toml");
+    expect(unsupported.code).toBe("BASELINE_DRAFT_TARGET_UNSUPPORTED");
+    expect(unsupported.message).toContain(
+      "plain SQL, Prisma Migrate 7, Prisma 8, Drizzle or Knex",
+    );
     expect(database.calls).toBe(0);
   });
 });
@@ -1036,5 +1160,383 @@ describe("Supabase baseline draft", () => {
     expect(existsSync(join(root, "rehearsal/sanitization-policy.json"))).toBe(
       false,
     );
+  });
+});
+
+const KNEX_TOOL = {
+  kind: "knex",
+  version: "3.3.0",
+  driver: "pg",
+  driverVersion: "8.23.1",
+  packageDirectory: "node_modules/knex",
+  driverPackageDirectory: "node_modules/pg",
+};
+// Knex keeps one module per migration at the top of its folder, support files below.
+const KNEX_FILES = {
+  "001_create_customers.cjs":
+    "exports.up=async(knex)=>knex.schema.createTable('customers',()=>{});exports.down=async()=>{};\n",
+  "002_create_invoices.cjs":
+    "exports.up=async()=>{};exports.down=async()=>{};\n",
+  "003_add_notes.cjs": "exports.up=async()=>{};exports.down=async()=>{};\n",
+  "support/columns.cjs": "module.exports={};\n",
+};
+// The installed toolchain Rehearsal inspects and binds; the draft never runs it here.
+const KNEX_PACKAGES = {
+  "node_modules/knex/package.json": JSON.stringify({
+    name: "knex",
+    version: "3.3.0",
+    main: "knex.js",
+    dependencies: { pg: "8.23.1" },
+  }),
+  "node_modules/knex/knex.js": "throw Error('MUST_NOT_EXECUTE_SDK')",
+  "node_modules/pg/package.json": JSON.stringify({
+    name: "pg",
+    version: "8.23.1",
+    main: "index.js",
+  }),
+  "node_modules/pg/index.js": "throw Error('MUST_NOT_EXECUTE_PG')",
+};
+const knexRows = (count) =>
+  ["001_create_customers.cjs", "002_create_invoices.cjs", "003_add_notes.cjs"]
+    .slice(0, count)
+    .map((name, index) => ({
+      id: index + 1,
+      name,
+      batch: 1,
+      migration_time: "2026-12-13 04:32:46.123+00",
+    }));
+
+describe("Knex baseline draft", () => {
+  const knex = () =>
+    project({
+      migrationTool: KNEX_TOOL,
+      migrationDirectory: "migrations",
+      files: KNEX_FILES,
+      rootFiles: KNEX_PACKAGES,
+    });
+  const runtimeEntries = (root) =>
+    readdirSync(join(root, ".rehearsal/runtime"));
+
+  it("runs Knex on exactly the included migrations and drafts the ledger it recorded", async () => {
+    const { root, loaded } = await knex();
+    expect(isDraftable(loaded)).toBe(true);
+    expect(await draftableMigrations(loaded)).toEqual([
+      "001_create_customers.cjs",
+      "002_create_invoices.cjs",
+      "003_add_notes.cjs",
+    ]);
+    database.runSql = (sql) => {
+      expect(sql).toBe(KNEX_LEDGER_SQL);
+      return `${JSON.stringify(knexRows(2))}\n`;
+    };
+    const preview = await draftPostgresqlBaseline(loaded, {
+      through: "002_create_invoices",
+      write: false,
+    });
+    expect(preview).toMatchObject({
+      mode: "preview",
+      target: "postgresql",
+      migrationTool: "knex",
+      through: "002_create_invoices.cjs",
+      ledger: [
+        { filename: "001_create_customers.cjs" },
+        { filename: "002_create_invoices.cjs" },
+      ],
+      laterMigrations: ["003_add_notes.cjs"],
+      ledgerFile: { path: "rehearsal/migration-ledger.json", action: "create" },
+      policy: { action: "create" },
+    });
+    // As in a rehearsal, prerequisites run inside the restricted worker phase that
+    // the deploy then joins: same project, database and private folder.
+    expect(database.events).toEqual(["role", "prepare", "deploy"]);
+    const [role] = tools.roles;
+    const [deploy] = tools.knex;
+    expect(role.phase).toBeUndefined();
+    expect(role).toMatchObject({
+      projectId: "pg-draft-rehearsal",
+      database: "postgres",
+      runtimeWorkdir: deploy.runtimeWorkdir,
+    });
+    expect(deploy).toMatchObject({
+      projectRoot: root,
+      projectId: "pg-draft-rehearsal",
+      databaseUrl: "postgresql://postgres:draft@127.0.0.1:54321/postgres",
+    });
+    expect(
+      deploy.runtimeWorkdir.startsWith(
+        join(root, ".rehearsal/runtime/baseline-draft-"),
+      ),
+    ).toBe(true);
+    // Knex applies every migration in its folder, so its copy holds only these.
+    expect(deploy.copied).toEqual({
+      "001_create_customers.cjs": KNEX_FILES["001_create_customers.cjs"],
+      "002_create_invoices.cjs": KNEX_FILES["002_create_invoices.cjs"],
+      "support/columns.cjs": KNEX_FILES["support/columns.cjs"],
+    });
+    expect(deploy.entries.map((entry) => entry.filename)).toEqual([
+      "001_create_customers.cjs",
+      "002_create_invoices.cjs",
+    ]);
+    expect(deploy.binding).toMatchObject({
+      kind: "knex",
+      ledger: { schema: "public", table: "knex_migrations" },
+    });
+    expect(deploy.binding.codeFiles.map((file) => file.filename)).toEqual([
+      "001_create_customers.cjs",
+      "002_create_invoices.cjs",
+      "support/columns.cjs",
+    ]);
+    // The private folder is gone, and Knex's own tables are not drafted as records.
+    expect(runtimeEntries(root)).toEqual([]);
+    expect(database.schemaSql).toContain(
+      "not in ('public.knex_migrations', 'public.knex_migrations_lock')",
+    );
+    expect(renderBaselineDraft(preview)).toContain(
+      "Knex PostgreSQL baseline draft through 002_create_invoices.cjs (preview)",
+    );
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
+
+    // The file name and a path ending in it name the same migration.
+    for (const through of [
+      "002_create_invoices.cjs",
+      "migrations/002_create_invoices.cjs",
+    ])
+      expect(
+        (await draftPostgresqlBaseline(loaded, { through, write: false }))
+          .through,
+      ).toBe("002_create_invoices.cjs");
+
+    await draftPostgresqlBaseline(loaded, {
+      through: "002_create_invoices.cjs",
+      write: true,
+    });
+    const ledger = JSON.parse(
+      await readFile(join(root, "rehearsal/migration-ledger.json"), "utf8"),
+    );
+    expect(ledger).toEqual(knexRows(2));
+    // baseline create's own checks: the ledger names the files in order, and the
+    // policy cutoff is the last migration it records.
+    const { entries } = await readKnexMigrationInventory(
+      pathToFileURL(`${join(root, "migrations")}/`),
+    );
+    expect(verifyKnexMigrationLedger({ rows: ledger, entries })).toHaveLength(
+      2,
+    );
+    const policy = JSON.parse(
+      await readFile(join(root, "rehearsal/sanitization-policy.json"), "utf8"),
+    );
+    expect(policy.migrationCutoff).toEqual({
+      kind: "knex",
+      name: "002_create_invoices.cjs",
+    });
+    expect(() => validateRuntimeSanitizationPolicy(policy)).not.toThrow();
+    const again = await draftPostgresqlBaseline(loaded, {
+      through: "002_create_invoices.cjs",
+      write: false,
+    });
+    expect(again.ledgerFile.action).toBe("unchanged");
+  });
+
+  it("writes nothing when Knex fails, changes or records other migrations, and keeps the runner's folder only when its cleanup is unconfirmed", async () => {
+    const { root, loaded } = await knex();
+    const draft = (through) =>
+      refusal(draftPostgresqlBaseline(loaded, { through, write: true }));
+    database.runSql = () => JSON.stringify(knexRows(1));
+
+    tools.failure = new Error(
+      "Native migration failed; provider output is withheld.",
+    );
+    const failed = await draft("001_create_customers.cjs");
+    expect(failed.code).toBe("BASELINE_DRAFT_MIGRATION_FAILED");
+    expect(failed.message).toContain("Knex could not apply your migrations");
+    expect(failed.actual).toBe(
+      "Native migration failed; provider output is withheld.",
+    );
+    expect(runtimeEntries(root)).toEqual([]);
+
+    tools.failure = null;
+    tools.mutate = () =>
+      writeFile(join(root, "migrations/001_create_customers.cjs"), "changed\n");
+    expect((await draft("001_create_customers.cjs")).code).toBe(
+      "BASELINE_DRAFT_MIGRATION_CHANGED",
+    );
+    tools.mutate = null;
+    await writeFile(
+      join(root, "migrations/001_create_customers.cjs"),
+      KNEX_FILES["001_create_customers.cjs"],
+    );
+
+    // One recorded row for two applied migrations is not the draft's history.
+    expect((await draft("002_create_invoices.cjs")).code).toBe(
+      "BASELINE_DRAFT_LEDGER_MISMATCH",
+    );
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
+
+    tools.failure = new AggregateError(
+      [new Error("cleanup")],
+      "Private native migration execution files could not be removed.",
+    );
+    const unconfirmed = await draft("001_create_customers.cjs");
+    expect(unconfirmed.code).toBe("BASELINE_DRAFT_MIGRATION_FAILED");
+    const kept = runtimeEntries(root);
+    expect(kept).toEqual([expect.stringMatching(/^baseline-draft-/u)]);
+    expect(unconfirmed.refused).toContain(
+      `kept the runner's private files in ${join(".rehearsal/runtime", kept[0])}`,
+    );
+    expect(unconfirmed.suggestions[0]).toContain(
+      "docker ps --all --filter label=com.rehearsal-db.project=pg-draft-rehearsal",
+    );
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
+  });
+});
+
+const hash = (character) => character.repeat(64);
+const PRISMA8_TOOL = {
+  kind: "prisma8",
+  ormVersion: "8.0.0-rc.25",
+  packageDirectory: "node_modules/@prisma/orm-toolchain",
+  postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
+  contractFile: "src/prisma/contract.json",
+};
+const PRISMA8_ENTRIES = ["a", "b"].map((character, index) => ({
+  nativeIdentity: {
+    kind: "prisma8",
+    migrationHash: hash(character),
+    to: hash(character),
+  },
+  name: `change_${character}`,
+  filename: `app/change_${character}`,
+  fileSha256: hash(character),
+  manifestSha256: hash("1"),
+  operationsSha256: hash("2"),
+  snapshotSha256: hash("3"),
+  fromSnapshotSha256: index ? hash("4") : null,
+  review: { from: index ? hash("a") : null },
+}));
+// As the pinned PostgreSQL writer stores it: the graph's first origin is "empty".
+const prisma8Ledger = () => ({
+  marker: {
+    space: "app",
+    core_hash: hash("b"),
+    profile_hash: hash("c"),
+    invariants: [],
+    meta: null,
+  },
+  ledger: PRISMA8_ENTRIES.map((entry) => ({
+    space: "app",
+    migration_name: entry.name,
+    migration_hash: entry.nativeIdentity.migrationHash,
+    origin_core_hash: entry.review.from ?? "empty",
+    destination_core_hash: entry.nativeIdentity.to,
+  })),
+});
+
+describe("Prisma 8 baseline draft", () => {
+  const prisma8 = async () => {
+    const created = await project({
+      migrationTool: PRISMA8_TOOL,
+      migrationDirectory: "migrations",
+      files: { "app/change_a/migration.json": "{}\n" },
+    });
+    tools.prisma8Source = {
+      entries: PRISMA8_ENTRIES,
+      binding: { kind: "prisma8", profileHash: hash("c") },
+    };
+    return created;
+  };
+
+  it("runs the whole compiled graph with Prisma 8 and drafts the ledger it recorded", async () => {
+    const { root, loaded } = await prisma8();
+    expect(isDraftable(loaded)).toBe(true);
+    // Its baseline holds the whole graph, so only the newest migration is a choice.
+    expect(await draftableMigrations(loaded)).toEqual(["change_b"]);
+    const partial = await refusal(
+      draftPostgresqlBaseline(loaded, { through: "change_a", write: false }),
+    );
+    expect(partial.code).toBe("BASELINE_DRAFT_PRISMA8_PARTIAL");
+    expect(partial.message).toContain("its newest migration, change_b");
+    expect(database.calls).toBe(0);
+
+    database.runSql = (sql) => {
+      expect(sql).toBe(PRISMA8_LEDGER_SQL);
+      return `${JSON.stringify(prisma8Ledger())}\n`;
+    };
+    const preview = await draftPostgresqlBaseline(loaded, {
+      through: "app/change_b",
+      write: false,
+    });
+    expect(preview).toMatchObject({
+      migrationTool: "prisma8",
+      through: "change_b",
+      ledger: [{ filename: "change_a" }, { filename: "change_b" }],
+      laterMigrations: [],
+      ledgerFile: { action: "create" },
+    });
+    // As in a rehearsal, prerequisites run before the tool, which gets the project's
+    // compiled migrations and contract and a private runner folder.
+    expect(database.events).toEqual(["prepare", "deploy"]);
+    const [deploy] = tools.prisma8;
+    expect(deploy).toMatchObject({
+      projectRoot: root,
+      directory: join(root, "migrations"),
+      contractFile: join(root, "src/prisma/contract.json"),
+      entries: PRISMA8_ENTRIES,
+      databaseUrl: "postgresql://postgres:draft@127.0.0.1:54321/postgres",
+    });
+    expect(
+      deploy.runtimeWorkdir.startsWith(
+        join(root, ".rehearsal/runtime/baseline-draft-"),
+      ),
+    ).toBe(true);
+    expect(readdirSync(join(root, ".rehearsal/runtime"))).toEqual([]);
+    expect(database.schemaSql).toContain("'prisma_contract'");
+    expect(renderBaselineDraft(preview)).toContain(
+      "Prisma 8 PostgreSQL baseline draft through change_b (preview)",
+    );
+
+    await draftPostgresqlBaseline(loaded, { through: "change_b", write: true });
+    const ledger = JSON.parse(
+      await readFile(join(root, "rehearsal/migration-ledger.json"), "utf8"),
+    );
+    expect(ledger.ledger.map((row) => row.migration_name)).toEqual([
+      "change_a",
+      "change_b",
+    ]);
+    expect(ledger.ledger[0].origin_core_hash).toBeNull();
+    const policy = JSON.parse(
+      await readFile(join(root, "rehearsal/sanitization-policy.json"), "utf8"),
+    );
+    expect(policy.migrationCutoff).toEqual(PRISMA8_ENTRIES[1].nativeIdentity);
+    expect(() => validateRuntimeSanitizationPolicy(policy)).not.toThrow();
+    const again = await draftPostgresqlBaseline(loaded, {
+      through: "change_b",
+      write: false,
+    });
+    expect(again.ledgerFile.action).toBe("unchanged");
+  });
+
+  it("writes nothing when Prisma 8 fails or records less than the whole graph", async () => {
+    const { root, loaded } = await prisma8();
+    tools.failure = new Error("Prisma 8 compiled migrate failed.");
+    const failed = await refusal(
+      draftPostgresqlBaseline(loaded, { through: "change_b", write: true }),
+    );
+    expect(failed.code).toBe("BASELINE_DRAFT_MIGRATION_FAILED");
+    expect(failed.message).toContain(
+      "Prisma 8 could not apply your migrations",
+    );
+    tools.failure = null;
+    const first = prisma8Ledger();
+    database.runSql = () =>
+      JSON.stringify({
+        marker: { ...first.marker, core_hash: hash("a") },
+        ledger: first.ledger.slice(0, 1),
+      });
+    const partial = await refusal(
+      draftPostgresqlBaseline(loaded, { through: "change_b", write: true }),
+    );
+    expect(partial.code).toBe("BASELINE_DRAFT_LEDGER_MISMATCH");
+    expect(readdirSync(join(root, ".rehearsal/runtime"))).toEqual([]);
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
   });
 });
