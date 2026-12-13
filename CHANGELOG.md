@@ -147,6 +147,11 @@ a Changelog, and published versions follow Semantic Versioning.
   for projects a draft does not support. The baseline permission and migration
   history checks are left out until a baseline exists, instead of repeating the same
   failure with suggestions that did not apply.
+- A missing sanitization policy is reported once by `doctor`, in the sanitization
+  policy check: "No sanitization policy has been created yet", with the step that
+  creates one, `baseline draft --through=<newest migration>` or `baseline prepare` for
+  projects a draft does not support. The project paths check no longer fails a second
+  time for the same file. Check IDs and statuses are unchanged.
 
 ## [2.10.0] - 2026-12-11
 
