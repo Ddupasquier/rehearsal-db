@@ -151,20 +151,13 @@ const migrationFailure = (output: string): RehearsalError | undefined => {
   });
 };
 
-/** An error for SQLite manager output, or undefined when it is not a SQLite failure. */
-export const sqliteManagerFailure = (
-  output: string,
-  { sourceDatabase }: { readonly sourceDatabase?: string | undefined } = {},
+/**
+ * Why a sandbox cannot be used as it is: it does not exist yet, was built from other
+ * inputs, or did not finish its last change. Undefined for any other code.
+ */
+export const sqliteSandboxRefusal = (
+  code: unknown,
 ): RehearsalError | undefined => {
-  const code = CODE.exec(output)?.[1];
-  if (!code) return undefined;
-  // status and verify read the baseline in the manager, not in this process.
-  if (code === "SQLITE_BASELINE_MISSING")
-    return missingSqliteBaseline(sourceDatabase);
-  if (code === "SQLITE_MIGRATION_FAILED") {
-    const failure = migrationFailure(output);
-    if (failure) return failure;
-  }
   if (code === "SQLITE_SANDBOX_MISSING")
     return new RehearsalError({
       category: "runtime_dependency_failure",
@@ -198,6 +191,25 @@ export const sqliteManagerFailure = (
         "Rehearse again with `npx @rehearsal-db/core run`, which restores the baseline first, or restore it alone with `npx @rehearsal-db/core reset`.",
       ],
     });
+  return undefined;
+};
+
+/** An error for SQLite manager output, or undefined when it is not a SQLite failure. */
+export const sqliteManagerFailure = (
+  output: string,
+  { sourceDatabase }: { readonly sourceDatabase?: string | undefined } = {},
+): RehearsalError | undefined => {
+  const code = CODE.exec(output)?.[1];
+  if (!code) return undefined;
+  // status and verify read the baseline in the manager, not in this process.
+  if (code === "SQLITE_BASELINE_MISSING")
+    return missingSqliteBaseline(sourceDatabase);
+  if (code === "SQLITE_MIGRATION_FAILED") {
+    const failure = migrationFailure(output);
+    if (failure) return failure;
+  }
+  const sandbox = sqliteSandboxRefusal(code);
+  if (sandbox) return sandbox;
   return new RehearsalError({
     category:
       code === "SQLITE_BACKEND_UNAVAILABLE"

@@ -852,9 +852,13 @@ export const executeSqliteRuntime = async (
   }
 };
 
-/** Inspection claims application only after the real worker journal/schema proof. */
+/**
+ * Inspection claims application only after the real worker journal/schema proof.
+ * `onRefusal` receives the refusal that left the receipt unverified.
+ */
 export const readVerifiedSqliteRuntimeReceipt = async (
   loaded: Loaded,
+  onRefusal: (refusal: unknown) => void = () => undefined,
 ): Promise<VerifiedSqliteRuntimeReceipt | null> => {
   let receipt: VerifiedSqliteRuntimeReceipt | null = null;
   try {
@@ -879,6 +883,7 @@ export const readVerifiedSqliteRuntimeReceipt = async (
     if (cancellation?.aborted) throw cancellation.reason;
     if (error instanceof SqliteWorkerFailure && error.kind === "cancelled")
       throw error;
+    onRefusal(error);
     return null;
   }
 };

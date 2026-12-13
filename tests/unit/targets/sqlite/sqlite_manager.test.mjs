@@ -257,6 +257,19 @@ describe.skipIf(!qualified)("owned SQLite manager", () => {
     await f.invoke("start");
     expect(await f.invoke("stop")).toMatchObject({ state: "stopped" });
   });
+  it("tells the receipt reader's caller why a sandbox is not verified", async () => {
+    const f = await fixture();
+    const refusals = [];
+    const read = () =>
+      readVerifiedSqliteRuntimeReceipt(f.loaded, (refusal) =>
+        refusals.push(refusal.code),
+      );
+    expect(await read()).toBeNull();
+    expect(refusals).toEqual(["SQLITE_SANDBOX_MISSING"]);
+    await f.invoke("reset");
+    expect(await read()).not.toBeNull();
+    expect(refusals).toEqual(["SQLITE_SANDBOX_MISSING"]);
+  });
   it("reports a sandbox from an earlier configuration as out of date and keeps it for reset", async () => {
     const f = await fixture();
     await f.invoke("reset");

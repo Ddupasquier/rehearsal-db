@@ -44,9 +44,22 @@ a Changelog, and published versions follow Semantic Versioning.
   `docs/releasing.md` and `BENCHMARKS.md`, and the documentation site no longer lists
   them. They stay in the repository.
 - The setup helpers in `installers/` install Core 2.10.0 instead of 2.5.0.
+- After `reset`, the next step names `rehearsal run` and the number of candidate
+  migrations waiting, keeping `open` and `verify` as alternatives. With none waiting
+  the hint is unchanged. `reset --json` returns the same sentence in
+  `data.nextAction`.
 
 ### Fixed
 
+- The confirmation before `run` counts and lists files already applied to the current
+  sandbox, which `run` applies again after restoring the baseline, and says how many
+  of them are. It used to show, for example, "1 candidate migration" when `run` was
+  about to apply two. The candidate digest is unchanged.
+- SQLite `open` before the first `run` or `reset` gives the same `SQLITE_SANDBOX_MISSING`
+  refusal as `start` (exit code 9), naming the command that creates the sandbox. It used
+  to report a general runtime dependency failure that suggested `doctor`. An
+  out-of-date or unfinished sandbox gets the `SQLITE_SANDBOX_STALE` or
+  `SQLITE_RUNTIME_DIRTY` refusal `start` gives.
 - When the Docker engine cannot see a Knex project's folder, for example a project on
   an external drive that Colima does not share, the failure says so and names the
   folder to share, with the Colima and Docker Desktop settings that share it. It used
@@ -154,6 +167,11 @@ a Changelog, and published versions follow Semantic Versioning.
   for projects a draft does not support. The baseline permission and migration
   history checks are left out until a baseline exists, instead of repeating the same
   failure with suggestions that did not apply.
+- A missing sanitization policy is reported once by `doctor`, in the sanitization
+  policy check: "No sanitization policy has been created yet", with the step that
+  creates one, `baseline draft --through=<newest migration>` or `baseline prepare` for
+  projects a draft does not support. The project paths check no longer fails a second
+  time for the same file. Check IDs and statuses are unchanged.
 
 ## [2.10.0] - 2026-12-11
 

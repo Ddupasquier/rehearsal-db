@@ -64,9 +64,16 @@ for integration-specific runtime limits.
 ## Doctor says a file or the baseline does not exist
 
 On a new project, doctor names each missing input relative to the project, for example
-`infrastructure/rehearsal/sanitization-policy.json does not exist.` Create the file the
-check names, or point `rehearsal.config.mjs` at its real location. Run `rehearsal setup`
-to preview the first-run files.
+`database/migrations does not exist.` Create the file the check names, or point
+`rehearsal.config.mjs` at its real location. Run `rehearsal setup` to preview the
+first-run files.
+
+`No sanitization policy has been created yet` means the policy file, usually
+`infrastructure/rehearsal/sanitization-policy.json`, is missing. Doctor reports it once,
+in the sanitization policy check, and its suggestion names the step that creates the
+policy: usually `rehearsal baseline draft --through=<migration>`, or
+`rehearsal baseline prepare --records=<path> --ledger=<path>` for Knex and Prisma 8
+projects. If the policy already exists somewhere else, point `rehearsal.config.mjs` at it.
 
 `No baseline has been created yet` means `.rehearsal/current` is missing. Doctor says so
 once and leaves out the baseline permission and migration history checks until a
