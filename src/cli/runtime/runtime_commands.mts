@@ -67,6 +67,7 @@ import {
   type RuntimeAction,
 } from "./runtime_stack_runner.mjs";
 import {
+  knexUnsharedFolderFailure,
   summarizeRuntimeManagerFailure,
   runtimeEngineFailureGuidance,
   runtimePortFailureGuidance,
@@ -423,6 +424,10 @@ export const createRuntimeCommands = ({
         candidates,
         debug: flags.verbosity === "debug",
       });
+      const unshared = knexUnsharedFolderFailure(
+        nativeDiagnostic.context,
+        loaded.projectRoot,
+      );
       const portGuidance = runtimePortFailureGuidance(conciseOutput);
       const engineGuidance = runtimeEngineFailureGuidance(conciseOutput);
       const genericStartup =
@@ -441,6 +446,7 @@ export const createRuntimeCommands = ({
         code: `MANAGER_${action.toUpperCase()}_FAILED`,
         message:
           migration?.message ??
+          unshared?.message ??
           `The local Rehearsal ${action} operation did not complete.`,
         expected: "the isolated runtime operation to finish and verify",
         actual: conciseOutput || `exit ${result.status}`,
@@ -464,6 +470,7 @@ export const createRuntimeCommands = ({
           : { refused: "The runtime was not reported as trusted." }),
         suggestions: [
           ...(migration?.suggestions ?? []),
+          ...(unshared?.suggestions ?? []),
           ...portGuidance,
           ...engineGuidance,
           ...(migration
