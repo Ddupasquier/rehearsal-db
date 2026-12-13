@@ -177,10 +177,23 @@ const missingPathDetail = (
     fromRoot && !fromRoot.startsWith("..") && !isAbsolute(fromRoot)
       ? fromRoot
       : basename(path);
-  return isMissingBaseline(error, paths)
-    ? `No baseline has been created yet (${shown} does not exist).`
+  if (isMissingBaseline(error, paths))
+    return `No baseline has been created yet (${shown} does not exist).`;
+  return path === paths.sanitizationPolicy
+    ? `No sanitization policy has been created yet (${shown} does not exist).`
     : `${shown} does not exist.`;
 };
+
+/** Whether a failure is the given file not existing. */
+const isMissingFile = (error: unknown, path: string): boolean =>
+  hasErrorCode(error, "ENOENT") &&
+  (error as NodeJS.ErrnoException).path === path;
+
+/** The step that creates this project's sanitization policy. */
+const createPolicyRemediation = async (loaded: LoadedRehearsalConfig) =>
+  isDraftable(loaded)
+    ? `Run ${draftCommand(await draftableMigrations(loaded))} to preview a ledger, synthetic records and a privacy policy, then add --write and review the policy it writes.`
+    : "Run rehearsal baseline prepare --records=<records> --ledger=<ledger> to preview a fail-closed policy draft, then add --write and complete every REVIEW REQUIRED decision.";
 
 /** The command that creates a first baseline for this project. */
 const createBaselineRemediation = async (loaded: LoadedRehearsalConfig) =>
@@ -191,6 +204,7 @@ const createBaselineRemediation = async (loaded: LoadedRehearsalConfig) =>
 interface DoctorPaths {
   readonly projectRoot: string;
   readonly baselinePointer: string;
+  readonly sanitizationPolicy: string;
 }
 
 /** Rethrows a missing-path failure with its plain detail; other failures pass through. */
@@ -710,6 +724,7 @@ export const runRehearsalDoctor = async (
   const doctorPaths: DoctorPaths = {
     projectRoot,
     baselinePointer: join(paths.artifactDirectory, "current"),
+    sanitizationPolicy: paths.sanitizationPolicy,
   };
   // Set by the baseline check when the project has no baseline yet.
   let baselineMissing = false;
@@ -818,19 +833,31 @@ export const runRehearsalDoctor = async (
       id: "paths",
       label: "Project-owned paths",
       run: async () => {
-        await Promise.all([
+        // A policy that does not exist yet is the sanitization policy check's to
+        // report, with the step that creates it; any other path problem fails here.
+        const [policyExists] = await Promise.all([
+          verifyPath(paths.sanitizationPolicy, "file").then(
+            () => true,
+            (error: unknown) => {
+              if (isMissingFile(error, paths.sanitizationPolicy)) return false;
+              throw error;
+            },
+          ),
           verifyPath(paths.migrationDirectory, "directory"),
           ...(paths.rehearsalConfig
             ? [verifyPath(paths.rehearsalConfig, "file")]
             : []),
-          verifyPath(paths.sanitizationPolicy, "file"),
           ...(paths.runtimeAdapter
             ? [verifyPath(paths.runtimeAdapter, "file")]
             : []),
         ]);
-        return config.runtime.target === "supabase"
-          ? "migrations, local runtime config, and sanitization policy exist"
-          : "migrations and sanitization policy exist";
+        if (config.runtime.target === "supabase")
+          return policyExists
+            ? "migrations, local runtime config, and sanitization policy exist"
+            : "migrations and local runtime config exist";
+        return policyExists
+          ? "migrations and sanitization policy exist"
+          : "migrations exist";
       },
       remediation:
         "Correct the missing project path in the Rehearsal configuration.",
@@ -872,9 +899,17 @@ export const runRehearsalDoctor = async (
       id: "sanitization-policy",
       label: "Reviewed sanitization policy",
       run: async () => {
-        const policy = validateRuntimeSanitizationPolicy(
-          JSON.parse(await readFile(paths.sanitizationPolicy, "utf8")),
-        );
+        let source: string;
+        try {
+          source = await readFile(paths.sanitizationPolicy, "utf8");
+        } catch (error) {
+          if (!isMissingFile(error, paths.sanitizationPolicy)) throw error;
+          throw new DoctorCheckFailure(
+            missingPathDetail(error, doctorPaths)!,
+            await createPolicyRemediation(loaded),
+          );
+        }
+        const policy = validateRuntimeSanitizationPolicy(JSON.parse(source));
         return `${policy.tables.length} table classifications reviewed through ${describeMigrationCutoff(policy.migrationCutoff)}`;
       },
       remediation:
