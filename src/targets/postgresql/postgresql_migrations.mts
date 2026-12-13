@@ -456,6 +456,7 @@ applied_at timestamptz not null default now());`);
           pathToFileURL(`${directory}/`),
         );
         await deployDrizzleMigrations({
+          phase: "baseline",
           projectRoot: loaded.projectRoot,
           tool,
           directory,
@@ -481,6 +482,7 @@ applied_at timestamptz not null default now());`);
           pathToFileURL(`${directory}/`),
         );
         await deployPrismaMigrations({
+          phase: "baseline",
           projectRoot: loaded.projectRoot,
           packageDirectory: tool.packageDirectory,
           directory,
@@ -537,6 +539,7 @@ applied_at timestamptz not null default now());`);
           return entry;
         });
         await deployDrizzleMigrations({
+          phase: "candidate",
           projectRoot: loaded.projectRoot,
           tool,
           directory: loaded.paths.migrationDirectory,
@@ -549,6 +552,7 @@ applied_at timestamptz not null default now());`);
         });
       } else if (tool) {
         await deployPrismaMigrations({
+          phase: "candidate",
           projectRoot: loaded.projectRoot,
           packageDirectory: tool.packageDirectory,
           directory: loaded.paths.migrationDirectory,

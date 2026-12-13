@@ -16,8 +16,12 @@ import {
   inspectPrisma8Toolchain,
   prisma8MigrationWorkerArgs,
 } from "../../runtime/migrations/native/prisma8/prisma8_toolchain.mjs";
-import { deployNativeMigrations } from "./native_migration_process.mjs";
+import {
+  deployNativeMigrations,
+  type NativeMigrationPhase,
+} from "./native_migration_process.mjs";
 export const deployPrisma8Migrations = async (options: {
+  phase: NativeMigrationPhase;
   projectRoot: string;
   tool: Prisma8MigrationTool;
   directory: string;

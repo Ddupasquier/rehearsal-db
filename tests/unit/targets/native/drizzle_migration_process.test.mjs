@@ -35,6 +35,7 @@ async function fixture(mode = "success") {
     tool: f.tool,
   });
   const options = {
+    phase: "candidate",
     projectRoot: f.root,
     tool: f.tool,
     directory: f.directory,
@@ -121,6 +122,7 @@ it("deploys a baseline that holds only the applied journal entries, as restore d
   );
   await deployDrizzleMigrations({
     ...f.options,
+    phase: "baseline",
     directory: stored,
     entries: drizzleMigrationFiles(inventory.entries),
     binding: manifest.nativeMigrations,
@@ -141,12 +143,36 @@ it("redacts failed tool output and removes only its private staging workspace", 
   } catch (e) {
     error = e;
   }
-  expect(String(error)).toMatch(/Drizzle Kit migrate failed \(exit 7\)/);
+  expect(error.message).toBe(
+    "The confirmed candidate native migration failed (Drizzle Kit migrate, exit 7). SQL, credentials and provider output are withheld.",
+  );
   expect(String(error)).not.toContain("PRIVATE_SQL_PASSWORD_CANARY");
   expect(await readdir(f.runtimeWorkdir)).toEqual([]);
   expect(await readFile(join(f.directory, "meta/_journal.json"))).toEqual(
     f.journal,
   );
+});
+it("names the baseline phase when replaying the baseline's migrations fails", async () => {
+  const f = await fixture("failure");
+  const error = await deployDrizzleMigrations({
+    ...f.options,
+    phase: "baseline",
+  }).catch((e) => e);
+  expect(error.message).toBe(
+    "The baseline native migration failed (Drizzle Kit migrate, exit 7). SQL, credentials and provider output are withheld.",
+  );
+  expect(await readdir(f.runtimeWorkdir)).toEqual([]);
+});
+it("refuses to start Kit without a baseline or candidate phase", async () => {
+  const f = await fixture();
+  for (const phase of [undefined, "apply", "toString"])
+    await expect(
+      deployDrizzleMigrations({ ...f.options, phase }),
+    ).rejects.toThrow(
+      "Native migration execution requires its baseline or candidate phase; no native migration command was started.",
+    );
+  await expect(access(f.witness)).rejects.toThrow();
+  expect(await readdir(f.runtimeWorkdir)).toEqual([]);
 });
 it("refuses stale journal consent, target drift and pre-spawn cancellation without executing child", async () => {
   const f = await fixture();

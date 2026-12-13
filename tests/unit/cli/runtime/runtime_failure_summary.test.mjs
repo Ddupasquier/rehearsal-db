@@ -139,6 +139,45 @@ describe("runtime manager failure summary", () => {
       );
     }
   });
+  it("categorizes a failed native migration tool by its phase, not by its withheld-output note", () => {
+    for (const tool of [
+      "Drizzle Kit migrate",
+      "Prisma Migrate",
+      "Prisma 8 compiled migrate",
+    ])
+      for (const [lead, category] of [
+        ["The confirmed candidate", "migration_candidate_failure"],
+        ["The baseline", "baseline_invalid"],
+      ]) {
+        const failure = `${lead} native migration failed (${tool}, exit 1). SQL, credentials and provider output are withheld.`;
+        expect(normalizeRehearsalError(new Error(failure)).category).toBe(
+          category,
+        );
+        // The manager rethrows at top level; Node prints its source excerpt and stack.
+        const result = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `console.log("Restored Rehearsal baseline synthetic: 2 rows.");throw new Error(${JSON.stringify(failure)});`,
+          ],
+          { encoding: "utf8" },
+        );
+        const summary = summarizeRuntimeManagerFailure(
+          `${result.stdout}\n${result.stderr}`,
+        );
+        expect(summary).toBe(`Error: ${failure}`);
+        for (const action of ["run", "migrate"])
+          expect(
+            classifyManagerFailure({
+              action,
+              output: summary,
+              inferredCategory: normalizeRehearsalError(new Error(summary))
+                .category,
+            }),
+          ).toBe(category);
+      }
+  });
   it("removes source literals and successful baseline progress before categorizing a candidate failure", () => {
     const summary = summarizeRuntimeManagerFailure(
       `Restored Rehearsal baseline synthetic: 2 rows.\nfile:///private/driver.mjs:25\nthrow new Error('PRIVATE_SOURCE_CANARY');\n^\nError: The confirmed candidate PostgreSQL migration failed (exit 3; stderr 25 bytes). SQL and provider output are withheld.\nat applyMigration (...)\nNode.js v24.21.0`,

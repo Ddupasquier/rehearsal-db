@@ -174,6 +174,7 @@ if(mode==='baseline-drift'){const manifest=${JSON.stringify(join(root, ".rehears
   await writeFile(manifestPath, JSON.stringify(expectedBaseline));
   await symlink("generations/" + generationId, join(artifactRoot, "current"));
   const options = {
+    phase: "candidate",
     projectRoot: root,
     packageDirectory: "node_modules/prisma",
     directory,
@@ -250,7 +251,9 @@ it("runs only the reviewed child with private generated config/copied bytes and 
 it("redacts a real owned-child failure and removes only its private execution workspace", async () => {
   const f = await fixture("failure");
   const error = await deployPrismaMigrations(f.options).catch((error) => error);
-  expect(error.message).toContain("Prisma Migrate failed (exit 13)");
+  expect(error.message).toBe(
+    "The confirmed candidate native migration failed (Prisma Migrate, exit 13). SQL, credentials and provider output are withheld.",
+  );
   for (const secret of [
     "private-password",
     "PRIVATE_SQL",

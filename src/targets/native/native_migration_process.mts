@@ -42,8 +42,15 @@ export interface NativeProcessRecipe {
     toolchain: { enginePath?: string },
   ) => Record<string, string>;
 }
+/** Whether the tool replays the baseline's migrations or applies confirmed candidates. */
+export type NativeMigrationPhase = "baseline" | "candidate";
+const NATIVE_FAILURE_LEAD: Readonly<Record<NativeMigrationPhase, string>> = {
+  baseline: "The baseline",
+  candidate: "The confirmed candidate",
+};
 export const deployNativeMigrations = async ({
   recipe,
+  phase,
   directory,
   runtimeWorkdir,
   entries,
@@ -53,6 +60,7 @@ export const deployNativeMigrations = async ({
   assertExpectedBaseline,
 }: {
   recipe: NativeProcessRecipe;
+  phase: NativeMigrationPhase;
   directory: string;
   runtimeWorkdir: string;
   entries: readonly AnyMigrationFileEntry[];
@@ -62,6 +70,10 @@ export const deployNativeMigrations = async ({
   assertExpectedBaseline: () => Promise<void>;
 }): Promise<void> => {
   throwIfOperationCancelled();
+  if (!Object.hasOwn(NATIVE_FAILURE_LEAD, phase))
+    throw new Error(
+      "Native migration execution requires its baseline or candidate phase; no native migration command was started.",
+    );
   binding = parseNativeMigrationBinding(binding);
   const [major, minor] = process.versions.node.split(".").map(Number);
   if (!((major === 22 && minor! >= 12) || major === 24 || major === 26))
@@ -236,9 +248,10 @@ export const deployNativeMigrations = async ({
       throw new Error(
         "Native migration execution exceeded its 120-second bound; SQL and provider output are withheld.",
       );
+    // The fixed phase lead names the failure's category; the tool label alone did not.
     if (result.status !== 0 || result.error)
       throw new Error(
-        `${recipe.label} failed (exit ${Number.isInteger(result.status) ? result.status : "unknown"}); SQL, credentials and provider output are withheld.`,
+        `${NATIVE_FAILURE_LEAD[phase]} native migration failed (${recipe.label}, exit ${Number.isInteger(result.status) ? result.status : "unknown"}). SQL, credentials and provider output are withheld.`,
       );
     if (
       (await assertOwnedTarget()) !== target ||

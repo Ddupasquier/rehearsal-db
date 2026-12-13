@@ -20,6 +20,7 @@ import {
   createCandidateMigrationReceipt,
 } from "../../runtime/recovery/restore.mjs";
 import { deployPrisma8Migrations } from "../native/prisma8_migration_process.mjs";
+import type { NativeMigrationPhase } from "../native/native_migration_process.mjs";
 import { PostgresqlTransportError } from "./postgresql_process.mjs";
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 export const createPrisma8PostgresqlMigrationRuntime = ({
@@ -96,6 +97,7 @@ export const createPrisma8PostgresqlMigrationRuntime = ({
     };
   };
   const deploy = async (
+    phase: NativeMigrationPhase,
     baseline: BaselineManifest,
     directory: string,
     contractFile: string,
@@ -103,6 +105,7 @@ export const createPrisma8PostgresqlMigrationRuntime = ({
     source: Awaited<ReturnType<typeof readConfiguredPrisma8Source>>,
   ) =>
     deployPrisma8Migrations({
+      phase,
       projectRoot: loaded.projectRoot,
       tool,
       directory,
@@ -150,7 +153,14 @@ export const createPrisma8PostgresqlMigrationRuntime = ({
         currentFiles: source.entries,
         nativeMigrations: source.binding,
       });
-      await deploy(baseline, directory, contractFile, databaseUrl, source);
+      await deploy(
+        "baseline",
+        baseline,
+        directory,
+        contractFile,
+        databaseUrl,
+        source,
+      );
       const checked = await verifyLedger({
         baseline,
         currentFiles: source.entries,
@@ -179,6 +189,7 @@ export const createPrisma8PostgresqlMigrationRuntime = ({
       )
         throw new Error("Prisma 8 source changed after migration approval.");
       await deploy(
+        "candidate",
         baseline,
         loaded.paths.migrationDirectory,
         resolve(loaded.projectRoot, tool.contractFile),

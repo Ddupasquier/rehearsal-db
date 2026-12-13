@@ -47,6 +47,12 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- A failed Drizzle Kit, Prisma Migrate or Prisma 8 migration made `run` report an
+  unsafe environment (exit 3), because its withheld-output note mentions credentials.
+  It is now a candidate migration failure (exit 6), or an invalid baseline (exit 4)
+  when the baseline's own migrations fail to replay. The message names the phase and
+  the tool: "The confirmed candidate native migration failed (Drizzle Kit migrate,
+  exit 1)." SQL, credentials and provider output stay withheld.
 - Checks that read project files, such as native toolchains, migration folders,
   baselines, receipts and Insights input, no longer refuse at random when another app
   changes a folder above the project, for example by saving a settings file in the home

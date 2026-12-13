@@ -131,6 +131,7 @@ export function createControlClient(){return {async migrate(input){
     witness,
     runtimeWorkdir,
     options: {
+      phase: "candidate",
       projectRoot: root,
       tool: {
         kind: "prisma8",
