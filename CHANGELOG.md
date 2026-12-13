@@ -213,6 +213,13 @@ a Changelog, and published versions follow Semantic Versioning.
   `postgres:17-alpine` before the action, and a Knex project also pulls the reviewed
   worker image its isolated runner needs.
 
+### Maintenance
+
+- The release gate's resources scenario requires BuildKit and says so before it packs
+  or builds anything, rather than falling back to the legacy builder, which left an
+  untagged intermediate image behind. Its cleanup also removes any image that still
+  carries the run's own label.
+
 ## [2.10.0] - 2026-12-11
 
 ### Added

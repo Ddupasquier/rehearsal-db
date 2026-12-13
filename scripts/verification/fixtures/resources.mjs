@@ -17,6 +17,7 @@ import {
 } from "../scenarios/artifact.mjs";
 import {
   runScenarioCommand,
+  spawnScenarioCommand,
   executeInstalledCli,
   executeInstalledCliOrThrow,
 } from "../scenarios/process.mjs";
@@ -44,12 +45,20 @@ const cliEnvironment = {
   DOCKER_CONTEXT: selected.context,
   DOCKER_HOST: selected.endpoint,
 };
+// Scratch builds require BuildKit. The legacy builder ignores SOURCE_DATE_EPOCH and
+// keeps an untagged image for each instruction, which removing the tags leaves behind.
+const buildEnvironment = { ...dockerEnvironment, DOCKER_BUILDKIT: "1" };
+const dockerOptions = (args) => ({
+  cwd: root,
+  environment: args[0] === "build" ? buildEnvironment : dockerEnvironment,
+  timeout: args[0] === "build" ? 300000 : 30000,
+});
 const rawDocker = (args) =>
-  runScenarioCommand("docker", ["--host", selected.endpoint, ...args], {
-    cwd: root,
-    environment: dockerEnvironment,
-    timeout: args[0] === "build" ? 300000 : 30000,
-  });
+  runScenarioCommand(
+    "docker",
+    ["--host", selected.endpoint, ...args],
+    dockerOptions(args),
+  );
 const readDaemon = () => {
   const value = JSON.parse(rawDocker(["info", "--format", "{{json .ID}}"]));
   assert(
@@ -89,6 +98,28 @@ const installedCli = (args, throwing = false) => {
   });
 };
 const ids = (value) => value.trim().split(/\s+/u).filter(Boolean);
+const imageLabel = (image) =>
+  docker([
+    "image",
+    "inspect",
+    "--format",
+    '{{index .Config.Labels "com.rehearsal-db.resource-test"}}',
+    image,
+  ]).trim();
+const labelledImages = () =>
+  new Set(
+    ids(
+      docker([
+        "image",
+        "ls",
+        "--all",
+        "--quiet",
+        "--no-trunc",
+        "--filter",
+        `label=com.rehearsal-db.resource-test=${identity}`,
+      ]),
+    ),
+  );
 const before = {
   containers: ids(
     docker(["container", "ls", "--all", "--quiet", "--no-trunc"]),
@@ -98,6 +129,17 @@ const before = {
 const json = (args) =>
   JSON.parse(installedCli([...args, "--json"], true).stdout).data;
 try {
+  // Refuse before packing or building anything when BuildKit is unavailable.
+  assertBinding();
+  const buildx = spawnScenarioCommand(
+    "docker",
+    ["--host", selected.endpoint, "buildx", "version"],
+    dockerOptions([]),
+  );
+  if (buildx.error || buildx.status !== 0)
+    throw new Error(
+      "The resource fixture requires BuildKit through the Docker buildx plugin: the legacy builder ignores SOURCE_DATE_EPOCH and leaves intermediate images behind. Install buildx, or run the release gate on the exact-release job.",
+    );
   const artifact = await prepareCandidateArtifact({
     repositoryRoot: process.cwd(),
     outputDirectory: workspace.packageOutput,
@@ -249,6 +291,8 @@ try {
     ),
   );
 } catch (error) {
+  // Nothing was built, so there is no scratch image to describe.
+  if (createdTags.size === 0) throw error;
   // Keep diagnostic evidence confined to this run's labelled scratch images.
   // Never dump another project's resources, image configuration or environment.
   try {
@@ -297,18 +341,7 @@ try {
   const remaining = ids(
     docker(["image", "ls", "--quiet", "--no-trunc", repository]),
   );
-  for (const id of new Set(remaining)) {
-    assert.equal(
-      docker([
-        "image",
-        "inspect",
-        "--format",
-        '{{index .Config.Labels "com.rehearsal-db.resource-test"}}',
-        id,
-      ]).trim(),
-      identity,
-    );
-  }
+  for (const id of new Set(remaining)) assert.equal(imageLabel(id), identity);
   for (const tag of createdTags) {
     const available = JSON.parse(
       docker(["image", "ls", "--format", "{{json .Repository}}", tag]).trim() ||
@@ -316,19 +349,36 @@ try {
     );
     if (available) {
       assert.equal(
-        docker([
-          "image",
-          "inspect",
-          "--format",
-          '{{index .Config.Labels "com.rehearsal-db.resource-test"}}',
-          tag,
-        ]).trim(),
+        imageLabel(tag),
         identity,
         "Only this fixture's labelled scratch tag may be removed",
       );
       docker(["image", "rm", tag]);
     }
   }
+  // Remove any image still carrying this run's own label, such as a builder's untagged
+  // intermediate. A parent refuses removal while its child remains, so retry.
+  let leftover = labelledImages();
+  for (let pass = 0; leftover.size > 0 && pass < 4; pass += 1) {
+    for (const id of leftover)
+      assert.equal(
+        imageLabel(id),
+        identity,
+        "Only this fixture's labelled scratch images may be removed",
+      );
+    assertBinding();
+    spawnScenarioCommand(
+      "docker",
+      ["--host", selected.endpoint, "image", "rm", ...leftover],
+      dockerOptions([]),
+    );
+    leftover = labelledImages();
+  }
+  assert.deepEqual(
+    [...leftover],
+    [],
+    "No image with this fixture's run label may remain",
+  );
   const after = {
     containers: new Set(
       ids(docker(["container", "ls", "--all", "--quiet", "--no-trunc"])),
