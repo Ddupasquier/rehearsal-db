@@ -60,6 +60,13 @@ a Changelog, and published versions follow Semantic Versioning.
   to report a general runtime dependency failure that suggested `doctor`. An
   out-of-date or unfinished sandbox gets the `SQLITE_SANDBOX_STALE` or
   `SQLITE_RUNTIME_DIRTY` refusal `start` gives.
+- When the Docker engine cannot see a Knex project's folder, for example a project on
+  an external drive that Colima does not share, the failure says so and names the
+  folder to share, with the Colima and Docker Desktop settings that share it. It used
+  to stop with an unclassified worker failure and keep a recovery record for a worker
+  that was never created. Rehearsal now drops that record only after confirming that
+  no container answers to the worker's name or token; otherwise it keeps it. The
+  native failure's new reason is `engine-folder-unshared`.
 - Checks that read project files, such as native toolchains, migration folders,
   baselines, receipts and Insights input, no longer refuse at random when another app
   changes a folder above the project, for example by saving a settings file in the home

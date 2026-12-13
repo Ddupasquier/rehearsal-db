@@ -2,8 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readKnexFailureFrame } from "../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import { readKnexManagerFailure } from "../../targets/native/knex/knex_worker_observation.mjs";
 /** Orchestrate isolated database runtimes and project-owned application proofs. */
-import { spawnSync } from "node:child_process";
-import type { SpawnSyncReturns } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -70,6 +69,7 @@ import {
   type RuntimeAction,
 } from "./runtime_stack_runner.mjs";
 import {
+  knexUnsharedFolderFailure,
   summarizeRuntimeManagerFailure,
   runtimeEngineFailureGuidance,
   runtimePortFailureGuidance,
@@ -80,7 +80,6 @@ import {
   managerMigrationFailure,
   type ConfirmedMigrations,
 } from "./manager_failure.mjs";
-export { classifyManagerFailure } from "./manager_failure.mjs";
 import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuration_binding.mjs";
 import {
   assertLocalDockerContext,
@@ -427,6 +426,10 @@ export const createRuntimeCommands = ({
         candidates,
         debug: flags.verbosity === "debug",
       });
+      const unshared = knexUnsharedFolderFailure(
+        nativeDiagnostic.context,
+        loaded.projectRoot,
+      );
       const portGuidance = runtimePortFailureGuidance(conciseOutput);
       const engineGuidance = runtimeEngineFailureGuidance(conciseOutput);
       const genericStartup =
@@ -445,6 +448,7 @@ export const createRuntimeCommands = ({
         code: `MANAGER_${action.toUpperCase()}_FAILED`,
         message:
           migration?.message ??
+          unshared?.message ??
           `The local Rehearsal ${action} operation did not complete.`,
         expected: "the isolated runtime operation to finish and verify",
         actual: conciseOutput || `exit ${result.status}`,
@@ -468,6 +472,7 @@ export const createRuntimeCommands = ({
           : { refused: "The runtime was not reported as trusted." }),
         suggestions: [
           ...(migration?.suggestions ?? []),
+          ...(unshared?.suggestions ?? []),
           ...portGuidance,
           ...engineGuidance,
           ...(migration

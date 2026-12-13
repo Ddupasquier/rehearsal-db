@@ -2,6 +2,7 @@ import {
   copyFile,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   stat,
   writeFile,
@@ -12,11 +13,11 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { serializeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import {
-  classifyManagerFailure,
   createRuntimeCommands,
   parseColimaMemory,
   parseDockerCapacity,
 } from "../../../../dist/src/cli/runtime/runtime_commands.mjs";
+import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/manager_failure.mjs";
 import { parseDockerMemoryUsage } from "../../../../dist/src/cli/runtime/engine_memory.mjs";
 import rehearsalFixture from "../../../fixtures/rehearsal-project/rehearsal.config.mjs";
 import { renderCliFailureOutput } from "../../../../dist/src/cli/presentation/failure_output.mjs";
@@ -747,6 +748,76 @@ console.error('Error: The runtime operation failed and its owned runtime could n
     }
   },
 );
+
+it("names the project folder to share when the Docker engine cannot see the Knex worker's mounts", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "rehearsal-unshared-"));
+  const managerPath = join(directory, "manager.mjs");
+  const moduleUrl = pathToFileURL(
+    join(
+      process.cwd(),
+      "dist/src/runtime/migrations/native/knex/knex_failure_diagnostic.mjs",
+    ),
+  ).href;
+  await writeFile(
+    managerPath,
+    `import {markKnexFailure,renderKnexFailureFrame} from ${JSON.stringify(moduleUrl)};
+const refused=markKnexFailure(new Error('refused'),{phase:'worker',stage:'worker-create',reason:'engine-folder-unshared'});
+console.error(renderKnexFailureFrame(refused,process.env.REHEARSAL_NATIVE_FAILURE_NONCE));
+console.error('Error: Isolated Knex worker execution or cleanup could not be verified; private output is withheld and the data volume is retained.');process.exitCode=1;`,
+  );
+  try {
+    await copyFile(
+      join(
+        process.cwd(),
+        "tests/fixtures/rehearsal-project/rehearsal.config.mjs",
+      ),
+      join(directory, "rehearsal.config.mjs"),
+    );
+    const commands = createRuntimeCommands({
+      packageRoot: directory,
+      projectRoot: directory,
+      managerPath,
+      getActivePackageFingerprint: () => null,
+      resolveEngineSelection: () => ({
+        context: "fixture-local",
+        endpoint: "unix:///fixture.sock",
+        identity: "a".repeat(64),
+        selectionSource: "default-context",
+        dockerConfig: directory,
+      }),
+    });
+    let failure;
+    try {
+      await commands.runManager({
+        action: "migrate",
+        flags: { json: true, plain: true },
+        configPath: "rehearsal.config.mjs",
+      });
+    } catch (error) {
+      failure = error;
+    }
+    const { error } = serializeRehearsalError(failure);
+    expect(error.context.nativeFailure.primary).toEqual({
+      phase: "worker",
+      stage: "worker-create",
+      reason: "engine-folder-unshared",
+    });
+    const folder =
+      /^The Docker engine cannot see (.+), so the isolated Knex worker could not mount this project's migrations\. No worker was created\.$/u.exec(
+        error.message,
+      )?.[1];
+    expect(folder).toBeTruthy();
+    expect(await realpath(folder)).toBe(await realpath(directory));
+    expect(error.suggestions[0]).toMatch(
+      new RegExp(
+        `^Share ${folder.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} with the Docker engine, then run the command again\\. On Colima, add it to the mounts list`,
+        "u",
+      ),
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 describe("failed migration naming", () => {
   const failed = "20261208230000_account_data_deletion.sql";
