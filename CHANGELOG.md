@@ -51,6 +51,10 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- The confirmation before `run` counts and lists files already applied to the current
+  sandbox, which `run` applies again after restoring the baseline, and says how many
+  of them are. It used to show, for example, "1 candidate migration" when `run` was
+  about to apply two. The candidate digest is unchanged.
 - Checks that read project files, such as native toolchains, migration folders,
   baselines, receipts and Insights input, no longer refuse at random when another app
   changes a folder above the project, for example by saving a settings file in the home
