@@ -80,8 +80,9 @@ must remain inside the project.
 ## Draft the first baseline
 
 For a Supabase project, or a PostgreSQL project with plain SQL, Prisma Migrate 7,
-Prisma 8, Drizzle or Knex migrations, `baseline draft` writes all three inputs from your
-migrations, so a first baseline needs no hand-written files:
+Prisma 8, Drizzle or Knex migrations (Prisma, Drizzle and Knex from Core 2.11.0),
+`baseline draft` writes all three inputs from your migrations, so a first baseline needs
+no hand-written files:
 
 ```bash
 npx @rehearsal-db/core baseline draft --through=20260101000000
