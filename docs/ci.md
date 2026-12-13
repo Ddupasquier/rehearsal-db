@@ -44,6 +44,14 @@ candidate the action rehearses.
 | Drizzle and Knex                  | Supported from the first Core release after 2.10.0. Core 2.10.0 refuses a ledger that leaves migrations pending, so the step fails at the baseline. |
 | Prisma 8 release candidate        | Not supported. Its baseline must hold every migration in the graph, so a pull request that adds one fails at the baseline.                          |
 
+Knex migrations run in Rehearsal's isolated worker, and the runner must already have its
+reviewed image. Pull it before the action step, next to the PostgreSQL image in the
+[PostgreSQL example](#postgresql-example):
+
+```yaml
+- run: docker pull node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
+```
+
 When the step fails with "Rehearsal could not create the baseline from the committed
 records.", nothing was rehearsed, and the lines under it give Core's reason. Usually the
 committed ledger no longer matches the migrations it names, for example after an applied
@@ -91,8 +99,10 @@ jobs:
 
 ## PostgreSQL example
 
-PostgreSQL uses the Docker engine that GitHub's Ubuntu runners provide. The project's
-configured database port must be free on the runner.
+PostgreSQL uses the Docker engine that GitHub's Ubuntu runners provide. Rehearsal never
+pulls images, so pull the one your configuration names before the action runs; the
+default is `postgres:17-alpine`. The project's configured database port must be free on
+the runner.
 
 ```yaml
 name: Rehearse migrations
@@ -113,6 +123,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: docker pull postgres:17-alpine
       - uses: Ddupasquier/rehearsal-db/github-action@a5999f3726293161acb13acffbb12d5581422579 # v2.10.0
         with:
           records: rehearsal/synthetic-records.ndjson

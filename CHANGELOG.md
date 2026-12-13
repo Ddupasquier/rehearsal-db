@@ -209,6 +209,9 @@ a Changelog, and published versions follow Semantic Versioning.
 - The command reference and the CI guide say why a failed Prisma Migrate, Prisma 8,
   Drizzle Kit or Knex migration names no file: Rehearsal withholds the tool's output,
   and Drizzle Kit and Knex roll back every pending migration in one transaction.
+- Rehearsal never pulls images, so the CI guide's PostgreSQL example pulls
+  `postgres:17-alpine` before the action, and a Knex project also pulls the reviewed
+  worker image its isolated runner needs.
 
 ## [2.10.0] - 2026-12-11
 
