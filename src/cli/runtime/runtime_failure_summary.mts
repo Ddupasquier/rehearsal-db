@@ -6,6 +6,7 @@ import {
 } from "../../runtime/migrations/migration_failure.mjs";
 import { portStartupGuidance } from "../../targets/port_start_failure.mjs";
 import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../runtime/engines/docker_availability.mjs";
+export { knexUnsharedFolderFailure } from "../../runtime/migrations/native/knex/knex_unshared_folder.mjs";
 
 export const runtimePortFailureGuidance = (
   output: string,

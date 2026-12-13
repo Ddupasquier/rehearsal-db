@@ -71,6 +71,8 @@ export const parseKnexCodeFiles = (value: unknown): KnexCodeFile[] => {
     });
   });
 };
+/** The Knex ledger rows, in ledger order, as one JSON array. */
+export const KNEX_LEDGER_SQL = `select coalesce(json_agg(history), '[]'::json)::text from (select id,name,batch,migration_time::text from public.knex_migrations order by id limit 10001) history;`;
 export interface KnexLedgerEntry {
   readonly id: number;
   readonly name: string;

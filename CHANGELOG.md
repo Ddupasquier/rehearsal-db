@@ -7,6 +7,17 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- `baseline draft` also drafts Knex and Prisma 8 projects. Only their own tool can
+  apply these migrations, so the draft runs Knex or the Prisma 8 SDK in the isolated
+  runner a rehearsal uses, after the project's runtime prerequisites, against the
+  throwaway container published on a random port bound to `127.0.0.1`. It writes the
+  ledger the tool recorded there and, for a new privacy policy, the native cutoff;
+  the tool's own tables never become records. For Knex, `--through` takes a migration
+  file name, with or without `.cjs`, and later files stay candidates. A Prisma 8
+  baseline holds the whole compiled graph, so its `--through` must name the newest
+  migration folder. `setup`, `doctor` and the guide offer the draft to these projects
+  too. When the Docker engine cannot see the project folder, a Knex draft fails with
+  `BASELINE_DRAFT_ENGINE_FOLDER_UNSHARED` and names the folder to share, as `run` does.
 - `baseline draft` also drafts PostgreSQL projects that use Prisma Migrate 7 or
   Drizzle. It applies their migration SQL in the same throwaway container, without
   running Prisma or drizzle-kit, and writes the ledger rows the tool itself keeps:
@@ -14,8 +25,7 @@ a Changelog, and published versions follow Semantic Versioning.
   `id`, `hash` and `created_at` for Drizzle. A new privacy policy gets the native
   cutoff. `--through` takes a Prisma migration folder or its version, or a Drizzle
   journal entry's tag or SQL file name; later migrations stay pending. `setup` and the
-  guide offer the draft to these projects too. Knex and Prisma 8 projects still prepare
-  their inputs by hand.
+  guide offer the draft to these projects too.
 - A failed migration names the file, where the database tool says it failed and the
   file's place in the run, such as "failed at statement 1 (migration 14 of 14 for
   primary)". Supabase reports the statement and psql the line; Supabase failures used
@@ -34,6 +44,11 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Changed
 
+- Commands that change a project start faster from a slow drive. The check that the
+  installed package does not change during the command now reads up to 16 of its files
+  at once instead of one at a time. On a USB drive whose file cache had been evicted,
+  a full pass was 1.1 to 2.7 times faster; warm passes still take about 20 ms. The
+  check still hashes the exact bytes of every packaged file.
 - `cleanup.retainBaselineGenerations` defaults to 1, so cleanup keeps only the active
   baseline generation. Set 2 or more to keep earlier generations as rollback copies.
   Configurations written by earlier `setup` versions set 2 and keep it until changed.
@@ -44,9 +59,29 @@ a Changelog, and published versions follow Semantic Versioning.
   `docs/releasing.md` and `BENCHMARKS.md`, and the documentation site no longer lists
   them. They stay in the repository.
 - The setup helpers in `installers/` install Core 2.10.0 instead of 2.5.0.
+- After `reset`, the next step names `rehearsal run` and the number of candidate
+  migrations waiting, keeping `open` and `verify` as alternatives. With none waiting
+  the hint is unchanged. `reset --json` returns the same sentence in
+  `data.nextAction`.
 
 ### Fixed
 
+- The confirmation before `run` counts and lists files already applied to the current
+  sandbox, which `run` applies again after restoring the baseline, and says how many
+  of them are. It used to show, for example, "1 candidate migration" when `run` was
+  about to apply two. The candidate digest is unchanged.
+- SQLite `open` before the first `run` or `reset` gives the same `SQLITE_SANDBOX_MISSING`
+  refusal as `start` (exit code 9), naming the command that creates the sandbox. It used
+  to report a general runtime dependency failure that suggested `doctor`. An
+  out-of-date or unfinished sandbox gets the `SQLITE_SANDBOX_STALE` or
+  `SQLITE_RUNTIME_DIRTY` refusal `start` gives.
+- When the Docker engine cannot see a Knex project's folder, for example a project on
+  an external drive that Colima does not share, the failure says so and names the
+  folder to share, with the Colima and Docker Desktop settings that share it. It used
+  to stop with an unclassified worker failure and keep a recovery record for a worker
+  that was never created. Rehearsal now drops that record only after confirming that
+  no container answers to the worker's name or token; otherwise it keeps it. The
+  native failure's new reason is `engine-folder-unshared`.
 - A failed Drizzle Kit, Prisma Migrate or Prisma 8 migration made `run` report an
   unsafe environment (exit 3), because its withheld-output note mentions credentials.
   It is now a candidate migration failure (exit 6), or an invalid baseline (exit 4)
@@ -153,6 +188,11 @@ a Changelog, and published versions follow Semantic Versioning.
   for projects a draft does not support. The baseline permission and migration
   history checks are left out until a baseline exists, instead of repeating the same
   failure with suggestions that did not apply.
+- A missing sanitization policy is reported once by `doctor`, in the sanitization
+  policy check: "No sanitization policy has been created yet", with the step that
+  creates one, `baseline draft --through=<newest migration>` or `baseline prepare` for
+  projects a draft does not support. The project paths check no longer fails a second
+  time for the same file. Check IDs and statuses are unchanged.
 
 ## [2.10.0] - 2026-12-11
 

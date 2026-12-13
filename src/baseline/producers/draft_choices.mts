@@ -7,6 +7,7 @@ import { sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { readMigrationFileInventory } from "../../runtime/migrations/migration_history.mjs";
+import { executedDraftChoices } from "./executed_draft.mjs";
 import { nativeDraftChoices } from "./native_draft.mjs";
 import { readSqliteMigrations } from "./sqlite_baseline.mjs";
 
@@ -16,14 +17,17 @@ type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 const nativeTool = (loaded: Loaded) => {
   const tool = loaded.config.postgresql?.migrationTool?.kind;
   return loaded.config.runtime.target === "postgresql" &&
-    (tool === "prisma" || tool === "drizzle")
+    (tool === "prisma" ||
+      tool === "drizzle" ||
+      tool === "knex" ||
+      tool === "prisma8")
     ? tool
     : undefined;
 };
 
 /**
  * `baseline draft` supports SQLite, Supabase and PostgreSQL with plain SQL, Prisma
- * Migrate 7 or Drizzle migrations.
+ * Migrate 7, Prisma 8, Drizzle or Knex migrations.
  */
 export const isDraftable = (loaded: Loaded) =>
   loaded.config.runtime.target === "sqlite" ||
@@ -34,8 +38,9 @@ export const isDraftable = (loaded: Loaded) =>
     (!loaded.config.postgresql?.migrationTool || Boolean(nativeTool(loaded))));
 
 /**
- * The migrations a draft can run through, in order: file names, Prisma folders or
- * Drizzle journal entries. None when the history is missing or unreadable.
+ * The migrations a draft can run through, in order: file names, Prisma folders,
+ * Drizzle journal entries or Knex files, or a Prisma 8 graph's newest migration.
+ * None when the history is missing or unreadable.
  */
 export const draftableMigrations = async (
   loaded: Loaded,
@@ -44,6 +49,8 @@ export const draftableMigrations = async (
     if (loaded.config.runtime.target === "sqlite")
       return readSqliteMigrations(loaded).map((file) => file.filename);
     const tool = nativeTool(loaded);
+    if (tool === "knex" || tool === "prisma8")
+      return await executedDraftChoices(tool, loaded);
     if (tool)
       return await nativeDraftChoices(tool, loaded.paths.migrationDirectory);
     return (

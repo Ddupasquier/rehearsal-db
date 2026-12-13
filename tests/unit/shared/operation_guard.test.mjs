@@ -1,6 +1,16 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   acquireProjectOperation,
@@ -196,28 +206,99 @@ describe("project operation guard", () => {
     }
   });
 
-  it("detects an installed package replacement during an operation", async () => {
+  const packageRoot = async (files) => {
     const root = await mkdtemp(join(tmpdir(), "rehearsal-package-test-"));
     roots.push(root);
-    await Promise.all([
-      mkdir(join(root, "dist/src/runtime"), { recursive: true }),
-      mkdir(join(root, "dist/scripts/runtime"), { recursive: true }),
-    ]);
-    await writeFile(join(root, "package.json"), '{"version":"1.0.0"}\n');
-    await writeFile(
-      join(root, "dist/src/runtime/runtime.mjs"),
-      "export const version = 1;\n",
-    );
-    const expected = createInstalledPackageFingerprint({ packageRoot: root });
-    expect(
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), text);
+    }
+    await mkdir(join(root, "dist/scripts/runtime"), { recursive: true });
+    return root;
+  };
+
+  it("detects an installed package replacement during an operation", async () => {
+    const root = await packageRoot({
+      "package.json": '{"version":"1.0.0"}\n',
+      "dist/src/runtime/runtime.mjs": "export const version = 1;\n",
+    });
+    const expected = await createInstalledPackageFingerprint({
+      packageRoot: root,
+    });
+    await expect(
       assertInstalledPackageFingerprint({ packageRoot: root, expected }),
-    ).toEqual(expected);
+    ).resolves.toEqual(expected);
     await writeFile(
       join(root, "dist/src/runtime/runtime.mjs"),
       "export const version = 2;\n",
     );
-    expect(() =>
+    await expect(
       assertInstalledPackageFingerprint({ packageRoot: root, expected }),
-    ).toThrow("changed during this operation");
+    ).rejects.toThrow("changed during this operation");
   });
+
+  it("hashes every packaged file's path and bytes in sorted order, reading many at once", async () => {
+    const files = {
+      "package.json": '{"version":"1.0.0"}\n',
+      "dist/scripts/runtime/manage.mjs": "export const manage = true;\n",
+      "README.md": "not part of the fingerprint\n",
+    };
+    for (let index = 0; index < 40; index++)
+      files[`dist/src/area-${index % 3}/module-${index}.mjs`] =
+        `export const value = ${index};\n`;
+    const root = await packageRoot(files);
+    const fingerprinted = Object.keys(files)
+      .filter((name) => name !== "README.md")
+      .sort();
+    const reference = createHash("sha256");
+    for (const name of fingerprinted)
+      reference.update(`${name}\0${files[name]}\0`);
+    await expect(
+      createInstalledPackageFingerprint({ packageRoot: root }),
+    ).resolves.toEqual({
+      files: fingerprinted.length,
+      sha256: reference.digest("hex"),
+    });
+  });
+
+  it("catches a same-size rewrite that keeps the file's modification time, and a removed file", async () => {
+    const root = await packageRoot({
+      "package.json": '{"version":"1.0.0"}\n',
+      "dist/src/a.mjs": "export const a = 1;\n",
+      "dist/src/b.mjs": "export const b = 1;\n",
+    });
+    const expected = await createInstalledPackageFingerprint({
+      packageRoot: root,
+    });
+    const file = join(root, "dist/src/a.mjs");
+    const { atime, mtime } = await stat(file);
+    await writeFile(file, "export const a = 2;\n");
+    await utimes(file, atime, mtime);
+    await expect(
+      assertInstalledPackageFingerprint({ packageRoot: root, expected }),
+    ).rejects.toThrow("changed during this operation");
+    await writeFile(file, "export const a = 1;\n");
+    await expect(
+      assertInstalledPackageFingerprint({ packageRoot: root, expected }),
+    ).resolves.toEqual(expected);
+    await rm(join(root, "dist/src/b.mjs"));
+    await expect(
+      assertInstalledPackageFingerprint({ packageRoot: root, expected }),
+    ).rejects.toThrow("changed during this operation");
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "refuses when a packaged file cannot be read",
+    async () => {
+      const root = await packageRoot({
+        "package.json": '{"version":"1.0.0"}\n',
+        "dist/src/a.mjs": "export const a = 1;\n",
+      });
+      await chmod(join(root, "dist/src/a.mjs"), 0o000);
+      await expect(
+        createInstalledPackageFingerprint({ packageRoot: root }),
+      ).rejects.toMatchObject({ code: "EACCES" });
+      await chmod(join(root, "dist/src/a.mjs"), 0o600);
+    },
+  );
 });

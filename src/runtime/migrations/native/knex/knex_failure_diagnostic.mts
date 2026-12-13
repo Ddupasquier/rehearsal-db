@@ -55,6 +55,7 @@ export const KNEX_FAILURE_REASONS = [
   "deadline",
   "execution-unconfirmed",
   "cleanup-unconfirmed",
+  "engine-folder-unshared",
 ] as const;
 export type KnexFailureStage = (typeof KNEX_FAILURE_STAGES)[number];
 export type KnexFailurePoint = Readonly<{

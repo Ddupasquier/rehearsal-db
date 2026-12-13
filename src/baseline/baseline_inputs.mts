@@ -11,7 +11,7 @@ import { RehearsalError } from "../shared/diagnostics.mjs";
 const PROJECT_RELATIVE =
   "Check the path; it is relative to the project root and must name a file inside the project.";
 const DRAFT =
-  "`rehearsal baseline draft --through=<migration> --write` creates a first records file and ledger for plain SQL, Supabase, Prisma Migrate 7 and Drizzle projects.";
+  "`rehearsal baseline draft --through=<migration> --write` creates a first records file and ledger for plain SQL, Supabase, Prisma Migrate 7, Prisma 8, Drizzle and Knex projects.";
 
 const invalidInput = (message: string, suggestions: readonly string[]) =>
   new RehearsalError({

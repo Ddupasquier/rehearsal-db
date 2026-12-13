@@ -75,9 +75,10 @@ Add `--assets=<manifest.json>` to `baseline create` only for approved local Supa
 Storage files. `baseline create` and `baseline prepare` are local-only.
 
 `baseline draft` supports SQLite, Supabase and PostgreSQL projects with plain SQL,
-Prisma Migrate 7 or Drizzle migrations. It never opens your database: it builds a new
-one from your migrations through `--through` (a file name, Prisma folder or 14-digit
-version; for Drizzle, the journal's last tag) and adds three synthetic rows per table. Tables your migrations already fill keep their rows. With
+Prisma Migrate 7, Prisma 8, Drizzle or Knex migrations. It never opens your database: it
+builds a new one from your migrations through `--through` (a file name, Prisma folder or
+14-digit version; for Drizzle, the journal's last tag; for Knex, a migration file; for
+Prisma 8, the graph's newest migration folder) and adds three synthetic rows per table. Tables your migrations already fill keep their rows. With
 `--write` it creates the ledger, the records and, only when none exists, the configured
 privacy policy with every column `KEEP`; it never overwrites a file. Then run the
 `baseline create` command it prints.
@@ -88,7 +89,9 @@ privacy policy with every column `KEEP`; it never overwrites a file. Then run th
   `rehearsal/synthetic-data.ndjson`. It builds the database in a throwaway container
   from the configured image, with no published port, and removes it afterwards; see
   [Baselines](baselines.md#draft-the-first-baseline). Prisma Migrate 7 and Drizzle
-  projects get their tool's own ledger rows.
+  projects get their tool's own ledger rows. Knex and Prisma 8 projects get the ledger
+  their own tool records when the draft runs it in a rehearsal's isolated runner, on a
+  port bound to `127.0.0.1` only.
 - Supabase writes the same two files. It builds the database in a throwaway local stack
   under its own project ID, records the statements the Supabase CLI applied as the
   ledger, and stops and removes the stack afterwards.
@@ -112,6 +115,12 @@ existing config.
 | `npx @rehearsal-db/core stop`                                  | Stop the runtime but keep its local state.                          |
 | `npx @rehearsal-db/core discard`                               | Remove this project's disposable runtime and volume.                |
 | `npx @rehearsal-db/core cleanup`                               | Preview conservative cleanup without removing anything.             |
+
+After `reset`, the next step names `rehearsal run` when candidate migrations are
+waiting, with their count, for example
+`Next: 2 candidate migrations are waiting; run rehearsal run to rehearse them, or rehearsal open or rehearsal verify.`
+With none waiting, it names `verify`, and `open` when an application launch is
+configured. `reset --json` returns the same sentence in `data.nextAction`.
 
 ### Run results
 
@@ -210,9 +219,11 @@ evaluate the owner-only engine receipt after all configured targets stop. Colima
 stopped only when Rehearsal started that exact VM boot and Docker has zero running
 containers. Otherwise the command preserves the shared engine and prints the reason.
 
-In a terminal, the guide displays candidate filenames and asks for confirmation. In a
-script, copy the digest from `candidates` into `--confirm-candidates`. Adding, removing,
-reordering, or editing a migration changes that digest.
+In a terminal, the guide displays candidate filenames and asks for confirmation. Before
+`run`, the list also names files already applied to the current sandbox, because `run`
+restores the baseline and applies them again, so the count matches the files `run`
+applies. In a script, copy the digest from `candidates` into `--confirm-candidates`.
+Adding, removing, reordering, or editing a migration changes that digest.
 
 `open` does not reset the runtime or apply migrations. It starts and verifies every
 configured database target, runs dependent preparation commands, and launches

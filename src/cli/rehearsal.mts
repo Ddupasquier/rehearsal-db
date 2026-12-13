@@ -118,7 +118,7 @@ const withProjectOperation = async (
   task: () => Promise<void>,
 ): Promise<void> => {
   if (operation) {
-    activePackageFingerprint = createInstalledPackageFingerprint({
+    activePackageFingerprint = await createInstalledPackageFingerprint({
       packageRoot,
     });
   }
@@ -127,7 +127,7 @@ const withProjectOperation = async (
   } finally {
     if (operation) {
       try {
-        assertInstalledPackageFingerprint({
+        await assertInstalledPackageFingerprint({
           packageRoot,
           expected: activePackageFingerprint!,
         });

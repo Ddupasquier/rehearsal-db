@@ -16,7 +16,11 @@ import {
   readPrismaMigrationInventory,
   verifyPrismaMigrationLedger,
 } from "../../runtime/migrations/native/prisma/prisma_history.mjs";
-import { draftError, resolveDraftThrough } from "./draft_common.mjs";
+import {
+  draftError,
+  passesCheck,
+  resolveDraftThrough,
+} from "./draft_common.mjs";
 
 export type NativeDraftTool = "prisma" | "drizzle";
 
@@ -57,14 +61,6 @@ const readable = async <T,>(
     );
   }
 };
-const matches = (check: () => unknown) => {
-  try {
-    check();
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const prismaHistory = async (
   directory: string,
@@ -98,7 +94,7 @@ const prismaHistory = async (
         entries,
       }),
     records: (ledger) =>
-      matches(() => {
+      passesCheck(() => {
         if (
           verifyPrismaMigrationLedger({ rows: ledger, entries }).length !==
           included.length
@@ -149,7 +145,7 @@ const drizzleHistory = async (
     cutoff: { kind: "drizzle", idx: last.idx, when: last.when, tag: last.tag },
     ledger: () => rows,
     records: (ledger) =>
-      matches(() => {
+      passesCheck(() => {
         if (
           verifyDrizzleMigrationLedger({ rows: ledger, entries }).length !==
           included.length

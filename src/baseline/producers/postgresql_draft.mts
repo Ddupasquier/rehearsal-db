@@ -2,9 +2,11 @@
  * `baseline draft` for PostgreSQL and Supabase: the migration ledger through a named
  * migration, synthetic NDJSON records from a throwaway database built from those
  * migrations, and, when the project has none, a privacy policy for those records.
- * Plain SQL, Prisma Migrate 7 and Drizzle projects use one container, and Prisma and
- * Drizzle get their native ledger; Supabase uses a throwaway local stack whose CLI
- * records the ledger's statements. It never connects to an existing database.
+ * Plain SQL, Prisma Migrate 7, Drizzle, Knex and Prisma 8 projects use one container,
+ * and each native tool gets its own ledger: Prisma Migrate 7 and Drizzle SQL runs
+ * through psql, while Knex and Prisma 8 run with the project's own tool. Supabase uses
+ * a throwaway local stack whose CLI records the ledger's statements. It never connects
+ * to an existing database.
  */
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -33,6 +35,11 @@ import {
   type DraftPolicyReview,
 } from "./draft_common.mjs";
 import {
+  readExecutedDraftHistory,
+  type ExecutedDraftHistory,
+  type ExecutedDraftTool,
+} from "./executed_draft.mjs";
+import {
   readNativeDraftHistory,
   type NativeDraftHistory,
   type NativeDraftTool,
@@ -55,12 +62,12 @@ export interface PostgresqlDraftLedgerEntry {
 export interface PostgresqlDraftResult {
   readonly mode: "preview" | "written";
   readonly target: "postgresql" | "supabase";
-  /** Set when the ledger is a Prisma Migrate 7 or Drizzle native ledger. */
-  readonly migrationTool?: NativeDraftTool;
+  /** Set when the ledger is a Prisma Migrate 7, Drizzle, Knex or Prisma 8 native ledger. */
+  readonly migrationTool?: NativeDraftTool | ExecutedDraftTool;
   readonly through: string;
   /**
-   * The ledger's migrations, by file name or Prisma folder. A plain ledger file also
-   * holds their SQL; a native one holds what the tool records for them.
+   * The ledger's migrations, by file name or migration folder. A plain ledger file
+   * also holds their SQL; a native one holds what the tool records for them.
    */
   readonly ledger: readonly { readonly filename: string }[];
   /** Migrations after `through`; they become rehearsal candidates. */
@@ -79,8 +86,7 @@ export interface PostgresqlDraftResult {
 }
 
 const identifier = /^[a-z][a-z0-9_]{0,62}$/u;
-const ledgerJson = (ledger: readonly unknown[]) =>
-  `${JSON.stringify(ledger, null, 2)}\n`;
+const ledgerJson = (ledger: unknown) => `${JSON.stringify(ledger, null, 2)}\n`;
 
 /** Every column KEEP: each value in the drafted records is synthetic. */
 const keepPolicy = (
@@ -193,19 +199,23 @@ export const draftPostgresqlBaseline = async (
     target === "postgresql" && (tool === "prisma" || tool === "drizzle")
       ? tool
       : undefined;
+  const executedTool: ExecutedDraftTool | undefined =
+    target === "postgresql" && (tool === "knex" || tool === "prisma8")
+      ? tool
+      : undefined;
   if (!(
     (target === "postgresql" &&
       loaded.config.postgresql &&
-      (!tool || nativeTool)) ||
+      (!tool || nativeTool || executedTool)) ||
     (target === "supabase" &&
       loaded.config.supabase &&
       loaded.paths.rehearsalConfig)
   ))
     throw draftError(
       "BASELINE_DRAFT_TARGET_UNSUPPORTED",
-      "baseline draft supports SQLite, Supabase and PostgreSQL projects with plain SQL, Prisma Migrate 7 or Drizzle migrations.",
+      "baseline draft supports SQLite, Supabase and PostgreSQL projects with plain SQL, Prisma Migrate 7, Prisma 8, Drizzle or Knex migrations.",
       [
-        "Knex and Prisma 8 keep their own migration history; prepare their records and ledger as described in https://ddupasquier.github.io/rehearsal-db/baselines/, then run rehearsal baseline prepare.",
+        "Prepare this project's records and ledger as described in https://ddupasquier.github.io/rehearsal-db/baselines/, then run rehearsal baseline create.",
       ],
       "Rehearsal did not run a migration or write a file.",
     );
@@ -214,9 +224,19 @@ export const draftPostgresqlBaseline = async (
     loaded.paths.migrationDirectory,
   );
   let native: NativeDraftHistory | undefined;
+  let executed: ExecutedDraftHistory | undefined;
   let files: readonly MigrationFileEntry[];
   let index: number;
-  if (nativeTool) {
+  if (executedTool) {
+    executed = await readExecutedDraftHistory(executedTool, {
+      loaded,
+      migrationDirectory,
+      through,
+    });
+    // The tool applies its own migrations; none run through psql.
+    files = [];
+    index = executed.through;
+  } else if (nativeTool) {
     native = await readNativeDraftHistory(nativeTool, {
       directory: loaded.paths.migrationDirectory,
       migrationDirectory,
@@ -239,9 +259,10 @@ export const draftPostgresqlBaseline = async (
     index = resolveDraftThrough(files, through, migrationDirectory);
   }
   const included = files.slice(0, index + 1);
-  const names = native?.names ?? files.map((file) => file.filename);
+  const recorded = native ?? executed;
+  const names = recorded?.names ?? files.map((file) => file.filename);
   // A plain ledger holds each included file's SQL; a native one holds what its tool records.
-  const fileLedger: PostgresqlDraftLedgerEntry[] = native
+  const fileLedger: PostgresqlDraftLedgerEntry[] = recorded
     ? []
     : await Promise.all(
         included.map(async (file) => {
@@ -286,17 +307,18 @@ export const draftPostgresqlBaseline = async (
       : holds(await readFile(ledgerPath, "utf8"))
         ? "unchanged"
         : "exists";
-  const holdsExactly = (ledger: readonly unknown[]) => (text: string) =>
+  const holdsExactly = (ledger: unknown) => (text: string) =>
     text === ledgerJson(ledger);
   // A native ledger already holds the draft when it records the same migrations,
   // whenever they finished.
-  const holdsNative = (history: NativeDraftHistory) => (text: string) => {
-    try {
-      return history.records(JSON.parse(text));
-    } catch {
-      return false;
-    }
-  };
+  const holdsNative =
+    (history: Pick<NativeDraftHistory, "records">) => (text: string) => {
+      try {
+        return history.records(JSON.parse(text));
+      } catch {
+        return false;
+      }
+    };
   const refuseExisting = (
     entries: readonly (readonly [DraftFileAction, string])[],
   ) => {
@@ -318,7 +340,7 @@ export const draftPostgresqlBaseline = async (
       ? [
           [
             await ledgerActionFor(
-              native ? holdsNative(native) : holdsExactly(fileLedger),
+              recorded ? holdsNative(recorded) : holdsExactly(fileLedger),
             ),
             POSTGRESQL_DRAFT_LEDGER,
           ] as const,
@@ -327,18 +349,26 @@ export const draftPostgresqlBaseline = async (
   ]);
 
   let database: PostgresqlDraftDatabase;
-  let ledger: readonly unknown[] = fileLedger;
+  let ledger: unknown = fileLedger;
   if (target === "supabase") {
     const stack = await draftSupabaseDatabase({ loaded, migrations: included });
     ledger = supabaseLedger(stack.ledger, included);
     database = stack;
+  } else if (executed) {
+    const drafted = await draftPostgresqlDatabase({
+      loaded,
+      migrations: [],
+      execution: executed.execution,
+    });
+    ledger = drafted.ledger;
+    database = drafted;
   } else {
     database = await draftPostgresqlDatabase({ loaded, migrations: included });
     // The draft database has just finished applying each native migration.
     if (native) ledger = native.ledger(new Date().toISOString());
   }
   const ledgerAction = await ledgerActionFor(
-    native ? holdsNative(native) : holdsExactly(ledger),
+    recorded ? holdsNative(recorded) : holdsExactly(ledger),
   );
   refuseExisting([[ledgerAction, POSTGRESQL_DRAFT_LEDGER]]);
   const policyRelative = relative(loaded.projectRoot, policyPath);
@@ -378,7 +408,7 @@ export const draftPostgresqlBaseline = async (
         await createFile(
           loaded.projectRoot,
           policyPath,
-          `${JSON.stringify(keepPolicy(native?.cutoff ?? included.at(-1)!.version, database.schema), null, 2)}\n`,
+          `${JSON.stringify(keepPolicy(recorded?.cutoff ?? included.at(-1)!.version, database.schema), null, 2)}\n`,
         );
         created.push(policyPath);
       }
@@ -395,7 +425,7 @@ export const draftPostgresqlBaseline = async (
   return {
     mode: write ? "written" : "preview",
     target,
-    ...(native ? { migrationTool: native.tool } : {}),
+    ...(recorded ? { migrationTool: recorded.tool } : {}),
     through: names[index]!,
     ledger: names.slice(0, index + 1).map((filename) => ({ filename })),
     laterMigrations: names.slice(index + 1, index + 1 + DRAFT_LIST_LIMIT),

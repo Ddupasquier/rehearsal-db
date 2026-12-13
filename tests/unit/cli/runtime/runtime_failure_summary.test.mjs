@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { summarizeRuntimeManagerFailure } from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
 import {
+  knexUnsharedFolderFailure,
   runtimeEngineFailureGuidance,
   runtimePortFailureGuidance,
 } from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
 import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../../../dist/src/runtime/engines/docker_availability.mjs";
-import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/runtime_commands.mjs";
+import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/manager_failure.mjs";
 import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import {
   diagnoseMigrationFailure,
@@ -242,4 +243,43 @@ it("preserves closed Knex proof origin tags while withholding Node source and pr
   );
   expect(summary).not.toContain("PRIVATE_PROOF_CANARY");
   expect(summary.length).toBeLessThanOrEqual(2000);
+});
+
+describe("a Knex project folder the Docker engine cannot see", () => {
+  const failure = (reason) => ({
+    nativeFailure: {
+      schemaVersion: 1,
+      kind: "knex-native-failure",
+      primary: { phase: "worker", stage: "worker-create", reason },
+      cleanup: null,
+    },
+  });
+
+  it("names the project folder and how to share it", () => {
+    const named = knexUnsharedFolderFailure(
+      failure("engine-folder-unshared"),
+      "/Volumes/External/app",
+    );
+    expect(named.message).toBe(
+      "The Docker engine cannot see /Volumes/External/app, so the isolated Knex worker could not mount this project's migrations. No worker was created.",
+    );
+    expect(named.suggestions).toEqual([
+      "Share /Volumes/External/app with the Docker engine, then run the command again. On Colima, add it to the mounts list in your profile's colima.yaml and restart Colima; on Docker Desktop, add it under Settings > Resources > File sharing. Read-only sharing is enough.",
+    ]);
+  });
+
+  it("adds nothing for other Knex failures or when there is none", () => {
+    for (const reason of [
+      "unclassified",
+      "guard-refused",
+      "execution-unconfirmed",
+      "cleanup-unconfirmed",
+    ])
+      expect(
+        knexUnsharedFolderFailure(failure(reason), "/Volumes/External/app"),
+      ).toBeUndefined();
+    expect(
+      knexUnsharedFolderFailure({}, "/Volumes/External/app"),
+    ).toBeUndefined();
+  });
 });

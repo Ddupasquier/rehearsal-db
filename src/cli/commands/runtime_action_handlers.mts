@@ -26,22 +26,13 @@ import {
 } from "../runtime/runtime_commands.mjs";
 import type { createRuntimeCommands } from "../runtime/runtime_commands.mjs";
 import type { RecordRuntimeResult } from "../runtime/runtime_results.mjs";
+import type { RuntimeAction } from "../runtime/runtime_stack_runner.mjs";
 import { runtimeActionCopy } from "../presentation/runtime_action_copy.mjs";
 import {
   formatDuration,
   isHumanTerminal,
   terminalStyle,
 } from "../presentation/terminal.mjs";
-
-export type RuntimeAction =
-  | "run"
-  | "start"
-  | "migrate"
-  | "reset"
-  | "status"
-  | "stop"
-  | "discard"
-  | "verify";
 
 const RUNTIME_ACTIONS: readonly RuntimeAction[] = [
   "run",
@@ -65,6 +56,8 @@ interface RuntimeActionServices {
   prepareDependentTargets: RuntimeCommands["prepareDependentTargets"];
   proveRuntimeStack: RuntimeCommands["proveRuntimeStack"];
   runRuntimeStack: RuntimeCommands["runRuntimeStack"];
+  /** The candidate migrations `candidates` reports, read after a reset. */
+  countCandidates: (options: CommandContext["planOptions"]) => Promise<number>;
 }
 
 export const createRuntimeActionHandlers = ({
@@ -92,6 +85,7 @@ const executeRuntimeAction = async (
     prepareDependentTargets,
     proveRuntimeStack,
     runRuntimeStack,
+    countCandidates,
   }: RuntimeActionServices,
   { command, flags, planOptions, guided, state }: CommandContext,
   markStarted: () => void,
@@ -230,6 +224,18 @@ const executeRuntimeAction = async (
             ).runtime,
         })
       : (await completeFollowups(), null);
+  const { lifecycleState, nextAction } = runtimeActionCopy({
+    action: command,
+    sqlite: topology.primary.config.runtime.target === "sqlite",
+    hasApplicationLaunch:
+      topology.primary.config.application.readiness !== null,
+    runtimeState: persistence?.lifecycle.runtimeState,
+    // The reset has succeeded; a count it cannot read only leaves run out of the hint.
+    waitingCandidates:
+      command === "reset"
+        ? await countCandidates(planOptions).catch(() => undefined)
+        : undefined,
+  });
   const data =
     command === "run"
       ? {
@@ -241,9 +247,12 @@ const executeRuntimeAction = async (
           httpProofResults,
           lifecycle: persistence!.lifecycle,
         }
-      : preparations.length
-        ? { ...runtime, preparations }
-        : runtime;
+      : {
+          ...runtime,
+          ...(preparations.length ? { preparations } : {}),
+          // The same next step the terminal shows, for scripts and the editor.
+          ...(command === "reset" ? { nextAction } : {}),
+        };
   if (guided) {
     state.lastGuidedDetails = [
       runtime.output,
@@ -273,15 +282,6 @@ const executeRuntimeAction = async (
         "httpProofResults" in value ? value.httpProofResults : [];
       const renderedLifecycle =
         "lifecycle" in value ? value.lifecycle : undefined;
-      const hasApplicationLaunch =
-        topology.primary.config.application.readiness !== null;
-      const sqlite = topology.primary.config.runtime.target === "sqlite";
-      const { lifecycleState, nextAction } = runtimeActionCopy({
-        action: runtimeResult.action,
-        sqlite,
-        hasApplicationLaunch,
-        runtimeState: renderedLifecycle?.runtimeState,
-      });
       if (guided) {
         const title =
           runtimeResult.action === "run"
