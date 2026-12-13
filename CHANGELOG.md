@@ -47,6 +47,11 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- SQLite `open` before the first `run` or `reset` gives the same `SQLITE_SANDBOX_MISSING`
+  refusal as `start` (exit code 9), naming the command that creates the sandbox. It used
+  to report a general runtime dependency failure that suggested `doctor`. An
+  out-of-date or unfinished sandbox gets the `SQLITE_SANDBOX_STALE` or
+  `SQLITE_RUNTIME_DIRTY` refusal `start` gives.
 - Checks that read project files, such as native toolchains, migration folders,
   baselines, receipts and Insights input, no longer refuse at random when another app
   changes a folder above the project, for example by saving a settings file in the home
