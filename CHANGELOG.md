@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-13
+
 ### Added
 
 - `baseline draft` also drafts Knex and Prisma 8 projects. Only their own tool can
@@ -104,7 +106,6 @@ a Changelog, and published versions follow Semantic Versioning.
   points newcomers to `try` before the tutorial, marks Pro as paused, and uses the
   current name of VS Code's WSL connection. The glossary covers the terms the guides
   use.
-
 - `inspect insights` reads a target whose `migrationDirectory` passes through a
   Rehearsal baseline's `.rehearsal/current` link, such as a dependent target that uses
   the migrations stored in another baseline. It used to refuse every run in such a
@@ -181,7 +182,6 @@ a Changelog, and published versions follow Semantic Versioning.
   primary target's and also prints the combined digest, which its JSON adds as
   `combinedCandidateSha256`. When another target cannot be inspected, that field is
   `null` and the primary target's report is still shown.
-
 - Before a project's first baseline, `doctor` on PostgreSQL and Supabase says once
   that no baseline exists yet, and its suggestion names the command that creates one:
   the project's `baseline draft --through=<newest migration>`, or `baseline create`

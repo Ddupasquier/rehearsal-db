@@ -37,12 +37,12 @@ The baseline holds the migrations your committed ledger records as applied. Ever
 migration after the ledger's last entry, including the ones the pull request adds, is a
 candidate the action rehearses.
 
-| Migration tool                    | In the action                                                                                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plain SQL on SQLite or PostgreSQL | Supported.                                                                                                                                          |
-| Prisma Migrate 7                  | Supported.                                                                                                                                          |
-| Drizzle and Knex                  | Supported from the first Core release after 2.10.0. Core 2.10.0 refuses a ledger that leaves migrations pending, so the step fails at the baseline. |
-| Prisma 8 release candidate        | Not supported. Its baseline must hold every migration in the graph, so a pull request that adds one fails at the baseline.                          |
+| Migration tool                    | In the action                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Plain SQL on SQLite or PostgreSQL | Supported.                                                                                                                  |
+| Prisma Migrate 7                  | Supported.                                                                                                                  |
+| Drizzle and Knex                  | Supported from Core 2.11.0. Core 2.10.0 refuses a ledger that leaves migrations pending, so the step fails at the baseline. |
+| Prisma 8 release candidate        | Not supported. Its baseline must hold every migration in the graph, so a pull request that adds one fails at the baseline.  |
 
 Knex migrations run in Rehearsal's isolated worker, and the runner must already have its
 reviewed image. Pull it before the action step, next to the PostgreSQL image in the

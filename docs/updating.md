@@ -9,6 +9,21 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.11.0 candidate
+
+The 2.11.0 candidate drafts first baselines for Prisma Migrate 7, Prisma 8, Drizzle and
+Knex projects too, and a failed migration names its file, where the tool failed and its
+place in the run. A failed Drizzle Kit, Prisma Migrate or Prisma 8 migration now exits
+with code 6, a candidate migration failure, or 4 when the baseline's own migrations fail
+to replay; it used to exit with code 3. A failed Knex migration exits the same way; it
+used to exit with code 10. `cleanup.retainBaselineGenerations` now defaults
+to 1, so cleanup keeps only the active baseline generation unless you set it.
+Configurations written by earlier `setup` versions set 2 and keep it. In a SQLite
+project that leaves it unset, a sandbox built before the update is reported out of date
+once, and `run` or `reset` rebuilds it. The GitHub Action rehearses pull requests that
+add Drizzle or Knex migrations. Existing configuration and baselines keep working. Check
+the [published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.10.0
 
 Core 2.10.0 adds Knex 3.3.0 migrations on PostgreSQL, opt-in through
