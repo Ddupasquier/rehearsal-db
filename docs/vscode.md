@@ -148,6 +148,11 @@ exact operation. Save migration files before reviewing their digest. Use the san
 app for hands-on checks, then inspect verification results and export a redacted report.
 When Core is busy, wait or cancel through the owning operation before starting another.
 
+Other database extensions may add their own links above migration files, such as
+**Run on active connection**. Those run the file against that extension's connection,
+which may be a real database, not Rehearsal's sandbox. Use **Rehearse This Migration**
+or the dashboard to rehearse.
+
 For page-by-page controls, configuration diffs, activity and recovery messages, use the
 [workbench guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md).
 For database retention and cleanup behavior, use [Runtime lifecycle](runtime-lifecycle.md).

@@ -389,6 +389,15 @@ describe("documented CLI contract", () => {
     }
   });
 
+  it("warns that other extensions' migration run links bypass the sandbox", async () => {
+    const guide = await readFile(join(root, "docs/vscode.md"), "utf8");
+
+    expect(guide).toContain("**Run on active connection**");
+    expect(guide).toMatch(
+      /which may be a real database, not Rehearsal's sandbox\. Use \*\*Rehearse This Migration\*\*\s+or the dashboard to rehearse\./u,
+    );
+  });
+
   it("gives released VSIX users a direct install path without contributor prerequisites", async () => {
     const guide = await readFile(join(root, "docs/vscode.md"), "utf8");
 
