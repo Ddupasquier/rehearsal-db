@@ -461,6 +461,15 @@ Custom paths in executable Prisma configuration are not inferred. Contract JSON,
 operations, migration hashes and installed SDK compatibility are not validated by
 this metadata check. Existing Prisma Migrate 7.10.1 discovery remains available.
 
+To tell which database a migration tool targets, `discover` reads the `provider` in
+`prisma/schema.prisma` and the `dialect` and `out` folder in `drizzle.config.*` as text;
+it never runs them. For each PostgreSQL migration tool it finds, it also reads the `name`
+and `version` of the installed packages' own `package.json` files in `node_modules` and
+lists them as a `database.<tool>.packages` fact. When exactly one tool is found and every package is
+installed at the supported version, the tool's decision becomes a high-confidence
+`postgresql.migrationTool` suggestion, with its migration folder. See
+[migration tool detection](configuration.md#migration-tool-detection).
+
 `discover`, setup previews and `doctor` also report versioned `containerEngines`
 options for the detected host. The current verified local Docker selection is
 preserved automatically. Other installed tools and local contexts are choices,

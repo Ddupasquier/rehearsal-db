@@ -5,6 +5,22 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `setup` and `init`, and so **Set the stage** in the guide, recognise Prisma 7, Prisma 8,
+  Drizzle and Knex in a PostgreSQL project. When exactly one tool is found and its
+  packages are installed at the supported versions, the drafted config includes the
+  matching `postgresql.migrationTool` settings and migration folder. Otherwise the
+  settings are left commented out with a CHECK note naming the packages that are
+  missing, linked or at another version, or the tools that compete. The setup summary
+  shows a `Migration tool` line, and a detected tool counts as PostgreSQL evidence
+  when a stray SQLite file is also present. Detection reads file names, `package.json`,
+  Prisma's schema and lock file, `drizzle.config.*` as text, and installed packages'
+  own `package.json`; it never runs project code or reads `.env` files.
+- `discover` lists the installed versions of each detected tool's packages and, when
+  one tool is ready, suggests its `postgresql.migrationTool` settings instead of
+  asking for a decision, so the Starter's Project setup page shows them too.
+
 ## [2.11.0] - 2026-12-13
 
 ### Added

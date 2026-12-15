@@ -28,6 +28,10 @@ export type {
   RehearsalConfigPathOptions,
   RehearsalConfigVersion,
 } from "./project/configuration.mjs";
+export type {
+  DetectedMigrationTool,
+  MigrationToolPackage,
+} from "./project/discovery/project_migration_tool_detection.mjs";
 export {
   EXCLUDED_VALUE,
   SANITIZATION_ACTIONS,

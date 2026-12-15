@@ -1,0 +1,462 @@
+/**
+ * Sense which native migration tool a project uses and whether the versions
+ * Rehearsal supports are installed. Reads file layout and installed package
+ * manifests only: project code, tool configuration modules and environment
+ * files are never loaded or executed.
+ */
+
+import { constants } from "node:fs";
+import { open, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import type { NativeMigrationTool } from "../configuration/configuration_migration_tool.mjs";
+import type { DiscoveryEvidence } from "./project_discovery_contract.mjs";
+import { metadataKind } from "./project_discovery_metadata.mjs";
+
+export type MigrationToolKind = NativeMigrationTool["kind"];
+
+export interface MigrationToolPackage {
+  readonly name: string;
+  /** Project-relative folder Rehearsal verifies, for example `node_modules/pg`. */
+  readonly directory: string;
+  readonly supportedVersion: string;
+  /** Version from the installed package's own manifest; null when not installed or linked. */
+  readonly installedVersion: string | null;
+  /**
+   * True when the package folder, or a folder above it, is a link, as pnpm
+   * installs by default. Rehearsal runs native tools only from real folders.
+   */
+  readonly linked: boolean;
+}
+
+export interface DetectedMigrationTool {
+  readonly kind: MigrationToolKind;
+  /** Plain name for people, such as "Prisma 7" or "Drizzle". */
+  readonly name: string;
+  readonly migrationDirectory: string;
+  /** Project-relative files or manifest fields that pointed at this tool. */
+  readonly evidence: readonly string[];
+  readonly packages: readonly MigrationToolPackage[];
+  /** The settings setup proposes for `postgresql.migrationTool`. */
+  readonly settings: NativeMigrationTool;
+  /**
+   * What to change before the settings work; null when every package is
+   * installed at its supported version and the required files exist.
+   */
+  readonly problem: string | null;
+}
+
+/** Facts setup already read from tool configuration text; discovery omits them. */
+export interface MigrationToolHints {
+  /** `provider` from `prisma/schema.prisma`, when stated. */
+  readonly prismaProvider?: string | null;
+  /** `dialect` from `drizzle.config.*`, when stated. */
+  readonly drizzleDialect?: string | null;
+  readonly drizzleMigrationDirectory?: string | null;
+}
+
+/** An unstated database counts; a stated one must be PostgreSQL. */
+const postgresqlOrUnstated = (database: string | null | undefined): boolean =>
+  !database || database === "postgresql" || database === "postgres";
+
+const MAXIMUM_MANIFEST_BYTES = 256 * 1024;
+const MAXIMUM_FOLDER_ENTRIES = 500;
+const PRISMA8_VERSION = "8.0.0-rc.25";
+const PG = { name: "pg", version: "8.23.1" } as const;
+const KNEX_FOLDERS = ["migrations", "database/migrations", "db/migrations"];
+const NON_POSTGRESQL_KNEX_DRIVERS = [
+  "better-sqlite3",
+  "sqlite3",
+  "mysql",
+  "mysql2",
+  "tedious",
+  "oracledb",
+];
+const UNREADABLE = new Set(["ENOENT", "ENOTDIR", "ELOOP", "EACCES", "EPERM"]);
+
+const unreadable = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  UNREADABLE.has(String(error.code));
+
+/** Read a bounded regular file without following a final link. */
+const readSmallFile = async (path: string): Promise<string | null> => {
+  let handle;
+  try {
+    handle = await open(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+  } catch (error) {
+    if (unreadable(error)) return null;
+    throw error;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > MAXIMUM_MANIFEST_BYTES) return null;
+    const bytes = Buffer.alloc(info.size);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+    return bytes.subarray(0, bytesRead).toString("utf8");
+  } finally {
+    await handle.close();
+  }
+};
+
+/** The version an installed package reports about itself, read only from real folders. */
+const installedPackage = async (
+  projectRoot: string,
+  name: string,
+): Promise<{ version: string | null; linked: boolean }> => {
+  const root = resolve(projectRoot);
+  const parts = ["node_modules", ...name.split("/"), "package.json"];
+  for (let index = 1; index <= parts.length; index++) {
+    const kind = await metadataKind(root, parts.slice(0, index).join("/"));
+    if (kind === "symlink") return { version: null, linked: true };
+    if (kind !== (index === parts.length ? "file" : "directory"))
+      return { version: null, linked: false };
+  }
+  return {
+    version: manifestVersion(await readSmallFile(join(root, ...parts)), name),
+    linked: false,
+  };
+};
+
+const manifestVersion = (text: string | null, name: string): string | null => {
+  if (text === null) return null;
+  try {
+    const manifest: unknown = JSON.parse(text);
+    if (
+      manifest &&
+      typeof manifest === "object" &&
+      !Array.isArray(manifest) &&
+      "name" in manifest &&
+      manifest.name === name &&
+      "version" in manifest &&
+      typeof manifest.version === "string" &&
+      /^[0-9A-Za-z.+-]{1,64}$/u.test(manifest.version)
+    )
+      return manifest.version;
+  } catch {
+    // An unreadable manifest counts as not installed.
+  }
+  return null;
+};
+
+/** Conventional metadata only: no contract, operations, configuration or TS is evaluated. */
+export const detectPrisma8MigrationMetadata = async (
+  root: string,
+  dependencies: Readonly<Record<string, string>>,
+): Promise<DiscoveryEvidence[]> => {
+  const evidence: DiscoveryEvidence[] = [];
+  const declaration = dependencies.prisma;
+  if (
+    typeof declaration === "string" &&
+    declaration.length <= 128 &&
+    (/^[~^]?8(?:\.(?:0|[1-9]\d*)){0,2}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/u.test(
+      declaration.trim(),
+    ) ||
+      /^>=8\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\s+<9(?:\.0(?:\.0)?)?$/u.test(
+        declaration.trim(),
+      ))
+  )
+    evidence.push({
+      kind: "manifest",
+      source: "package.json#prisma",
+      detail:
+        "A Prisma 8 version is declared; installation and compatibility are unverified.",
+    });
+  for (const path of [
+    "src/prisma/contract.prisma",
+    "src/prisma/contract.json",
+    "prisma/contract.prisma",
+    "prisma/contract.json",
+    "contract.prisma",
+  ])
+    if (await conventionalPath(root, path, "file"))
+      evidence.push({
+        kind: "file",
+        source: path,
+        detail:
+          "Conventional Prisma 8 contract metadata is present; its contents and configured paths were not read or validated.",
+      });
+  if (
+    (await conventionalPath(root, "migrations/app", "directory")) &&
+    (await conventionalPath(root, "migrations/snapshots", "directory"))
+  )
+    evidence.push({
+      kind: "file",
+      source: "migrations/app",
+      detail:
+        "Conventional application-space and snapshot directories are present; no migration operations or history were read or validated.",
+    });
+  return evidence;
+};
+
+/** True only for a real file or folder whose parents are real folders too. */
+const conventionalPath = async (
+  root: string,
+  path: string,
+  kind: "file" | "directory",
+): Promise<boolean> => {
+  const parts = path.split("/");
+  // Refuse symlinked conventional parents as well as a symlinked leaf.
+  for (let index = 1; index < parts.length; index++)
+    if (
+      (await metadataKind(root, parts.slice(0, index).join("/"))) !==
+      "directory"
+    )
+      return false;
+  return (await metadataKind(root, path)) === kind;
+};
+
+const prismaLockProvider = async (root: string): Promise<string | null> => {
+  if (
+    !(await conventionalPath(
+      root,
+      "prisma/migrations/migration_lock.toml",
+      "file",
+    ))
+  )
+    return null;
+  const text = await readSmallFile(
+    join(root, "prisma/migrations/migration_lock.toml"),
+  );
+  return text?.match(/^\s*provider\s*=\s*"([a-z]+)"/mu)?.[1] ?? null;
+};
+
+/** First conventional folder holding a top-level `.cjs` migration. */
+const knexMigrationDirectory = async (root: string): Promise<string | null> => {
+  for (const folder of KNEX_FOLDERS) {
+    if (!(await conventionalPath(root, folder, "directory"))) continue;
+    let entries;
+    try {
+      entries = await readdir(join(root, folder), { withFileTypes: true });
+    } catch (error) {
+      if (unreadable(error)) continue;
+      throw error;
+    }
+    if (
+      entries
+        .slice(0, MAXIMUM_FOLDER_ENTRIES)
+        .some((entry) => entry.isFile() && entry.name.endsWith(".cjs"))
+    )
+      return folder;
+  }
+  return null;
+};
+
+const packages = async (
+  root: string,
+  required: readonly { name: string; version: string }[],
+): Promise<MigrationToolPackage[]> =>
+  Promise.all(
+    required.map(async ({ name, version }) => {
+      const installed = await installedPackage(root, name);
+      return {
+        name,
+        directory: `node_modules/${name}`,
+        supportedVersion: version,
+        installedVersion: installed.version,
+        linked: installed.linked,
+      };
+    }),
+  );
+
+/** Explain which packages are missing or at another version, in one sentence each. */
+const packageProblem = (
+  found: readonly MigrationToolPackage[],
+): string | null => {
+  const linked = found.filter((item) => item.linked);
+  const missing = found.filter(
+    ({ installedVersion, linked }) => !installedVersion && !linked,
+  );
+  const other = found.filter(
+    ({ installedVersion, supportedVersion }) =>
+      installedVersion && installedVersion !== supportedVersion,
+  );
+  const sentences = [
+    ...(linked.length
+      ? [
+          `Installed as links, which Rehearsal does not run: ${linked.map(({ name }) => name).join(", ")}. Install real folders in node_modules (with pnpm, set node-linker=hoisted).`,
+        ]
+      : []),
+    ...(missing.length
+      ? [
+          `Not installed: ${missing.map(({ name }) => name).join(", ")}. Install your dependencies.`,
+        ]
+      : []),
+    ...(other.length
+      ? [
+          `This project has ${other.map(({ name, installedVersion }) => `${name} ${installedVersion}`).join(", ")}; Rehearsal supports exactly ${other.map(({ name, supportedVersion }) => `${name} ${supportedVersion}`).join(", ")}.`,
+        ]
+      : []),
+  ];
+  return sentences.length ? sentences.join(" ") : null;
+};
+
+const tool = (
+  kind: MigrationToolKind,
+  name: string,
+  migrationDirectory: string,
+  evidence: readonly string[],
+  found: readonly MigrationToolPackage[],
+  layoutProblem: string | null,
+  settings: NativeMigrationTool,
+): DetectedMigrationTool => {
+  const problem =
+    [layoutProblem, packageProblem(found)].filter(Boolean).join(" ") || null;
+  return {
+    kind,
+    name,
+    migrationDirectory,
+    evidence,
+    packages: found,
+    settings,
+    problem,
+  };
+};
+
+/**
+ * Every PostgreSQL migration tool this project shows signs of, Prisma 8 before
+ * Prisma 7. Setup writes settings only when exactly one is found and ready.
+ */
+export const detectMigrationTools = async (
+  projectRoot: string,
+  dependencies: Readonly<Record<string, string>>,
+  hints: MigrationToolHints = {},
+): Promise<DetectedMigrationTool[]> => {
+  const root = resolve(projectRoot);
+  const found: DetectedMigrationTool[] = [];
+
+  const prisma8Evidence = await detectPrisma8MigrationMetadata(
+    root,
+    dependencies,
+  );
+  if (prisma8Evidence.length > 0) {
+    const contractFile = (
+      await Promise.all(
+        ["src/prisma/contract.json", "prisma/contract.json"].map(
+          async (path) =>
+            (await conventionalPath(root, path, "file")) ? path : null,
+        ),
+      )
+    ).find(Boolean);
+    const hasGraph = await conventionalPath(
+      root,
+      "migrations/app",
+      "directory",
+    );
+    found.push(
+      tool(
+        "prisma8",
+        "Prisma 8",
+        "migrations",
+        prisma8Evidence.map(({ source }) => source),
+        await packages(root, [
+          { name: "@prisma/orm-toolchain", version: PRISMA8_VERSION },
+          { name: "@prisma/orm-postgres", version: PRISMA8_VERSION },
+        ]),
+        [
+          contractFile
+            ? null
+            : "No compiled contract was found at src/prisma/contract.json or prisma/contract.json. Compile your contract first.",
+          hasGraph
+            ? null
+            : "No compiled migrations were found in migrations/app. Plan your first migration with Prisma first.",
+        ]
+          .filter(Boolean)
+          .join(" ") || null,
+        {
+          kind: "prisma8",
+          ormVersion: PRISMA8_VERSION,
+          packageDirectory: "node_modules/@prisma/orm-toolchain",
+          postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
+          contractFile: contractFile ?? "src/prisma/contract.json",
+        },
+      ),
+    );
+  } else if (
+    postgresqlOrUnstated(hints.prismaProvider) &&
+    (await conventionalPath(root, "prisma/migrations", "directory"))
+  ) {
+    if (postgresqlOrUnstated(await prismaLockProvider(root)))
+      found.push(
+        tool(
+          "prisma",
+          "Prisma 7",
+          "prisma/migrations",
+          ["prisma/migrations"],
+          await packages(root, [{ name: "prisma", version: "7.10.1" }]),
+          null,
+          {
+            kind: "prisma",
+            version: "7.10.1",
+            packageDirectory: "node_modules/prisma",
+          },
+        ),
+      );
+  }
+
+  const drizzleFolder = hints.drizzleMigrationDirectory ?? "drizzle";
+  if (
+    postgresqlOrUnstated(hints.drizzleDialect) &&
+    (await conventionalPath(
+      root,
+      `${drizzleFolder}/meta/_journal.json`,
+      "file",
+    ))
+  )
+    found.push(
+      tool(
+        "drizzle",
+        "Drizzle",
+        drizzleFolder,
+        [`${drizzleFolder}/meta/_journal.json`],
+        await packages(root, [
+          { name: "drizzle-kit", version: "0.31.11" },
+          { name: "drizzle-orm", version: "0.45.4" },
+          PG,
+        ]),
+        null,
+        {
+          kind: "drizzle",
+          kitVersion: "0.31.11",
+          ormVersion: "0.45.4",
+          driver: "pg",
+          driverVersion: "8.23.1",
+          packageDirectory: "node_modules/drizzle-kit",
+          ormPackageDirectory: "node_modules/drizzle-orm",
+          driverPackageDirectory: "node_modules/pg",
+        },
+      ),
+    );
+
+  if (
+    "knex" in dependencies &&
+    ("pg" in dependencies ||
+      !NON_POSTGRESQL_KNEX_DRIVERS.some((driver) => driver in dependencies))
+  ) {
+    const folder = await knexMigrationDirectory(root);
+    found.push(
+      tool(
+        "knex",
+        "Knex",
+        folder ?? "migrations",
+        ["package.json#knex", ...(folder ? [folder] : [])],
+        await packages(root, [{ name: "knex", version: "3.3.0" }, PG]),
+        folder
+          ? null
+          : `No folder of .cjs Knex migrations was found in ${KNEX_FOLDERS.join(", ")}. Rehearsal runs Knex migrations saved as .cjs files.`,
+        {
+          kind: "knex",
+          version: "3.3.0",
+          driver: "pg",
+          driverVersion: "8.23.1",
+          packageDirectory: "node_modules/knex",
+          driverPackageDirectory: "node_modules/pg",
+        },
+      ),
+    );
+  }
+  return found;
+};
