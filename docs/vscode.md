@@ -90,8 +90,9 @@ before using another kind of VS Code window.
    **Review migrations** and **Run rehearsal**. **Migrations** lists the ones your
    baseline doesn't include yet. Read them, then choose **Run rehearsal** and confirm.
 3. **Read the result.** The run happens in VS Code's terminal. When it finishes, the
-   dashboard and status bar show whether it passed. If a migration failed, **Activity
-   & reports** says which one and suggests what to do next.
+   dashboard and status bar show whether it passed. If it failed, **Activity &
+   reports** explains why and suggests what to do next, naming the migration when
+   Core knows it.
 4. **Try your app.** Choose **Open sandbox** to start your app against the rehearsed
    database, then open the local address it prints in the terminal.
 
