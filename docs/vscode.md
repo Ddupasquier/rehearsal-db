@@ -1,10 +1,9 @@
 # Rehearsal for VS Code
 
-The free **Rehearsal DB** extension puts Rehearsal in a dashboard inside VS Code. It
-shows whether your project is ready, lists the migrations a rehearsal would apply, runs
-them on a throwaway copy of your database and lets you open your app against that copy,
-with buttons instead of commands. It drives the Rehearsal command-line tool installed in
-your project, so the same safety checks apply.
+The **Rehearsal DB** extension gives you a dashboard in VS Code to review
+migrations, run them against local sample data and see which change failed.
+**Starter** is the free edition of the extension. It uses **Core**, the command-line
+tool in your project. You can install both from VS Code.
 
 ## On this page
 
@@ -18,60 +17,60 @@ your project, so the same safety checks apply.
 - [Move from an older preview](#move-from-a-preview-through-0118)
 - [Update preferences](#optional-automatic-updates)
 - [Privacy](#privacy-boundary)
-- [License and support](#license-support-and-future-pro)
+- [License and support](#license-and-support)
 
 ## What you can do
 
 - See whether your project is ready to rehearse, and the next thing to do.
 - Read the exact migrations a rehearsal will apply, then approve and run them.
-- Rehearse a migration from its own file, and see its last result in the status bar.
+- Start a rehearsal from a supported migration file and see its last result in the status bar.
 - See which migration failed, and where.
 - Open your app against the rehearsed database and try it by hand.
 - Review settings changes, clean up local resources and export a redacted report.
-
-The extension's ID is **`rehearsal-db.rehearsal-db`**, published by **`rehearsal-db`**.
-Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db)
-or from a verified GitHub VSIX.
 
 ## Install and open your project
 
 ### Before you start
 
-You need:
+Use desktop VS Code 1.101 or later on macOS or Linux. On Windows, follow
+[the WSL 2 steps](#windows-use-wsl-2) first. Check your project's Node.js version
+with `node --version` in VS Code's terminal.
 
-- desktop VS Code on macOS or Linux, or on Windows with WSL 2;
-- Rehearsal installed in your project, which step 1 below covers;
-- Docker, or another Docker-compatible app, running, for PostgreSQL and Supabase.
-  SQLite doesn't need it.
+- **SQLite** needs no Docker. It requires a supported Node.js 24 or 26 build and the
+  system tools `lsof` and `ps`. Node.js 22 can't run SQLite rehearsals. Check the
+  [SQLite requirements](sqlite.md#requirements) for both VS Code's built-in Node.js
+  and your terminal.
+- **PostgreSQL and Supabase** use Node.js 22, 24 or 26 and a running Docker-compatible
+  engine. Check that `docker info` succeeds.
+  - **PostgreSQL** needs a local image. Run `docker pull postgres:17-alpine` once.
+  - **Supabase** needs the Supabase CLI. It downloads its own images on first start.
 
 You do not need the extension source repository.
 [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
-lists the exact versions.
+lists the exact versions for each database and migration tool.
 
 ### Install from Marketplace
 
-1. Open your application's folder, the one with `package.json` and your migrations, and
-   install Rehearsal there if it isn't already:
+1. In **Extensions**, search **`@id:rehearsal-db.rehearsal-db`** or open the
+   [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db).
+   Check that the publisher is **rehearsal-db** and choose **Install**. If you already
+   have `rehearsal-db.rehearsal`, follow [Move from an older preview](#move-from-a-preview-through-0118).
+2. Open the folder with your app's `package.json` and migrations. Only enable Workspace
+   Trust if you trust the folder's authors. Rehearsal runs nothing in an untrusted folder.
+3. If the dashboard doesn't open automatically, choose **Rehearsal: Open Dashboard**
+   from the Command Palette. Opening it only reads your project.
+4. Find **Next best step** on Overview. If Core is missing, choose **Install Rehearsal**
+   and review the package manager command before confirming.
 
-   ```bash
-   npm install --save-dev @rehearsal-db/core
-   ```
-
-2. Open **Extensions**, search **`@id:rehearsal-db.rehearsal-db`**, check that the
-   publisher is **`rehearsal-db`** and choose **Install**. An older preview called
-   `rehearsal-db.rehearsal` is a different package; to switch from it, see
-   [Move from an older preview](#move-from-a-preview-through-0118).
-3. When VS Code asks whether you trust the folder's authors, review it and trust it.
-   The extension only reads your project until you do.
-4. Open the Command Palette and choose **Rehearsal: Open Dashboard**.
-5. Follow the **Next best step** card on the dashboard's Overview.
+If you prefer to install Core yourself, run `npm install --save-dev @rehearsal-db/core`
+in your app's folder and choose **Refresh** on the dashboard.
 
 ### Windows: use WSL 2
 
 Follow the [WSL 2 Linux-workspace setup](getting-started.md#windows-use-a-wsl-2-linux-workspace).
 Install the extension into the Linux extension host and keep the project on its Linux
-filesystem. WSL compatibility remains a preview; native Windows inspection and foreground
-actions refuse before launching a child process.
+filesystem. WSL compatibility remains a preview. Without WSL, native Windows
+inspection and foreground actions refuse before launching a child process.
 
 Browser-based VS Code, Codespaces, SSH and Dev Containers have no end-to-end support claim.
 Check the [platform matrix](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md#operating-systems-and-execution-location)
@@ -79,36 +78,34 @@ before using another kind of VS Code window.
 
 ## Your first rehearsal in VS Code
 
-1. **Get your project ready.** Opening the dashboard never starts a database or runs a
-   migration; it only checks your project. Until your project is set up, **Next best
-   step** names what's missing. If Rehearsal isn't in your project yet, it offers
-   **Install Rehearsal**. Then **Open guided setup** opens Rehearsal's guide in
-   VS Code's terminal, where you create the settings file and the sample-data
-   baseline; [Getting started](getting-started.md) explains each step. When the guide
-   says **Stage 4 of 4**, choose **Refresh** on the dashboard.
-2. **Review the migrations.** When migrations are waiting, **Next best step** offers
-   **Review migrations** and **Run rehearsal**. **Migrations** lists the ones your
-   baseline doesn't include yet. Read them, then choose **Run rehearsal** and confirm.
-3. **Read the result.** The run happens in VS Code's terminal. When it finishes, the
-   dashboard and status bar show whether it passed. If it failed, **Activity &
-   reports** explains why and suggests what to do next, naming the migration when
-   Core knows it.
-4. **Try your app.** Choose **Open sandbox** to start your app against the rehearsed
-   database, then open the local address it prints in the terminal.
+1. **Open guided setup** from **Next best step**. The terminal guide helps you create
+   your settings and a **baseline**, the sample data and migration history each run
+   starts from. [Getting started](getting-started.md) explains each step. At
+   **Stage 4 of 4**, return to the dashboard and choose **Refresh**.
+2. **Check your app and tests.** Core rejects hosted database targets during ordinary
+   rehearsals and filters inherited credentials. Your own commands can still load
+   `.env` files, so check that they use local settings.
+3. **Review and run.** Choose **Review migrations** to see all the changes after your
+   baseline. Read the list, choose **Run rehearsal** and confirm. If the baseline
+   includes every migration, there's nothing waiting. You may see **Create sandbox**
+   instead, which prepares the local database for you to try.
+4. **Read the result.** The run happens in VS Code's terminal. The dashboard and
+   status bar show whether it passed. If it failed, **Activity & reports** explains
+   why and suggests what to do next, naming the migration when Core knows it.
+5. **Try your app.** Choose **Open sandbox** and open the local address printed in
+   the terminal. Projects without an app offer **Verify database** instead.
 
 The [extension guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)
 explains every page, control and message.
 
 ## Everyday editor workflow
 
-Open the dashboard, fix anything it says isn't ready, review the waiting migrations and
-approve the exact run. Save your migration files before you review them. Use the sandbox
-app for hands-on checks, then look at the results and export a redacted report if you
-need one. While Rehearsal is busy with a command, wait for it or cancel it from where it
-started before beginning another.
+Save your changes and choose **Rehearse This Migration** from a supported file's
+editor title bar, or start from the dashboard. Both paths run **all pending
+migrations in order**. The status bar shows the open file's last result.
 
-To rehearse while you're editing a migration, choose **Rehearse This Migration** in the
-editor's title bar. The status bar shows that migration's last result.
+Wait for the command to finish or cancel it where you started it before beginning
+another. You can export a redacted report from **Activity & reports**.
 
 Other database extensions may add their own links above migration files, such as
 **Run on active connection**. Those run the file against that extension's connection,
@@ -215,16 +212,18 @@ update. Active work defers installation. Review the dependency changes before yo
 commit them.
 
 Change these choices with the dashboard's update controls or the
-`rehearsal.automaticUpdates` setting. The command-line guide's release check has its own
-preference; neither turns the other on. Exact settings and blocked-update recovery are
-in [Keep the canonical installation current](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#keep-the-canonical-installation-current).
+`rehearsal.automaticUpdates` setting. The extension checks for releases with your
+permission. Core's interactive commands check npm separately. Set
+`REHEARSAL_UPDATE_CHECK=off` or change **Check for updates** in the terminal guide
+to disable Core's check. For help, see
+[Keep Rehearsal up to date](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md#keep-the-canonical-installation-current).
 
 ## Privacy boundary
 
-Starter has no telemetry. Passive inspection is read-only; process execution requires
-Workspace Trust. Update checks you've agreed to contact public download services, not a
-Rehearsal account service. Review exported reports before sharing them, and never post
-rows, credentials, connection strings, private migrations or baseline files.
+Starter has no telemetry. Passive inspection is read-only. For your protection,
+process execution requires Workspace Trust. Optional extension update checks contact
+public download services. Review exported reports before sharing them. Never post rows, credentials,
+connection strings, private migrations or baseline files.
 
 <a id="license-support-and-future-pro"></a>
 

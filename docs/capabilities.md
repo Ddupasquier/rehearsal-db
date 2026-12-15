@@ -1,22 +1,18 @@
 # What Rehearsal can do
 
-Rehearsal tries your database migrations on a throwaway copy of your database, filled
-with safe sample data, before you deploy them. It runs on your own computer, from the
-terminal, VS Code or GitHub Actions.
-
-This page shows everything Rehearsal does, then asks two questions to find the
-walkthrough written for your project.
+Rehearsal applies database migrations to sample data and runs your tests. Choose your
+migration tool below to find the right walkthrough.
 
 ## At a glance
 
-| Area                  | What Rehearsal offers                                                                              |
-| --------------------- | -------------------------------------------------------------------------------------------------- |
-| What it does for you  | Builds safe sample data, rehearses the migrations you approve, runs your tests and cleans up after |
-| Databases             | PostgreSQL, Supabase and SQLite files                                                              |
-| Migration tools       | Plain SQL files, Prisma Migrate 7, the Prisma 8 release candidate, Drizzle Kit and Knex            |
-| Where you use it      | The terminal, the free VS Code extension, GitHub Actions and your own TypeScript scripts           |
-| How it keeps you safe | Rehearsals run only on your computer; you approve each run; real data is a separate, approved step |
-| What it costs         | Nothing. Core is open source under the MIT license, and the VS Code Starter is free indefinitely   |
+| Area                            | What Rehearsal offers                                                                                                                                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Databases                       | PostgreSQL, Supabase and SQLite files                                                                                                                                                        |
+| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit and Knex.                                                                                        |
+| Terminal and VS Code            | Review pending migrations and run them locally. Core rejects hosted targets. Check your [app and test settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env) too. |
+| Optional [GitHub Action](ci.md) | Runs automatically on a GitHub-hosted runner with synthetic or reviewed, sanitized inputs you commit.                                                                                        |
+| Data                            | Start with fictional rows. [Preparing data from a real source](production-source.md) requires separate approval.                                                                             |
+| Cost                            | Core is MIT-licensed. Starter is free indefinitely for personal and commercial development.                                                                                                  |
 
 ## 1. How do you write your migrations?
 
@@ -67,13 +63,13 @@ never a rehearsal target.
 ## 3. Where do you want to work?
 
 - **[In the terminal](getting-started.md)** — The guided menu and commands. Works for every setup.
-- **[In VS Code](vscode.md)** — A free dashboard that shows what's waiting and runs it with one button.
+- **[In VS Code](vscode.md)** — Review pending migrations and confirm the run from the dashboard.
 - **[On pull requests](ci.md)** — A GitHub Action rehearses each pull request's migrations.
 - **[From your own scripts](typescript.md)** — Public TypeScript types and versioned JSON results.
 
 ## 4. What do you need next?
 
-- **[Try it in a minute](commands.md#try-a-sample-rehearsal)** — `npx @rehearsal-db/core try` runs a complete rehearsal on built-in sample data.
+- **[Try a sample](commands.md#try-a-sample-rehearsal)** — Run the bundled SQLite demo with a supported Node.js 24 or 26 build, `lsof` and `ps`.
 - **[Learn by breaking something](tutorial.md)** — Rehearse, break and fix a migration in a throwaway project.
 - **[Keep personal data out](sanitization.md)** — Decide what happens to every column in your sample data.
 - **[Use a copy of real data](production-source.md)** — A separate, approved step through a temporary, restricted reader.
@@ -141,10 +137,6 @@ command determines which application behavior is exercised.
 | Restore preparation          | Optional verified COPY-encoding cache and [baseline-size inspection](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing)                              |
 | Recovery and automation      | Cancellation, retained failure state, redacted support reports, versioned JSON, exit codes and [ESM/TypeScript APIs](typescript.md); see [commands](commands.md)     |
 | Release checks               | Interactive CLI notices, opt-in guide checks and official update links; see [Updates](updating.md)                                                                   |
-
-An experimental **synthetic-only local managed-protocol prototype** is also included.
-Its [limited interface](commands.md#synthetic-managed-protocol-prototype) is separate
-from normal rehearsals; it is not a hosted service or customer-data upload path.
 
 ### VS Code Starter · the visual workbench
 

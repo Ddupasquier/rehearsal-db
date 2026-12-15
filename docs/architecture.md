@@ -658,3 +658,28 @@ statement_timeout and exceeds its bound, then independently verify the temporary
 query role has no remaining backends while the original application connection,
 password and generated DATABASE_URL remain unchanged. Mocked phase-routing tests
 show callback/cleanup selection only; they do not prove PostgreSQL termination.
+
+## Synthetic managed-protocol prototype
+
+Development builds advertising `rehearsalContracts.managedPrototype: 1` expose a
+local protocol prototype. It is paused, so the default `--help` leaves its commands out;
+`--help --verbose` lists them. It accepts only its fixed generated 100-row synthetic
+input. It is not a hosted service, a customer-data upload path, a network sandbox
+or proof of tenant isolation, hard memory limits or service cost.
+
+```bash
+npx --no-install @rehearsal-db/core managed example --json > synthetic-request.json
+npx --no-install @rehearsal-db/core managed plan --proposal=synthetic-request.json --json
+npx --no-install @rehearsal-db/core managed prototype --proposal=synthetic-request.json \
+  --confirm-managed=<consentSha256-from-plan> --json
+```
+
+The exact confirmation binds the input, tenant, expiry and quotas. Changed or
+expired requests require a fresh plan. The worker has bounded runtime and output;
+cancellation stops the owned worker and attempts cleanup. A cleanup failure is
+reported as quarantined, never successful cleanup. Its returned recovery request
+and confirmation may be reviewed and supplied to `managed recover --proposal=... \
+--confirm-managed=... --json`. Recovery refuses changed ownership, a live worker,
+foreign files or a mismatched receipt; it never recursively removes unknown data.
+An overdue recovery deadline is reported for review, not automatically deleted.
+Keep retained paths and recovery receipts until cleanup is confirmed.

@@ -35,39 +35,22 @@ Existing opt-in Colima startup and owned-boot shutdown retain their narrower con
 
 ## Engine conformance status
 
-Detection and qualification are separate. The matrix records the qualified boundary. Generic Docker API compatibility alone
-does not qualify a vendor version, rootless mode or complete Supabase result.
-See [vendor qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)
-for proposed expansion.
+Rehearsal can detect a Docker-compatible engine even when only some operations
+have been tested. Check which features work on your host before choosing an engine.
 
-| Engine / host                                           | Current evidence boundary                                                                                                  | Remaining qualification                                                                                                                           |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Colima 0.10.3 / macOS Apple Silicon, VZ                 | Tested explicit shutdown backend under its documented ownership/process/disk requirements                                  | Other Colima versions, architectures and backends need their own exact observations; shutdown proof alone does not qualify every database/profile |
-| Docker Engine / Linux                                   | Portable Docker-compatible runtime path; existing Linux fixture evidence applies only to its recorded artifacts and daemon | Publish an exact vendor/OS/CPU/CLI/API/rootless tuple before claiming broader vendor conformance                                                  |
-| Docker Desktop / macOS or Windows-hosted engine         | Experimental vendor qualification; context detection is not an installed-vendor pass                                       | Matched database/service, persistence, refusal, cleanup and resource evidence; native Windows execution retains its current refusal               |
-| Podman Docker compatibility / Linux or local VM         | Experimental; a Docker-compatible endpoint does not establish API/lifecycle parity                                         | Exact compatibility-service/CLI/API/rootless tuple, volume/network/ownership and database evidence                                                |
-| Rancher Desktop / supported local hosts                 | Experimental vendor qualification                                                                                          | Exact Docker-compatible mode and local endpoint, versions, architecture, data-preservation and service evidence                                   |
-| OrbStack / macOS                                        | Optional, experimental vendor qualification; no product default or qualified shutdown adapter                              | Separately approved exact-version fixture and exclusive-engine resource comparison                                                                |
-| Remote/TLS/ambiguous contexts; unsupported native hosts | Unsupported for the current local runtime boundary                                                                         | No automatic fallback, remote probing or adoption of unowned resources                                                                            |
+| Engine and host                                                | What you can use                                                                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Colima 0.10.3 on Apple Silicon with VZ                         | Explicit VM shutdown was tested with the documented ownership, process and disk checks. Other versions and backends may differ.            |
+| Docker Engine on Linux                                         | The local Docker-compatible workflow is supported. Individual versions, rootless configurations and Supabase setups have their own limits. |
+| Docker Desktop on macOS or a Windows host                      | Experimental. On Windows, run Rehearsal inside WSL 2.                                                                                      |
+| Podman with Docker compatibility on Linux or a local VM        | Experimental. Docker API access alone does not guarantee equivalent lifecycle behavior.                                                    |
+| Rancher Desktop on supported local hosts                       | Experimental. Check the Docker-compatible mode and local endpoint.                                                                         |
+| OrbStack on macOS                                              | Experimental. Rehearsal has no verified VM shutdown support for OrbStack.                                                                  |
+| Remote, TLS or ambiguous contexts and unsupported native hosts | Unsupported. Rehearsal refuses these targets without switching to a different engine.                                                      |
 
-Here **tested** means only the explicitly named operation and evidence tuple;
-**experimental** means qualification is incomplete, not permission to bypass a
-refusal; **unavailable** describes an absent/stopped tool or missing evidence on a
-particular machine; **unsupported** is an enforced product boundary. A missing
-measurement is unavailable, never zero. These labels do not change runtime behavior
-or promise vendor certification.
-
-### Proposed qualification record
-
-Maintainers qualifying another engine must bind the exact Core artifact, vendor/CLI/API,
-OS/CPU, local endpoint, image and service profile. Independently verify ownership,
-restore/migration success and failure, interruption, persistence and cleanup while
-preserving unrelated resources. Engine shutdown needs separate current-boot and process
-proof. Keep credentials, paths and rows out of public reports.
-
-Measure cold download/VM boot, warm restore, workload peaks and post-cleanup host memory
-separately. Container RSS and VM capacity are different observations. Qualification
-requires reviewed evidence; this proposal adds no installer, automatic selection or CI gate.
+An **unavailable** result means a tool is missing or stopped, or a measurement
+couldn't be obtained. Missing measurements never count as zero. If a check fails,
+resolve it before proceeding. See the [platform limits](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md#operating-systems-and-execution-location).
 
 ## What starts Docker?
 
