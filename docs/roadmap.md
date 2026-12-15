@@ -32,16 +32,22 @@ baselines for every supported migration tool and rehearses Drizzle and Knex pull
 and Starter 1.4 names a failed migration and keeps waiting counts current. Feature work
 resumes after these releases, alongside bug fixes and setup improvements.
 
+Next up is running the supported migration tools from pnpm, Yarn and Bun installs.
 Longer-term priorities are reliability, database targets, broader container support,
 then further ORM integrations. The statuses below describe availability, not a schedule.
 
-| Intended outcome                                                   | Status      | Follow the work                                                                         |
-| ------------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------- |
-| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                       |
-| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)       |
-| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174) |
-| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)     |
-| **Offer optional Pro editor workflows**                            | **Paused**  | [VS Code Starter](vscode.md)                                                            |
+| Intended outcome                                                   | Status      | Follow the work                                                                                                                    |
+| ------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Run Prisma, Drizzle and Knex from pnpm, Yarn and Bun installs**  | **Planned** | [Supported environments](capabilities.md#supported-environments-and-toolchains)                                                    |
+| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                                  |
+| **Rehearse MySQL and MariaDB projects**                            | **Planned** | [MySQL](https://github.com/Ddupasquier/rehearsal-db/issues/161), [MariaDB](https://github.com/Ddupasquier/rehearsal-db/issues/162) |
+| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                                  |
+| **Rehearse TypeORM, then Kysely, Sequelize and node-pg-migrate**   | **Planned** | [Supported migration tools](capabilities.md#1-how-do-you-write-your-migrations)                                                    |
+| **Rehearse dbmate, golang-migrate and Flyway histories**           | **Planned** | [Supported migration tools](capabilities.md#1-how-do-you-write-your-migrations)                                                    |
+| **Rehearse Prisma and Drizzle on SQLite, Cloudflare D1 and Turso** | **Planned** | [SQLite today](sqlite.md)                                                                                                          |
+| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                            |
+| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                                |
+| **Offer optional Pro editor workflows**                            | **Paused**  | [VS Code Starter](vscode.md)                                                                                                       |
 
 Use [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
 for supported environments and [Troubleshooting](troubleshooting.md) for known problems.
