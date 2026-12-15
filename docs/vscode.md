@@ -81,20 +81,21 @@ before using another kind of VS Code window.
 
 1. **Get your project ready.** Opening the dashboard never starts a database or runs a
    migration; it only checks your project. Until your project is set up, **Next best
-   step** names what's missing. Creating the settings file and the sample-data
-   baseline happen in Rehearsal's guide: run `npx @rehearsal-db/core` in VS Code's
-   terminal and follow [Getting started](getting-started.md) through step 6, then
-   refresh the dashboard.
-2. **Review the migrations.** When your project is ready, **Next best step** takes you
-   to **Migrations**, which lists the migrations your baseline doesn't include yet.
-   Read them, then choose **Run rehearsal** and confirm.
+   step** names what's missing. If Rehearsal isn't in your project yet, it offers
+   **Install Rehearsal**. Then **Open guided setup** opens Rehearsal's guide in
+   VS Code's terminal, where you create the settings file and the sample-data
+   baseline; [Getting started](getting-started.md) explains each step. When the guide
+   says **Stage 4 of 4**, choose **Refresh** on the dashboard.
+2. **Review the migrations.** When migrations are waiting, **Next best step** offers
+   **Review migrations** and **Run rehearsal**. **Migrations** lists the ones your
+   baseline doesn't include yet. Read them, then choose **Run rehearsal** and confirm.
 3. **Read the result.** The run happens in VS Code's terminal. When it finishes, the
    dashboard and status bar show whether it passed. If a migration failed, **Activity
    & reports** says which one and suggests what to do next.
 4. **Try your app.** Choose **Open sandbox** to start your app against the rehearsed
    database, then open the local address it prints in the terminal.
 
-The [workbench guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)
+The [extension guide](https://github.com/Ddupasquier/rehearsal-vscode/blob/main/docs/extension-guide.md)
 explains every page, control and message.
 
 ## Everyday editor workflow
