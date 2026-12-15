@@ -210,8 +210,8 @@ describe("documentation site", () => {
     );
     const normalized = source.replace(/\s+/gu, " ");
     for (const destination of [
-      "rehearsal-vscode/releases/tag/v1.4.2",
-      "rehearsal-vscode/blob/v1.4.2/LICENSE",
+      "rehearsal-vscode/releases/tag/v1.4.3",
+      "rehearsal-vscode/blob/v1.4.3/LICENSE",
       "marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db",
       "rehearsal-vscode/blob/main/docs/extension-guide.md",
       "capabilities.md#published-release-snapshot",
