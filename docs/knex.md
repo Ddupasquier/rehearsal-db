@@ -4,11 +4,13 @@ This walkthrough is for projects that use Knex migrations with PostgreSQL and th
 driver. Knex migrations are JavaScript, so Rehearsal runs them with Knex's own
 `migrate.latest()` inside a locked-down Docker container that can reach only Rehearsal's
 private PostgreSQL database. Rehearsal loads safe sample data into that database first,
-then runs your tests. Your real database is never involved.
+then runs your tests.
 
 ## What you need
 
-- **macOS, Linux or WSL 2.** Native Windows refuses before anything changes.
+- **macOS, Linux or WSL 2** with Node.js 22, 24 or 26 and npm. Check the
+  [supported versions](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md#database-and-migration-profiles)
+  for the migration tool and worker.
 - **Docker**, or another Docker-compatible app, running. `docker info` should finish
   without an error.
 - **Two images, downloaded once.** Rehearsal never downloads images itself:
@@ -38,24 +40,18 @@ npm install --save-dev @rehearsal-db/core
 
 ## 2. Create your settings file
 
-Install your project's dependencies first, so Rehearsal can see which versions you have.
-Then open Rehearsal's guide:
+Install your project's dependencies, then open Rehearsal's guide.
 
 ```bash
 npx @rehearsal-db/core
 ```
 
-Choose **Set the stage**. It drafts `rehearsal.config.mjs` and shows it before writing
-anything.
+Choose **Set the stage**. Review the proposed `rehearsal.config.mjs` and confirm
+to create it.
 
-With Core 2.12.0 or later, setup spots Knex and fills in these settings for you when the
-versions Rehearsal supports are installed. It looks for `.cjs` migration files in
-`migrations`, `database/migrations` or `db/migrations`. If a version doesn't match, it
-leaves the settings commented out, with a `CHECK` note that says what to install. On
-older versions of Core, add them yourself.
-
-Either way, the `postgresql` part should end up like this, with `runtime.target` set to
-`"postgresql"`:
+**On Core 2.11.0**, set `runtime.target` to `"postgresql"` and add the
+Knex settings to your existing `postgresql` block.
+Set `migrationDirectory` to the folder containing your `.cjs` files.
 
 ```js
 postgresql: {
@@ -75,9 +71,15 @@ postgresql: {
 },
 ```
 
+**Preview for Core 2.12.0.** If your build includes
+[automatic detection](configuration.md#migration-tool-detection), setup can
+draft the settings above. Verify the paths and versions before running.
+
 While it reviews your project, Rehearsal doesn't load your `knexfile`, your modules or
-your `.env` files. Review every line marked `CHECK` as well, especially the command that
-runs your tests.
+your `.env` files. Review every line marked `CHECK`, especially the test command.
+
+Check that your tests use local settings. Your framework may
+[load its own `.env` files](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 ## 3. Draft your sample data
 

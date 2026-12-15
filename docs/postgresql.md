@@ -3,7 +3,8 @@
 This walkthrough is for projects that keep their database changes as plain `.sql` files
 and run PostgreSQL. Rehearsal starts a private PostgreSQL database in Docker on your
 computer, loads safe sample data into it, applies your new migrations and runs your
-tests. Your real database is never involved.
+tests. Core rejects hosted targets. Check that your app and tests also use
+[local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 Using a migration tool? Follow the [Prisma 7](prisma-7.md), [Prisma 8](prisma-8.md),
 [Drizzle](drizzle.md) or [Knex](knex.md) walkthrough instead. On Supabase? See

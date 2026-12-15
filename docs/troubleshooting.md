@@ -11,8 +11,11 @@ Doctor names each missing or unsafe item. If you still need help, run
 
 ## npx asks to install `@rehearsal-db/core`
 
-Rehearsal is not installed where you ran the command. Decline, confirm you are in the
-project directory and install the current release locally:
+For the standalone [sample](commands.md#try-a-sample-rehearsal), `npx` may offer to
+download Core. Check the package name is `@rehearsal-db/core` before continuing.
+
+For a project command, decline the prompt. Check that you're in the folder
+containing your app's `package.json`, then install Core there.
 
 ```bash
 npm install --save-dev @rehearsal-db/core
@@ -23,11 +26,12 @@ Do not use `sudo` or require a global install.
 
 ## No `rehearsal.config.mjs` after installing
 
-From Core 2.9.0, installing never creates project files. Earlier releases tried, but
-skipped it when install scripts were blocked (npm 12, pnpm 10 and Bun block them by
-default), the install was global or temporary, or more than one workspace application
-could own the config. From the intended application directory, preview and then create
-the files:
+Since Core 2.9.0, installing the package leaves setup to you. Run
+`npx @rehearsal-db/core` in your application folder and choose **Set the stage**.
+If an older version's install script was blocked, leave it blocked.
+
+To use commands directly, run the first command to preview the files. Review them
+before running the second command to create them.
 
 ```bash
 npx @rehearsal-db/core setup
@@ -47,8 +51,14 @@ object; fix its syntax and rerun.
 
 ## Setup says this Node.js version is unsupported
 
-Use a supported Node 22, 24 or 26 release; Node 24 LTS is recommended. With nvm,
-switch the current shell before installing or running Rehearsal:
+**For SQLite or the `try` demo**, check the [SQLite requirements](sqlite.md#requirements).
+You need a supported Node.js 24 or 26 build, `lsof` and `ps`. Node.js 22 lacks the
+required SQLite authorizer API. For dashboard checks, the Node.js version bundled
+with VS Code also matters.
+
+**For PostgreSQL or Supabase**, use Node.js 22, 24 or 26 and check your migration
+tool's [requirements](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md).
+With nvm, switch the current shell to the recommended Node.js 24 LTS.
 
 ```bash
 nvm install 24
@@ -56,10 +66,8 @@ nvm use 24
 node --version
 ```
 
-Then restore dependencies in the consuming project with its existing package manager.
-The guide checks Node before writing setup files. See
-[Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
-for integration-specific runtime limits.
+Then restore the project's dependencies with its existing package manager.
+The guide checks Node.js before writing setup files.
 
 ## Doctor says a file or the baseline does not exist
 

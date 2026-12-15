@@ -46,24 +46,19 @@ npm install --save-dev @rehearsal-db/core
 
 ## 2. Create your settings file
 
-Install your project's dependencies first, so Rehearsal can see which versions you have.
-Then open Rehearsal's guide:
+Install your project's dependencies, then open Rehearsal's guide.
 
 ```bash
 npx @rehearsal-db/core
 ```
 
-Choose **Set the stage**. It drafts `rehearsal.config.mjs` and shows it before writing
-anything.
+Choose **Set the stage**. Review the proposed `rehearsal.config.mjs` and confirm
+to create it.
 
-With Core 2.12.0 or later, setup spots Prisma 8 and fills in these settings for you when
-the versions Rehearsal supports are installed. It also fills in `contractFile` when it
-finds `src/prisma/contract.json` or `prisma/contract.json`. If a version doesn't match,
-it leaves the settings commented out, with a `CHECK` note that says what to install. On
-older versions of Core, add them yourself.
-
-Either way, the `postgresql` part should end up like this, with `runtime.target` set to
-`"postgresql"`:
+**On Core 2.11.0**, set `runtime.target` to `"postgresql"` and add the
+Prisma 8 settings to your existing `postgresql` block.
+Set `contractFile` to your compiled contract, such as `src/prisma/contract.json`
+or `prisma/contract.json`.
 
 ```js
 postgresql: {
@@ -82,8 +77,15 @@ postgresql: {
 },
 ```
 
-Rehearsal doesn't load `prisma.config.ts` or run `migration.ts`. Review every line marked
-`CHECK` as well, especially the command that runs your tests.
+**Preview for Core 2.12.0.** If your build includes
+[automatic detection](configuration.md#migration-tool-detection), setup can
+draft the settings above. Verify the paths and versions before running.
+
+Rehearsal doesn't load `prisma.config.ts` or run `migration.ts`.
+Review every line marked `CHECK`, especially the test command.
+
+Check that your tests use local settings. Your framework may
+[load its own `.env` files](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 ## 3. Draft your sample data
 

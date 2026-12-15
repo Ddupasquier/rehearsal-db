@@ -18,7 +18,7 @@ license rights are unchanged.
 
 Rehearsal must never silently reinterpret an old config, baseline, digest or successful
 receipt. Consumers must negotiate optional capabilities and refuse unknown required
-variants. See [stability and release verification](docs/stability.md) for release policy
+variants. See [the stability policy](docs/stability.md) for version and upgrade guidance
 and [released capabilities](docs/capabilities.md) for current channel availability.
 
 ## Node.js and installation
@@ -26,33 +26,33 @@ and [released capabilities](docs/capabilities.md) for current channel availabili
 Core supports **Node.js 22, 24 and 26**; **Node.js 24 LTS** is the recommended default
 and release-build runtime. End-of-life and unverified future lines are unsupported.
 Removing a line after upstream end-of-life requires a changelog entry. Individual
-SQLite and migration-SDK profiles have narrower requirements below.
+migration tools may require a narrower range. SQLite projects and the `try` demo
+require a [supported Node.js 24 or 26 build](docs/sqlite.md#requirements) with
+compatible SQLite, plus `lsof` and `ps`. Node.js 22 lacks the SQLite authorizer API.
 
 The [OS helpers](installers/README.md) accept these same Node lines. They never install
 Node or switch a project's runtime automatically. Use the project's version manager or
 the helper's explicit executable path when a desktop launcher cannot find Node.
 
-Ordinary npm application installs can create project scaffolding only when the hook
-proves one application root. An npm workspace requires one declaring consumer already
-visible in its manifest or lockfile; a first `--workspace` install may therefore skip
-creation. pnpm and Yarn layouts are not an automatic-generation contract. Run
-`npx @rehearsal-db/core` from the application directory for guided setup in these cases.
-Global, cache, temporary `npx` and ambiguous multi-application installs receive no files.
+Since Core 2.9.0, installation no longer runs a setup script. After installation,
+run `npx @rehearsal-db/core` in the application folder and choose **Set the stage**
+to review and create your settings. In a monorepo, do this in each app that uses
+Rehearsal. See [Getting started](docs/getting-started.md#2-install-rehearsal).
 
 ## Operating systems and execution location
 
 The execution environment is where Node, Docker and Rehearsal run. A Windows desktop
 connected to a Linux extension host is not native Windows execution.
 
-| Execution environment                                                    | Runtime boundary                                                                                                |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| macOS, Intel or Apple Silicon                                            | POSIX runtime; supported Node and a local Docker-compatible engine required.                                    |
-| Linux                                                                    | POSIX runtime; Ubuntu 24.04 is the primary PostgreSQL/Supabase fixture environment.                             |
-| Windows with WSL 2                                                       | Linux Node and Docker inside the distribution, with the project on its Linux filesystem; compatibility preview. |
-| Native Windows Node, PowerShell or Command Prompt                        | Version, help and read-only project discovery only; runtime/setup/database actions refuse with WSL guidance.    |
-| WSL 1 or a WSL project on `/mnt/c` or another Windows-mounted filesystem | Unsupported for database runtime work.                                                                          |
-| SSH, Dev Containers, Codespaces or browser-only VS Code                  | No end-to-end support claim.                                                                                    |
-| iOS, iPadOS, Android, BSD and other unlisted systems                     | Unsupported.                                                                                                    |
+| Execution environment                                                    | Runtime boundary                                                                                             |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| macOS, Intel or Apple Silicon                                            | Use a supported Node build. PostgreSQL and Supabase require a local Docker-compatible engine.                |
+| Linux                                                                    | POSIX runtime; Ubuntu 24.04 is the primary PostgreSQL/Supabase fixture environment.                          |
+| Windows with WSL 2                                                       | Preview. Use Linux Node and the Linux filesystem. PostgreSQL and Supabase also need a Linux Docker engine.   |
+| Native Windows Node, PowerShell or Command Prompt                        | Version, help and read-only project discovery only; runtime/setup/database actions refuse with WSL guidance. |
+| WSL 1 or a WSL project on `/mnt/c` or another Windows-mounted filesystem | Unsupported for database runtime work.                                                                       |
+| SSH, Dev Containers, Codespaces or browser-only VS Code                  | No end-to-end support claim.                                                                                 |
+| iOS, iPadOS, Android, BSD and other unlisted systems                     | Unsupported.                                                                                                 |
 
 Keep WSL keys, baselines and working files on its Linux filesystem. Rehearsal does not
 move projects automatically. Do not bypass native Windows refusal with permission bits

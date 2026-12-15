@@ -1,45 +1,37 @@
 # Rehearsal documentation
 
-## Why an empty database is not enough
-
-A **migration** is a small script that changes your database's structure, such as
-adding a column or making a field required. You usually test it on an empty local
-database, where it passes. Your real database is full of rows, some of them older or
-messier than you remember, and a migration that works on an empty table can fail on
-them.
-
-Rehearsal gives you a place to find out first. It fills a throwaway copy of your
-database with safe sample data, applies the migrations you approve and runs your tests,
-all on your own computer. A rehearsal never touches your real database.
-
-The command-line tool is [free and MIT-licensed](https://www.npmjs.com/package/@rehearsal-db/core),
-and the [VS Code Starter](vscode.md) extension is free indefinitely for personal and
-commercial work, with no account, card or trial.
-
 ## Start here
 
-1. **See it work, in about a minute.** Run `npx @rehearsal-db/core try`. It rehearses a
-   sample database that comes with Rehearsal, with nothing to set up.
-   [What `try` does](commands.md#try-a-sample-rehearsal).
-2. **Practice on a throwaway project.** The [hands-on tutorial](tutorial.md) walks
-   through a passing rehearsal, a migration that fails on existing data and its fix.
-3. **Use it in your own project.** Follow [Getting started](getting-started.md) in the
-   terminal, or install the [VS Code extension](vscode.md) and follow its dashboard.
+- **[Try a sample](commands.md#try-a-sample-rehearsal)** — Run the bundled SQLite example without a project or Docker.
+- **[Set up your project](getting-started.md)** — Install Core and follow the terminal guide to your first result.
+- **[Use VS Code](vscode.md)** — Install the free Starter extension and follow **Next best step** on the dashboard.
+
+For the sample, use a [supported Node.js 24 or 26 build](sqlite.md#requirements)
+with `lsof` and `ps`. Run the following command on macOS, Linux or Windows inside WSL 2.
+
+```bash
+npx @rehearsal-db/core try
+```
+
+To practice fixing a failed migration, follow the [PostgreSQL tutorial](tutorial.md)
+with Docker.
+
+## Why an empty database is not enough
+
+Choose sample rows that exercise the change. Before adding a unique constraint,
+include duplicate values. Before adding a foreign key, include a row whose parent
+is missing.
 
 ## How a rehearsal works
 
-1. **Prepare a baseline.** A baseline is a saved starting point: safe sample rows plus
-   a note of which migrations they already include. Every rehearsal starts from the
-   same baseline, so results are repeatable.
-2. **Review the new migrations.** Rehearsal lists the migrations your baseline doesn't
-   include yet. You read the list and approve it.
-3. **Run them on a throwaway database.** Rehearsal loads the baseline into a fresh local
-   database and applies the approved migrations in order.
-4. **Prove your app still works.** Rehearsal runs your project's test command against
-   that database. The rehearsal passes only if your tests pass.
-5. **Try it yourself.** Open your app against the rehearsed copy and click around.
+1. Save the sample rows and their migration history as a **baseline**.
+2. Review the migrations that come after it. Core loads the baseline into a fresh
+   local database and applies those migrations in order.
+3. Read the result of your tests. If something fails, fix it and repeat from the
+   same baseline. You can also open your app against the rehearsed database.
 
-New to these words? The [glossary](glossary.md) explains each one in plain language.
+Core is [MIT-licensed](https://www.npmjs.com/package/@rehearsal-db/core).
+Starter is free indefinitely for personal and commercial development.
 
 ## Find an answer
 
@@ -57,20 +49,15 @@ New to these words? The [glossary](glossary.md) explains each one in plain langu
 
 ## Safety comes first
 
-Rehearsal's everyday commands work only with databases on your computer and refuse
-hosted database addresses. They deploy nothing. Start with made-up sample data; using a
-copy of real data is a separate step with its own approval, explained in
-[Production-shaped preparation](production-source.md).
+Core rejects hosted database targets during ordinary runs. Check that your app
+and tests also use [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
+Start with fictional rows. [Preparing data from a real source](production-source.md)
+requires separate approval.
 
-A rehearsal proves what your tests check. It can't catch a problem that neither your
-sample data nor your tests include.
+The optional [GitHub Action](ci.md) runs automatically on a GitHub-hosted runner
+using synthetic or reviewed, sanitized inputs you commit.
 
 ## Already installed?
 
-Open the guide from your project's folder:
-
-```bash
-npx @rehearsal-db/core
-```
-
-It reads your project, explains where you are and offers the next safe step.
+Run `npx @rehearsal-db/core` in your project folder to see the next step.
+The [glossary](glossary.md) explains the terms in the guide.

@@ -13,6 +13,9 @@ use `npx`, so a global install is not required.
 
 ## Try a sample rehearsal
 
+On macOS, Linux or WSL 2, use a [supported Node.js 24 or 26 build](sqlite.md#requirements)
+with `lsof` and `ps`. Node.js 22 lacks a SQLite feature this sample needs.
+
 ```bash
 npx @rehearsal-db/core try
 ```
@@ -31,11 +34,9 @@ failure or `Ctrl+C`, the folder is kept and `try` prints the command that delete
 The commands inside `try` keep their operation locks and activity history in that
 folder through `REHEARSAL_USER_STATE_DIRECTORY`.
 
-Before creating anything, `try` checks for macOS, Linux or WSL 2, a Node.js release whose
-bundled SQLite is [qualified](sqlite.md#requirements), and the system `lsof` and `ps`
-tools. On native Windows or an unqualified Node.js, it stops with the detected versions
-and what to install. `try` has no `--json` output. The [tutorial](tutorial.md) remains
-the full walkthrough with a PostgreSQL project.
+If the system check fails, `try` stops before creating files and explains what to
+install. It has no `--json` output. The [tutorial](tutorial.md) walks through a
+PostgreSQL project with Docker.
 
 ## Guided mode
 
@@ -801,10 +802,9 @@ not be inspected, rather than that none exist.
 | `--confirm-identity=<digest>`          | Confirm that exact local identity plan.                                                         |
 | `--write`                              | Apply a setup, policy, or cleanup preview.                                                      |
 
-Run `npx @rehearsal-db/core --help` to print the command list available in your installed version.
-Add `--verbose` to also list the paused managed-protocol prototype commands. Run
-`npx @rehearsal-db/core --version` to print only its version number. Add `--json` when a
-script also needs the package name.
+Use `npx @rehearsal-db/core --help` to list common commands or add `--verbose` for
+the full list. Run `npx @rehearsal-db/core --version` for the installed version.
+Add `--json` when a script also needs the package name.
 
 Options that take a value are written as `--name=value`, with no space. A mistyped command
 or option exits with code 2 and suggests the closest supported one, or the subcommands a
@@ -1201,28 +1201,3 @@ available representative-shape evidence. It starts no engine and writes no files
 Missing source counts or shape evidence remain unknown; a small baseline is not
 proof of production fidelity or runtime performance. See
 [baseline sizing and COPY reuse](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing).
-
-## Synthetic managed-protocol prototype
-
-Development builds advertising `rehearsalContracts.managedPrototype: 1` expose a
-local protocol prototype. It is paused, so the default `--help` leaves its commands out;
-`--help --verbose` lists them. It accepts only its fixed generated 100-row synthetic
-input. It is not a hosted service, a customer-data upload path, a network sandbox
-or proof of tenant isolation, hard memory limits or service cost.
-
-```bash
-npx --no-install @rehearsal-db/core managed example --json > synthetic-request.json
-npx --no-install @rehearsal-db/core managed plan --proposal=synthetic-request.json --json
-npx --no-install @rehearsal-db/core managed prototype --proposal=synthetic-request.json \
-  --confirm-managed=<consentSha256-from-plan> --json
-```
-
-The exact confirmation binds the input, tenant, expiry and quotas. Changed or
-expired requests require a fresh plan. The worker has bounded runtime and output;
-cancellation stops the owned worker and attempts cleanup. A cleanup failure is
-reported as quarantined, never successful cleanup. Its returned recovery request
-and confirmation may be reviewed and supplied to `managed recover --proposal=... \
---confirm-managed=... --json`. Recovery refuses changed ownership, a live worker,
-foreign files or a mismatched receipt; it never recursively removes unknown data.
-An overdue recovery deadline is reported for review, not automatically deleted.
-Keep retained paths and recovery receipts until cleanup is confirmed.
