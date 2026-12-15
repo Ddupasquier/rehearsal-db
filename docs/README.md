@@ -50,15 +50,8 @@ Look up only what you need for your next decision. Start with
 - [Database adapters](adapters.md)
 - [Glossary](glossary.md)
 - [Roadmap](roadmap.md)
+- [Compatibility and upgrades](stability.md)
 
-## Maintainers
-
-For people developing and publishing Rehearsal itself:
-
-- [Repository architecture](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/architecture.md)
-- [Building and testing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md)
-- [Release verification](stability.md)
-- [Maintainers: publishing Rehearsal](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/releasing.md)
-
-To preview the styled documentation locally, run `npm run docs:preview`, then open the
-address it prints.
+For contributors, see [Contributing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md),
+[architecture](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/architecture.md)
+and [publishing](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/releasing.md).

@@ -4,8 +4,8 @@ This walkthrough is for projects built on Supabase, with migrations in
 `supabase/migrations`. Rehearsal starts its own private Supabase stack on your computer,
 under its own name and ports, loads safe sample data, applies your new migrations and
 runs your tests. Sign-in (Auth), file storage (Storage) and the Data API run in that
-private stack too, so your tests can exercise them. Your hosted Supabase project is
-never involved.
+private stack too. Check that your app and tests use its local settings, especially
+if they [load their own environment files](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 ## What you need
 
@@ -111,9 +111,8 @@ again; if it's already deployed, write a new migration instead.
 - Auth and Storage only exist in the Supabase setup. Plain PostgreSQL has neither.
 - Prisma, Drizzle and Knex aren't supported with Supabase in Rehearsal; they work with
   [plain PostgreSQL](postgresql.md).
-- Rehearsal never connects to your hosted Supabase project during a rehearsal. Using a
-  copy of real data is a separate, approved step; see
-  [Production-shaped preparation](production-source.md).
+- Core rejects hosted Supabase projects as rehearsal targets.
+  [Preparing data from a real source](production-source.md) requires separate approval.
 
 ## Official documentation
 

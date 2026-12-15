@@ -10,6 +10,12 @@ and exact migration bytes. It does not trust ambient environment variables, host
 project state, unknown fields, changed history, incomplete artifacts, or an unverified
 runtime.
 
+Core rejects hosted rehearsal targets and filters inherited credentials. Your app
+and tests can still read files or contact services independently. Check their
+[local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env)
+before running them. With the optional [GitHub Action](ci.md), the local database
+runs on the GitHub-hosted runner.
+
 ## Independent barriers
 
 - loopback-only application and service URLs;

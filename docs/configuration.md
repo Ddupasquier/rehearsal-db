@@ -1,13 +1,14 @@
 # Configuration reference
 
-An ordinary `npm install --save-dev @rehearsal-db/core` creates
-`rehearsal.config.mjs` when the application root is unambiguous. The hook detects
-project metadata and local ports, creates dedicated runtime files, and appends missing
-Rehearsal ignore entries. Existing config and ignore content are preserved.
+Since Core 2.9.0, installing `@rehearsal-db/core` leaves your Rehearsal settings
+untouched. From the application folder, run `npx @rehearsal-db/core` and choose
+**Set the stage** to preview `rehearsal.config.mjs`, local runtime files and Git
+ignore entries. Confirm to create the missing files. Existing settings are preserved.
 
-With scripts disabled, pnpm/Yarn, or an ambiguous workspace, run `npx @rehearsal-db/core` inside
-the application for previewed setup. Review every `CHECK` line, especially the proof
-command. Keep secrets out of config. Unknown fields and unsupported versions are errors.
+For a command-line preview, use `npx @rehearsal-db/core setup`. Review every `CHECK`
+line, especially the command that runs your tests. Run
+`npx @rehearsal-db/core setup --write` to create the files.
+Keep secrets out of config. Unknown fields and unsupported versions are errors.
 
 Rehearsal evaluates the config in its own process. Anything the config prints to stdout
 while loading, such as dotenv 17's `injecting env` line from `import "dotenv/config"`,
@@ -159,27 +160,21 @@ If setup was interrupted after creating only some files, rerun
 `npx @rehearsal-db/core setup --write`. It recreates missing generated files while preserving every
 existing config and local runtime file. When a config itself is invalid, keep it as a
 backup, generate a fresh file, and manually carry over only reviewed settings. See
-[Getting started](getting-started.md#if-setup-or-an-upgrade-is-interrupted) for the short
-recovery table.
+[Getting started](getting-started.md#if-setup-or-an-upgrade-is-interrupted) for
+recovery guidance.
 
 ### Workspaces and custom paths
 
-For an npm workspace, automatic creation proceeds only when exactly one application
-package already declares `@rehearsal-db/core` in the manifest or lockfile visible to the
-install hook. npm can save a new `--workspace` dependency after that hook runs, so a
-first workspace install may safely skip creation. If several applications declare it,
-Rehearsal also refuses to choose. Run `npx @rehearsal-db/core` inside each intended application.
-Global installs, package caches, temporary `npx` installs, and Rehearsal's own source
-checkout never receive project files.
+In a workspace, install Core in each application that uses it. Run
+`npx @rehearsal-db/core` from that application's folder so you can review its
+own settings and ports.
 
-Supported existing config paths—including
-`infrastructure/rehearsal/rehearsal.config.mjs`—are preserved, and a second root config
-is not created. The install hook reports the exact active path when npm displays lifecycle
-output, and setup always prints it. `npx @rehearsal-db/core init --json` is the package-manager-
-independent way to check the `destination`. Rehearsal checks the supported root filenames
-first and then the supported nested filenames; finding any one of them prevents automatic
-creation of another. Use
-`--config=<project-relative-path>` for other explicit paths when running commands.
+Rehearsal checks supported filenames at the project root first, then in supported
+subfolders. If it finds a config such as
+`infrastructure/rehearsal/rehearsal.config.mjs`, setup keeps it and skips creating
+a second config. Run `npx @rehearsal-db/core init --json` and inspect
+`data.destination` to see the active path. For other locations, pass
+`--config=<project-relative-path>` when running commands.
 
 ### Move an existing config to the project root
 
@@ -834,18 +829,22 @@ database driver.
 Core 2.3.0 adds explicit `runtime.target: "sqlite"` and a
 `sqlite` configuration block. It uses a separate owned file without Docker or a
 database port. From Core 2.8.0, `setup` and `init` detect a SQLite project and
-draft this block with CHECK comments; review the source file, SQL directory and
+draft this block with `CHECK` comments. Review the source file, SQL directory and
 application file-path mapping, and write the privacy policy yourself. See the
-[SQLite guide](sqlite.md#configuration) for the
-complete example and exact runtime limits. Confirm Core 2.3.0 publication in the
-[capability catalog](capabilities.md) before installing; older releases do not
-accept this configuration.
+[SQLite guide](sqlite.md#configuration) for a complete example. SQLite projects
+and the `try` sample need a [supported Node.js 24 or 26 build](sqlite.md#requirements)
+with compatible SQLite, plus `lsof` and `ps`.
 
 ### Migration tool detection
 
-From Core 2.12.0, `setup` and `init` look for Prisma 7, Prisma 8, Drizzle and Knex in a
-PostgreSQL project and draft `postgresql.migrationTool` and `migrationDirectory` for
-you.
+**Core 2.11.0 and earlier.** For supported PostgreSQL tools, set
+`postgresql.migrationTool` and `postgresql.migrationDirectory` yourself. Follow the
+example for [Prisma 7](prisma-7.md), [Prisma 8 RC](prisma-8.md),
+[Drizzle](drizzle.md) or [Knex](knex.md).
+
+**Preview for Core 2.12.0.** If your build includes automatic detection, `setup`
+and `init` can draft these settings using the project files below. Check the
+[published version](capabilities.md#published-release-snapshot) before relying on it.
 
 | Tool     | Found from                                                                                                            | Migration folder                                                                    |
 | -------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |

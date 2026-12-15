@@ -158,8 +158,7 @@ below still applies to actual release candidates.
 9. Merge the reviewed release commit through protected `main` and create the exact
    `v<package-version>` tag and GitHub release.
 10. Authorize publication once, in the protected `npm` deployment review, after its
-    prepare job matches the tested version and checksum. No comment or chat approval
-    is required.
+    prepare job matches the tested version and checksum.
 11. Verify public visibility, ownership, provenance, registry SHA-1, README rendering,
     exact-version clean installation, CLI execution, signatures, and the unrelated
     installed Docker fixture. Allow up to six minutes for a first package to propagate
@@ -232,8 +231,8 @@ different versions cannot overwrite a stable channel using an overlapping stale 
 This is mutual exclusion, not a guaranteed ordered queue: reconcile a superseded
 pending workflow before deliberately requesting another run.
 
-The objective promotion checklist and compatibility boundary live in
-[Stability and release verification](stability.md).
+Follow the [release checklist](#every-release-candidate) above. See
+[Core compatibility and upgrades](stability.md) for the public version policy.
 
 The trusted publisher allows `npm dist-tag` only so this workflow can maintain those two
 tags without a stored npm token. A manual workflow run from `main` can repair the correct

@@ -1,13 +1,13 @@
 # Hands-on tutorial
 
-In this tutorial you'll rehearse a migration on a small made-up project, watch a second
-migration fail on existing data, fix it and rehearse again until it passes. It's the
-whole Rehearsal workflow in about ten minutes, once the database image is downloaded.
+In this hands-on PostgreSQL tutorial, you'll watch a migration fail on existing
+rows, fix it and run it again. Allow about ten minutes after building Core from
+source and downloading the Docker image. You'll work in a temporary example project
+with fictional data. You don't need access to your own database.
 
-Everything happens in a temporary folder with fictional data. Your own projects,
-production data and hosted databases are never involved. For an even quicker look that
-needs no clone or Docker, run `npx @rehearsal-db/core try`
-([how it works](commands.md#try-a-sample-rehearsal)).
+For a quick demo without Git or Docker, use the [SQLite sample](commands.md#try-a-sample-rehearsal).
+It needs a [supported Node.js 24 or 26 build](sqlite.md#requirements), `lsof` and
+`ps`. With those installed, run `npx @rehearsal-db/core try`.
 
 New to the words? The [glossary](glossary.md) explains baseline, candidate, proof and
 sandbox in plain language.

@@ -154,8 +154,8 @@ jobs:
   commit SHA.
 - Inputs reach the action's script as environment variables, never as shell text. Paths
   must stay inside the project.
-- Core keeps its local-only guarantees in CI: loopback-only service URLs and a clean
-  child-process environment that omits hosted credentials. See the
-  [security model](security-model.md).
+- In CI, local means on the GitHub-hosted runner. Core checks for loopback service
+  URLs and filters inherited credentials. Review your app and test commands too.
+  They can load their own environment files. See the [security model](security-model.md).
 - The confirmation step checks that the digest matches the files in this checkout. It
   does not replace code review of the migrations themselves.
