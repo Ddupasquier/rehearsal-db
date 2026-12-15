@@ -9,6 +9,7 @@ open the [documentation home](index.md).
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | See what ships and what comes next  | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md)                                        |
 | Add Rehearsal to a project          | [Getting started](getting-started.md)                                                                     |
+| Follow a walkthrough for your setup | [Choose your migration tool and database](capabilities.md#1-how-do-you-write-your-migrations)             |
 | Use the visual database workbench   | [VS Code extension](vscode.md)                                                                            |
 | Try it in a disposable project      | [`try` a sample rehearsal](commands.md#try-a-sample-rehearsal), then the [hands-on tutorial](tutorial.md) |
 | Update an existing installation     | [Releases and updates](updating.md)                                                                       |
@@ -29,12 +30,21 @@ Look up only what you need for your next decision. Start with
 - [Security model](security-model.md) — the independent safety barriers
 - [Standalone workflow](standalone-workflow.md) — the complete declarative contract
 
+### Walkthroughs
+
+- [PostgreSQL with SQL migrations](postgresql.md)
+- [Supabase](supabase.md)
+- [SQLite rehearsals](sqlite.md)
+- [Prisma Migrate 7](prisma-7.md)
+- [Prisma 8 release candidate](prisma-8.md)
+- [Drizzle](drizzle.md)
+- [Knex](knex.md)
+
 ### Commands and settings
 
 - [CLI commands](commands.md)
 - [Configuration](configuration.md)
 - [Container runtime lifecycle](runtime-lifecycle.md)
-- [SQLite rehearsals](sqlite.md)
 - [TypeScript](typescript.md)
 - [Runtime and identity policies](runtime-policies.md)
 - [Database adapters](adapters.md)

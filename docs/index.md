@@ -43,17 +43,17 @@ New to these words? The [glossary](glossary.md) explains each one in plain langu
 
 ## Find an answer
 
-| I want to…                                    | Go here                                                            |
-| --------------------------------------------- | ------------------------------------------------------------------ |
-| Fix something that didn't work                | [Troubleshooting](troubleshooting.md)                              |
-| See what Rehearsal supports today             | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md) |
-| Rehearse a SQLite file                        | [SQLite rehearsals](sqlite.md)                                     |
-| Understand what makes sample data safe        | [Baselines](baselines.md) and [Sanitization](sanitization.md)      |
-| Look up a command or setting                  | [CLI commands](commands.md) and [Configuration](configuration.md)  |
-| Rehearse pull requests automatically          | [Rehearse in CI](ci.md)                                            |
-| Update Rehearsal                              | [Releases and updates](updating.md)                                |
-| Keep Docker and Supabase from using resources | [Container runtime lifecycle](runtime-lifecycle.md)                |
-| Add type checks to my settings file           | [TypeScript](typescript.md)                                        |
+| I want to…                                    | Go here                                                                |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| Fix something that didn't work                | [Troubleshooting](troubleshooting.md)                                  |
+| Find the walkthrough for my database and tool | [Choose your path](capabilities.md#1-how-do-you-write-your-migrations) |
+| See what Rehearsal supports today             | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md)     |
+| Understand what makes sample data safe        | [Baselines](baselines.md) and [Sanitization](sanitization.md)          |
+| Look up a command or setting                  | [CLI commands](commands.md) and [Configuration](configuration.md)      |
+| Rehearse pull requests automatically          | [Rehearse in CI](ci.md)                                                |
+| Update Rehearsal                              | [Releases and updates](updating.md)                                    |
+| Keep Docker and Supabase from using resources | [Container runtime lifecycle](runtime-lifecycle.md)                    |
+| Add type checks to my settings file           | [TypeScript](typescript.md)                                            |
 
 ## Safety comes first
 

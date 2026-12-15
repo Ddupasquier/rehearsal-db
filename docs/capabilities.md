@@ -1,8 +1,85 @@
 # What Rehearsal can do
 
-This catalog records released capabilities. For intended or paused work, use the
-[roadmap](roadmap.md); for installation, start with [Getting started](getting-started.md)
-or [VS Code Starter](vscode.md).
+Rehearsal tries your database migrations on a throwaway copy of your database, filled
+with safe sample data, before you deploy them. It runs on your own computer, from the
+terminal, VS Code or GitHub Actions.
+
+This page shows everything Rehearsal does, then asks two questions to find the
+walkthrough written for your project.
+
+## At a glance
+
+| Area                  | What Rehearsal offers                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| What it does for you  | Builds safe sample data, rehearses the migrations you approve, runs your tests and cleans up after |
+| Databases             | PostgreSQL, Supabase and SQLite files                                                              |
+| Migration tools       | Plain SQL files, Prisma Migrate 7, the Prisma 8 release candidate, Drizzle Kit and Knex            |
+| Where you use it      | The terminal, the free VS Code extension, GitHub Actions and your own TypeScript scripts           |
+| How it keeps you safe | Rehearsals run only on your computer; you approve each run; real data is a separate, approved step |
+| What it costs         | Nothing. Core is open source under the MIT license, and the VS Code Starter is free indefinitely   |
+
+## 1. How do you write your migrations?
+
+A **migration** is a file that changes your database's structure. Pick the tool that
+writes yours:
+
+- **[Prisma Migrate 7](prisma-7.md)** — Folders in `prisma/migrations`, each with a `migration.sql`. PostgreSQL.
+- **[Prisma 8 release candidate](prisma-8.md)** — Compiled migrations in `migrations/app`. PostgreSQL.
+- **[Drizzle Kit](drizzle.md)** — SQL files plus a `meta/_journal.json`. PostgreSQL.
+- **[Knex](knex.md)** — JavaScript migration files. PostgreSQL.
+- **[Plain SQL files](#2-plain-sql-which-database)** — `.sql` files you write yourself, or that Supabase creates. Next, pick your database.
+
+### Not sure which you use?
+
+Look for these in your project:
+
+| If your project has…                                          | You use…                |
+| ------------------------------------------------------------- | ----------------------- |
+| `prisma/migrations/` with a `migration_lock.toml`             | Prisma Migrate 7        |
+| `migrations/app/` and `migrations/snapshots/`                 | Prisma 8                |
+| A migrations folder with `meta/_journal.json`                 | Drizzle Kit             |
+| A `knexfile` and a Knex migrations folder                     | Knex                    |
+| `supabase/config.toml` and `supabase/migrations/`             | Supabase with plain SQL |
+| A database file your app opens, such as `app.db` or `.sqlite` | SQLite with plain SQL   |
+| A folder of files named like `20260101000000_name.sql`        | Plain SQL on PostgreSQL |
+
+## 2. Plain SQL: which database?
+
+- **[PostgreSQL](postgresql.md)** — A private PostgreSQL database in Docker, for timestamped `.sql` files.
+- **[Supabase](supabase.md)** — A private local Supabase stack, including sign-in and file storage.
+- **[SQLite](sqlite.md)** — A database file. No Docker needed.
+
+### Every combination
+
+Prisma, Drizzle and Knex work with PostgreSQL. Supabase and SQLite use plain SQL files.
+
+| Migrations written with | PostgreSQL                   | Supabase                   | SQLite                   |
+| ----------------------- | ---------------------------- | -------------------------- | ------------------------ |
+| Plain SQL files         | [Walkthrough](postgresql.md) | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md) |
+| Prisma Migrate 7.10.1   | [Walkthrough](prisma-7.md)   | Not supported              | Not supported            |
+| Prisma 8.0.0-rc.25      | [Walkthrough](prisma-8.md)   | Not supported              | Not supported            |
+| Drizzle Kit 0.31.11     | [Walkthrough](drizzle.md)    | Not supported              | Not supported            |
+| Knex 3.3.0              | [Walkthrough](knex.md)       | Not supported              | Not supported            |
+
+MySQL, MongoDB and other databases aren't supported yet. A hosted database address is
+never a rehearsal target.
+
+## 3. Where do you want to work?
+
+- **[In the terminal](getting-started.md)** — The guided menu and commands. Works for every setup.
+- **[In VS Code](vscode.md)** — A free dashboard that shows what's waiting and runs it with one button.
+- **[On pull requests](ci.md)** — A GitHub Action rehearses each pull request's migrations.
+- **[From your own scripts](typescript.md)** — Public TypeScript types and versioned JSON results.
+
+## 4. What do you need next?
+
+- **[Try it in a minute](commands.md#try-a-sample-rehearsal)** — `npx @rehearsal-db/core try` runs a complete rehearsal on built-in sample data.
+- **[Learn by breaking something](tutorial.md)** — Rehearse, break and fix a migration in a throwaway project.
+- **[Keep personal data out](sanitization.md)** — Decide what happens to every column in your sample data.
+- **[Use a copy of real data](production-source.md)** — A separate, approved step through a temporary, restricted reader.
+- **[Test your app, not just the database](standalone-workflow.md)** — Run your tests and open your app on the rehearsed database.
+- **[Manage Docker resources](runtime-lifecycle.md)** — Start, stop, verify, reset and clean up local databases.
+- **[Fix a problem](troubleshooting.md)** — Clear fixes for common setup and runtime problems.
 
 ## Published release snapshot
 
@@ -17,18 +94,11 @@ Core is MIT-licensed. Included Starter features are free indefinitely for person
 commercial development without an account, card or trial. See [Updates](updating.md)
 for origin verification, compatibility and upgrade instructions.
 
-## Prisma 7 and Prisma 8 · separate supported profiles
+## Everything in detail
 
-**Prisma Migrate 7.10.1 remains supported alongside Prisma 8 RC.** Select each profile
-explicitly; upgrading does not convert an existing project's migration history.
+The tables below list every released feature, with a link to the guide for each.
 
-Prisma 8 uses the exact **8.0.0-rc.25** ORM/PostgreSQL SDK profile, connected linear
-application graphs and hash-based baseline identities. Its review excludes SQL source
-navigation, SQL Insights and impact measurements. Other SDK versions, graph profiles
-and hosts are not implied. See [Prisma 7 configuration](configuration.md#native-prisma-migrations)
-and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma-8-migrations).
-
-## Core · prepare a useful, safe copy
+### Core · prepare a useful, safe copy
 
 | Capability                    | What is included                                                                                                                                                                             |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,7 +110,7 @@ and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma
 | Representative datasets       | Smaller datasets preserving relationships, with optional shape and coverage evidence; see [dataset configuration](configuration.md)                                                          |
 | Supabase files and identities | Approved [Storage capture](baselines.md#storage-and-privacy), local provider sign-in and reviewed copied-account association; see [authentication](configuration.md#supabase-authentication) |
 
-## Core · rehearse the change and the application
+### Core · rehearse the change and the application
 
 | Capability                  | What is included                                                                                                                                                      |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,7 +129,7 @@ and [Prisma 8 configuration and qualified limits](configuration.md#native-prisma
 Warnings and measurements help review; they do not guarantee correctness. Your proof
 command determines which application behavior is exercised.
 
-## Core · control local resources and recovery
+### Core · control local resources and recovery
 
 | Capability                   | What is included                                                                                                                                                     |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -76,7 +146,7 @@ An experimental **synthetic-only local managed-protocol prototype** is also incl
 Its [limited interface](commands.md#synthetic-managed-protocol-prototype) is separate
 from normal rehearsals; it is not a hosted service or customer-data upload path.
 
-## VS Code Starter · the visual workbench
+### VS Code Starter · the visual workbench
 
 Starter uses the project's Core package for execution and safety decisions.
 
@@ -100,15 +170,16 @@ inspection is read-only, updates never force a reload and Starter has no telemet
 
 ## Supported environments and toolchains
 
-| Area                           | Support owner                                                                                                                                                              |
+| Area                           | Walkthrough and exact limits                                                                                                                                               |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Node and local platforms       | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
-| PostgreSQL and Supabase        | Local container targets; [configuration](configuration.md) owns prerequisites and profiles                                                                                 |
-| SQLite                         | Separate native binding, file and memory-supervision limits; see [SQLite requirements and scope](sqlite.md)                                                                |
-| Prisma Migrate 7.10.1          | [Native Prisma 7](configuration.md#native-prisma-migrations)                                                                                                               |
-| Prisma 8 RC · 8.0.0-rc.25      | [Compiled PostgreSQL graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                                                         |
-| Drizzle PostgreSQL             | [Native Drizzle versions and constraints](configuration.md#native-drizzle-migrations)                                                                                      |
-| Knex PostgreSQL · 3.3.0        | [Isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                                                          |
+| PostgreSQL                     | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
+| Supabase                       | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
+| SQLite                         | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
+| Prisma Migrate 7.10.1          | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
+| Prisma 8 RC · 8.0.0-rc.25      | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
+| Drizzle PostgreSQL             | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
+| Knex PostgreSQL · 3.3.0        | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
 | Desktop editor and VM controls | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
 
 General platform support does not qualify every native SDK or binding. Use an older

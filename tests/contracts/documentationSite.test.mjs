@@ -67,14 +67,15 @@ describe("documentation site", () => {
   it("keeps maintainer instructions out of the user site", async () => {
     expect(groups.map((group) => group.label)).toEqual([
       "Getting started",
-      "User reference",
+      "Walkthroughs",
+      "Everyday use",
+      "Data and safety",
+      "Reference",
     ]);
-    const reference = groups.find(
-      (group) => group.label === "User reference",
-    ).pages;
-    expect(reference).toContain("updating");
+    const published = groups.flatMap((group) => group.pages);
+    expect(published).toContain("updating");
     // The compatibility promise serves API consumers; it stays published.
-    expect(reference).toContain("stability");
+    expect(published).toContain("stability");
     for (const slug of ["architecture", "releasing"])
       expect(pageBySlug.has(slug)).toBe(false);
     const [updating, publishing] = await Promise.all([
@@ -181,6 +182,87 @@ describe("documentation site", () => {
         `<link rel="sitemap" type="application/xml" href="${new URL("sitemap.xml", site.url).href}" />`,
       );
     }
+  });
+
+  it("renders each navigation group as a dropdown that opens on its own pages", async () => {
+    const result = await buildDocs();
+    const prisma = await readFile(
+      join(result.outputRoot, "prisma-7/index.html"),
+      "utf8",
+    );
+    const groupsHtml = [
+      ...prisma.matchAll(/<details class="sidebar-group"[^>]*>/gu),
+    ].map(([tag]) => tag);
+    expect(groupsHtml).toHaveLength(groups.length);
+    expect(groupsHtml).toContain(
+      '<details class="sidebar-group" data-group="Walkthroughs" open>',
+    );
+    expect(groupsHtml.filter((tag) => tag.endsWith(" open>"))).toHaveLength(1);
+    expect(prisma).toContain("<summary>Walkthroughs</summary>");
+    expect(prisma).toContain(
+      'href="/rehearsal-db/prisma-7/" class="active" aria-current="page"',
+    );
+    // The breadcrumb names the page's group.
+    expect(prisma).toContain("<span>/</span><span>Walkthroughs</span>");
+  });
+
+  it("starts capabilities with the full picture and a path to every walkthrough", async () => {
+    const source = await readFile(
+      join(repositoryRoot, "docs/capabilities.md"),
+      "utf8",
+    );
+    const headings = [...source.matchAll(/^## (.+)$/gmu)].map(([, h]) => h);
+    expect(headings.slice(0, 5)).toEqual([
+      "At a glance",
+      "1. How do you write your migrations?",
+      "2. Plain SQL: which database?",
+      "3. Where do you want to work?",
+      "4. What do you need next?",
+    ]);
+    expect(headings).toContain("Published release snapshot");
+    const walkthroughs = groups.find(
+      (group) => group.label === "Walkthroughs",
+    ).pages;
+    const result = await buildDocs();
+    const capabilities = await readFile(
+      join(result.outputRoot, "capabilities/index.html"),
+      "utf8",
+    );
+    expect(capabilities).toContain('id="published-release-snapshot"');
+    expect(capabilities).toContain(
+      '<a class="choice-card" href="#2-plain-sql-which-database">',
+    );
+    for (const slug of walkthroughs) {
+      expect(capabilities).toContain(
+        `<a class="choice-card" href="/rehearsal-db/${slug}/">`,
+      );
+      const page = await readFile(
+        join(repositoryRoot, "docs", pageBySlug.get(slug).source),
+        "utf8",
+      );
+      expect(page).toContain("## Official documentation");
+      expect(page).toMatch(/## Where to next\?\n\n- \*\*\[/u);
+      const html = await readFile(
+        join(result.outputRoot, slug, "index.html"),
+        "utf8",
+      );
+      expect(html).toContain('<ul class="choice-cards">');
+    }
+  });
+
+  it("keeps ordinary bullet lists as lists", async () => {
+    const result = await buildDocs();
+    const capabilities = await readFile(
+      join(result.outputRoot, "capabilities/index.html"),
+      "utf8",
+    );
+    // The supported-scope bullets on Prisma 8 mix prose and links.
+    const prisma8 = await readFile(
+      join(result.outputRoot, "prisma-8/index.html"),
+      "utf8",
+    );
+    expect(prisma8).toMatch(/<ul>\s*<li>One connected, straight-line/u);
+    expect(capabilities).not.toContain('<ul class="choice-cards"></ul>');
   });
 
   it("leads with the problem and publishes complete sharing metadata", async () => {

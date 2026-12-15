@@ -93,6 +93,43 @@ export const buildDocs = async (options = {}) => {
           const external = /^https?:/iu.test(destination);
           return `<a href="${escapeHtml(destination)}"${title ? ` title="${escapeHtml(title)}"` : ""}${external ? ' target="_blank" rel="noreferrer"' : ""}>${content}${external ? '<span class="external-mark" aria-hidden="true">↗</span>' : ""}</a>`;
         },
+        // A bullet list whose every item is "**[Label](page.md)** — what it
+        // is" renders as clickable choice cards. GitHub shows the same source
+        // as an ordinary list. Any other list keeps the default rendering.
+        list(token) {
+          if (token.ordered || token.items.length === 0) return false;
+          const cards = token.items.map((item) => {
+            const [block, ...extra] = item.tokens;
+            if (item.task || extra.length > 0 || !block?.tokens) return null;
+            if (block.type !== "text" && block.type !== "paragraph")
+              return null;
+            const [strong, first, ...rest] = block.tokens;
+            const link = strong?.tokens?.[0];
+            if (
+              strong?.type !== "strong" ||
+              strong.tokens.length !== 1 ||
+              link?.type !== "link" ||
+              first?.type !== "text" ||
+              !/^\s+—(?:\s|$)/u.test(first.text) ||
+              rest.some((token) => token.type === "link")
+            )
+              return null;
+            const destination = rewriteHref(link.href);
+            const external = /^https?:/iu.test(destination);
+            // The description may start with code, as in " — `.sql` files".
+            const text = first.text.replace(/^\s+—\s*/u, "");
+            const description = this.parser
+              .parseInline([
+                { ...first, raw: text, text, tokens: undefined },
+                ...rest,
+              ])
+              .trim();
+            if (!description) return null;
+            return `<li><a class="choice-card" href="${escapeHtml(destination)}"${external ? ' target="_blank" rel="noreferrer"' : ""}><strong>${this.parser.parseInline(link.tokens)}</strong><span>${description}</span></a></li>`;
+          });
+          if (cards.some((card) => card === null)) return false;
+          return `<ul class="choice-cards">${cards.join("")}</ul>\n`;
+        },
         code({ text, lang }) {
           const language = String(lang ?? "text").split(/\s/u)[0];
           return `<div class="code-frame"><div class="code-label">${escapeHtml(language)}</div><button class="copy-code" type="button">Copy</button><pre><code class="language-${escapeHtml(language)}">${escapeHtml(text)}</code></pre></div>`;
@@ -115,18 +152,24 @@ export const buildDocs = async (options = {}) => {
     return `<svg class="icon icon-${name}" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
   };
 
+  // Each group is a native disclosure, so it works with a keyboard and without
+  // script. The group holding the current page starts open.
   const renderSidebar = (activeSlug) =>
     groups
       .map(
-        (group) => `<section class="sidebar-group">
-        <p>${escapeHtml(group.label)}</p>
+        (
+          group,
+        ) => `<details class="sidebar-group" data-group="${escapeHtml(group.label)}"${group.pages.includes(activeSlug) ? " open" : ""}>
+        <summary>${escapeHtml(group.label)}</summary>
+        <div class="sidebar-links">
         ${group.pages
           .map((slug) => {
             const page = pageBySlug.get(slug);
             return `<a href="${hrefFor(slug)}"${slug === activeSlug ? ' class="active" aria-current="page"' : ""}>${escapeHtml(page.shortTitle ?? page.title)}</a>`;
           })
           .join("")}
-      </section>`,
+        </div>
+      </details>`,
       )
       .join("");
 
