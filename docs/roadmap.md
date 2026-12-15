@@ -7,27 +7,35 @@ Core and the features included in Starter stay free.
 
 ## How to read this roadmap
 
-**Planned** work has no fixed delivery date. Check [releases and updates](updating.md)
-before relying on a feature in your project.
+The next priority is set. The work after that has no fixed order or delivery dates.
+Check [releases and updates](updating.md) before relying on a feature in your project.
 
 ## Intended improvements
 
-The next priority is support for migration tools installed with pnpm, Yarn and Bun.
+### Next
 
-| Intended outcome                                                   | Status      | Follow the work                                                                                                                    |
-| ------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **Run Prisma, Drizzle and Knex from pnpm, Yarn and Bun installs**  | **Planned** | [Supported environments](capabilities.md#supported-environments-and-toolchains)                                                    |
-| **Rehearse MongoDB projects**                                      | **Planned** | [MongoDB](https://github.com/Ddupasquier/rehearsal-db/issues/164)                                                                  |
-| **Rehearse MySQL and MariaDB projects**                            | **Planned** | [MySQL](https://github.com/Ddupasquier/rehearsal-db/issues/161), [MariaDB](https://github.com/Ddupasquier/rehearsal-db/issues/162) |
-| **Use more local container engines**                               | **Planned** | [Container qualification](https://github.com/Ddupasquier/rehearsal-db/issues/167)                                                  |
-| **Rehearse TypeORM, then Kysely, Sequelize and node-pg-migrate**   | **Planned** | [Supported migration tools](capabilities.md#1-how-do-you-write-your-migrations)                                                    |
-| **Rehearse dbmate, golang-migrate and Flyway histories**           | **Planned** | [Supported migration tools](capabilities.md#1-how-do-you-write-your-migrations)                                                    |
-| **Rehearse Prisma and Drizzle on SQLite, Cloudflare D1 and Turso** | **Planned** | [SQLite today](sqlite.md)                                                                                                          |
-| **Understand Django, Alembic and Rails / Active Record histories** | **Planned** | [Native migration integrations](https://github.com/Ddupasquier/rehearsal-db/issues/174)                                            |
-| **Run demanding rehearsals away from your laptop**                 | **Planned** | [Managed-execution direction](#efficient-local-execution-and-optional-managed-runs)                                                |
+Make it easier to run Prisma, Drizzle and Knex with pnpm, Yarn and Bun.
+The first goal is to support pnpm’s default linked installs. For Yarn Plug’n’Play
+and Bun, the goal is to verify which setups work and explain how to proceed when
+a setup is unsupported.
 
-Use [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
-for supported environments and [Troubleshooting](troubleshooting.md) for known problems.
+### Queued
+
+- Run TypeORM migrations on PostgreSQL.
+- Read migration histories from dbmate, golang-migrate and Flyway.
+- Run Prisma and Drizzle migrations on [SQLite](sqlite.md), then evaluate which
+  workflows can run locally for Cloudflare D1 and Turso.
+- Support plain SQL migrations on MySQL first, then migration tools. Verify
+  MariaDB separately.
+
+### Longer term
+
+- Explore local rehearsals for Microsoft SQL Server and MongoDB.
+- Test more local container engines.
+- Follow TypeORM with Kysely, Sequelize and node-pg-migrate.
+- Read migration histories from Django, Alembic and Rails (Active Record).
+- Explore [managed runs](#efficient-local-execution-and-optional-managed-runs)
+  for workloads that strain a laptop.
 
 ## Efficient local execution and optional managed runs
 
@@ -37,9 +45,11 @@ data you commit.
 
 ## Database and engine qualification
 
-Only use combinations listed in the [support matrix](capabilities.md#supported-environments-and-toolchains)
-for a supported workflow. Detecting an engine does not establish that every database
-or cleanup operation works with it.
+Check the [support matrix](capabilities.md#supported-environments-and-toolchains)
+for tested combinations. Detecting an engine does not establish that every database
+or cleanup operation works with it. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
+for platform details and [Troubleshooting](troubleshooting.md) for
+known problems.
 
 ## Follow releases and shape the direction
 
