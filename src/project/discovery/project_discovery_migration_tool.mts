@@ -11,70 +11,14 @@ import type {
   SuggestedDiscoveryItem,
 } from "./project_discovery_contract.mjs";
 import { metadataKind } from "./project_discovery_metadata.mjs";
+import { inspectMigrationToolHints } from "./project_detection.mjs";
+import {
+  detectMigrationTools,
+  detectPrisma8MigrationMetadata,
+} from "./project_migration_tool_detection.mjs";
+import type { DetectedMigrationTool } from "./project_migration_tool_detection.mjs";
 
-/** Conventional metadata only: no contract, operations, configuration or TS is evaluated. */
-export const detectPrisma8MigrationMetadata = async (
-  root: string,
-  dependencies: Readonly<Record<string, string>>,
-): Promise<DiscoveryEvidence[]> => {
-  const evidence: DiscoveryEvidence[] = [];
-  const declaration = dependencies.prisma;
-  if (
-    typeof declaration === "string" &&
-    declaration.length <= 128 &&
-    (/^[~^]?8(?:\.(?:0|[1-9]\d*)){0,2}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/u.test(
-      declaration.trim(),
-    ) ||
-      /^>=8\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\s+<9(?:\.0(?:\.0)?)?$/u.test(
-        declaration.trim(),
-      ))
-  )
-    evidence.push({
-      kind: "manifest",
-      source: "package.json#prisma",
-      detail:
-        "A Prisma 8 version is declared; installation and compatibility are unverified.",
-    });
-  const conventionalMetadata = async (
-    path: string,
-    kind: "file" | "directory",
-  ) => {
-    const parts = path.split("/");
-    // Refuse symlinked conventional parents as well as a symlinked leaf.
-    for (let index = 1; index < parts.length; index++)
-      if (
-        (await metadataKind(root, parts.slice(0, index).join("/"))) !==
-        "directory"
-      )
-        return false;
-    return (await metadataKind(root, path)) === kind;
-  };
-  for (const path of [
-    "src/prisma/contract.prisma",
-    "src/prisma/contract.json",
-    "prisma/contract.prisma",
-    "prisma/contract.json",
-    "contract.prisma",
-  ])
-    if (await conventionalMetadata(path, "file"))
-      evidence.push({
-        kind: "file",
-        source: path,
-        detail:
-          "Conventional Prisma 8 contract metadata is present; its contents and configured paths were not read or validated.",
-      });
-  if (
-    (await conventionalMetadata("migrations/app", "directory")) &&
-    (await conventionalMetadata("migrations/snapshots", "directory"))
-  )
-    evidence.push({
-      kind: "file",
-      source: "migrations/app",
-      detail:
-        "Conventional application-space and snapshot directories are present; no migration operations or history were read or validated.",
-    });
-  return evidence;
-};
+export { detectPrisma8MigrationMetadata };
 
 export const addPrisma8MigrationDiscovery = (
   facts: DetectedDiscoveryItem[],
@@ -166,6 +110,39 @@ export const addDrizzleMigrationDiscovery = (
   );
 };
 
+/** Installed versions for each detected tool, as people read them. */
+const addInstalledPackages = (
+  facts: DetectedDiscoveryItem[],
+  tool: DetectedMigrationTool,
+): void => {
+  facts.push(
+    detected(
+      `database.${tool.kind}.packages`,
+      `${tool.name} packages`,
+      tool.packages.map(
+        ({ name, installedVersion, supportedVersion, linked }) =>
+          linked
+            ? `${name} installed as a link (Rehearsal needs a real folder)`
+            : installedVersion === supportedVersion
+              ? `${name} ${installedVersion} (supported)`
+              : installedVersion
+                ? `${name} ${installedVersion} (Rehearsal needs ${supportedVersion})`
+                : `${name} not installed (Rehearsal needs ${supportedVersion})`,
+      ),
+      tool.packages.map(({ directory }) => ({
+        kind: "manifest",
+        source: `${directory}/package.json`,
+        detail:
+          "Only the installed package's name and version were read; no package code was loaded.",
+      })),
+    ),
+  );
+};
+
+/** One-line summary of ready settings, such as "Drizzle (drizzle-kit 0.31.11, pg 8.23.1)". */
+const readySummary = (tool: DetectedMigrationTool): string =>
+  `${tool.name} (${tool.packages.map(({ name, supportedVersion }) => `${name} ${supportedVersion}`).join(", ")})`;
+
 /** Own migration-format classification and setup choices for every discovered tool. */
 export const addMigrationToolDiscovery = async ({
   root,
@@ -194,29 +171,75 @@ export const addMigrationToolDiscovery = async ({
     dependencies,
   );
   const nativePrisma8 = prisma8Evidence.length > 0;
-  if ("knex" in dependencies) addKnexMigrationDiscovery(facts, decisions);
-  if (nativeDrizzle) addDrizzleMigrationDiscovery(facts, decisions);
+  const hasKnex = "knex" in dependencies;
+  const tools = await detectMigrationTools(
+    root,
+    dependencies,
+    await inspectMigrationToolHints(root),
+  );
+  for (const tool of tools) addInstalledPackages(facts, tool);
+  // Tools the metadata layout points at; a ready tool must account for all of them.
+  const signals = [
+    ...(hasKnex ? ["knex"] : []),
+    ...(nativeDrizzle ? ["drizzle"] : []),
+    ...(nativePrisma8 ? ["prisma8"] : nativePrisma ? ["prisma"] : []),
+  ];
+  // A suggestion replaces the decision only when nothing else competes for it.
+  const ready =
+    !hasSupabaseConfig &&
+    tools.length === 1 &&
+    tools[0]!.problem === null &&
+    signals.every((kind) => kind === tools[0]!.kind)
+      ? tools[0]!
+      : null;
+  const toolDecisions: DecisionDiscoveryItem[] = [];
+  if (hasKnex) addKnexMigrationDiscovery(facts, toolDecisions);
+  if (nativeDrizzle) addDrizzleMigrationDiscovery(facts, toolDecisions);
   if (nativePrisma8)
-    addPrisma8MigrationDiscovery(facts, decisions, prisma8Evidence);
-  else if (nativePrisma) addPrismaMigrationDiscovery(facts, decisions);
+    addPrisma8MigrationDiscovery(facts, toolDecisions, prisma8Evidence);
+  else if (nativePrisma) addPrismaMigrationDiscovery(facts, toolDecisions);
+  if (ready)
+    suggestions.push(
+      suggested(
+        "database.migrationTool.settings",
+        "Native migration tool",
+        readySummary(ready),
+        "high",
+        "The supported versions are installed. Setup adds these settings; review them before your first rehearsal.",
+        ready.packages.map(({ directory }) => ({
+          kind: "manifest",
+          source: `${directory}/package.json`,
+          detail: "Installed at the exact version Rehearsal supports.",
+        })),
+        "postgresql.migrationTool",
+      ),
+    );
+  else decisions.push(...toolDecisions);
+  const readyFolderOnly =
+    ready !== null &&
+    migrationDirectories.every(({ path }) => path === ready.migrationDirectory);
   if (
-    migrationDirectories.length === 1 &&
-    !nativePrisma &&
-    !nativeDrizzle &&
-    !nativePrisma8
+    readyFolderOnly ||
+    (migrationDirectories.length === 1 &&
+      !nativePrisma &&
+      !nativeDrizzle &&
+      !nativePrisma8)
   ) {
+    const path = ready?.migrationDirectory ?? migrationDirectories[0]!.path;
     suggestions.push(
       suggested(
         "database.migrationDirectory",
         "Migration directory",
-        migrationDirectories[0]!.path,
+        path,
         "high",
         "Review before adding this path to Rehearsal.",
         [
           {
             kind: "file",
-            source: migrationDirectories[0]!.path,
-            detail: "This is the only conventional migration directory found.",
+            source: path,
+            detail: ready
+              ? `This is where ${ready.name} keeps its migrations.`
+              : "This is the only conventional migration directory found.",
           },
         ],
         hasSupabaseConfig

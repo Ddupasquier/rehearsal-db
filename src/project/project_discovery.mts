@@ -567,7 +567,9 @@ export const discoverProjectProfile = async ({
       fields: [
         ...(hasDecision("postgresql.migrationTool")
           ? [field("postgresql.migrationTool", "decision_required")]
-          : []),
+          : hasSuggestion("postgresql.migrationTool")
+            ? [field("postgresql.migrationTool", "suggested")]
+            : []),
         {
           path: "configuration.path",
           status:

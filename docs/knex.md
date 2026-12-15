@@ -38,15 +38,24 @@ npm install --save-dev @rehearsal-db/core
 
 ## 2. Create your settings file
 
-Open Rehearsal's guide:
+Install your project's dependencies first, so Rehearsal can see which versions you have.
+Then open Rehearsal's guide:
 
 ```bash
 npx @rehearsal-db/core
 ```
 
 Choose **Set the stage**. It drafts `rehearsal.config.mjs` and shows it before writing
-anything. It doesn't add Knex settings, so open the file and make the `postgresql` part
-look like this, then check that `runtime.target` is `"postgresql"`:
+anything.
+
+With Core 2.12.0 or later, setup spots Knex and fills in these settings for you when the
+versions Rehearsal supports are installed. It looks for `.cjs` migration files in
+`migrations`, `database/migrations` or `db/migrations`. If a version doesn't match, it
+leaves the settings commented out, with a `CHECK` note that says what to install. On
+older versions of Core, add them yourself.
+
+Either way, the `postgresql` part should end up like this, with `runtime.target` set to
+`"postgresql"`:
 
 ```js
 postgresql: {

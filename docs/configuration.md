@@ -841,6 +841,31 @@ complete example and exact runtime limits. Confirm Core 2.3.0 publication in the
 [capability catalog](capabilities.md) before installing; older releases do not
 accept this configuration.
 
+### Migration tool detection
+
+From Core 2.12.0, `setup` and `init` look for Prisma 7, Prisma 8, Drizzle and Knex in a
+PostgreSQL project and draft `postgresql.migrationTool` and `migrationDirectory` for
+you.
+
+| Tool     | Found from                                                                                                            | Migration folder                                                                    |
+| -------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Prisma 7 | `prisma/migrations`, unless `schema.prisma` or `migration_lock.toml` names a database other than PostgreSQL           | `prisma/migrations`                                                                 |
+| Prisma 8 | a Prisma 8 version in `package.json`, a contract file, or `migrations/app` with `migrations/snapshots`                | `migrations`                                                                        |
+| Drizzle  | `meta/_journal.json` in the `out` folder of `drizzle.config.*` (or `drizzle`), unless its `dialect` is not PostgreSQL | that folder                                                                         |
+| Knex     | `knex` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                       | the first of `migrations`, `database/migrations`, `db/migrations` with `.cjs` files |
+
+The settings are active only when exactly one tool is found and each of its packages
+sits in a real `node_modules` folder at the exact version Rehearsal supports. Otherwise
+setup leaves `migrationTool` commented out with a CHECK note that names the missing,
+linked or mismatched packages, and it never chooses between several tools. Supabase
+projects keep `supabase/migrations`; these tools run only with the PostgreSQL target.
+
+Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
+`prisma/migrations/migration_lock.toml` and `drizzle.config.*` as text, and the `name`
+and `version` fields of each installed package's own `package.json`. It never runs
+project code or tool configuration and never reads `.env` files.
+[`discover`](commands.md#smart-project-discovery) reports the same result.
+
 ### Native Prisma migrations
 
 Core 2.1 adds opt-in Prisma Migrate 7.10.1 history for PostgreSQL. Existing SQL

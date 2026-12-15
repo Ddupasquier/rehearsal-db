@@ -4,6 +4,11 @@ import { constants } from "node:fs";
 import { open, readFile, readdir, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, posix, resolve } from "node:path";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
+import { detectMigrationTools } from "./project_migration_tool_detection.mjs";
+import type {
+  DetectedMigrationTool,
+  MigrationToolHints,
+} from "./project_migration_tool_detection.mjs";
 
 export interface DetectedProject {
   projectName: string;
@@ -28,6 +33,11 @@ export interface DetectedProject {
   /** Migration folders kept by Prisma or Drizzle, when they exist. */
   prismaMigrationDirectory: string | null;
   drizzleMigrationDirectory: string | null;
+  /**
+   * PostgreSQL migration tools this project shows signs of, with the installed
+   * versions. Setup writes `postgresql.migrationTool` only for one ready tool.
+   */
+  migrationTools?: readonly DetectedMigrationTool[];
 }
 
 /** The database a project without Rehearsal configuration most likely uses. */
@@ -38,7 +48,8 @@ export const detectedRuntimeTarget = (
     ? "supabase"
     : detected.sqliteTools.length > 0 ||
         (detected.sqliteDatabases.length > 0 &&
-          detected.postgresqlTools.length === 0)
+          detected.postgresqlTools.length === 0 &&
+          !detected.migrationTools?.length)
       ? "sqlite"
       : "postgresql";
 
@@ -177,10 +188,12 @@ const inspectOrmTools = async (
   } else if (provider === "postgresql" || provider === "postgres")
     postgresqlTools.push("prisma");
   let drizzleMigrationDirectory: string | null = null;
+  let drizzleDialect: string | null = null;
   for (const name of DRIZZLE_CONFIGS) {
     const config = await readToolConfig(join(root, name));
     if (config === null) continue;
     const dialect = config.match(/\bdialect\s*:\s*["'`]([a-z]+)["'`]/u)?.[1];
+    drizzleDialect = dialect ?? null;
     if (dialect === "sqlite" || dialect === "turso")
       sqliteTools.push("drizzle");
     else if (dialect === "postgresql") postgresqlTools.push("drizzle");
@@ -195,11 +208,42 @@ const inspectOrmTools = async (
     sqliteTools,
     postgresqlTools,
     prismaSqliteDatabases: sqliteDatabases,
+    prismaProvider: provider ?? null,
+    drizzleDialect,
     prismaMigrationDirectory: (await hasPath("prisma/migrations"))
       ? "prisma/migrations"
       : null,
     drizzleMigrationDirectory,
   };
+};
+
+const pathExistsIn =
+  (root: string) =>
+  async (path: string): Promise<boolean> =>
+    stat(join(root, path))
+      .then(() => true)
+      .catch((error) => {
+        if (hasErrorCode(error, "ENOENT")) return false;
+        throw error;
+      });
+
+const toolHints = (
+  tools: Awaited<ReturnType<typeof inspectOrmTools>>,
+): MigrationToolHints => ({
+  prismaProvider: tools.prismaProvider,
+  drizzleDialect: tools.drizzleDialect,
+  drizzleMigrationDirectory: tools.drizzleMigrationDirectory,
+});
+
+/**
+ * The database Prisma and Drizzle configuration names, read as text and never
+ * run, so discovery and setup agree on which migration tool targets PostgreSQL.
+ */
+export const inspectMigrationToolHints = async (
+  projectRoot: string,
+): Promise<MigrationToolHints> => {
+  const root = resolve(projectRoot);
+  return toolHints(await inspectOrmTools(root, pathExistsIn(root)));
 };
 
 const RUN_FROM_PACKAGE_ROOT =
@@ -209,7 +253,18 @@ const RUN_FROM_PACKAGE_ROOT =
 interface PackageManifest {
   readonly name?: unknown;
   readonly scripts?: Readonly<Record<string, unknown>>;
+  readonly dependencies?: unknown;
+  readonly devDependencies?: unknown;
 }
+
+const stringValues = (value: unknown): Record<string, string> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      )
+    : {};
 
 const readPackageJson = async (path: string): Promise<PackageManifest> => {
   let text: string;
@@ -260,13 +315,7 @@ export const inspectDetectedProject = async ({
   const root = resolve(projectRoot);
   const packageJsonPath = join(root, "package.json");
   const packageJson = await readPackageJson(packageJsonPath);
-  const hasPath = async (path: string): Promise<boolean> =>
-    stat(join(root, path))
-      .then(() => true)
-      .catch((error) => {
-        if (hasErrorCode(error, "ENOENT")) return false;
-        throw error;
-      });
+  const hasPath = pathExistsIn(root);
   const packageManager = (await hasPath("pnpm-lock.yaml"))
     ? "pnpm"
     : (await hasPath("yarn.lock"))
@@ -318,5 +367,13 @@ export const inspectDetectedProject = async ({
     postgresqlTools: tools.postgresqlTools,
     prismaMigrationDirectory: tools.prismaMigrationDirectory,
     drizzleMigrationDirectory: tools.drizzleMigrationDirectory,
+    migrationTools: await detectMigrationTools(
+      root,
+      {
+        ...stringValues(packageJson.dependencies),
+        ...stringValues(packageJson.devDependencies),
+      },
+      toolHints(tools),
+    ),
   };
 };

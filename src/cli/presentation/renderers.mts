@@ -442,6 +442,38 @@ const summarizeSetupReadinessChecks = (
   ];
 };
 
+/** What setup did with a detected migration tool, only when it drafts a new PostgreSQL config. */
+const setupMigrationToolLines = (result: {
+  target: "postgresql" | "supabase" | "sqlite";
+  configurationAction: "create" | "update" | "unchanged";
+  detected?: {
+    readonly migrationTools?: readonly {
+      readonly name: string;
+      readonly problem: string | null;
+    }[];
+  };
+}): string[] => {
+  const tools = result.detected?.migrationTools ?? [];
+  if (result.configurationAction !== "create" || tools.length === 0) return [];
+  if (result.target !== "postgresql")
+    return [
+      `Migration tool: ${tools.map(({ name }) => name).join(", ")} found; it runs only with the PostgreSQL database choice`,
+    ];
+  if (tools.length > 1)
+    return [
+      `Migration tools: ${tools.map(({ name }) => name).join(", ")} found; keep one in the configuration`,
+    ];
+  const [tool] = tools;
+  return tool!.problem === null
+    ? [
+        `Migration tool: ${tool!.name}, supported versions installed; settings added`,
+      ]
+    : [
+        `Migration tool: ${tool!.name}; settings left commented out until this is fixed:`,
+        `  ${tool!.problem}`,
+      ];
+};
+
 export const renderSetup = (result: {
   containerEngines?: import("../../runtime/engines/engine_discovery.mjs").ContainerEngineDiscovery;
   mode: RenderMode;
@@ -456,6 +488,10 @@ export const renderSetup = (result: {
   detected?: {
     readonly sqliteDatabases?: readonly string[];
     readonly sqliteTools?: readonly string[];
+    readonly migrationTools?: readonly {
+      readonly name: string;
+      readonly problem: string | null;
+    }[];
   };
   files: readonly {
     action: "create" | "update" | "unchanged";
@@ -499,6 +535,7 @@ export const renderSetup = (result: {
           }`,
         ]
       : []),
+    ...setupMigrationToolLines(result),
     `Runtime ID: ${result.projectId}`,
     `Application: ${result.applicationUrl}`,
     ...(result.target === "sqlite"

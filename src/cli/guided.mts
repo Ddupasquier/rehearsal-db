@@ -449,7 +449,7 @@ const showGuidedStatus = ({
     complete ? terminalStyle(flags, "32", "✓") : terminalStyle(flags, "2", "○");
   const statusLines = [
     `${marker(state.node.supported)} Node.js ${state.node.version}${state.node.supported ? "" : ` (${REHEARSAL_NODE_LABEL} required)`}`,
-    `${marker(state.target === "sqlite" ? state.config === "valid" || detectedRuntimeTarget(state.detected) === "sqlite" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations || state.detected.postgresqlTools.length > 0)} ${state.target === "sqlite" ? "SQLite" : state.target === "supabase" ? "Supabase" : "PostgreSQL"} project detected`,
+    `${marker(state.target === "sqlite" ? state.config === "valid" || detectedRuntimeTarget(state.detected) === "sqlite" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations || state.detected.postgresqlTools.length > 0 || Boolean(state.detected.migrationTools?.length))} ${state.target === "sqlite" ? "SQLite" : state.target === "supabase" ? "Supabase" : "PostgreSQL"} project detected`,
     `${marker(state.target === "sqlite" ? state.baseline : state.target === "supabase" ? state.detected.hasMigrations : detectedMigrationHistory(state.detected))} ${state.target === "sqlite" ? "Declared SQL prefix verified" : "Migration history detected"}`,
     `${marker(state.config === "valid")} Rehearsal configuration${state.config === "invalid" ? " needs attention" : ""}`,
     ...(state.dependentCount
