@@ -2,53 +2,75 @@
 
 ## Why an empty database is not enough
 
-Rehearsal restores a reviewed, sanitized baseline into a disposable local database,
-applies the migrations you approve and runs your application's proof. Existing rows
-and relationships expose problems that an empty-database test can miss.
+A **migration** is a small script that changes your database's structure, such as
+adding a column or making a field required. You usually test it on an empty local
+database, where it passes. Your real database is full of rows, some of them older or
+messier than you remember, and a migration that works on an empty table can fail on
+them.
 
-Use the free [MIT CLI](https://www.npmjs.com/package/@rehearsal-db/core) or
-[VS Code Starter](vscode.md), free indefinitely for personal and commercial development
-without an account, card or trial.
+Rehearsal gives you a place to find out first. It fills a throwaway copy of your
+database with safe sample data, applies the migrations you approve and runs your tests,
+all on your own computer. A rehearsal never touches your real database.
 
-## Pick the path that fits today
+The command-line tool is [free and MIT-licensed](https://www.npmjs.com/package/@rehearsal-db/core),
+and the [VS Code Starter](vscode.md) extension is free indefinitely for personal and
+commercial work, with no account, card or trial.
 
-| I want to…                               | Go here                                                                                                   |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| See what ships and what comes next       | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md)                                        |
-| Rehearse an owned SQLite file            | [SQLite workflow and limits](sqlite.md)                                                                   |
-| Set up my own project                    | [Getting started](getting-started.md)                                                                     |
-| Use the free visual workbench in VS Code | [Install VS Code Starter](vscode.md)                                                                      |
-| Try Rehearsal without touching my app    | [`try` a sample rehearsal](commands.md#try-a-sample-rehearsal), then the [hands-on tutorial](tutorial.md) |
-| Check changes, compatibility or updates  | [Releases and updates](updating.md)                                                                       |
-| Understand what makes a copy safe        | [Baselines](baselines.md) and [Sanitization](sanitization.md)                                             |
-| Look up a command or setting             | [CLI commands](commands.md) and [Configuration](configuration.md)                                         |
-| Reduce Docker and Supabase resource use  | [Container runtime lifecycle](runtime-lifecycle.md)                                                       |
-| Add editor and compiler type checks      | [TypeScript](typescript.md)                                                                               |
-| Fix something that did not work          | [Troubleshooting](troubleshooting.md)                                                                     |
+## Start here
 
-## The short version
+1. **See it work, in about a minute.** Run `npx @rehearsal-db/core try`. It rehearses a
+   sample database that comes with Rehearsal, with nothing to set up.
+   [What `try` does](commands.md#try-a-sample-rehearsal).
+2. **Practice on a throwaway project.** The [hands-on tutorial](tutorial.md) walks
+   through a passing rehearsal, a migration that fails on existing data and its fix.
+3. **Use it in your own project.** Follow [Getting started](getting-started.md) in the
+   terminal, or install the [VS Code extension](vscode.md) and follow its dashboard.
 
-1. **Prepare** a safe baseline.
-2. **Review** the exact candidate migrations.
-3. **Run** them in a disposable local database.
-4. **Prove** the application behavior that matters.
-5. **Open** the sandbox for hands-on testing.
+## How a rehearsal works
 
-## Safety is part of the workflow
+1. **Prepare a baseline.** A baseline is a saved starting point: safe sample rows plus
+   a note of which migrations they already include. Every rehearsal starts from the
+   same baseline, so results are repeatable.
+2. **Review the new migrations.** Rehearsal lists the migrations your baseline doesn't
+   include yet. You read the list and approve it.
+3. **Run them on a throwaway database.** Rehearsal loads the baseline into a fresh local
+   database and applies the approved migrations in order.
+4. **Prove your app still works.** Rehearsal runs your project's test command against
+   that database. The rehearsal passes only if your tests pass.
+5. **Try it yourself.** Open your app against the rehearsed copy and click around.
 
-Normal rehearsals stay local and deploy nothing. Checksums, exact approval digests and
-owned cleanup protect separate boundaries; your proof determines which behavior is tested.
-Start with synthetic data. Read [Production-shaped preparation](production-source.md)
-before granting any source access.
+New to these words? The [glossary](glossary.md) explains each one in plain language.
 
-## Still unsure where to begin?
+## Find an answer
 
-If your project already has Core installed, open its interactive guide below.
-Otherwise, begin with [installation](getting-started.md).
+| I want to…                                    | Go here                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| Fix something that didn't work                | [Troubleshooting](troubleshooting.md)                              |
+| See what Rehearsal supports today             | [Released capabilities](capabilities.md) and [Roadmap](roadmap.md) |
+| Rehearse a SQLite file                        | [SQLite rehearsals](sqlite.md)                                     |
+| Understand what makes sample data safe        | [Baselines](baselines.md) and [Sanitization](sanitization.md)      |
+| Look up a command or setting                  | [CLI commands](commands.md) and [Configuration](configuration.md)  |
+| Rehearse pull requests automatically          | [Rehearse in CI](ci.md)                                            |
+| Update Rehearsal                              | [Releases and updates](updating.md)                                |
+| Keep Docker and Supabase from using resources | [Container runtime lifecycle](runtime-lifecycle.md)                |
+| Add type checks to my settings file           | [TypeScript](typescript.md)                                        |
+
+## Safety comes first
+
+Rehearsal's everyday commands work only with databases on your computer and refuse
+hosted database addresses. They deploy nothing. Start with made-up sample data; using a
+copy of real data is a separate step with its own approval, explained in
+[Production-shaped preparation](production-source.md).
+
+A rehearsal proves what your tests check. It can't catch a problem that neither your
+sample data nor your tests include.
+
+## Already installed?
+
+Open the guide from your project's folder:
 
 ```bash
 npx @rehearsal-db/core
 ```
 
-It reads the project state, explains the next safe step, and keeps the full command
-reference available when you need it.
+It reads your project, explains where you are and offers the next safe step.

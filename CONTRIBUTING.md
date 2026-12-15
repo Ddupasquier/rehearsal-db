@@ -24,6 +24,27 @@ and published availability. Keep private machine paths, internal trackers, recov
 diaries, customer details and business-planning records out of public docs and artifacts.
 Preserve required safety, privacy, compatibility and license information.
 
+## Writing user docs
+
+The README, the documentation home, Getting started, the tutorial, the glossary and the
+VS Code pages are often someone's first look at Rehearsal. Write them so a developer who
+has never tested a migration can follow along:
+
+- **Start with what the reader gets.** One or two sentences in everyday words, before
+  any command, version or option.
+- **Explain each term the first time it appears**, in plain words, and link the
+  [glossary](docs/glossary.md). Prefer "throwaway copy of your database" to "disposable
+  runtime" on first mention; the exact term can follow.
+- **One task per page, in numbered steps.** After each step, say what the reader should
+  see, such as `READY` or the one-line result.
+- **Keep exact detail one link away.** Version pins, compatibility matrices, flags and
+  JSON fields belong in [capabilities](docs/capabilities.md),
+  [COMPATIBILITY.md](COMPATIBILITY.md), [commands](docs/commands.md) and
+  [configuration](docs/configuration.md); first-hour pages link to them.
+- **Say plainly what is safe and what is not.** State what Rehearsal touches and what it
+  never touches. Never soften a real limitation to make a page shorter.
+- **Short sentences, active voice, "you".** No emojis, hype or "simply"/"just".
+
 Ordinary added or modified public Markdown receives documentation checks on Node 24
 in CI. Renames, deletions, executable files, site tooling, mixed changes and unknown
 comparisons retain full checks. Manual and release verification keep their full coverage.

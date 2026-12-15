@@ -1,23 +1,35 @@
-# Safe hands-on tutorial
+# Hands-on tutorial
 
-This tutorial runs a complete PostgreSQL rehearsal in a temporary fictional project. It
-does not use your application, production data, or a hosted database. For a quicker look
-that needs no clone or Docker, run `npx @rehearsal-db/core try` first
+In this tutorial you'll rehearse a migration on a small made-up project, watch a second
+migration fail on existing data, fix it and rehearse again until it passes. It's the
+whole Rehearsal workflow in about ten minutes, once the database image is downloaded.
+
+Everything happens in a temporary folder with fictional data. Your own projects,
+production data and hosted databases are never involved. For an even quicker look that
+needs no clone or Docker, run `npx @rehearsal-db/core try`
 ([how it works](commands.md#try-a-sample-rehearsal)).
 
-Allow about ten minutes after downloading the database image. You need Git, Node.js 22,
-24, or 26, npm, and a running Docker-compatible engine. Node.js 24 LTS is recommended.
+New to the words? The [glossary](glossary.md) explains baseline, candidate, proof and
+sandbox in plain language.
 
-## 1. Prepare Rehearsal
+## What you need
 
-If you do not already have this repository, clone it:
+- Git
+- Node.js 22, 24 or 26 with npm (Node.js 24 is recommended)
+- Docker, or another Docker-compatible app, running
+
+On Windows, work inside the [WSL 2 Linux workspace](getting-started.md#windows-use-a-wsl-2-linux-workspace).
+
+## 1. Get Rehearsal ready
+
+Clone the Rehearsal repository, unless you already have it:
 
 ```bash
 git clone https://github.com/Ddupasquier/rehearsal-db.git
 cd rehearsal-db
 ```
 
-Then run:
+Then build it and download the PostgreSQL image:
 
 ```bash
 npm ci --ignore-scripts
@@ -25,13 +37,12 @@ npm run build
 docker pull postgres:17-alpine
 ```
 
-If you already have this repository open, use that checkout. The build prepares its
-local package for the temporary project. Downloading the database image is explicit;
-Rehearsal will not download it for you.
+The build prepares a local copy of Rehearsal for the example project. Rehearsal never
+downloads the database image during a rehearsal, so you download it here.
 
 ## 2. Make a temporary project
 
-From the Rehearsal repository root, run this block:
+From the Rehearsal repository folder, run this whole block:
 
 ```bash
 rehearsal_repo=$PWD
@@ -41,27 +52,27 @@ cd "$tutorial_dir/app"
 npm install --ignore-scripts --no-save --install-links "$rehearsal_repo"
 ```
 
-`--install-links` installs a local package copy in this temporary project instead of
-linking to the separate source checkout. Both the CLI and VS Code can use this copy;
-the extension deliberately refuses a package that resolves outside the project or its
-containing Git repository. Installation does not start or change a database.
+This copies an example project into a new temporary folder and installs Rehearsal into
+it. Nothing starts or changes a database yet. (`--install-links` installs a real copy
+rather than a link back to the repository; the VS Code extension won't use a package
+that lives outside the project's folder or its Git repository.)
 
-The temporary project contains:
+The example project contains:
 
-- one historical migration that creates a `widgets` table;
-- one candidate migration that adds a `description` column;
-- one synthetic row;
-- a reviewed sanitization policy;
-- an application proof that checks the migrated database.
+- an older migration that creates a `widgets` table, already included in the sample
+  data;
+- a new migration, `20260101000100_add_widget_description.sql`, that adds a
+  `description` column;
+- one made-up widget row;
+- a reviewed sanitization policy, the decision for every column of sample data;
+- a **proof**: a small check that the migrated database looks right.
 
-The fixture uses runtime ID `rehearsal-postgresql-fixture` and PostgreSQL port `59422`.
-Run only one copy at a time, or choose a distinct `runtime.projectId` and free
-`runtime.databasePort` in `rehearsal.config.mjs` before continuing. Rehearsal will not
-replace another listener.
-On Windows, use the [WSL 2 Linux workspace](getting-started.md#windows-use-a-wsl-2-linux-workspace).
-For a reserved or occupied port, use [port troubleshooting](troubleshooting.md#a-port-is-already-in-use-or-cannot-be-bound)
-and choose a free dedicated port; do not stop unrelated services or remove reservations.
-This is a database-only example, not a browser application.
+The example uses the runtime ID `rehearsal-postgresql-fixture` and port `59422`. Run one
+copy at a time, or change `runtime.projectId` and `runtime.databasePort` in
+`rehearsal.config.mjs` to unused values first. If the port is busy, see
+[port troubleshooting](troubleshooting.md#a-port-is-already-in-use-or-cannot-be-bound)
+and pick another free port; don't stop other services to make room. This example checks
+the database only; it has no web page to open.
 
 ## 3. Create the baseline
 
@@ -71,95 +82,99 @@ Open the guide:
 npx --no-install @rehearsal-db/core
 ```
 
-The project begins at Stage 3 of 4. Choose **Create the baseline**. Accept the detected
-record and ledger files, review the summary, then confirm creation.
+The example's settings file and sample data already exist, so the guide starts at
+**Stage 3 of 4**. Choose **Create the baseline**, accept the detected record and ledger
+files, read the summary and confirm.
 
-The project should advance to Stage 4 of 4 with every item checked.
+You should now see **Stage 4 of 4**, with every item checked. The baseline is saved and
+won't change.
 
-## 4. Run the migration
+## 4. Rehearse the new migration
 
-Choose **Run a rehearsal**. The guide should show exactly one candidate:
+Choose **Run a rehearsal**. The guide lists one candidate, the migration the baseline
+doesn't include yet:
 
 ```text
 20260101000100_add_widget_description.sql
 ```
 
-Confirm it. Rehearsal creates a loopback-only PostgreSQL container, restores the baseline,
-applies the candidate, and runs the fixture proof.
+Confirm it. Rehearsal starts a local PostgreSQL database that only your computer can
+reach, loads the baseline, applies the migration and runs the proof.
 
-Success ends with the fixture's project-proof message. Here, the configured proof
-checks the migrated database; it does not start a browser application. The
-default lifecycle stops the database after the run while preserving its data. Continue
-with the deliberate failure below. To check the retained database separately, use
-`npx --no-install @rehearsal-db/core start`, then `npx --no-install @rehearsal-db/core verify`.
+You should see a passing result that ends with the example's proof message. Afterward,
+Rehearsal stops the database and keeps its data. To check that database yourself later,
+run `npx --no-install @rehearsal-db/core start`, then
+`npx --no-install @rehearsal-db/core verify`.
 
 ## 5. Break a migration on existing data
 
-This is the useful failure: the SQL is valid, but the synthetic row's new `description`
-is NULL. Making that column required would work on an empty table and fail on this row.
+Now the useful part: a migration that works on an empty table and fails on real rows.
+The example widget has no `description`, so making that column required will fail.
 
-Exit the guide. From the temporary app directory, copy the deliberately unsafe example
-into a **new, unapplied** candidate:
+Exit the guide. From the temporary `app` folder, copy the deliberately unsafe migration
+in as a new one:
 
 ```bash
 cp demo/require-description.sql database/migrations/20260101000200_require_widget_description.sql
 npx --no-install @rehearsal-db/core
 ```
 
-Choose **Run a rehearsal** again. Review the two candidates, including the new
-`20260101000200_require_widget_description.sql`, and confirm the exact plan.
-The expected result is a failure, not a successful rehearsal:
+Choose **Run a rehearsal** again. This time there are two candidates, including the new
+`20260101000200_require_widget_description.sql`. Confirm them. You should see a
+failure, not a pass:
 
 ```text
 Migration SQLSTATE: 23502.
 Rows do not satisfy a NOT NULL requirement.
 ```
 
-The failure's first line names `20260101000200_require_widget_description.sql`, the
-line psql reported for the failing statement and the file's place among the two
-candidates. The safe explanation recommends reviewing NULL values and backfilling
-incompatible rows. SQL and provider row details remain private. A constraint failure
-is **not** a syntax error: PostgreSQL reported that the data violates the requirement.
+The first line of the failure names `20260101000200_require_widget_description.sql`,
+the line where PostgreSQL stopped and the file's place among the two candidates. The
+explanation suggests looking for empty values and filling them in first. Rehearsal
+keeps the SQL and row values out of the message.
 
-Rehearsal must not report the failed runtime as trusted. Its owned failure cleanup may
-remove the disposable runtime; a cleanup warning means resources may remain. The
-immutable baseline remains available. Do not infer a transaction rollback or preserved
-sandbox edits from a failure message alone. No production database is involved.
+Notice what kind of failure this is. The SQL is valid; PostgreSQL refused it because the
+existing data breaks the new rule. On an empty table it would have passed.
 
-## 6. Fix it, review again, and pass
+Rehearsal never marks a failed sandbox as good. It may remove the throwaway database
+while cleaning up; if it warns about cleanup, some resources may remain. Don't assume
+from the message alone that the failed change was rolled back or that earlier edits in
+the sandbox survived. The baseline is untouched either way.
 
-Exit the guide. Replace **only this new, never-successfully-applied tutorial candidate**
-with its data-preserving fix:
+## 6. Fix it and rehearse again
+
+Exit the guide. Replace the new migration with a version that fills in missing
+descriptions before making the column required:
 
 ```bash
 cp demo/backfill-and-require-description.sql database/migrations/20260101000200_require_widget_description.sql
 npx --no-install @rehearsal-db/core
 ```
 
-The fix first fills missing descriptions with a synthetic value, then enforces NOT NULL.
-Choose **Run a rehearsal**, review the changed candidate and its **new digest**, and
-confirm again. Rehearsal restores the same baseline and applies the corrected plan.
-The application proof should now pass. Do not reuse an earlier confirmation or alter a
-historical migration that was already deployed; real deployed history needs a forward
-migration instead.
+Choose **Run a rehearsal**. Because the file changed, its **digest**, the fingerprint
+you approve, is new too, so Rehearsal asks you to confirm again. Confirm it. Rehearsal
+starts over from the same baseline and applies the fixed migration. The proof should
+now pass.
 
-## 7. Continue in VS Code, or verify from the terminal
+You could edit this migration freely because it had never been deployed. Once a
+migration has run on a real database, don't change it: write a new migration instead.
 
-To continue in the editor, leave the guide, open this temporary `app` folder in VS Code,
-and install [Rehearsal DB](vscode.md). On Windows, open the folder through **Remote -
-WSL**, not in a native Windows extension host. Trust only this project after reviewing
-its files, then choose **Rehearsal: Open Dashboard**. Refresh if the dashboard was
-already open. Opening or refreshing the dashboard performs read-only inspection; it
-does not rerun the rehearsal or reset its database.
+## 7. Open the project in VS Code (optional)
 
-If the editor reports an external package link, repeat the local-copy install in step 2
-from this temporary `app` directory, then refresh. A copy does not track later source
-edits. Do not bypass containment checks or reset the baseline, config or database to
-repair an installation.
+To try the same project in the editor, exit the guide, open the temporary `app` folder
+in VS Code and install the [Rehearsal DB extension](vscode.md). On Windows, open the
+folder through **Remote - WSL**. Trust the project after reviewing its files, then
+choose **Rehearsal: Open Dashboard** from the Command Palette, and refresh it if it was
+already open. Opening or refreshing the dashboard only reads; it doesn't rerun anything
+or reset the database.
 
-## 8. Verify and clean up
+If the dashboard says the package is linked from outside the project, repeat the
+install command from step 2 in the `app` folder and refresh. Don't bypass that check or
+reset anything to make it go away.
 
-Exit the guide, then run:
+## 8. Check and clean up
+
+Exit the guide, then run these one at a time:
 
 ```bash
 npx --no-install @rehearsal-db/core status
@@ -170,20 +185,20 @@ npx --no-install @rehearsal-db/core stop
 npx --no-install @rehearsal-db/core discard
 ```
 
-`discard` removes only the labeled tutorial container and volume. The temporary project
-directory remains on disk and can be deleted when you no longer need it.
+They show the sandbox's status, start it, check it, put it back to the baseline, stop
+it and finally delete it. `discard` removes only this example's container and data.
+The temporary folder stays on disk; delete it when you're done.
 
-## What you proved
+## What you learned
 
-You saw valid SQL fail against existing data, used a safe database explanation to fix
-the unapplied migration, reviewed the changed plan, and proved the correction against
-the same baseline. Rehearsal verified the result and cleaned up only its own runtime.
+You watched a valid migration fail on existing data, read a safe explanation of why,
+fixed the migration before it was ever deployed, approved the changed file and proved
+the fix against the same starting data. Rehearsal checked the result and cleaned up only
+what it created.
 
-Next, follow [Getting started](getting-started.md) in your own project. Start with synthetic
-rows until the workflow and application proof are reliable.
+Next, follow [Getting started](getting-started.md) in your own project. Start with
+made-up sample data until your proof is reliable.
 
-## Supabase check
-
-For automated synthetic Supabase and PostgreSQL fixture checks, follow
+Contributors can run the automated PostgreSQL and Supabase example checks described in
 [Contributing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md).
-They are contributor checks, separate from this tutorial.
+Those are separate from this tutorial.
