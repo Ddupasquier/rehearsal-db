@@ -293,7 +293,7 @@ a {
 }
 
 .sidebar-intro span,
-.sidebar-group > p,
+.sidebar-group > summary,
 .eyebrow,
 .breadcrumb {
   color: var(--brand);
@@ -312,12 +312,59 @@ a {
 }
 
 .sidebar-group {
-  margin: 0 0 25px;
+  margin: 0 0 6px;
 }
 
-.sidebar-group > p {
-  margin: 0 0 7px 11px;
+.sidebar-group > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  border-radius: 9px;
   color: var(--ink-faint);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.sidebar-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sidebar-group > summary::after {
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.sidebar-group[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.sidebar-group > summary:hover,
+.sidebar-group[open] > summary {
+  color: var(--brand);
+}
+
+.sidebar-group > summary:hover {
+  background: var(--canvas-tint);
+}
+
+.sidebar-group > summary:focus-visible,
+.sidebar-group a:focus-visible,
+.choice-card:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 54%, transparent);
+  outline-offset: 2px;
+}
+
+.sidebar-links {
+  padding: 2px 0 14px;
 }
 
 .sidebar-group a {
@@ -572,7 +619,7 @@ h3:hover .heading-anchor,
   font-weight: 720;
 }
 
-.prose a:not(.pager):not(.button) {
+.prose a:not(.pager):not(.button):not(.choice-card) {
   color: var(--brand-strong);
   font-weight: 650;
   text-decoration-color: color-mix(in srgb, var(--brand) 35%, transparent);
@@ -604,6 +651,65 @@ h3:hover .heading-anchor,
 .prose li::marker {
   color: var(--brand);
   font-weight: 800;
+}
+
+.prose ul.choice-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  margin: 18px 0 30px;
+  padding: 0;
+  list-style: none;
+}
+
+.prose ul.choice-cards li {
+  margin: 0;
+  padding: 0;
+}
+
+.choice-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px 42px 17px 17px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--canvas-raised);
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.choice-card strong {
+  color: var(--ink);
+  font-size: 15.5px;
+  line-height: 1.3;
+}
+
+.choice-card span {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.choice-card::after {
+  position: absolute;
+  top: 15px;
+  right: 17px;
+  color: var(--brand);
+  font-weight: 800;
+  content: "→";
+}
+
+.choice-card:hover {
+  border-color: color-mix(in srgb, var(--brand) 60%, var(--line));
+  box-shadow: 0 10px 28px rgb(23 36 45 / 9%);
+  transform: translateY(-1px);
 }
 
 .prose blockquote {
@@ -1301,6 +1407,10 @@ h3:hover .heading-anchor,
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .choice-card:hover {
+    transform: none;
   }
 
   *,

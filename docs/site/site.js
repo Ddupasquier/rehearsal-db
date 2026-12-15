@@ -38,6 +38,28 @@ sidebar
   ?.querySelectorAll("a")
   .forEach((link) => link.addEventListener("click", closeMenu));
 
+// Groups the reader opened stay open on the next page for this browser tab.
+const openGroupsKey = "rehearsal-docs-open-groups";
+const openGroups = (() => {
+  try {
+    return new Set(JSON.parse(sessionStorage.getItem(openGroupsKey) ?? "[]"));
+  } catch {
+    return new Set();
+  }
+})();
+sidebar?.querySelectorAll("details.sidebar-group").forEach((group) => {
+  if (openGroups.has(group.dataset.group)) group.open = true;
+  group.addEventListener("toggle", () => {
+    if (group.open) openGroups.add(group.dataset.group);
+    else openGroups.delete(group.dataset.group);
+    try {
+      sessionStorage.setItem(openGroupsKey, JSON.stringify([...openGroups]));
+    } catch {
+      // Storage can be unavailable; the groups still open and close.
+    }
+  });
+});
+
 themeButton?.addEventListener("click", () => {
   root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
   localStorage.setItem("rehearsal-docs-theme", root.dataset.theme);

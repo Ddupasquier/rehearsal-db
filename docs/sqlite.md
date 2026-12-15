@@ -1,5 +1,11 @@
 # SQLite rehearsals
 
+This walkthrough is for apps that keep their data in a SQLite file. Rehearsal copies a
+reviewed SQLite file from your project, builds safe sample data from it and restores
+that into its own separate file, so a rehearsal needs no Docker, database server or VM.
+SQLite rehearsals read plain `.sql` migration files only. If you use Prisma or Drizzle
+with SQLite, their migration folders aren't used.
+
 SQLite requires **Core 2.3.0 or later** and **Starter 0.1.29 or later** for editor
 review. The [released capability catalog](capabilities.md) records current downloads;
 the requirements below remain specific to this SQLite integration.
@@ -368,3 +374,15 @@ and status schema 1 retain their meanings; format 5 remains separately reserved.
 Public status exposes an opaque embedded-file binding, not the database's absolute
 path. See [compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md)
 and [security](security-model.md).
+
+## Official documentation
+
+- [SQLite documentation](https://www.sqlite.org/docs.html)
+- [The Node.js `node:sqlite` module](https://nodejs.org/api/sqlite.html)
+
+## Where to next?
+
+- **[Use the VS Code dashboard](vscode.md)** — See waiting migrations and run them with one button.
+- **[Rehearse every pull request](ci.md)** — The GitHub Action rehearses SQLite migrations from committed records.
+- **[Keep personal data out](sanitization.md)** — Decide what happens to each column in your sample data.
+- **[Fix a problem](troubleshooting.md)** — Clear fixes for common setup and runtime problems.

@@ -20,23 +20,47 @@ export const groups = Object.freeze([
     pages: ["", "capabilities", "getting-started", "vscode", "tutorial"],
   },
   {
-    label: "User reference",
-    eyebrow: "Find your next answer",
+    label: "Walkthroughs",
+    eyebrow: "Your database and migration tool",
     pages: [
+      "postgresql",
+      "supabase",
+      "sqlite",
+      "prisma-7",
+      "prisma-8",
+      "drizzle",
+      "knex",
+    ],
+  },
+  {
+    label: "Everyday use",
+    eyebrow: "Run, update and fix",
+    pages: [
+      "ci",
       "updating",
       "troubleshooting",
-      "commands",
-      "ci",
-      "configuration",
       "runtime-lifecycle",
-      "sqlite",
+      "standalone-workflow",
+    ],
+  },
+  {
+    label: "Data and safety",
+    eyebrow: "Keep data private",
+    pages: [
       "baselines",
       "sanitization",
       "production-source",
       "security-model",
-      "standalone-workflow",
-      "typescript",
       "runtime-policies",
+    ],
+  },
+  {
+    label: "Reference",
+    eyebrow: "Exact details",
+    pages: [
+      "commands",
+      "configuration",
+      "typescript",
       "adapters",
       "glossary",
       "roadmap",
@@ -45,7 +69,7 @@ export const groups = Object.freeze([
   },
 ]);
 
-export const pages = Object.freeze([
+const pageList = [
   {
     slug: "",
     source: "index.md",
@@ -57,10 +81,10 @@ export const pages = Object.freeze([
   {
     slug: "capabilities",
     source: "capabilities.md",
-    title: "Shipped capabilities",
+    title: "What Rehearsal can do",
     shortTitle: "Capabilities",
     description:
-      "Explore released Core and VS Code Starter features, supported toolchains and the guides to use them.",
+      "See everything Rehearsal does, then pick your migration tool and database to find your walkthrough.",
   },
   {
     slug: "getting-started",
@@ -82,6 +106,59 @@ export const pages = Object.freeze([
     title: "Hands-on tutorial",
     description:
       "Rehearse, break and fix a migration in a throwaway example project.",
+  },
+  {
+    slug: "postgresql",
+    source: "postgresql.md",
+    title: "PostgreSQL with SQL migrations",
+    shortTitle: "PostgreSQL + SQL",
+    description:
+      "Walk through rehearsing plain SQL migrations on a local PostgreSQL database in Docker.",
+  },
+  {
+    slug: "supabase",
+    source: "supabase.md",
+    title: "Supabase",
+    description:
+      "Walk through rehearsing Supabase migrations on a private local Supabase stack, with Auth and Storage.",
+  },
+  {
+    slug: "sqlite",
+    source: "sqlite.md",
+    title: "SQLite rehearsals",
+    shortTitle: "SQLite",
+    description:
+      "Configure file-backed SQLite rehearsals and review the qualified runtime, privacy and recovery limits.",
+  },
+  {
+    slug: "prisma-7",
+    source: "prisma-7.md",
+    title: "Prisma Migrate 7",
+    shortTitle: "Prisma 7",
+    description:
+      "Walk through rehearsing Prisma Migrate 7.10.1 migrations on a local PostgreSQL database.",
+  },
+  {
+    slug: "prisma-8",
+    source: "prisma-8.md",
+    title: "Prisma 8 release candidate",
+    shortTitle: "Prisma 8 RC",
+    description:
+      "Walk through rehearsing Prisma 8.0.0-rc.25 compiled migrations on a local PostgreSQL database.",
+  },
+  {
+    slug: "drizzle",
+    source: "drizzle.md",
+    title: "Drizzle",
+    description:
+      "Walk through rehearsing Drizzle Kit migrations on a local PostgreSQL database.",
+  },
+  {
+    slug: "knex",
+    source: "knex.md",
+    title: "Knex",
+    description:
+      "Walk through rehearsing Knex migrations in an isolated worker against a local PostgreSQL database.",
   },
   {
     slug: "updating",
@@ -153,14 +230,6 @@ export const pages = Object.freeze([
       "All supported rehearsal.config.mjs settings, grouped by purpose.",
   },
   {
-    slug: "sqlite",
-    source: "sqlite.md",
-    title: "SQLite rehearsals",
-    shortTitle: "SQLite",
-    description:
-      "Configure file-backed SQLite rehearsals and review the qualified runtime, privacy and recovery limits.",
-  },
-  {
     slug: "typescript",
     source: "typescript.md",
     title: "TypeScript",
@@ -209,7 +278,17 @@ export const pages = Object.freeze([
     description:
       "Keep Docker and Supabase environments on demand without risking another project's data.",
   },
-]);
+];
+
+const navigationOrder = groups.flatMap((group) => group.pages);
+
+// Pages follow the sidebar order, so Previous and Next match the navigation.
+export const pages = Object.freeze(
+  [...pageList].sort(
+    (left, right) =>
+      navigationOrder.indexOf(left.slug) - navigationOrder.indexOf(right.slug),
+  ),
+);
 
 export const pageBySlug = new Map(pages.map((page) => [page.slug, page]));
 
