@@ -9,6 +9,19 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.12.0
+
+Core 2.12.0 recognises Prisma 7, Prisma 8, Drizzle and Knex when `setup`, `init` or the
+guide drafts a new configuration. When exactly one tool is found and its packages are
+installed at the supported versions, the draft includes its `postgresql.migrationTool`
+settings and migration folder; otherwise they stay commented out with a CHECK note.
+A project with one of these tools and a stray SQLite file now gets a PostgreSQL draft.
+`discover --json` adds a `database.<tool>.packages` item with installed versions and,
+when one tool is ready, a `postgresql.migrationTool` suggestion in place of its
+decision. Existing configuration and baselines keep working; setup never rewrites a
+configuration that exists. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.11.0
 
 Core 2.11.0 drafts first baselines for Prisma Migrate 7, Prisma 8, Drizzle and

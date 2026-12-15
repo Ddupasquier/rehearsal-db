@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-15
+
 ### Added
 
 - `setup` and `init`, and so **Set the stage** in the guide, recognise Prisma 7, Prisma 8,
@@ -20,6 +22,13 @@ a Changelog, and published versions follow Semantic Versioning.
 - `discover` lists the installed versions of each detected tool's packages and, when
   one tool is ready, suggests its `postgresql.migrationTool` settings instead of
   asking for a decision, so the Starter's Project setup page shows them too.
+
+### Changed
+
+- The packaged guides are rewritten for developers new to Rehearsal: a first-hour path
+  through getting started, a capabilities page that starts from the migration tool and
+  database you use, and walkthroughs for PostgreSQL, Supabase, Prisma 7, Prisma 8,
+  Drizzle and Knex.
 
 ## [2.11.0] - 2026-12-13
 
