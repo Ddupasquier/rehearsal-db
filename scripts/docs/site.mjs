@@ -66,20 +66,22 @@ export const pages = Object.freeze([
     slug: "getting-started",
     source: "getting-started.md",
     title: "Getting started",
-    description: "Install Rehearsal and prepare your first local sandbox.",
+    description:
+      "Set up Rehearsal and run your first rehearsal in your own project.",
   },
   {
     slug: "vscode",
     source: "vscode.md",
     title: "VS Code extension",
     description:
-      "Use Rehearsal through a project-aware visual database-change workbench.",
+      "Rehearse migrations from a dashboard in VS Code, with the same safety checks.",
   },
   {
     slug: "tutorial",
     source: "tutorial.md",
     title: "Hands-on tutorial",
-    description: "Try the complete workflow in a disposable synthetic project.",
+    description:
+      "Rehearse, break and fix a migration in a throwaway example project.",
   },
   {
     slug: "updating",
@@ -184,7 +186,7 @@ export const pages = Object.freeze([
     slug: "glossary",
     source: "glossary.md",
     title: "Glossary",
-    description: "Plain-English definitions for Rehearsal terms.",
+    description: "The words Rehearsal uses, explained in plain language.",
   },
   {
     slug: "roadmap",

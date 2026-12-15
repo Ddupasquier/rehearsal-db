@@ -169,7 +169,7 @@ export const buildDocs = async (options = {}) => {
   <div class="hero-copy">
     <p class="eyebrow"><span></span> Beyond empty-database testing</p>
     <h1>Your migration passed.<br/><em>Production still might not.</em></h1>
-    <p class="hero-lede">Empty-database tests miss the rows that break your migration. Rehearsal restores a reviewed, sanitized baseline into a disposable local database, runs your approved migrations, and checks your app before you deploy.</p>
+    <p class="hero-lede">Testing a migration on an empty database misses the rows that break it. Rehearsal fills a throwaway copy of your database with safe sample data, runs the migrations you approve and checks your app, all on your own computer, before you deploy.</p>
     <div class="hero-actions">
       <a class="button primary" href="${hrefFor("getting-started")}">Get started ${icon("arrow")}</a>
       <a class="button secondary" href="${hrefFor("vscode")}">Free VS Code Starter</a>
@@ -178,7 +178,7 @@ export const buildDocs = async (options = {}) => {
       <img src="${site.downloadsBadge}" alt="Monthly downloads of @rehearsal-db/core from npm" />
     </a>
     <div class="hero-proof" aria-label="Rehearsal workflow">
-      <span>✓ Reviewed baseline</span><span>✓ Exact migrations</span><span>✓ Your app proof</span>
+      <span>✓ Safe sample data</span><span>✓ Migrations you approve</span><span>✓ Your own tests</span>
     </div>
   </div>
   <div class="hero-art" aria-hidden="true">
@@ -199,15 +199,15 @@ export const buildDocs = async (options = {}) => {
     <li>
       <span class="story-label">02 · The rehearsal path</span>
       <h3>Catch it in a disposable database</h3>
-      <p>Include the missing-email case in your reviewed, sanitized baseline. Rehearsal restores it locally and applies the migration there. The same failure happens before deployment.</p>
+      <p>Include an account with a missing email in your sample data. Rehearsal loads it into a throwaway local database and applies the migration there. The same failure happens, before deployment.</p>
     </li>
     <li>
       <span class="story-label">03 · Fix, reset, repeat</span>
       <h3>Test the change and your app</h3>
-      <p>Decide how your app should handle older accounts, update the migration, and rehearse again from the baseline. Run your app's checks and walk through the sandbox before releasing.</p>
+      <p>Decide how your app should handle older accounts, update the migration and rehearse again from the same starting data. Run your tests and try the app yourself before releasing.</p>
     </li>
   </ol>
-  <p class="story-limit">Illustrative PostgreSQL scenario. A rehearsal can only catch cases represented in its baseline and checks; passing is evidence, not a guarantee of production safety.</p>
+  <p class="story-limit">An illustrative PostgreSQL example. A rehearsal can only catch cases your sample data and tests include; passing is evidence, not a guarantee.</p>
   <a class="button secondary" href="${hrefFor("tutorial")}">Try the hands-on tutorial ${icon("arrow")}</a>
 </section>
 <section class="install-strip" aria-label="Quick install">
