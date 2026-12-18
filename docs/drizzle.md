@@ -73,9 +73,9 @@ postgresql: {
 },
 ```
 
-**Preview for Core 2.12.0.** If your build includes
-[automatic detection](configuration.md#migration-tool-detection), setup can
-draft the settings above. Verify the paths and versions before running.
+**On Core 2.12.0 and later**, setup drafts the settings above through
+[automatic detection](configuration.md#migration-tool-detection) when the supported
+versions are installed. Verify the paths and versions before running.
 
 Rehearsal runs Drizzle Kit's `migrate` against its private database using a
 configuration it writes itself. It doesn't generate migrations or run `push`.

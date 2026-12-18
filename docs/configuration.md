@@ -842,9 +842,8 @@ with compatible SQLite, plus `lsof` and `ps`.
 example for [Prisma 7](prisma-7.md), [Prisma 8 RC](prisma-8.md),
 [Drizzle](drizzle.md) or [Knex](knex.md).
 
-**Preview for Core 2.12.0.** If your build includes automatic detection, `setup`
-and `init` can draft these settings using the project files below. Check the
-[published version](capabilities.md#published-release-snapshot) before relying on it.
+**Core 2.12.0 and later.** `setup` and `init` draft these settings using the project
+files below.
 
 | Tool     | Found from                                                                                                            | Migration folder                                                                    |
 | -------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
