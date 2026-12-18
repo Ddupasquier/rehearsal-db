@@ -71,9 +71,9 @@ postgresql: {
 },
 ```
 
-**Preview for Core 2.12.0.** If your build includes
-[automatic detection](configuration.md#migration-tool-detection), setup can
-draft the settings above. Verify the paths and versions before running.
+**On Core 2.12.0 and later**, setup drafts the settings above through
+[automatic detection](configuration.md#migration-tool-detection) when the supported
+versions are installed. Verify the paths and versions before running.
 
 While it reviews your project, Rehearsal doesn't load your `knexfile`, your modules or
 your `.env` files. Review every line marked `CHECK`, especially the test command.
