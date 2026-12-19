@@ -490,9 +490,19 @@ exited with an error, with the time it took. The PostgreSQL image check reports
 `docker image inspect` the same way.
 
 From Core 2.8.1, `doctor` checks the package manager that setup chose from the project's
-lockfile: npm by default, pnpm with `pnpm-lock.yaml` and Yarn with `yarn.lock`. pnpm and
-Yarn pass when their command is on `PATH`. Otherwise the check fails, names the lockfile
-and the missing command, and suggests installing it, for example with `corepack enable`.
+lockfile: npm by default, pnpm with `pnpm-lock.yaml`, Yarn with `yarn.lock` and, from
+Core 2.13.0, Bun with `bun.lock` or `bun.lockb`. When a project has several of these
+lockfiles, the first in that order wins. pnpm, Yarn and Bun pass when their command is on
+`PATH`. Otherwise the check fails, names the lockfile and the missing command, and
+suggests installing it: `corepack enable` for pnpm and Yarn, or Bun's own installer.
+
+From Core 2.13.0, when the configuration names Prisma 7, Prisma 8, Drizzle or Knex,
+`doctor` adds a **Migration tool install** check. It runs the same read-only checks as
+`baseline create` and `run`, so `doctor` isn't READY for an install a run would refuse:
+Yarn Plug'n'Play, a link Rehearsal doesn't follow, a missing required package or an
+unsupported version. The check names the problem and the fix, such as the `yarn add`
+command for missing peer dependencies. It installs nothing and loads no tool code. See
+[package managers](configuration.md#package-managers).
 
 Inside a Git work tree, `doctor` also checks each target's `.rehearsal` directory with
 bounded, read-only `git` commands. When Git tracks files there or does not ignore the

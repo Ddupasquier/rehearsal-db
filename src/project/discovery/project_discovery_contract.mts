@@ -149,7 +149,7 @@ export const decision = (
 
 export const packageManagerFromManifest = (value: unknown): string | null => {
   if (typeof value !== "string") return null;
-  const match = /^(npm|pnpm|yarn)(?:@|$)/u.exec(value.trim());
+  const match = /^(npm|pnpm|yarn|bun)(?:@|$)/u.exec(value.trim());
   return match?.[1] ?? null;
 };
 

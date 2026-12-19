@@ -188,6 +188,57 @@ describe("project discovery", () => {
     ).toMatchObject({ status: "decision_required" });
   });
 
+  it.each([
+    ["bun.lock", undefined],
+    ["bun.lockb", undefined],
+    ["bun.lock", "bun@1.5.0"],
+  ])("detects Bun from %s (packageManager %s)", async (lockfile, declared) => {
+    const root = await makeRoot();
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({
+        name: "bun-app",
+        ...(declared ? { packageManager: declared } : {}),
+        scripts: { dev: "bun dev.ts", test: "bun test" },
+      }),
+    );
+    await writeFile(join(root, lockfile), "");
+    const result = await discoverProjectProfile({
+      projectRoot: root,
+      containerEngineProbe: async () => "stopped",
+    });
+    expect(result.detected).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "package.manager", value: "bun" }),
+      ]),
+    );
+    expect(result.decisions.map(({ id }) => id)).not.toContain(
+      "package.manager",
+    );
+    expect(result.suggested).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "application.startCommand",
+          value: "bun run dev",
+        }),
+      ]),
+    );
+  });
+
+  it("asks which manager owns a project with Bun's and npm's lockfiles", async () => {
+    const root = await makeRoot();
+    await writeFile(join(root, "package.json"), JSON.stringify({ name: "x" }));
+    await writeFile(join(root, "bun.lock"), "");
+    await writeFile(join(root, "package-lock.json"), "{}\n");
+    const result = await discoverProjectProfile({
+      projectRoot: root,
+      containerEngineProbe: async () => "stopped",
+    });
+    expect(
+      result.decisions.find(({ id }) => id === "package.manager"),
+    ).toMatchObject({ value: ["npm", "bun"] });
+  });
+
   it("does not follow a symlinked package manifest outside the project", async () => {
     const root = await makeRoot();
     const outside = await makeRoot();
