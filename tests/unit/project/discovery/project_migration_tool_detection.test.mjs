@@ -238,7 +238,89 @@ describe("migration tool detection during setup", () => {
       }),
     ]);
     expect(tool.problem).toBe(
-      "Installed as links, which Rehearsal does not run: pg. Install real folders in node_modules (with pnpm, set node-linker=hoisted). Not installed: knex. Install your dependencies.",
+      "Installed through links Rehearsal does not follow: pg. Rehearsal follows only links into the node_modules/.pnpm, .bun or .store folder inside this project. Reinstall so the packages live inside the project (with pnpm, turn off the global virtual store), or install real folders (with pnpm, set node-linker=hoisted). Not installed: knex. Install your dependencies.",
+    );
+  });
+
+  it.each([
+    ".pnpm/knex@3.3.0_pg@8.23.1/node_modules/knex",
+    ".bun/knex@3.3.0+5e0609b09ae208c8/node_modules/knex",
+    ".store/knex-virtual-8b2d0c1f66/package",
+  ])(
+    "reads the version through a package-manager link into %s",
+    async (store) => {
+      const root = await project({
+        dependencies: { knex: "3.3.0", pg: "8.23.1" },
+      });
+      await file(root, "migrations/20260101000000_init.cjs", "");
+      await file(
+        root,
+        `node_modules/${store}/package.json`,
+        JSON.stringify({ name: "knex", version: "3.3.0" }),
+      );
+      await symlink(store, join(root, "node_modules/knex"), "dir");
+      await install(root, { pg: "8.23.1" });
+      const [tool] = await detectMigrationTools(root, {
+        knex: "3.3.0",
+        pg: "8.23.1",
+      });
+      expect(tool.packages[0]).toEqual(
+        expect.objectContaining({
+          name: "knex",
+          installedVersion: "3.3.0",
+          linked: false,
+        }),
+      );
+      expect(tool.problem).toBeNull();
+    },
+  );
+
+  it.each([
+    ["a folder outside a package store", "../vendor/knex"],
+    ["a store link in two steps", ".pnpm/alias"],
+  ])("does not follow a link to %s", async (_label, text) => {
+    const root = await project({
+      dependencies: { knex: "3.3.0", pg: "8.23.1" },
+    });
+    await file(root, "migrations/20260101000000_init.cjs", "");
+    const manifest = JSON.stringify({ name: "knex", version: "3.3.0" });
+    await file(root, "vendor/knex/package.json", manifest);
+    await file(
+      root,
+      "node_modules/.pnpm/knex@3.3.0/node_modules/knex/package.json",
+      manifest,
+    );
+    await symlink(
+      "knex@3.3.0/node_modules/knex",
+      join(root, "node_modules/.pnpm/alias"),
+      "dir",
+    );
+    await symlink(text, join(root, "node_modules/knex"), "dir");
+    await install(root, { pg: "8.23.1" });
+    const [tool] = await detectMigrationTools(root, {
+      knex: "3.3.0",
+      pg: "8.23.1",
+    });
+    expect(tool.packages[0]).toEqual(
+      expect.objectContaining({ installedVersion: null, linked: true }),
+    );
+    expect(tool.problem).toMatch(
+      /^Installed through links Rehearsal does not follow: knex\./u,
+    );
+  });
+
+  it("names Yarn Plug'n'Play and its workaround when packages are not in node_modules", async () => {
+    const root = await project({
+      dependencies: { knex: "3.3.0", pg: "8.23.1" },
+    });
+    await file(root, "migrations/20260101000000_init.cjs", "");
+    await file(root, ".pnp.cjs", "");
+    const [tool] = await detectMigrationTools(root, {
+      knex: "3.3.0",
+      pg: "8.23.1",
+    });
+    expect(tool.problem).toBe(
+      "Not installed in node_modules: knex, pg. Yarn Plug'n'Play keeps packages in zip archives, which Rehearsal can't verify. Add nodeLinker: node-modules or nodeLinker: pnpm to .yarnrc.yml, then run yarn install.",
     );
   });
 

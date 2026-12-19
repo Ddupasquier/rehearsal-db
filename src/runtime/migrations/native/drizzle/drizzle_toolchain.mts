@@ -4,6 +4,11 @@ import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DrizzleMigrationTool } from "../../../../project/configuration/configuration_migration_tool.mjs";
 import { inspectNativeToolchain } from "../native_toolchain.mjs";
+import { explainNativePackageLayout } from "../native_install_layout.mjs";
+import {
+  canonicalPackageDirectory,
+  selectPackageDirectory,
+} from "../native_package_links.mjs";
 const invalid = () =>
   new Error(
     "Drizzle requires exact local Kit 0.31.11, ORM 0.45.4 and pg 8.23.1 resolved from Kit plus direct esbuild 0.25.x at patch 4 or later; no install, download or fallback was attempted.",
@@ -16,66 +21,39 @@ export const inspectDrizzleToolchain = async ({
   tool: DrizzleMigrationTool;
 }) => {
   try {
-    const root = await realpath(projectRoot),
-      kit = resolve(root, tool.packageDirectory),
-      orm = resolve(root, tool.ormPackageDirectory),
-      pg = resolve(root, tool.driverPackageDirectory);
+    const root = await realpath(projectRoot);
+    // Configured folders may be package-manager links; Node runs Kit from, and
+    // resolves its imports from, the real folders, so every check uses those.
+    const real = async (path: string) =>
+      (await canonicalPackageDirectory(root, resolve(root, path), invalid))
+        .directory;
+    const kit = await real(tool.packageDirectory),
+      orm = await real(tool.ormPackageDirectory),
+      pg = await real(tool.driverPackageDirectory);
     const resolver = createRequire(join(kit, "bin.cjs"));
+    /** The real folder Node selects for `name` from Kit; real folders must be canonical. */
     const packageRoot = async (name: string) => {
-      const search = resolver.resolve.paths(name);
-      if (!search || search.length > 128) throw invalid();
-      for (const parent of search) {
-        const candidate = join(parent, name);
-        try {
-          const stat = await lstat(candidate);
-          if (
-            !stat.isDirectory() ||
-            stat.isSymbolicLink() ||
-            (await realpath(candidate)) !== candidate
-          )
-            throw invalid();
-          const local = relative(root, candidate);
-          if (
-            !local ||
-            local === ".." ||
-            local.startsWith(`..${sep}`) ||
-            isAbsolute(local)
-          )
-            throw invalid();
-          return candidate;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        }
-      }
-      throw invalid();
+      const selection = await selectPackageDirectory(root, kit, name, invalid);
+      if (
+        !selection ||
+        (await realpath(selection.directory)) !== selection.directory
+      )
+        throw invalid();
+      return selection.directory;
     };
     const esbuild = await packageRoot("esbuild");
     const selected = async (name: string, expected: string, entry: string) => {
-      for (const parent of resolver.resolve.paths(name) ?? []) {
-        const candidate = join(parent, name);
-        try {
-          const stat = await lstat(candidate);
-          if (
-            !stat.isDirectory() ||
-            stat.isSymbolicLink() ||
-            (await realpath(candidate)) !== expected
-          )
-            throw invalid();
-          const path = await realpath(resolver.resolve(entry)),
-            local = relative(expected, path);
-          if (
-            !local ||
-            local === ".." ||
-            local.startsWith(`..${sep}`) ||
-            isAbsolute(local)
-          )
-            throw invalid();
-          return path;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        }
-      }
-      throw invalid();
+      if ((await packageRoot(name)) !== expected) throw invalid();
+      const path = await realpath(resolver.resolve(entry)),
+        local = relative(expected, path);
+      if (
+        !local ||
+        local === ".." ||
+        local.startsWith(`..${sep}`) ||
+        isAbsolute(local)
+      )
+        throw invalid();
+      return path;
     };
     const refuseFallbacks = async () => {
       for (const name of [
@@ -123,7 +101,7 @@ export const inspectDrizzleToolchain = async ({
         },
         {
           label: "esbuild",
-          directory: relative(root, esbuild),
+          directory: esbuild,
           name: "esbuild",
           version: (version: unknown) =>
             typeof version === "string" &&
@@ -144,6 +122,12 @@ export const inspectDrizzleToolchain = async ({
       cliPath: result.entrypoints.get("kit")!.cliPath!,
     });
   } catch {
-    throw invalid();
+    throw (
+      (await explainNativePackageLayout(projectRoot, [
+        tool.packageDirectory,
+        tool.ormPackageDirectory,
+        tool.driverPackageDirectory,
+      ])) ?? invalid()
+    );
   }
 };

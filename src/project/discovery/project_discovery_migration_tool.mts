@@ -122,7 +122,7 @@ const addInstalledPackages = (
       tool.packages.map(
         ({ name, installedVersion, supportedVersion, linked }) =>
           linked
-            ? `${name} installed as a link (Rehearsal needs a real folder)`
+            ? `${name} installed through a link Rehearsal does not follow`
             : installedVersion === supportedVersion
               ? `${name} ${installedVersion} (supported)`
               : installedVersion

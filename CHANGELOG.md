@@ -5,6 +5,19 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Prisma 7, Prisma 8, Drizzle and Knex now run from pnpm's default linked installs, Bun's
+  linked workspace installs and Yarn's `nodeLinker: pnpm`, not only from real folders.
+  Rehearsal follows a link only when it sits in a `node_modules` folder in the project
+  and reaches, in one relative step, a real folder inside the project's
+  `node_modules/.pnpm`, `.bun` or `.store` folder. It verifies the real folders, which
+  are what Node loads. Each link is fingerprinted and checked again during the run like
+  the package files. Installs without links keep the fingerprint they had before.
+- Yarn Plug'n'Play, and links Rehearsal does not follow, such as pnpm's global virtual
+  store, are refused with an explanation and the setting to change instead of a
+  general toolchain error. Setup detection and `discover` apply the same rules.
+
 ## [2.12.0] - 2026-12-15
 
 ### Added

@@ -26,7 +26,9 @@ start.
 
 - **These exact packages installed in your project**: `@prisma/orm-toolchain` and
   `@prisma/orm-postgres`, both at `8.0.0-rc.25`. The Prisma command-line wrapper has its
-  own version number. Rehearsal never downloads them for you.
+  own version number. npm, pnpm, Bun and Yarn installs work, except Yarn Plug'n'Play;
+  see [package managers](configuration.md#package-managers). Rehearsal never downloads
+  them for you.
 - **Compiled migrations.** A `migrations` folder holding `app/<name>/migration.json`,
   `ops.json` and `snapshots/<storage-hash>/contract.json`, plus your compiled contract,
   for example `src/prisma/contract.json`. Compile your contracts and review each

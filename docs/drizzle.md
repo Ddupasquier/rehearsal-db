@@ -18,8 +18,9 @@ loads safe sample data into it, applies your new migrations with Drizzle Kit's o
 
 - **These exact packages installed in your project**, as ordinary files inside the
   project: `drizzle-kit` 0.31.11, `drizzle-orm` 0.45.4 and `pg` 8.23.1. The `esbuild`
-  that Drizzle Kit uses must be a 0.25 release, 0.25.4 or later. Symlinked package
-  layouts aren't supported.
+  that Drizzle Kit uses must be a 0.25 release, 0.25.4 or later. npm, pnpm, Bun and
+  Yarn installs work, except Yarn Plug'n'Play; see
+  [package managers](configuration.md#package-managers).
 - **No other PostgreSQL client that Drizzle Kit could pick up.** If Drizzle Kit can find
   `postgres`, `@vercel/postgres` or `@neondatabase/serverless`, Rehearsal refuses, so it
   can never quietly use a different client than `pg`.

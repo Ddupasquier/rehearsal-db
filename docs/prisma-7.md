@@ -19,9 +19,10 @@ Rehearsal never converts a Prisma 7 history.
   docker pull postgres:17-alpine
   ```
 
-- **Prisma 7.10.1 installed in your project**, exactly that version, as ordinary files
-  inside the project. Symlinked package layouts aren't supported. Rehearsal never
-  installs Prisma, generates Prisma Client, runs your Prisma configuration or loads your
+- **Prisma 7.10.1 installed in your project**, exactly that version, with npm, pnpm,
+  Bun or Yarn. Yarn Plug'n'Play isn't supported; see
+  [package managers](configuration.md#package-managers). Rehearsal never installs
+  Prisma, generates Prisma Client, runs your Prisma configuration or loads your
   environment files.
 - **Your migrations in `prisma/migrations`**: a `migration_lock.toml` with the
   `postgresql` provider, and folders named `<14-digit-version>_<name>` that each hold a
@@ -47,8 +48,10 @@ override to your `package.json`, keeping any overrides you already have:
 }
 ```
 
-Then update your lockfile with scripts turned off, as described in
-[Prisma 7 dependency maintenance](configuration.md#native-prisma-migrations). Rehearsal
+Bun reads this override as written; pnpm and Yarn spell it differently. Then update your
+lockfile with scripts turned off.
+[Prisma 7 dependency maintenance](configuration.md#native-prisma-migrations) shows the
+override and lockfile command for each package manager. Rehearsal
 never changes your dependencies for you.
 
 ## 1. Install Rehearsal

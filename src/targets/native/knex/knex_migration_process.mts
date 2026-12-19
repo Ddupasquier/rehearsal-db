@@ -6,7 +6,7 @@ import {
 import { performance } from "node:perf_hooks";
 import { inspectKnexWorkerEngine } from "./knex_worker_engine.mjs";
 /** Copy exact reviewed inputs/SDK; execute only in the strictly inspected worker. */
-import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -167,6 +167,17 @@ export const deployKnexMigrations = async ({
         });
         if (toolchain.sha256 !== bound.toolchainSha256)
           throw fail(failureStage);
+        // pnpm-style installs: recreate each verified link with its exact
+        // relative text, so the copy resolves exactly as the project does. The
+        // copy is checked against the bound fingerprint below.
+        for (const link of toolchain.links) {
+          const local = relative(projectRoot, link.path);
+          if (!local || local === ".." || local.startsWith(`..${sep}`))
+            throw fail(failureStage);
+          const target = join(roots[1]!, local);
+          await mkdir(dirname(target), { recursive: true, mode: 0o755 });
+          await symlink(link.text, target);
+        }
         for (const [name, text] of KNEX_WORKER_PROGRAMS)
           await write(roots[2]!, name, text);
         const copyTool = await inspectKnexToolchain({

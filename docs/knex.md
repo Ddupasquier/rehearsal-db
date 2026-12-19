@@ -8,7 +8,7 @@ then runs your tests.
 
 ## What you need
 
-- **macOS, Linux or WSL 2** with Node.js 22, 24 or 26 and npm. Check the
+- **macOS, Linux or WSL 2** with Node.js 22, 24 or 26. Check the
   [supported versions](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md#database-and-migration-profiles)
   for the migration tool and worker.
 - **Docker**, or another Docker-compatible app, running. `docker info` should finish
@@ -23,6 +23,8 @@ then runs your tests.
   The second is the exact Node.js image the isolated worker uses.
 
 - **These exact packages installed in your project**: `knex` 3.3.0 and `pg` 8.23.1.
+  npm, pnpm, Bun and Yarn installs work, except Yarn Plug'n'Play; see
+  [package managers](configuration.md#package-managers).
 - **Your migrations as `.cjs` files** directly in one folder, with plain ASCII names,
   applied in Knex's filename order. Support files in subfolders are fine. TypeScript or
   ES module migrations and custom migration sources aren't supported.
