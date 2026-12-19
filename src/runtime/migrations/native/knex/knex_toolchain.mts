@@ -81,12 +81,13 @@ export const inspectKnexToolchain = async ({
       /** Accepted package-manager links the worker's copy must recreate. */
       links: result.links,
     });
-  } catch {
+  } catch (error) {
     throw (
-      (await explainNativePackageLayout(projectRoot, [
-        tool.packageDirectory,
-        tool.driverPackageDirectory,
-      ])) ?? invalid()
+      (await explainNativePackageLayout(
+        projectRoot,
+        [tool.packageDirectory, tool.driverPackageDirectory],
+        error,
+      )) ?? invalid()
     );
   }
 };

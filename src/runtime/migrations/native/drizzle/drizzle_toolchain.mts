@@ -121,13 +121,17 @@ export const inspectDrizzleToolchain = async ({
       sha256: result.sha256,
       cliPath: result.entrypoints.get("kit")!.cliPath!,
     });
-  } catch {
+  } catch (error) {
     throw (
-      (await explainNativePackageLayout(projectRoot, [
-        tool.packageDirectory,
-        tool.ormPackageDirectory,
-        tool.driverPackageDirectory,
-      ])) ?? invalid()
+      (await explainNativePackageLayout(
+        projectRoot,
+        [
+          tool.packageDirectory,
+          tool.ormPackageDirectory,
+          tool.driverPackageDirectory,
+        ],
+        error,
+      )) ?? invalid()
     );
   }
 };

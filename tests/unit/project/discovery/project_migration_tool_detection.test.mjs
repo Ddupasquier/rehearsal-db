@@ -324,6 +324,42 @@ describe("migration tool detection during setup", () => {
     );
   });
 
+  it("names required packages nobody installed, as a run refuses them", async () => {
+    const root = await project({
+      dependencies: { knex: "3.3.0", pg: "8.23.1" },
+    });
+    await file(root, "migrations/20260101000000_init.cjs", "");
+    await file(root, "yarn.lock", "");
+    await install(root, { pg: "8.23.1" });
+    // Yarn installs no peer dependencies, so Knex's peer stays missing.
+    await file(
+      root,
+      "node_modules/knex/package.json",
+      JSON.stringify({
+        name: "knex",
+        version: "3.3.0",
+        peerDependencies: { pg: "^8", tarn: "^3.0.2" },
+      }),
+    );
+    const [tool] = await detectMigrationTools(root, {
+      knex: "3.3.0",
+      pg: "8.23.1",
+    });
+    expect(tool.packages.map((item) => item.installedVersion)).toEqual([
+      "3.3.0",
+      "8.23.1",
+    ]);
+    expect(tool.problem).toBe(
+      "Not installed: tarn, which these packages or packages they use require. Yarn doesn't install peer dependencies. Run yarn add tarn.",
+    );
+    const discovered = await profile(root);
+    expect(
+      discovered.suggested.some(
+        (item) => item.id === "database.migrationTool.settings",
+      ),
+    ).toBe(false);
+  });
+
   it("asks people to choose when several tools are found", async () => {
     const root = await project({
       dependencies: { knex: "3.3.0", pg: "8.23.1" },

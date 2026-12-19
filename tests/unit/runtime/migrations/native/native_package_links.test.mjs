@@ -360,3 +360,79 @@ describe("Yarn Plug'n'Play", () => {
     ).rejects.toThrow(/^Isolated Knex requires exact/u);
   });
 });
+
+describe("required packages nobody installed", () => {
+  /** Knex declaring more than pnpm, npm or Bun would leave out, as Yarn leaves peers out. */
+  const declaring = async (manifest, lockfile) => {
+    const f = await linkedProject();
+    await writeFile(
+      join(f.knex, "package.json"),
+      JSON.stringify({
+        name: "knex",
+        version: "3.3.0",
+        main: "knex.js",
+        ...manifest,
+      }),
+    );
+    if (lockfile) await write(join(f.root, lockfile), "");
+    return inspectKnexToolchain({ projectRoot: f.root, tool }).then(
+      () => null,
+      (error) => error,
+    );
+  };
+
+  it.each([
+    [
+      "yarn.lock",
+      "Yarn doesn't install peer dependencies. Run yarn add tarn, then try again.",
+    ],
+    ["pnpm-lock.yaml", "Run pnpm add tarn, then try again."],
+    ["bun.lock", "Run bun add tarn, then try again."],
+    [null, "Run npm install tarn, then try again."],
+  ])(
+    "names a missing peer and the add command for %s",
+    async (lockfile, suggestion) => {
+      const refusal = await declaring(
+        { peerDependencies: { pg: "^8", tarn: "^3.0.2" } },
+        lockfile,
+      );
+      expect(refusal).toMatchObject({
+        code: "NATIVE_TOOL_PACKAGES_MISSING",
+        category: "runtime_dependency_failure",
+        message:
+          "Rehearsal can't verify node_modules/knex and node_modules/pg, because tarn isn't installed. These packages, or packages they use, require it.",
+        refused:
+          "No migration tool code was loaded or run, and nothing was installed.",
+        suggestions: [suggestion],
+      });
+    },
+  );
+
+  it("names every missing package, keeping an exact version a package requires", async () => {
+    const refusal = await declaring(
+      {
+        dependencies: { "temporal-polyfill": "^0.3.0" },
+        peerDependencies: { pg: "^8", "@prisma/cli-engine": "0.10.4" },
+      },
+      "yarn.lock",
+    );
+    expect(refusal).toMatchObject({
+      code: "NATIVE_TOOL_PACKAGES_MISSING",
+      message:
+        "Rehearsal can't verify node_modules/knex and node_modules/pg, because @prisma/cli-engine and temporal-polyfill aren't installed. These packages, or packages they use, require them.",
+      suggestions: [
+        "Yarn doesn't install peer dependencies. Run yarn add @prisma/cli-engine@0.10.4 temporal-polyfill, then try again.",
+      ],
+    });
+  });
+
+  it("still lets optional peers and optional dependencies be absent", async () => {
+    expect(
+      await declaring({
+        peerDependencies: { pg: "^8", tedious: "^18" },
+        peerDependenciesMeta: { tedious: { optional: true } },
+        optionalDependencies: { "pg-native": "^3" },
+      }),
+    ).toBeNull();
+  });
+});

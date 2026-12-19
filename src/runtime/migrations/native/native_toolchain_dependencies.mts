@@ -47,6 +47,22 @@ export const invalidNativeToolchain = () =>
   new Error(
     "Native migration execution requires an unchanged, bounded, regular project-local resolved runtime dependency closure; no installation or fallback was attempted.",
   );
+/**
+ * The closure declares required packages that nobody installed, such as peer
+ * dependencies a package manager leaves out (Yarn installs none). Refused like
+ * any incomplete closure; the names only make the refusal actionable.
+ */
+export class MissingNativePackages extends Error {
+  constructor(
+    readonly packages: readonly {
+      readonly name: string;
+      readonly spec: string;
+    }[],
+  ) {
+    super(invalidNativeToolchain().message);
+    this.name = "MissingNativePackages";
+  }
+}
 const packageName = /^(?:@[a-zA-Z0-9_.-]+\/)?[a-zA-Z0-9_.-]+$/u;
 async function manifestAt(root: string, directory: string) {
   if (
@@ -157,7 +173,10 @@ export async function resolveNativeRuntimeClosure(
       string,
       { directory: string; name: string; manifestSha256: string }
     >(),
-    links = new Map<string, ObservedPackageLink>();
+    links = new Map<string, ObservedPackageLink>(),
+    // Required names found nowhere, with the first declaring spec. The walk still
+    // refuses; it finishes first so the refusal can name every missing package.
+    missing = new Map<string, string>();
   // A package can be reached by many declaring parents. Read its exact metadata
   // once per observation; the caller re-observes the complete resolution after hashing.
   const metadata = new Map<string, Awaited<ReturnType<typeof manifestAt>>>();
@@ -210,7 +229,12 @@ export async function resolveNativeRuntimeClosure(
       );
       if (!selection) {
         if (absentAllowed) continue;
-        throw invalidNativeToolchain();
+        if (!missing.has(name)) {
+          if (missing.size >= NATIVE_TOOLCHAIN_LIMITS.maximumPackages)
+            throw invalidNativeToolchain();
+          missing.set(name, spec);
+        }
+        continue;
       }
       if (selection.link) {
         const prior = links.get(selection.link.link.path);
@@ -228,6 +252,12 @@ export async function resolveNativeRuntimeClosure(
       queue.push(selected);
     }
   }
+  if (missing.size)
+    throw new MissingNativePackages(
+      [...missing]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([name, spec]) => ({ name, spec })),
+    );
   const ordered = [...links.values()].sort((a, b) =>
     a.link.path < b.link.path ? -1 : a.link.path > b.link.path ? 1 : 0,
   );

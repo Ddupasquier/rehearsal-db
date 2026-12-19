@@ -17,6 +17,11 @@ a Changelog, and published versions follow Semantic Versioning.
 - Yarn Plug'n'Play, and links Rehearsal does not follow, such as pnpm's global virtual
   store, are refused with an explanation and the setting to change instead of a
   general toolchain error. Setup detection and `discover` apply the same rules.
+- When a migration tool's packages require one that isn't installed, such as the peer
+  dependencies Yarn leaves out for Prisma 7 and Prisma 8, Rehearsal now names the
+  missing packages and the project's own add command instead of a general toolchain
+  error. Setup and `discover` report the same problem. The refusal itself is unchanged:
+  every package a tool can load must still be installed in the project.
 
 ## [2.12.0] - 2026-12-15
 

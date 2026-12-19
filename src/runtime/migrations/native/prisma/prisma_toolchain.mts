@@ -55,10 +55,13 @@ export const inspectPrismaToolchain = async ({
       cliPath: result.entrypoints.get("prisma")!.cliPath!,
       enginePath: result.entrypoints.get("engines")!.nativePath!,
     });
-  } catch {
+  } catch (error) {
     throw (
-      (await explainNativePackageLayout(projectRoot, [packageDirectory])) ??
-      invalidPrismaToolchain()
+      (await explainNativePackageLayout(
+        projectRoot,
+        [packageDirectory],
+        error,
+      )) ?? invalidPrismaToolchain()
     );
   }
 };

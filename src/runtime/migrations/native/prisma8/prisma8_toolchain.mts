@@ -232,12 +232,13 @@ export async function inspectPrisma8Toolchain({
     }
     signal?.throwIfAborted();
     return result;
-  } catch {
+  } catch (error) {
     throw (
-      (await explainNativePackageLayout(projectRoot, [
-        tool.packageDirectory,
-        tool.postgresPackageDirectory,
-      ])) ?? invalid()
+      (await explainNativePackageLayout(
+        projectRoot,
+        [tool.packageDirectory, tool.postgresPackageDirectory],
+        error,
+      )) ?? invalid()
     );
   }
 }

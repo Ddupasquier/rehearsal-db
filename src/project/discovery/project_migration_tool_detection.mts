@@ -9,7 +9,15 @@ import { constants } from "node:fs";
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { NativeMigrationTool } from "../configuration/configuration_migration_tool.mjs";
-import { acceptPackageLink } from "../../runtime/migrations/native/native_package_links.mjs";
+import { missingPackagesAdvice } from "../../runtime/migrations/native/native_install_layout.mjs";
+import {
+  acceptPackageLink,
+  canonicalPackageDirectory,
+} from "../../runtime/migrations/native/native_package_links.mjs";
+import {
+  MissingNativePackages,
+  resolveNativeRuntimeClosure,
+} from "../../runtime/migrations/native/native_toolchain_dependencies.mjs";
 import type { DiscoveryEvidence } from "./project_discovery_contract.mjs";
 import { metadataKind } from "./project_discovery_metadata.mjs";
 
@@ -342,7 +350,52 @@ const packageProblem = (
   return sentences.length ? sentences.join(" ") : null;
 };
 
-const tool = (
+/**
+ * Once a tool's packages are installed at their supported versions, every
+ * package they require must be installed in the project too, as a run checks.
+ * Package managers that skip peer dependencies, such as Yarn, leave some out.
+ * The run walks the same packages or more, so a refusal here is one the run
+ * would give. Reads package manifests only.
+ */
+const requirementsProblem = async (
+  projectRoot: string,
+  found: readonly MigrationToolPackage[],
+): Promise<string | null> => {
+  if (
+    !found.length ||
+    found.some(
+      ({ installedVersion, supportedVersion, linked }) =>
+        linked || installedVersion !== supportedVersion,
+    )
+  )
+    return null;
+  try {
+    const root = await realpath(resolve(projectRoot));
+    const roots: string[] = [];
+    for (const { directory } of found)
+      roots.push(
+        (
+          await canonicalPackageDirectory(
+            root,
+            resolve(root, directory),
+            () => new RefusedLink(),
+          )
+        ).directory,
+      );
+    await resolveNativeRuntimeClosure(root, roots);
+    return null;
+  } catch (error) {
+    if (!(error instanceof MissingNativePackages))
+      return "Rehearsal can't check every package these load from this project. Install them inside the project, then run setup again.";
+    const { names, command, yarn } = await missingPackagesAdvice(
+      projectRoot,
+      error.packages,
+    );
+    return `Not installed: ${names}, which these packages or packages they use require. ${yarn ? "Yarn doesn't install peer dependencies. " : ""}Run ${command}.`;
+  }
+};
+
+const tool = async (
   kind: MigrationToolKind,
   name: string,
   migrationDirectory: string,
@@ -351,9 +404,14 @@ const tool = (
   layoutProblem: string | null,
   settings: NativeMigrationTool,
   plugNPlay: boolean,
-): DetectedMigrationTool => {
+  projectRoot: string,
+): Promise<DetectedMigrationTool> => {
   const problem =
-    [layoutProblem, packageProblem(found, plugNPlay)]
+    [
+      layoutProblem,
+      packageProblem(found, plugNPlay),
+      await requirementsProblem(projectRoot, found),
+    ]
       .filter(Boolean)
       .join(" ") || null;
   return {
@@ -399,7 +457,7 @@ export const detectMigrationTools = async (
       "directory",
     );
     found.push(
-      tool(
+      await tool(
         "prisma8",
         "Prisma 8",
         "migrations",
@@ -426,6 +484,7 @@ export const detectMigrationTools = async (
           contractFile: contractFile ?? "src/prisma/contract.json",
         },
         plugNPlay,
+        root,
       ),
     );
   } else if (
@@ -434,7 +493,7 @@ export const detectMigrationTools = async (
   ) {
     if (postgresqlOrUnstated(await prismaLockProvider(root)))
       found.push(
-        tool(
+        await tool(
           "prisma",
           "Prisma 7",
           "prisma/migrations",
@@ -447,6 +506,7 @@ export const detectMigrationTools = async (
             packageDirectory: "node_modules/prisma",
           },
           plugNPlay,
+          root,
         ),
       );
   }
@@ -461,7 +521,7 @@ export const detectMigrationTools = async (
     ))
   )
     found.push(
-      tool(
+      await tool(
         "drizzle",
         "Drizzle",
         drizzleFolder,
@@ -483,6 +543,7 @@ export const detectMigrationTools = async (
           driverPackageDirectory: "node_modules/pg",
         },
         plugNPlay,
+        root,
       ),
     );
 
@@ -493,7 +554,7 @@ export const detectMigrationTools = async (
   ) {
     const folder = await knexMigrationDirectory(root);
     found.push(
-      tool(
+      await tool(
         "knex",
         "Knex",
         folder ?? "migrations",
@@ -511,6 +572,7 @@ export const detectMigrationTools = async (
           driverPackageDirectory: "node_modules/pg",
         },
         plugNPlay,
+        root,
       ),
     );
   }

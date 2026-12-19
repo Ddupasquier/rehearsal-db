@@ -870,12 +870,12 @@ project code or tool configuration and never reads `.env` files.
 Rehearsal runs Prisma, Drizzle and Knex from the packages installed in your project,
 after checking them, so how you install them matters.
 
-| Package manager | Works with Rehearsal                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| npm             | Yes.                                                                                                                  |
-| pnpm            | Yes. Its default linked installs need Core 2.13.0 or later; `node-linker=hoisted` works on any version.               |
-| Bun             | Yes. Bun links packages in a workspace, which needs Core 2.13.0 or later; a single project gets real folders.         |
-| Yarn            | With `nodeLinker: node-modules`, or `nodeLinker: pnpm` on Core 2.13.0 or later. Not with Plug'n'Play, Yarn's default. |
+| Package manager | Works with Rehearsal                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| npm             | Yes.                                                                                                                                                                                       |
+| pnpm            | Yes. Its default linked installs need Core 2.13.0 or later; `node-linker=hoisted` works on any version.                                                                                    |
+| Bun             | Yes. Bun links packages in a workspace, which needs Core 2.13.0 or later; a single project gets real folders.                                                                              |
+| Yarn            | With `nodeLinker: node-modules`, or `nodeLinker: pnpm` on Core 2.13.0 or later. Not with Plug'n'Play, Yarn's default. Prisma needs [peer dependencies](#yarn-and-peer-dependencies) added. |
 
 **Yarn Plug'n'Play** keeps packages in zip archives instead of `node_modules`, so
 Rehearsal can't check them and refuses to run. Add this line to `.yarnrc.yml`, then run
@@ -898,6 +898,16 @@ during a run stops it the same way a changed file does.
 **Workspaces.** The packages must be installed inside the project folder. Packages
 installed only at a workspace root above the project count as outside it, with any
 package manager.
+
+#### Yarn and peer dependencies
+
+Yarn doesn't install peer dependencies; npm, pnpm and Bun do. Rehearsal checks every
+package a migration tool can load, so it refuses a toolchain whose packages require one
+that isn't installed. Drizzle and Knex need nothing extra. Prisma 7 and Prisma 8 do: for
+example, Prisma 7's packages require `react`, and Prisma 8's require
+`@prisma/cli-engine`. On Core 2.13.0 or later, setup, `discover` and the refusal name
+the missing packages and the `yarn add` command that installs them. Earlier versions
+refuse with a general toolchain error.
 
 ### Native Prisma migrations
 
