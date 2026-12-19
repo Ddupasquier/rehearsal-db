@@ -9,6 +9,20 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.13.0
+
+Core 2.13.0 runs Prisma 7, Prisma 8, Drizzle and Knex from pnpm's default linked
+installs, Bun's linked workspace installs and Yarn's `nodeLinker: pnpm`, so a pnpm
+project no longer needs `node-linker=hoisted`. Yarn Plug'n'Play, and missing packages
+such as the peer dependencies Yarn leaves out for Prisma, are refused with the fix to
+apply; see [package managers](configuration.md#package-managers). `doctor` adds a
+**Migration tool install** check that runs the same install checks as a run, so a project
+`doctor` used to call READY may now name something to fix first. Setup, `discover` and
+`doctor` recognise Bun projects instead of reporting them as npm. Installs without links
+keep the toolchain fingerprint they had, so existing configuration and baselines keep
+working. Check the [published snapshot](capabilities.md#published-release-snapshot)
+before installing.
+
 ### Core 2.12.0
 
 Core 2.12.0 recognises Prisma 7, Prisma 8, Drizzle and Knex when `setup`, `init` or the
