@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-19
+
 ### Added
 
 - Prisma 7, Prisma 8, Drizzle and Knex now run from pnpm's default linked installs, Bun's
