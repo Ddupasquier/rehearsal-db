@@ -6,9 +6,10 @@
  */
 
 import { constants } from "node:fs";
-import { open, readdir } from "node:fs/promises";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { NativeMigrationTool } from "../configuration/configuration_migration_tool.mjs";
+import { acceptPackageLink } from "../../runtime/migrations/native/native_package_links.mjs";
 import type { DiscoveryEvidence } from "./project_discovery_contract.mjs";
 import { metadataKind } from "./project_discovery_metadata.mjs";
 
@@ -19,11 +20,17 @@ export interface MigrationToolPackage {
   /** Project-relative folder Rehearsal verifies, for example `node_modules/pg`. */
   readonly directory: string;
   readonly supportedVersion: string;
-  /** Version from the installed package's own manifest; null when not installed or linked. */
+  /**
+   * Version from the installed package's own manifest; null when not installed
+   * or installed through a link Rehearsal does not follow.
+   */
   readonly installedVersion: string | null;
   /**
-   * True when the package folder, or a folder above it, is a link, as pnpm
-   * installs by default. Rehearsal runs native tools only from real folders.
+   * True when the package is installed through a link Rehearsal does not
+   * follow. Rehearsal follows the links pnpm, Bun's isolated installs and Yarn's
+   * pnpm linker make into a store folder inside the project's node_modules, the
+   * same links a run accepts; any other link, such as one into a store outside
+   * the project, counts here.
    */
   readonly linked: boolean;
 }
@@ -102,24 +109,60 @@ const readSmallFile = async (path: string): Promise<string | null> => {
   }
 };
 
-/** The version an installed package reports about itself, read only from real folders. */
+class RefusedLink extends Error {}
+
+/**
+ * The version an installed package reports about itself, read from a real
+ * folder or through a link a run accepts (see native_package_links).
+ */
 const installedPackage = async (
   projectRoot: string,
   name: string,
 ): Promise<{ version: string | null; linked: boolean }> => {
-  const root = resolve(projectRoot);
-  const parts = ["node_modules", ...name.split("/"), "package.json"];
-  for (let index = 1; index <= parts.length; index++) {
+  let root: string;
+  try {
+    root = await realpath(resolve(projectRoot));
+  } catch (error) {
+    if (unreadable(error)) return { version: null, linked: false };
+    throw error;
+  }
+  const parts = ["node_modules", ...name.split("/")];
+  for (let index = 1; index < parts.length; index++) {
     const kind = await metadataKind(root, parts.slice(0, index).join("/"));
     if (kind === "symlink") return { version: null, linked: true };
-    if (kind !== (index === parts.length ? "file" : "directory"))
-      return { version: null, linked: false };
+    if (kind !== "directory") return { version: null, linked: false };
   }
+  let folder = join(root, ...parts);
+  const kind = await metadataKind(root, parts.join("/"));
+  if (kind === "symlink") {
+    try {
+      folder = (
+        await acceptPackageLink(
+          root,
+          folder,
+          await lstat(folder),
+          () => new RefusedLink(),
+        )
+      ).link.target;
+    } catch (error) {
+      if (error instanceof RefusedLink || unreadable(error))
+        return { version: null, linked: true };
+      throw error;
+    }
+  } else if (kind !== "directory") return { version: null, linked: false };
   return {
-    version: manifestVersion(await readSmallFile(join(root, ...parts)), name),
+    version: manifestVersion(
+      await readSmallFile(join(folder, "package.json")),
+      name,
+    ),
     linked: false,
   };
 };
+
+/** Yarn Plug'n'Play installs leave these at the project root instead of node_modules. */
+const usesPlugNPlay = async (root: string): Promise<boolean> =>
+  (await conventionalPath(root, ".pnp.cjs", "file")) ||
+  (await conventionalPath(root, ".pnp.loader.mjs", "file"));
 
 const manifestVersion = (text: string | null, name: string): string | null => {
   if (text === null) return null;
@@ -265,6 +308,7 @@ const packages = async (
 /** Explain which packages are missing or at another version, in one sentence each. */
 const packageProblem = (
   found: readonly MigrationToolPackage[],
+  plugNPlay: boolean,
 ): string | null => {
   const linked = found.filter((item) => item.linked);
   const missing = found.filter(
@@ -277,14 +321,18 @@ const packageProblem = (
   const sentences = [
     ...(linked.length
       ? [
-          `Installed as links, which Rehearsal does not run: ${linked.map(({ name }) => name).join(", ")}. Install real folders in node_modules (with pnpm, set node-linker=hoisted).`,
+          `Installed through links Rehearsal does not follow: ${linked.map(({ name }) => name).join(", ")}. Rehearsal follows only links into the node_modules/.pnpm, .bun or .store folder inside this project. Reinstall so the packages live inside the project (with pnpm, turn off the global virtual store), or install real folders (with pnpm, set node-linker=hoisted).`,
         ]
       : []),
-    ...(missing.length
+    ...(missing.length && plugNPlay
       ? [
-          `Not installed: ${missing.map(({ name }) => name).join(", ")}. Install your dependencies.`,
+          `Not installed in node_modules: ${missing.map(({ name }) => name).join(", ")}. Yarn Plug'n'Play keeps packages in zip archives, which Rehearsal can't verify. Add nodeLinker: node-modules or nodeLinker: pnpm to .yarnrc.yml, then run yarn install.`,
         ]
-      : []),
+      : missing.length
+        ? [
+            `Not installed: ${missing.map(({ name }) => name).join(", ")}. Install your dependencies.`,
+          ]
+        : []),
     ...(other.length
       ? [
           `This project has ${other.map(({ name, installedVersion }) => `${name} ${installedVersion}`).join(", ")}; Rehearsal supports exactly ${other.map(({ name, supportedVersion }) => `${name} ${supportedVersion}`).join(", ")}.`,
@@ -302,9 +350,12 @@ const tool = (
   found: readonly MigrationToolPackage[],
   layoutProblem: string | null,
   settings: NativeMigrationTool,
+  plugNPlay: boolean,
 ): DetectedMigrationTool => {
   const problem =
-    [layoutProblem, packageProblem(found)].filter(Boolean).join(" ") || null;
+    [layoutProblem, packageProblem(found, plugNPlay)]
+      .filter(Boolean)
+      .join(" ") || null;
   return {
     kind,
     name,
@@ -327,6 +378,7 @@ export const detectMigrationTools = async (
 ): Promise<DetectedMigrationTool[]> => {
   const root = resolve(projectRoot);
   const found: DetectedMigrationTool[] = [];
+  const plugNPlay = await usesPlugNPlay(root);
 
   const prisma8Evidence = await detectPrisma8MigrationMetadata(
     root,
@@ -373,6 +425,7 @@ export const detectMigrationTools = async (
           postgresPackageDirectory: "node_modules/@prisma/orm-postgres",
           contractFile: contractFile ?? "src/prisma/contract.json",
         },
+        plugNPlay,
       ),
     );
   } else if (
@@ -393,6 +446,7 @@ export const detectMigrationTools = async (
             version: "7.10.1",
             packageDirectory: "node_modules/prisma",
           },
+          plugNPlay,
         ),
       );
   }
@@ -428,6 +482,7 @@ export const detectMigrationTools = async (
           ormPackageDirectory: "node_modules/drizzle-orm",
           driverPackageDirectory: "node_modules/pg",
         },
+        plugNPlay,
       ),
     );
 
@@ -455,6 +510,7 @@ export const detectMigrationTools = async (
           packageDirectory: "node_modules/knex",
           driverPackageDirectory: "node_modules/pg",
         },
+        plugNPlay,
       ),
     );
   }
