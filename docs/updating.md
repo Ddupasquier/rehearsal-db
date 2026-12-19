@@ -9,6 +9,14 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.13.1
+
+Core 2.13.1 fixes SQLite migrations that add a column to a `STRICT` table, or add a
+column with a `CHECK` constraint. Earlier releases refused them with "Rehearsal does not
+run this kind of statement" in `run`, `migrate` and `baseline draft`. Nothing else
+changes, and existing configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.13.0
 
 Core 2.13.0 runs Prisma 7, Prisma 8, Drizzle and Knex from pnpm's default linked

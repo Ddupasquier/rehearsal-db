@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-12-19
+
 ### Fixed
 
 - SQLite migrations can run `ALTER TABLE … ADD COLUMN` on a `STRICT` table, and add a
