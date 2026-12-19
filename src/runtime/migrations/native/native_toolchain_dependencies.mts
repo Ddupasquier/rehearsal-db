@@ -2,9 +2,14 @@
 import { constants } from "node:fs";
 import { createHash } from "node:crypto";
 import { lstat, open, realpath } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { join } from "node:path";
 import { holdPathAncestry } from "../../../shared/held_path_ancestry.mjs";
+import {
+  insideProject,
+  selectPackageDirectory,
+  type ObservedPackageLink,
+  type PackageLink,
+} from "./native_package_links.mjs";
 export const NATIVE_TOOLCHAIN_LIMITS = Object.freeze({
   maximumPackages: 256,
   maximumWorkers: 4,
@@ -42,18 +47,28 @@ export const invalidNativeToolchain = () =>
   new Error(
     "Native migration execution requires an unchanged, bounded, regular project-local resolved runtime dependency closure; no installation or fallback was attempted.",
   );
-const inside = (root: string, path: string) => {
-  const local = relative(root, path);
-  return (
-    !!local &&
-    local !== ".." &&
-    !local.startsWith(`..${sep}`) &&
-    !isAbsolute(local)
-  );
-};
+/**
+ * The closure declares required packages that nobody installed, such as peer
+ * dependencies a package manager leaves out (Yarn installs none). Refused like
+ * any incomplete closure; the names only make the refusal actionable.
+ */
+export class MissingNativePackages extends Error {
+  constructor(
+    readonly packages: readonly {
+      readonly name: string;
+      readonly spec: string;
+    }[],
+  ) {
+    super(invalidNativeToolchain().message);
+    this.name = "MissingNativePackages";
+  }
+}
 const packageName = /^(?:@[a-zA-Z0-9_.-]+\/)?[a-zA-Z0-9_.-]+$/u;
 async function manifestAt(root: string, directory: string) {
-  if (!inside(root, directory) || (await realpath(directory)) !== directory)
+  if (
+    !insideProject(root, directory) ||
+    (await realpath(directory)) !== directory
+  )
     throw invalidNativeToolchain();
   const held = await holdPathAncestry(directory, { projectRoot: root });
   try {
@@ -141,15 +156,27 @@ function map(value: unknown): Record<string, unknown> {
     throw invalidNativeToolchain();
   return value as Record<string, unknown>;
 }
-export async function resolveNativeRuntimePackages(
+/**
+ * Every package Node can load from `roots` through declared dependencies, and
+ * every accepted package-manager link on the way. Roots must be canonical.
+ */
+export async function resolveNativeRuntimeClosure(
   root: string,
   roots: readonly string[],
-) {
+): Promise<{
+  packages: Array<{ directory: string; name: string; manifestSha256: string }>;
+  links: PackageLink[];
+  linkStats: Map<string, ObservedPackageLink["stat"]>;
+}> {
   const queue = [...roots],
     found = new Map<
       string,
       { directory: string; name: string; manifestSha256: string }
-    >();
+    >(),
+    links = new Map<string, ObservedPackageLink>(),
+    // Required names found nowhere, with the first declaring spec. The walk still
+    // refuses; it finishes first so the refusal can name every missing package.
+    missing = new Map<string, string>();
   // A package can be reached by many declaring parents. Read its exact metadata
   // once per observation; the caller re-observes the complete resolution after hashing.
   const metadata = new Map<string, Awaited<ReturnType<typeof manifestAt>>>();
@@ -184,7 +211,6 @@ export async function resolveNativeRuntimePackages(
     ].sort();
     if (names.length > NATIVE_TOOLCHAIN_LIMITS.maximumPackages)
       throw invalidNativeToolchain();
-    const resolver = createRequire(join(directory, "package.json"));
     for (const name of names) {
       if (!packageName.test(name) || name === "." || name === "..")
         throw invalidNativeToolchain();
@@ -195,29 +221,28 @@ export async function resolveNativeRuntimePackages(
         Object.hasOwn(optional, name) ||
         (!Object.hasOwn(required, name) &&
           map(peerMeta[name]).optional === true);
-      const search = resolver.resolve.paths(name);
-      if (!search || search.length > 128) throw invalidNativeToolchain();
-      let selected: string | undefined;
-      for (const parent of search) {
-        const candidate = join(parent, name);
-        try {
-          const stat = await lstat(candidate);
-          if (
-            !stat.isDirectory() ||
-            stat.isSymbolicLink() ||
-            !inside(root, candidate)
-          )
-            throw invalidNativeToolchain();
-          selected = candidate;
-          break;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        }
-      }
-      if (!selected) {
+      const selection = await selectPackageDirectory(
+        root,
+        directory,
+        name,
+        invalidNativeToolchain,
+      );
+      if (!selection) {
         if (absentAllowed) continue;
-        throw invalidNativeToolchain();
+        if (!missing.has(name)) {
+          if (missing.size >= NATIVE_TOOLCHAIN_LIMITS.maximumPackages)
+            throw invalidNativeToolchain();
+          missing.set(name, spec);
+        }
+        continue;
       }
+      if (selection.link) {
+        const prior = links.get(selection.link.link.path);
+        if (prior && prior.link.text !== selection.link.link.text)
+          throw invalidNativeToolchain();
+        if (!prior) links.set(selection.link.link.path, selection.link);
+      }
+      const selected = selection.directory;
       const child = await readManifest(selected);
       // npm aliases are explicit in the declaring manifest, never inferred.
       const expected = spec.startsWith("npm:")
@@ -227,7 +252,26 @@ export async function resolveNativeRuntimePackages(
       queue.push(selected);
     }
   }
-  return [...found.values()].sort((a, b) =>
-    a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0,
+  if (missing.size)
+    throw new MissingNativePackages(
+      [...missing]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([name, spec]) => ({ name, spec })),
+    );
+  const ordered = [...links.values()].sort((a, b) =>
+    a.link.path < b.link.path ? -1 : a.link.path > b.link.path ? 1 : 0,
   );
+  return {
+    packages: [...found.values()].sort((a, b) =>
+      a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0,
+    ),
+    links: ordered.map(({ link }) => link),
+    linkStats: new Map(ordered.map(({ link, stat }) => [link.path, stat])),
+  };
+}
+export async function resolveNativeRuntimePackages(
+  root: string,
+  roots: readonly string[],
+) {
+  return (await resolveNativeRuntimeClosure(root, roots)).packages;
 }

@@ -4,6 +4,8 @@ import { lstat, realpath } from "node:fs/promises";
 import { dirname, join, resolve, relative, isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectNativeToolchain } from "../native_toolchain.mjs";
+import { canonicalPackageDirectory } from "../native_package_links.mjs";
+import { explainNativePackageLayout } from "../native_install_layout.mjs";
 import { runOwnedProcess } from "../../../../shared/owned_process.mjs";
 import { PRISMA8_INVENTORY_LIMITS } from "./prisma8_inventory_files.mjs";
 const invalid = () =>
@@ -106,8 +108,15 @@ export async function inspectPrisma8Toolchain({
         throw invalid();
       return path;
     };
-    const sdk = await local(resolve(root, tool.packageDirectory));
-    const postgres = await local(resolve(root, tool.postgresPackageDirectory));
+    // The configured SDK folders may be package-manager links. Node loads the
+    // SDK, and resolves its imports, from the real folders; so do these checks.
+    const real = async (path: string) =>
+      local(
+        (await canonicalPackageDirectory(root, resolve(root, path), invalid))
+          .directory,
+      );
+    const sdk = await real(tool.packageDirectory);
+    const postgres = await real(tool.postgresPackageDirectory);
     const select = (directory: string, specifier: string) =>
       createRequire(join(directory, "package.json")).resolve(specifier);
     const hashingPath = await local(
@@ -223,8 +232,14 @@ export async function inspectPrisma8Toolchain({
     }
     signal?.throwIfAborted();
     return result;
-  } catch {
-    throw invalid();
+  } catch (error) {
+    throw (
+      (await explainNativePackageLayout(
+        projectRoot,
+        [tool.packageDirectory, tool.postgresPackageDirectory],
+        error,
+      )) ?? invalid()
+    );
   }
 }
 export function prisma8MigrationWorkerArgs(

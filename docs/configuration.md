@@ -853,9 +853,10 @@ files below.
 | Knex     | `knex` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                       | the first of `migrations`, `database/migrations`, `db/migrations` with `.cjs` files |
 
 The settings are active only when exactly one tool is found and each of its packages
-sits in a real `node_modules` folder at the exact version Rehearsal supports. Otherwise
-setup leaves `migrationTool` commented out with a CHECK note that names the missing,
-linked or mismatched packages, and it never chooses between several tools. Supabase
+is installed at the exact version Rehearsal supports, in a layout a run accepts (see
+[package managers](#package-managers)). Otherwise setup leaves `migrationTool`
+commented out with a CHECK note that names the missing, unsupported or mismatched
+packages, and it never chooses between several tools. Supabase
 projects keep `supabase/migrations`; these tools run only with the PostgreSQL target.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
@@ -863,6 +864,50 @@ Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
 and `version` fields of each installed package's own `package.json`. It never runs
 project code or tool configuration and never reads `.env` files.
 [`discover`](commands.md#smart-project-discovery) reports the same result.
+
+### Package managers
+
+Rehearsal runs Prisma, Drizzle and Knex from the packages installed in your project,
+after checking them, so how you install them matters.
+
+| Package manager | Works with Rehearsal                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| npm             | Yes.                                                                                                                                                                                       |
+| pnpm            | Yes. Its default linked installs need Core 2.13.0 or later; `node-linker=hoisted` works on any version.                                                                                    |
+| Bun             | Yes. Bun links packages in a workspace, which needs Core 2.13.0 or later; a single project gets real folders.                                                                              |
+| Yarn            | With `nodeLinker: node-modules`, or `nodeLinker: pnpm` on Core 2.13.0 or later. Not with Plug'n'Play, Yarn's default. Prisma needs [peer dependencies](#yarn-and-peer-dependencies) added. |
+
+**Yarn Plug'n'Play** keeps packages in zip archives instead of `node_modules`, so
+Rehearsal can't check them and refuses to run. Add this line to `.yarnrc.yml`, then run
+`yarn install`:
+
+```yaml
+nodeLinker: node-modules
+```
+
+**How links are followed.** pnpm, Bun and Yarn's pnpm linker keep each package once in
+a store folder inside `node_modules` (`.pnpm`, `.bun` or `.store`) and link it in by
+name. On Core 2.13.0 or later, Rehearsal follows a link only when it sits in a
+`node_modules` folder in your project, its target is a relative path that reaches a real
+folder in one step, and that folder is inside your project's store. It checks the real
+folders, which are what Node loads. Any other link is refused, including one into a
+store outside the project, such as pnpm's global virtual store. Each link is part of
+the toolchain fingerprint and is checked again with the files, so a link that changes
+during a run stops it the same way a changed file does.
+
+**Workspaces.** The packages must be installed inside the project folder. Packages
+installed only at a workspace root above the project count as outside it, with any
+package manager.
+
+#### Yarn and peer dependencies
+
+Yarn doesn't install peer dependencies; npm, pnpm and Bun do. Rehearsal checks every
+package a migration tool can load, so it refuses a toolchain whose packages require one
+that isn't installed. Drizzle and Knex need nothing extra. Prisma 7 and Prisma 8 do: for
+example, Prisma 7's packages require `react`, and Prisma 8's require
+`@prisma/cli-engine`. On Core 2.13.0 or later, setup, `discover` and the refusal name
+the missing packages and the `yarn add` command that installs them. Earlier versions
+refuse with a general toolchain error.
 
 ### Native Prisma migrations
 
@@ -881,9 +926,10 @@ postgresql: {
 },
 ```
 
-Install that exact Prisma version in the consuming project. Rehearsal does not
-install it, generate Prisma Client, execute the project's Prisma configuration or
-load its environment files. Execution requires Node 22.12+ in the 22 series, 24 or 26.
+Install that exact Prisma version in the consuming project with any
+[supported package manager](#package-managers). Rehearsal does not install it,
+generate Prisma Client, execute the project's Prisma configuration or load its
+environment files. Execution requires Node 22.12+ in the 22 series, 24 or 26.
 
 **Prisma 7 SDK dependency maintenance.** Upstream `@prisma/config@7.10.1`
 pins `effect@3.20.0`, which is affected by the high-severity
@@ -909,6 +955,14 @@ install scripts:
 ```sh
 npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 ```
+
+Other package managers spell the same override and lock-only update differently:
+
+| Package manager | Override in `package.json`                                              | Update the lock without scripts                 |
+| --------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| pnpm            | `"pnpm": { "overrides": { "@prisma/config@7.10.1>effect": "3.22.1" } }` | `pnpm install --lockfile-only --ignore-scripts` |
+| Yarn            | `"resolutions": { "@prisma/config@npm:7.10.1/effect": "3.22.1" }`       | `yarn install --mode=update-lockfile`           |
+| Bun             | the npm `overrides` entry above                                         | `bun install --lockfile-only --ignore-scripts`  |
 
 Review the manifest and lockfile diff before applying the reviewed lock through the
 project's normal npm installation workflow, with scripts still disabled. This does
@@ -936,7 +990,8 @@ formats 1 and 2 are not converted automatically.
 Migration versions must be unique. Missing, divergent, incomplete, failed or
 rolled-back history is refused rather than reordered or repaired. The installed
 Prisma package, engine and resolved runtime dependencies must remain regular files
-inside the consuming project; escaping or symlinked package layouts are unsupported.
+inside the consuming project. Links are followed only as described in
+[package managers](#package-managers); other links and escaping paths are refused.
 
 Review binds the ordered files and installed toolchain before `migrate deploy`
 targets the ownership-proven local PostgreSQL database. This checks migration
@@ -1098,9 +1153,10 @@ to 256 packages, 16,384 files and 384 MiB total; four readers share a 64 MiB
 inflight buffer budget including growth sentinels.
 
 The full resolved runtime dependency closure, including Kit's actual selected ORM
-and `pg` packages, is fingerprinted before and after execution. Regular canonical
-project-local paths are required; symlinked, escaping or ambiguous installations
-are refused. Fingerprinting detects observed identity/content/timestamp drift; it
+and `pg` packages, is fingerprinted before and after execution. Regular
+project-local files are required. Links are followed only as described in
+[package managers](#package-managers); other links and escaping or ambiguous
+installations are refused. Fingerprinting detects observed identity/content/timestamp drift; it
 is not a filesystem sandbox or an atomic snapshot against a malicious local owner.
 The existing 120-second native execution/verification bound, cancellation, output
 redaction and retained-volume recovery apply. A failed native migration preserves
@@ -1154,7 +1210,8 @@ migration and support-file receipt. No source history is rewritten. See
 
 Execution uses genuine `knex.migrate.latest()` inside a disposable Linux worker,
 not host JavaScript or a SQL translator. Only copied reviewed inputs and the full
-resolved SDK are mounted read-only. The fixed reviewed Node 24.21.0 image must
+resolved SDK are mounted read-only. For a linked install, the copy recreates each
+followed link with its exact relative target, and must match the reviewed fingerprint. The fixed reviewed Node 24.21.0 image must
 already exist locally; no image is pulled. Its pinned index is
 `sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20`.
 Docker's classic image store reports the image by its platform's config digest and
