@@ -179,5 +179,4 @@ release's bundled documentation when its behavior differs.
 
 ## Where Rehearsal is heading
 
-The [roadmap](roadmap.md) distinguishes queued, planned and paused work from features
-available in the releases above.
+See the [roadmap](roadmap.md) for the next priority, queued work and longer-term plans.
