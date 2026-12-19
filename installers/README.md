@@ -9,7 +9,7 @@ npm, `code` and Docker commands. It does not install anything, start services, c
 project, overwrite Rehearsal configuration or change OS security settings.
 
 Use Node.js **22, 24 or 26**, preferably 24 LTS. This helper targets exactly
-`@rehearsal-db/core@2.12.0` and the canonical extension **`rehearsal-db.rehearsal-db`**.
+`@rehearsal-db/core@2.13.0` and the canonical extension **`rehearsal-db.rehearsal-db`**.
 Run it from a clone or download of this repository. Releases up to 2.5.0 also attached
 ZIP bundles with `SHA256SUMS`, which target that older version. Check
 [published availability](https://ddupasquier.github.io/rehearsal-db/capabilities/)

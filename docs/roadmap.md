@@ -14,14 +14,10 @@ Check [releases and updates](updating.md) before relying on a feature in your pr
 
 ### Next
 
-Make it easier to run Prisma, Drizzle and Knex with pnpm, Yarn and Bun.
-The first goal is to support pnpm’s default linked installs. For Yarn Plug’n’Play
-and Bun, the goal is to verify which setups work and explain how to proceed when
-a setup is unsupported.
+Run TypeORM migrations on PostgreSQL.
 
 ### Queued
 
-- Run TypeORM migrations on PostgreSQL.
 - Read migration histories from dbmate, golang-migrate and Flyway.
 - Run Prisma and Drizzle migrations on [SQLite](sqlite.md), then evaluate which
   workflows can run locally for Cloudflare D1 and Turso.
