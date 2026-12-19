@@ -310,7 +310,9 @@ on their own connections too. Snapshot rebuilding preserves `user_version` and
 not change these values through a PRAGMA.
 
 Migration SQL can use `ALTER TABLE` to rename a table, including the usual
-rebuild-then-rename pattern, and to add, rename or drop a column. Rehearsal applies
+rebuild-then-rename pattern, and to add, rename or drop a column. This includes
+`STRICT` tables and added columns with a `CHECK` constraint from Core 2.13.1; earlier
+releases refuse `ADD COLUMN` there. Rehearsal applies
 the migration SQL and its history update in one transaction, so migration SQL may
 not contain PRAGMAs (including `PRAGMA foreign_keys=OFF`), transaction statements
 such as `BEGIN`, `COMMIT` or `SAVEPOINT`, or temporary tables, views or triggers.
