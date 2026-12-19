@@ -10,11 +10,24 @@ import type {
   MigrationToolHints,
 } from "./project_migration_tool_detection.mjs";
 
+/**
+ * The lockfiles that make setup and doctor choose a package manager, in order: the
+ * first one present wins, and a project with none of them uses npm.
+ */
+export const PACKAGE_MANAGER_LOCKFILES = [
+  ["pnpm", "pnpm-lock.yaml"],
+  ["yarn", "yarn.lock"],
+  ["bun", "bun.lock"],
+  ["bun", "bun.lockb"],
+] as const;
+
 export interface DetectedProject {
   projectName: string;
   /** Untruncated normalized name keeps shortened new runtime identities distinct. */
   projectIdSeed?: string;
-  packageManager: "npm" | "pnpm" | "yarn";
+  packageManager: "npm" | "pnpm" | "yarn" | "bun";
+  /** The lockfile that chose the package manager; absent for npm. */
+  packageManagerLockfile?: string;
   hasSupabaseConfig: boolean;
   hasMigrations: boolean;
   hasPostgresqlMigrations: boolean;
@@ -316,11 +329,14 @@ export const inspectDetectedProject = async ({
   const packageJsonPath = join(root, "package.json");
   const packageJson = await readPackageJson(packageJsonPath);
   const hasPath = pathExistsIn(root);
-  const packageManager = (await hasPath("pnpm-lock.yaml"))
-    ? "pnpm"
-    : (await hasPath("yarn.lock"))
-      ? "yarn"
-      : "npm";
+  let packageManager: DetectedProject["packageManager"] = "npm";
+  let packageManagerLockfile: string | undefined;
+  for (const [manager, lockfile] of PACKAGE_MANAGER_LOCKFILES)
+    if (await hasPath(lockfile)) {
+      packageManager = manager;
+      packageManagerLockfile = lockfile;
+      break;
+    }
   const scripts = packageJson.scripts ?? {};
   const postgresqlMigrationDirectory = (
     await Promise.all(
@@ -348,6 +364,7 @@ export const inspectDetectedProject = async ({
     projectName,
     projectIdSeed: normalizedProjectName || projectName,
     packageManager,
+    ...(packageManagerLockfile ? { packageManagerLockfile } : {}),
     hasSupabaseConfig: await hasPath("supabase/config.toml"),
     hasMigrations: await hasPath("supabase/migrations"),
     hasPostgresqlMigrations: Boolean(postgresqlMigrationDirectory),
@@ -361,7 +378,9 @@ export const inspectDetectedProject = async ({
     verificationCommand:
       ["verify:feature", "test", "check"]
         .find((name) => typeof scripts[name] === "string")
-        ?.replace(/^/u, `${packageManager} run `) ?? `${packageManager} test`,
+        ?.replace(/^/u, `${packageManager} run `) ??
+      // `bun test` runs Bun's own test runner, not the project's test script.
+      (packageManager === "bun" ? "bun run test" : `${packageManager} test`),
     sqliteDatabases,
     sqliteTools: tools.sqliteTools,
     postgresqlTools: tools.postgresqlTools,

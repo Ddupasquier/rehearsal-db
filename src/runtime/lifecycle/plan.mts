@@ -52,6 +52,10 @@ import {
   DoctorCheckFailure,
 } from "./doctor_command_checks.mjs";
 import {
+  checkMigrationToolchain,
+  MIGRATION_TOOLCHAIN_REMEDIATION,
+} from "./doctor_migration_toolchain.mjs";
+import {
   readBoundRuntimeSanitizationPolicy,
   validateRuntimeSanitizationPolicy,
 } from "../../baseline/sanitization_policy.mjs";
@@ -70,12 +74,6 @@ import {
   scopedDockerEnvironment,
 } from "../engines/local_docker_context.mjs";
 import { DOCKER_UNAVAILABLE_GUIDANCE } from "../engines/docker_availability.mjs";
-
-/** The lockfile that makes setup and doctor choose each package manager. */
-const PACKAGE_MANAGER_LOCKFILES = {
-  pnpm: "pnpm-lock.yaml",
-  yarn: "yarn.lock",
-} as const;
 
 type LoadedRehearsalConfig = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 type RuntimeReceipt = Readonly<{
@@ -751,19 +749,21 @@ export const runRehearsalDoctor = async (
       id: "package-manager",
       label: "Package-manager support",
       run: async () => {
-        const { packageManager } = await inspectDetectedProject({
-          projectRoot,
-        });
+        const { packageManager, packageManagerLockfile } =
+          await inspectDetectedProject({ projectRoot });
         if (packageManager === "npm") return "npm";
-        // pnpm and Yarn projects run the commands setup wrote with that tool.
+        // pnpm, Yarn and Bun projects run the commands setup wrote with that tool.
         if (
           !resolveProbeExecutable(
             packageManager,
             createCleanProcessEnvironment(),
           )
         )
-          throw new Error(
-            `${packageManager} is detected (${PACKAGE_MANAGER_LOCKFILES[packageManager]}), but the ${packageManager} command was not found on PATH.`,
+          throw new DoctorCheckFailure(
+            `${packageManager} is detected (${packageManagerLockfile}), but the ${packageManager} command was not found on PATH.`,
+            packageManager === "bun"
+              ? "Install Bun (see bun.sh), then run rehearsal doctor again."
+              : "Install the project's package manager, for example with `corepack enable`, then run rehearsal doctor again.",
           );
         return packageManager;
       },
@@ -826,6 +826,20 @@ export const runRehearsalDoctor = async (
             },
             remediation:
               "Review the pinned worker image and a local Linux Docker engine with enforced memory, PID, CPU and seccomp controls. There is no host execution fallback.",
+          },
+        ]
+      : []),
+    ...(config.postgresql?.migrationTool
+      ? [
+          {
+            id: "migration-toolchain",
+            label: "Migration tool install",
+            run: () =>
+              checkMigrationToolchain({
+                projectRoot,
+                tool: config.postgresql!.migrationTool!,
+              }),
+            remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
           },
         ]
       : []),

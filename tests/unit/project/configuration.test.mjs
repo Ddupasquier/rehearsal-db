@@ -579,6 +579,32 @@ describe("Rehearsal configuration", () => {
     expect(source).not.toContain("project-ref");
   });
 
+  it.each([
+    [["bun.lock"], "bun", "bun.lock"],
+    [["bun.lockb"], "bun", "bun.lockb"],
+    [["pnpm-lock.yaml", "bun.lock"], "pnpm", "pnpm-lock.yaml"],
+    [["yarn.lock", "bun.lockb"], "yarn", "yarn.lock"],
+    [["package-lock.json"], "npm", undefined],
+  ])(
+    "chooses the package manager from %j",
+    async (lockfiles, manager, lockfile) => {
+      const root = await makeProject();
+      for (const name of lockfiles) await writeFile(join(root, name), "");
+      const detected = await inspectDetectedProject({ projectRoot: root });
+      expect(detected.packageManager).toBe(manager);
+      expect(detected.packageManagerLockfile).toBe(lockfile);
+    },
+  );
+
+  it("runs a Bun project's test script rather than Bun's own test runner", async () => {
+    const root = await makeProject();
+    await writeFile(join(root, "package.json"), JSON.stringify({ name: "x" }));
+    await writeFile(join(root, "bun.lock"), "");
+    const detected = await inspectDetectedProject({ projectRoot: root });
+    expect(detected.applicationCommand).toBe("bun run dev");
+    expect(detected.verificationCommand).toBe("bun run test");
+  });
+
   it("keeps init non-mutating until --write and never overwrites config", async () => {
     const root = await makeProject();
     await writeFile(

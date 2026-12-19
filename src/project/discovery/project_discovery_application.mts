@@ -107,6 +107,8 @@ export const discoverApplication = async ({
           ["npm", "package-lock.json"],
           ["pnpm", "pnpm-lock.yaml"],
           ["yarn", "yarn.lock"],
+          ["bun", "bun.lock"],
+          ["bun", "bun.lockb"],
         ] as const
       ).map(async ([manager, path]) => ({
         manager,

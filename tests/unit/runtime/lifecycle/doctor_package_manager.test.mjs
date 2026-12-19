@@ -102,6 +102,29 @@ it.skipIf(process.platform === "win32")(
   },
 );
 
+it.skipIf(process.platform === "win32").each(["bun.lock", "bun.lockb"])(
+  "passes a Bun project (%s) when bun is installed",
+  async (lockfile) => {
+    await writeFile(join(root, lockfile), "");
+    await installTool("bun");
+    expect(await packageManager()).toMatchObject({
+      status: "pass",
+      detail: "bun",
+    });
+  },
+);
+
+it("names Bun's lockfile and how to install Bun when bun is missing", async () => {
+  await writeFile(join(root, "bun.lockb"), "");
+  const check = await packageManager();
+  expect(check).toMatchObject({
+    status: "fail",
+    detail:
+      "bun is detected (bun.lockb), but the bun command was not found on PATH.",
+    remediation: "Install Bun (see bun.sh), then run rehearsal doctor again.",
+  });
+});
+
 it("names the lockfile and the missing command when the tool is not installed", async () => {
   await writeFile(join(root, "yarn.lock"), "# yarn lockfile v1\n");
   const check = await packageManager();

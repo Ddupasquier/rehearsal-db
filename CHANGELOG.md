@@ -22,6 +22,12 @@ a Changelog, and published versions follow Semantic Versioning.
   missing packages and the project's own add command instead of a general toolchain
   error. Setup and `discover` report the same problem. The refusal itself is unchanged:
   every package a tool can load must still be installed in the project.
+- `doctor` checks the configured Prisma 7, Prisma 8, Drizzle or Knex install with the
+  same read-only checks as a run, so it isn't READY for an install a run would refuse.
+  The new **Migration tool install** check names the problem and its fix.
+- Setup, `discover` and `doctor` recognise Bun projects from `bun.lock` or `bun.lockb`
+  instead of reporting them as npm. Setup writes `bun run` commands for them, and
+  `doctor` checks that the `bun` command is on `PATH`.
 
 ## [2.12.0] - 2026-12-15
 
