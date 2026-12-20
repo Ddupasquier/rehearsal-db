@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-20
+
 ### Added
 
 - `result explain` asks Claude why the migration in the latest saved result failed. It

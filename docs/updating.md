@@ -9,6 +9,17 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.14.0
+
+Core 2.14.0 adds `result explain`, an optional command that asks Claude why the
+migration in the latest saved result failed, using your own Anthropic API key. It first
+prints the exact text it would send and sends nothing; repeating it with
+`--confirm-explain=<digest>` and `ANTHROPIC_API_KEY` set sends that text once. No other
+command sends project content anywhere, and nothing changes for projects that do not
+use it; see [explaining a failed migration](commands.md#explaining-a-failed-migration).
+Existing configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.13.1
 
 Core 2.13.1 fixes SQLite migrations that add a column to a `STRICT` table, or add a
