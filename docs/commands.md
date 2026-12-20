@@ -220,8 +220,7 @@ The second command sends that text once, and only when `ANTHROPIC_API_KEY` is se
 the digest still matches. Editing the file, running again or choosing another model
 changes the digest, and the request is refused until you review the new preview.
 Rehearsal prints the answer and the tokens used, saves nothing and changes nothing:
-the answer is a suggestion to review. When no error line was kept, as for results
-saved by Core 2.14.0, the preview says so and the model reasons from the SQL alone and
+the answer is a suggestion to review. When no error line was kept, the preview says so and the model reasons from the SQL alone and
 may say it is unsure. Anthropic bills the request to your key.
 
 The default model is `claude-opus-5-5`; set `REHEARSAL_EXPLAIN_MODEL` to another Claude

@@ -11,13 +11,22 @@ for the version you plan to install. Each component has its own release history.
 
 ### Core 2.14.0
 
-Core 2.14.0 adds `result explain`, an optional command that asks Claude why the
-migration in the latest saved result failed, using your own Anthropic API key. It first
-prints the exact text it would send and sends nothing; repeating it with
-`--confirm-explain=<digest>` and `ANTHROPIC_API_KEY` set sends that text once. No other
-command sends project content anywhere, and nothing changes for projects that do not
-use it; see [explaining a failed migration](commands.md#explaining-a-failed-migration).
-Existing configuration and baselines keep working. Check the
+Core 2.14.0 adds two optional commands that ask Claude for help, using your own
+Anthropic API key. `result explain` asks why the migration in the latest saved result
+failed; see [explaining a failed migration](commands.md#explaining-a-failed-migration).
+`candidates review` asks for the production risks in the pending migrations that a
+rehearsal cannot show; see
+[production-risk review with Claude](commands.md#production-risk-review-with-claude).
+Each first prints the exact text it would send and sends nothing; repeating it with its
+`--confirm-explain=<digest>` or `--confirm-review=<digest>` and `ANTHROPIC_API_KEY` set
+sends that text once. No other command sends project content anywhere.
+
+One thing changes for every project on Supabase or PostgreSQL: when a migration fails,
+Rehearsal now keeps the database's first error line in an owner-only file beside the
+saved result, `.rehearsal/results/<result>-database-error.json`, so `result explain`
+can show it. The line is not printed without `--debug`, is not in any `--json` output
+and leaves your machine only through a request you confirm. Existing configuration and
+baselines keep working. Check the
 [published snapshot](capabilities.md#published-release-snapshot) before installing.
 
 ### Core 2.13.1

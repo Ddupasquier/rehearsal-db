@@ -5,33 +5,28 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
-### Added
-
-- `candidates review` asks Claude to read the pending migrations for production risks a
-  rehearsal cannot show: blocking locks, table rewrites, dropped data, constraints
-  existing rows may violate and missing backfills. Like `result explain`, it is
-  optional, uses your own Anthropic API key, prints the exact text first and sends it
-  only with `--confirm-review=<digest>`. It sends the pending migrations' filenames
-  and SQL and nothing else, and it never blocks or changes a run.
-- `result explain` now sends the database's first error line, and the token at the
-  error position, along with the failed migration's SQL. The preview shows the line
-  before anything is sent. To make this possible, a failed Supabase or PostgreSQL
-  migration saves that line in an owner-only file,
-  `.rehearsal/results/<result>-database-error.json`, with secrets masked and the 20
-  newest kept. The line is still printed only with `--debug` and is not part of the
-  result summary or any `--json` output. It can contain names or values from your
-  schema or data.
-
 ## [2.14.0] - 2026-12-20
 
 ### Added
 
 - `result explain` asks Claude why the migration in the latest saved result failed. It
   is optional and uses your own Anthropic API key (`ANTHROPIC_API_KEY`). The command
-  first prints the exact text it would send, which is the saved failure summary and the
-  failed migration file's SQL, and sends nothing; repeating it with
-  `--confirm-explain=<digest>` sends that text once and prints the answer. Rows,
-  baseline data and credentials are never sent, and nothing is applied.
+  first prints the exact text it would send and sends nothing; repeating it with
+  `--confirm-explain=<digest>` sends that text once and prints the answer. The text is
+  the saved failure summary, the failed migration file's SQL and the database's first
+  error line with the token at the error position. Table rows, baseline data and
+  credentials are never sent, and nothing is applied.
+- `candidates review` asks Claude to read the pending migrations for production risks a
+  rehearsal cannot show: blocking locks, table rewrites, dropped data, constraints
+  existing rows may violate and missing backfills. Like `result explain`, it is
+  optional, uses your own Anthropic API key, prints the exact text first and sends it
+  only with `--confirm-review=<digest>`. It sends the pending migrations' filenames
+  and SQL and nothing else, and it never blocks or changes a run.
+- A failed Supabase or PostgreSQL migration saves the database's first error line in an
+  owner-only file, `.rehearsal/results/<result>-database-error.json`, with secrets
+  masked and the 20 newest kept, so `result explain` can show it. The line is still
+  printed only with `--debug` and is not part of the result summary or any `--json`
+  output. It can contain names or values from your schema or data.
 
 ## [2.13.1] - 2026-12-19
 
