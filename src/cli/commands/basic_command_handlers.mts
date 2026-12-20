@@ -75,12 +75,15 @@ Commands:
                              Retire exact completed containers while preserving volumes
   verify                     Verify the current local Rehearsal runtime
   result                     Show the saved summary of the last run, verify or reset
+  result explain [--confirm-explain=]
+                             Preview, then send, a request for Claude to explain a failed migration
 
 Options: --help, -h --version, -V --json --verbose --debug --plain
          --config=<path> --target=<provider for setup; configured name for runtime>
          --confirm-candidates=<whole-plan digest for run, migrate, or measure impact>
          --confirm-source-access=<digest> --confirm-source-retirement=<digest>
-         --confirm-refresh=<digest> --confirm-engine-stop=<reviewed digest>${
+         --confirm-refresh=<digest> --confirm-engine-stop=<reviewed digest>
+         --confirm-explain=<digest of the exact text to send>${
            includePaused ? `\n${PAUSED_COMMANDS}` : ""
          }`;
 

@@ -98,6 +98,20 @@ The guide prints an exact update command before its choice and exits if the user
 the installed-package fingerprint guard. Dependency changes still require the user's
 separate action and review. Checks never start infrastructure or change a release channel.
 
+## Optional failure explanation
+
+`result explain` is the one command that can send project content to a third party,
+and only on request. Its preview prints the exact request and sends nothing. Sending
+needs `ANTHROPIC_API_KEY` and `--confirm-explain=` with the digest of that exact text,
+so a changed file or model cannot be sent under an earlier review. The request goes
+only to `https://api.anthropic.com`, without redirects, and holds the saved failure
+summary and the failed migration file's SQL, after masking connection strings, JWTs,
+bearer tokens and Supabase keys. It never holds row values, baseline data, credentials
+or database tool output. Rehearsal reads the key from the environment, never stores or
+prints it, and applies nothing from the answer. Anthropic handles the request under
+the terms of your own API account. See
+[Explaining a failed migration](commands.md#explaining-a-failed-migration).
+
 ## Identity providers
 
 An optional external identity handshake is distinct from database access. Only declared

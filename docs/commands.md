@@ -182,6 +182,47 @@ the file is not one of them, such as a baseline file), and `statement` and `line
 the database tool reported them, or `null`. Results saved by earlier versions hold
 only `filename` and `sha256`. Unknown schema versions and fields are refused.
 
+#### Explaining a failed migration
+
+`result explain` is optional and off until you use it. It asks Claude, through the
+Anthropic API and your own API key, why the migration in the latest saved result
+failed. It is the only Rehearsal command that sends a migration's SQL anywhere, and it
+does so only after you have seen the exact text.
+
+```bash
+npx @rehearsal-db/core result explain
+npx @rehearsal-db/core result explain --confirm-explain=<digest>
+```
+
+The first command sends nothing. It prints the destination, the model, the
+instructions and the exact text of the request, then a digest of all of them. The
+text is the saved summary's failure code, category, message, failed-migration line,
+suggestions and that target's migration filenames, followed by the full text of the
+failed migration file. Row values, baseline data, credentials, environment values,
+paths, other migration files and the database tool's output are never included.
+Connection strings, JWTs, bearer tokens and Supabase keys found in the file are masked
+first; anything else in the file is sent as written, so read the preview.
+
+The second command sends that text once, and only when `ANTHROPIC_API_KEY` is set and
+the digest still matches. Editing the file, running again or choosing another model
+changes the digest, and the request is refused until you review the new preview.
+Rehearsal prints the answer and the tokens used, saves nothing and changes nothing:
+the answer is a suggestion to review. The model does not see the database's own error
+message, so it reasons from the SQL and may say it is unsure. Anthropic bills the
+request to your key.
+
+The default model is `claude-opus-5-5`; set `REHEARSAL_EXPLAIN_MODEL` to another Claude
+model ID to change it. The request has a three-minute deadline and follows no
+redirects. With `--json`, `data.state` is `unavailable` (with `reason` and `message`),
+`preview` (with `destination`, `model`, `apiKeyPresent`, `digest`, `instructions`,
+`text` and `confirm`) or `explained` (with `model`, `answeredBy`, `inputTokens`,
+`outputTokens` and `explanation`).
+
+An explanation is unavailable when there is no saved result, the last result did not
+fail, the failure names no migration file (proof failures, and Prisma Migrate, Prisma
+8, Drizzle Kit and Knex), the file is missing or has changed since the run, or the
+file is larger than 256 KiB.
+
 Summaries hold no row values, SQL, command output, environment values or connection
 strings, and messages pass the same redaction as terminal output. A failed project command also
 reports `error.context.proof` with its `kind`, `target`, `command` and `exitCode`.
