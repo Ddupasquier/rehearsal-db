@@ -413,12 +413,12 @@ describe("documented CLI contract", () => {
     expect(guide).not.toContain(
       "Public purchase and download instructions will appear here only after",
     );
-    expect(guide).toContain("rehearsal-vscode/releases/tag/v1.4.5");
-    expect(guide).toContain("rehearsal-vscode/blob/v1.4.5/LICENSE");
+    expect(guide).toContain("rehearsal-vscode/releases/tag/v1.4.4");
+    expect(guide).toContain("rehearsal-vscode/blob/v1.4.4/LICENSE");
     expect(guide).toContain(
       "marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db",
     );
-    expect(guide).toContain("rehearsal-db-1.4.5.vsix");
+    expect(guide).toContain("rehearsal-db-1.4.4.vsix");
     expect(guide).toContain("independent version numbers");
     expect(guide).toContain("capabilities.md#published-release-snapshot");
     expect(guide).toContain("configuration.md");
