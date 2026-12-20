@@ -19,6 +19,11 @@ import {
   runResultPath,
   writeRunResult,
 } from "../results/run_result_storage.mjs";
+import {
+  attachedDatabaseError,
+  writeDatabaseError,
+  type DatabaseError,
+} from "../results/database_error.mjs";
 import { loadRuntimeTopology } from "../../runtime/lifecycle/topology.mjs";
 import { isOperationCancelled } from "../../shared/cancellation.mjs";
 import { redactDiagnosticValue } from "../../shared/diagnostics.mjs";
@@ -145,10 +150,12 @@ const failedMigration = (
 export const createRuntimeResultRecorder = ({
   loadTopology = loadRuntimeTopology,
   save = writeRunResult,
+  saveDatabaseError = writeDatabaseError,
   now = () => new Date(),
 }: {
   loadTopology?: typeof loadRuntimeTopology;
   save?: typeof writeRunResult;
+  saveDatabaseError?: typeof writeDatabaseError;
   now?: () => Date;
 } = {}): RecordRuntimeResult => {
   return async (context, execute) => {
@@ -159,6 +166,7 @@ export const createRuntimeResultRecorder = ({
       outcome: Pick<RunResultInput, "outcome" | "proofs" | "failure"> & {
         runtimeDurationMs: number | null;
       },
+      databaseError: DatabaseError | null = null,
     ): Promise<{ line: string; notSaved: string | null }> => {
       const finishedAt = now();
       const candidates =
@@ -193,6 +201,14 @@ export const createRuntimeResultRecorder = ({
           location: projectRelativePath(topology.projectRoot, path),
         });
         await save({ artifactDirectory, result });
+        // Only beside a saved result that names the failed file; a failed save of
+        // this private detail never changes the command's outcome.
+        if (databaseError && result.failure?.migration)
+          await saveDatabaseError({
+            artifactDirectory,
+            resultId: result.resultId,
+            detail: databaseError,
+          }).catch(() => undefined);
         return { line: result.line, notSaved: null };
       } catch (error) {
         const notSaved = bounded(
@@ -228,28 +244,31 @@ export const createRuntimeResultRecorder = ({
         throw error;
       }
       const failure = normalizeReportedCliFailure(error);
-      const { line } = await record({
-        outcome: isOperationCancelled(failure) ? "cancelled" : "failed",
-        proofs: failedProof(failure.context),
-        runtimeDurationMs: null,
-        failure: {
-          category: failure.category,
-          code: bounded(failure.code, 128),
-          exitCode: failure.exitCode,
-          diagnosticId: failure.diagnosticId,
-          message: bounded(failure.message),
-          suggestions: failure.suggestions
-            .slice(0, 8)
-            .map((suggestion) => bounded(suggestion)),
-          migration: failedMigration(
-            failure.context,
-            command === "run"
-              ? ((state.candidateSet as CandidateSet | undefined)?.migrations ??
-                  [])
-              : [],
-          ),
+      const { line } = await record(
+        {
+          outcome: isOperationCancelled(failure) ? "cancelled" : "failed",
+          proofs: failedProof(failure.context),
+          runtimeDurationMs: null,
+          failure: {
+            category: failure.category,
+            code: bounded(failure.code, 128),
+            exitCode: failure.exitCode,
+            diagnosticId: failure.diagnosticId,
+            message: bounded(failure.message),
+            suggestions: failure.suggestions
+              .slice(0, 8)
+              .map((suggestion) => bounded(suggestion)),
+            migration: failedMigration(
+              failure.context,
+              command === "run"
+                ? ((state.candidateSet as CandidateSet | undefined)
+                    ?.migrations ?? [])
+                : [],
+            ),
+          },
         },
-      });
+        attachedDatabaseError(error),
+      );
       attachFailureOutcomeLine(error, line);
       throw error;
     }

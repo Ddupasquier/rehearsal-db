@@ -151,6 +151,15 @@ and the tool's output stay withheld. With `--debug`, the output adds the tool's 
 error line and the token at its error position; that line can contain names or values
 from your schema or data.
 
+Rehearsal also keeps that first error line, and the token when there is one, in
+`.rehearsal/results/<result>-database-error.json` whenever a Supabase or PostgreSQL
+migration fails and the failed file is known, with or without `--debug`. The file is
+owner-only (`0600`), connection strings, JWTs, bearer tokens and Supabase keys in it
+are masked, and only the 20 newest are kept. It is not printed, is not part of the
+summary or of any `--json` output, and stays on your machine unless you confirm a
+[`result explain`](#explaining-a-failed-migration) request that shows it. Delete the
+file if you do not want it kept.
+
 Prisma Migrate, Prisma 8, Drizzle Kit and Knex apply migrations with their own tools,
 and Rehearsal withholds their output, also with `--debug`, so their failures name no
 file. Drizzle Kit and Knex also apply all pending migrations in one transaction and
@@ -197,9 +206,12 @@ npx @rehearsal-db/core result explain --confirm-explain=<digest>
 The first command sends nothing. It prints the destination, the model, the
 instructions and the exact text of the request, then a digest of all of them. The
 text is the saved summary's failure code, category, message, failed-migration line,
-suggestions and that target's migration filenames, followed by the full text of the
-failed migration file. Row values, baseline data, credentials, environment values,
-paths, other migration files and the database tool's output are never included.
+suggestions and that target's migration filenames, then the database's first error
+line and error token when Rehearsal kept them for this result, followed by the full
+text of the failed migration file. Table rows, baseline data, credentials, environment
+values, paths, other migration files and the rest of the database tool's output are
+never included. The error line can itself contain names or values from your schema or
+data, such as a duplicate key's value.
 Connection strings, JWTs, bearer tokens and Supabase keys found in the file are masked
 first; anything else in the file is sent as written, so read the preview.
 
@@ -207,15 +219,15 @@ The second command sends that text once, and only when `ANTHROPIC_API_KEY` is se
 the digest still matches. Editing the file, running again or choosing another model
 changes the digest, and the request is refused until you review the new preview.
 Rehearsal prints the answer and the tokens used, saves nothing and changes nothing:
-the answer is a suggestion to review. The model does not see the database's own error
-message, so it reasons from the SQL and may say it is unsure. Anthropic bills the
-request to your key.
+the answer is a suggestion to review. When no error line was kept, as for results
+saved by Core 2.14.0, the preview says so and the model reasons from the SQL alone and
+may say it is unsure. Anthropic bills the request to your key.
 
 The default model is `claude-opus-5-5`; set `REHEARSAL_EXPLAIN_MODEL` to another Claude
 model ID to change it. The request has a three-minute deadline and follows no
 redirects. With `--json`, `data.state` is `unavailable` (with `reason` and `message`),
-`preview` (with `destination`, `model`, `apiKeyPresent`, `digest`, `instructions`,
-`text` and `confirm`) or `explained` (with `model`, `answeredBy`, `inputTokens`,
+`preview` (with `destination`, `model`, `apiKeyPresent`, `digest`,
+`includesDatabaseError`, `instructions`, `text` and `confirm`) or `explained` (with `model`, `answeredBy`, `inputTokens`,
 `outputTokens` and `explanation`).
 
 An explanation is unavailable when there is no saved result, the last result did not

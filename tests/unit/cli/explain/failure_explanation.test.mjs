@@ -180,6 +180,58 @@ describe("failure explanation request", () => {
   });
 });
 
+describe("database error line in the request", () => {
+  const build = (databaseError) =>
+    buildFailureExplanationRequest({
+      result: failed(),
+      sql: SQL,
+      model: DEFAULT_EXPLANATION_MODEL,
+      databaseError,
+    });
+
+  it("is included with its token and changes the digest", () => {
+    const without = build(null);
+    const withLine = build({
+      message: 'ERROR: column "total" contains null values (SQLSTATE 23502)',
+      token: "total",
+    });
+    expect(without.includesDatabaseError).toBe(false);
+    expect(without.text).toContain(
+      "Database's first error line: not saved for this run.",
+    );
+    expect(withLine.includesDatabaseError).toBe(true);
+    expect(withLine.text).toContain(
+      'Database\'s first error line: ERROR: column "total" contains null values (SQLSTATE 23502)',
+    );
+    expect(withLine.text).toContain("Token at the error position: total");
+    expect(withLine.digest).not.toBe(without.digest);
+  });
+
+  it("is masked like the SQL", () => {
+    const request = build({
+      message: "ERROR: postgresql://admin:hunter2@db.example.com:5432/app",
+      token: null,
+    });
+    expect(request.text).not.toContain("hunter2");
+    expect(request.text).not.toContain("Token at the error position");
+  });
+
+  it("reaches the preview through the workflow", async () => {
+    const seen = [];
+    const outcome = await explain({
+      databaseErrorFor: async (resultId) => {
+        seen.push(resultId);
+        return { message: "ERROR: boom (SQLSTATE 42601)", token: null };
+      },
+    });
+    expect(seen).toEqual(["20261205T120000Z-run-0123abcd"]);
+    expect(outcome.includesDatabaseError).toBe(true);
+    expect(renderFailureExplanation(outcome)).toContain(
+      "Database's first error line: ERROR: boom (SQLSTATE 42601)",
+    );
+  });
+});
+
 describe("failed migration file", () => {
   it("is read only while it still matches the run", async () => {
     const migrationDirectory = await migrations();

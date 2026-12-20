@@ -21,6 +21,7 @@ import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/manager
 import { parseDockerMemoryUsage } from "../../../../dist/src/cli/runtime/engine_memory.mjs";
 import rehearsalFixture from "../../../fixtures/rehearsal-project/rehearsal.config.mjs";
 import { renderCliFailureOutput } from "../../../../dist/src/cli/presentation/failure_output.mjs";
+import { attachedDatabaseError } from "../../../../dist/src/cli/results/database_error.mjs";
 import {
   diagnoseMigrationFailure,
   renderMigrationFailureDiagnostic,
@@ -921,6 +922,19 @@ process.exit(1);
     const human = renderCliFailureOutput(failure, []).text;
     expect(human).not.toContain("Refused:");
     expect(human).not.toContain("Provider error");
+  });
+
+  it("keeps the provider's first error line with the failure without printing it", async () => {
+    const failure = await failMigration();
+    expect(attachedDatabaseError(failure)).toEqual({
+      message: 'ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
+      token: "SELEC",
+    });
+    for (const argv of [[], ["--json"]])
+      expect(renderCliFailureOutput(failure, argv).text).not.toContain("SELEC");
+    expect(JSON.stringify(serializeRehearsalError(failure))).not.toContain(
+      "SELEC",
+    );
   });
 
   it("shows the provider's first error line and token only with --debug", async () => {

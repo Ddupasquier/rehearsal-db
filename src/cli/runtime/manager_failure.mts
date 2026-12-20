@@ -1,5 +1,5 @@
 /** Classify a failed runtime manager and name the migration it stopped on. */
-import type { RehearsalCliFlags } from "../arguments.mjs";
+import { attachDatabaseError } from "../results/database_error.mjs";
 import type { RehearsalErrorCategory } from "../../shared/diagnostics.mjs";
 import {
   readManagerMigrationFailure,
@@ -10,6 +10,7 @@ import {
   describeMigrationFailurePoint,
   readMigrationLocationFrame,
   readMigrationProviderErrorFrame,
+  type MigrationProviderError,
 } from "../../runtime/migrations/migration_failure_location.mjs";
 import type { RuntimeAction } from "./runtime_stack_runner.mjs";
 
@@ -78,13 +79,17 @@ export interface ManagerMigrationDetail {
   readonly suggestion?: string;
   /** Printed only with `--debug`, as part of the cause. */
   readonly debugLines: readonly string[];
+  /** Never printed without `--debug`; saved privately for `result explain`. */
+  readonly providerError?: MigrationProviderError;
 }
 
-/** The manager keeps the provider's first error line only when the CLI runs with `--debug`. */
-export const managerDebugEnvironment = (
-  flags: Pick<RehearsalCliFlags, "verbosity">,
-): NodeJS.ProcessEnv =>
-  flags.verbosity === "debug" ? { [PROVIDER_ERROR_DETAIL_VARIABLE]: "1" } : {};
+/**
+ * The manager always reports the provider's first error line in its own frame. The CLI
+ * prints it only with `--debug` and otherwise keeps it privately beside the saved result.
+ */
+export const managerProviderErrorEnvironment = (): NodeJS.ProcessEnv => ({
+  [PROVIDER_ERROR_DETAIL_VARIABLE]: "1",
+});
 
 export const readManagerMigrationDetail = ({
   output,
@@ -103,19 +108,19 @@ export const readManagerMigrationDetail = ({
   diagnostic: MigrationFailureDiagnostic;
   debug: boolean;
 }): ManagerMigrationDetail => {
-  const providerError = debug
-    ? readMigrationProviderErrorFrame(output)
-    : undefined;
-  const debugLines = providerError
-    ? [
-        `Provider error (shown for --debug): ${providerError.message}`,
-        ...(providerError.token === null
-          ? []
-          : [`Token at the error position: ${providerError.token}`]),
-      ]
-    : [];
+  const providerError = readMigrationProviderErrorFrame(output);
+  const debugLines =
+    providerError && debug
+      ? [
+          `Provider error (shown for --debug): ${providerError.message}`,
+          ...(providerError.token === null
+            ? []
+            : [`Token at the error position: ${providerError.token}`]),
+        ]
+      : [];
   const location = readMigrationLocationFrame(output);
-  if (!location) return { debugLines };
+  if (!location)
+    return { debugLines, ...(providerError ? { providerError } : {}) };
   const baseline = category === "baseline_invalid";
   const index = baseline
     ? -1
@@ -152,6 +157,7 @@ export const readManagerMigrationDetail = ({
           suggestion: `Fix ${location.filename}${at}, review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`,
         }),
     debugLines,
+    ...(providerError ? { providerError } : {}),
   };
 };
 
@@ -188,6 +194,12 @@ export const managerMigrationFailure = ({
     diagnostic,
     debug,
   });
+  // Kept with the diagnostic, outside the failure's printed and serialized fields.
+  if (detail.providerError)
+    attachDatabaseError(diagnostic, {
+      message: detail.providerError.message,
+      token: detail.providerError.token,
+    });
   return {
     message: `${detail.lead ?? `The local Rehearsal ${action} operation did not complete.`} ${diagnostic.summary}`,
     context: {

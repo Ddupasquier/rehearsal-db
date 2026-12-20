@@ -5,6 +5,17 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `result explain` now sends the database's first error line, and the token at the
+  error position, along with the failed migration's SQL. The preview shows the line
+  before anything is sent. To make this possible, a failed Supabase or PostgreSQL
+  migration saves that line in an owner-only file,
+  `.rehearsal/results/<result>-database-error.json`, with secrets masked and the 20
+  newest kept. The line is still printed only with `--debug` and is not part of the
+  result summary or any `--json` output. It can contain names or values from your
+  schema or data.
+
 ## [2.14.0] - 2026-12-20
 
 ### Added
