@@ -7,12 +7,13 @@ import { lstat, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import type { RunResult } from "../results/run_result.mjs";
+import { ANTHROPIC_API_ORIGIN } from "./anthropic_messages.mjs";
 import {
-  ANTHROPIC_API_ORIGIN,
-  ExplanationRequestError,
-  requestExplanation,
-  type ExplanationResponse,
-} from "./anthropic_messages.mjs";
+  EXPLANATION_API_KEY_VARIABLE,
+  apiKeyFrom,
+  sendConfirmedRequest,
+  type SendExplanationRequest,
+} from "./confirmed_request.mjs";
 import {
   MAXIMUM_EXPLAINED_SQL_BYTES,
   buildFailureExplanationRequest,
@@ -21,7 +22,6 @@ import {
   type ExplanationRefusal,
 } from "./failure_explanation.mjs";
 
-export const EXPLANATION_API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
 export const EXPLAIN_COMMAND = "rehearsal result explain";
 
 const REFUSALS: Readonly<Record<ExplanationRefusal, string>> = {
@@ -111,7 +111,7 @@ export const explainLatestFailure = async ({
   databaseErrorFor = async () => null,
   confirmation,
   environment = process.env,
-  send = requestExplanation,
+  send,
 }: {
   readonly result: RunResult | null;
   /** The configured migration folder of a named target, or null when it is not configured. */
@@ -122,12 +122,7 @@ export const explainLatestFailure = async ({
   ) => Promise<{ message: string; token: string | null } | null>;
   readonly confirmation: string | undefined;
   readonly environment?: NodeJS.ProcessEnv;
-  readonly send?: (request: {
-    apiKey: string;
-    model: string;
-    system: string;
-    text: string;
-  }) => Promise<ExplanationResponse>;
+  readonly send?: SendExplanationRequest;
 }): Promise<FailureExplanationOutcome> => {
   const migration = explainableMigration(result);
   if ("refusal" in migration) return unavailable(migration.refusal);
@@ -157,7 +152,7 @@ export const explainLatestFailure = async ({
     databaseError: await databaseErrorFor(result!.resultId),
   });
   if ("refusal" in request) return unavailable(request.refusal);
-  const apiKey = environment[EXPLANATION_API_KEY_VARIABLE]?.trim() ?? "";
+  const apiKey = apiKeyFrom(environment);
   const confirm = `${EXPLAIN_COMMAND} --confirm-explain=${request.digest}`;
   if (!confirmation)
     return {
@@ -172,58 +167,26 @@ export const explainLatestFailure = async ({
       text: request.text,
       confirm,
     };
-  if (confirmation !== request.digest)
-    throw new RehearsalError({
-      category: "configuration_invalid",
-      code: "EXPLANATION_CONFIRMATION_MISMATCH",
-      message: `Explain confirmation does not match the exact text that would be sent. Expected ${request.digest}.`,
-      refused: "Nothing was sent.",
-      suggestions: [`Review ${EXPLAIN_COMMAND} again, then repeat its digest.`],
-    });
-  if (!apiKey)
-    throw new RehearsalError({
-      category: "configuration_invalid",
-      code: "EXPLANATION_API_KEY_MISSING",
-      message: `${EXPLANATION_API_KEY_VARIABLE} is not set, so Rehearsal cannot ask for an explanation.`,
-      refused: "Nothing was sent.",
-      suggestions: [
-        `Set ${EXPLANATION_API_KEY_VARIABLE} to your own Anthropic API key for this command, then run it again.`,
-      ],
-    });
-  try {
-    const response = await send({
-      apiKey,
-      model,
-      system: request.system,
-      text: request.text,
-    });
-    return {
-      state: "explained",
-      resultId: result!.resultId,
-      digest: request.digest,
-      model,
-      answeredBy: response.model,
-      inputTokens: response.inputTokens,
-      outputTokens: response.outputTokens,
-      explanation: response.text,
-    };
-  } catch (error) {
-    if (!(error instanceof ExplanationRequestError)) throw error;
-    throw new RehearsalError({
-      category:
-        error.failure === "authentication" || error.failure === "rejected"
-          ? "configuration_invalid"
-          : "runtime_dependency_failure",
-      code: `EXPLANATION_${error.failure.toUpperCase().replaceAll("-", "_")}`,
-      message: error.message,
-      suggestions:
-        error.failure === "authentication"
-          ? [`Check the key in ${EXPLANATION_API_KEY_VARIABLE}.`]
-          : error.failure === "declined" || error.failure === "rejected"
-            ? ["The saved result from rehearsal result is unaffected."]
-            : ["Try the same command again in a moment."],
-    });
-  }
+  const response = await sendConfirmedRequest({
+    request,
+    confirmation,
+    environment,
+    send,
+    codePrefix: "EXPLANATION",
+    command: EXPLAIN_COMMAND,
+    subject: "Explain",
+    unaffected: "The saved result from rehearsal result is unaffected.",
+  });
+  return {
+    state: "explained",
+    resultId: result!.resultId,
+    digest: request.digest,
+    model,
+    answeredBy: response.model,
+    inputTokens: response.inputTokens,
+    outputTokens: response.outputTokens,
+    explanation: response.text,
+  };
 };
 
 export const renderFailureExplanation = (

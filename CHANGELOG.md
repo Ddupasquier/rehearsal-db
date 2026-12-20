@@ -7,6 +7,12 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- `candidates review` asks Claude to read the pending migrations for production risks a
+  rehearsal cannot show: blocking locks, table rewrites, dropped data, constraints
+  existing rows may violate and missing backfills. Like `result explain`, it is
+  optional, uses your own Anthropic API key, prints the exact text first and sends it
+  only with `--confirm-review=<digest>`. It sends the pending migrations' filenames
+  and SQL and nothing else, and it never blocks or changes a run.
 - `result explain` now sends the database's first error line, and the token at the
   error position, along with the failed migration's SQL. The preview shows the line
   before anything is sent. To make this possible, a failed Supabase or PostgreSQL
