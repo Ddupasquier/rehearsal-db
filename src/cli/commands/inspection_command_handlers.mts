@@ -28,11 +28,6 @@ import { inspectRehearsalResources } from "../../runtime/resources/resource_inve
 import { loadRuntimeTopology } from "../../runtime/lifecycle/topology.mjs";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { renderRunResultReport } from "../results/run_result.mjs";
-import { readDatabaseError } from "../results/database_error.mjs";
-import {
-  explainLatestFailure,
-  renderFailureExplanation,
-} from "../explain/failure_explanation_workflow.mjs";
 import {
   projectRelativePath,
   readLatestRunResult,
@@ -104,27 +99,6 @@ export const createInspectionCommandHandlers =
         },
       });
     }),
-    exactCommands(
-      "run-result-explanation",
-      ["result explain"],
-      async ({ planOptions, flags }) => {
-        const topology = await loadRuntimeTopology(planOptions);
-        const artifactDirectory = topology.primary.paths.artifactDirectory;
-        const data = await explainLatestFailure({
-          result: await readLatestRunResult(artifactDirectory),
-          databaseErrorFor: (resultId) =>
-            readDatabaseError(artifactDirectory, resultId),
-          migrationDirectoryFor: (name) =>
-            topology.targets.find((target) => target.name === name)?.paths
-              .migrationDirectory ?? null,
-          confirmation: flags.explainConfirmation,
-        });
-        return renderedCommand({
-          data,
-          render: () => renderFailureExplanation(data),
-        });
-      },
-    ),
     exactCommands("run-result", ["result"], async ({ planOptions }) => {
       const topology = await loadRuntimeTopology(planOptions);
       const directory = topology.primary.paths.artifactDirectory;

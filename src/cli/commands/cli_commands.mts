@@ -1,6 +1,7 @@
 /** Assemble the CLI command families into one ordered typed registry. */
 
 import { createApplicationCommandHandlers } from "./application_command_handlers.mjs";
+import { createAssistantCommandHandlers } from "./assistant_command_handlers.mjs";
 import { createManagedCommandHandlers } from "./managed_command_handlers.mjs";
 import { createContainerCommandHandlers } from "./container_command_handlers.mjs";
 import { createEngineCommandHandlers } from "./engine_command_handlers.mjs";
@@ -52,6 +53,7 @@ export const createCliCommandRegistry = ({
       loadIdentityPolicy: projectCommands.loadIdentityPolicy,
       startRuntimeApplication: runtimeCommands.startRuntimeApplication,
     }),
+    ...createAssistantCommandHandlers(),
     ...createInspectionCommandHandlers(),
     ...createWorkloadCommandHandlers(),
     ...createManagedCommandHandlers(),

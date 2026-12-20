@@ -98,10 +98,11 @@ The guide prints an exact update command before its choice and exits if the user
 the installed-package fingerprint guard. Dependency changes still require the user's
 separate action and review. Checks never start infrastructure or change a release channel.
 
-## Optional failure explanation
+## Optional requests to Claude
 
-`result explain` is the one command that can send project content to a third party,
-and only on request. Its preview prints the exact request and sends nothing. Sending
+`result explain` and `candidates review` are the only commands that can send project
+content to a third party, and only on request. This paragraph describes
+`result explain`; `candidates review` is covered below. Its preview prints the exact request and sends nothing. Sending
 needs `ANTHROPIC_API_KEY` and `--confirm-explain=` with the digest of that exact text,
 so a changed file or model cannot be sent under an earlier review. The request goes
 only to `https://api.anthropic.com`, without redirects, and holds the saved failure
@@ -115,6 +116,11 @@ machine only through a confirmed request. Rehearsal reads the key from the envir
 prints it, and applies nothing from the answer. Anthropic handles the request under
 the terms of your own API account. See
 [Explaining a failed migration](commands.md#explaining-a-failed-migration).
+
+`candidates review` follows the same rules with `--confirm-review=`. Its request holds
+the pending migrations' filenames and SQL after the same masking, and nothing else.
+Its answer is advice: it never blocks, changes or approves a run. See
+[Production-risk review with Claude](commands.md#production-risk-review-with-claude).
 
 ## Identity providers
 

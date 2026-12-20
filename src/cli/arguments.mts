@@ -41,6 +41,7 @@ export interface RehearsalCliFlags {
   sourceRetirementConfirmation: string | undefined;
   refreshConfirmation: string | undefined;
   explainConfirmation: string | undefined;
+  reviewConfirmation: string | undefined;
   identityConfirmation: string | undefined;
   identityName: string | undefined;
   exitGuidedSession: boolean;
@@ -120,6 +121,7 @@ export const parseArguments = (
     sourceRetirementConfirmation: undefined,
     refreshConfirmation: undefined,
     explainConfirmation: undefined,
+    reviewConfirmation: undefined,
     identityConfirmation: undefined,
     identityName: undefined,
     exitGuidedSession: false,
@@ -173,6 +175,8 @@ export const parseArguments = (
       );
     else if (argument.startsWith("--confirm-refresh="))
       flags.refreshConfirmation = argument.slice("--confirm-refresh=".length);
+    else if (argument.startsWith("--confirm-review="))
+      flags.reviewConfirmation = argument.slice("--confirm-review=".length);
     else if (argument.startsWith("--confirm-explain="))
       flags.explainConfirmation = argument.slice("--confirm-explain=".length);
     else if (argument.startsWith("--confirm-identity="))
@@ -244,6 +248,7 @@ export const resetGuidedFlags = (flags: RehearsalCliFlags): void => {
     sourceRetirementConfirmation: undefined,
     refreshConfirmation: undefined,
     explainConfirmation: undefined,
+    reviewConfirmation: undefined,
     identityConfirmation: undefined,
     identityName: undefined,
     exitGuidedSession: false,

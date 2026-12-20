@@ -195,8 +195,9 @@ only `filename` and `sha256`. Unknown schema versions and fields are refused.
 
 `result explain` is optional and off until you use it. It asks Claude, through the
 Anthropic API and your own API key, why the migration in the latest saved result
-failed. It is the only Rehearsal command that sends a migration's SQL anywhere, and it
-does so only after you have seen the exact text.
+failed. Only this command and [`candidates review`](#production-risk-review-with-claude)
+send a migration's SQL anywhere, and each does so only after you have seen the exact
+text.
 
 ```bash
 npx @rehearsal-db/core result explain
@@ -1038,6 +1039,49 @@ activity or retained history. This source command does not itself update the edi
 use the CLI or update to a compatible editor.
 Continue to use the normal reviewed rehearsal and application proof for actual
 migration behavior.
+
+### Production-risk review with Claude
+
+`candidates review` is optional and off until you use it. A rehearsal shows that the
+pending migrations apply to a copy of your database. It cannot show what the same SQL
+does to a large, busy production database. This command asks Claude, through the
+Anthropic API and your own API key, to read the pending migrations for those risks:
+blocking locks, table rewrites, index builds that block writes, dropped or altered
+data, constraints existing rows may violate, missing backfills, ordering problems and
+steps that cannot be undone.
+
+```bash
+npx @rehearsal-db/core candidates review
+npx @rehearsal-db/core candidates review --confirm-review=<digest>
+```
+
+It follows the same rules as
+[`result explain`](#explaining-a-failed-migration). The first command sends nothing and
+prints the destination, the model, the instructions, the exact text and a digest of
+all of them. The text is the pending migrations' filenames and full SQL, in the order
+a run applies them, with each file's target named when there is more than one. Table
+rows, baseline data, credentials, environment values, paths, the existing schema and
+database tool output are never included. Connection strings, JWTs, bearer tokens and
+Supabase keys found in the files are masked first; anything else in them is sent as
+written, so read the preview.
+
+The second command sends that text once, only when `ANTHROPIC_API_KEY` is set and the
+digest still matches. Editing a file, adding a migration or choosing another model
+changes the digest. Rehearsal prints the answer and the tokens used, and saves, changes
+and blocks nothing: `run` behaves the same whatever the review says. The model does not
+see your schema, table sizes or database version, so treat each finding as something to
+check, not a verdict. This is separate from the deterministic
+[Static Migration Insights](#static-migration-insights), which need no key and send
+nothing.
+
+Each file must still match the digest `candidates` reports for it. A review is
+unavailable when nothing is pending, a file is missing or changed, there are more than
+50 pending files, or they are larger than 256 KiB together. `REHEARSAL_EXPLAIN_MODEL`
+selects another Claude model, as for `result explain`. With `--json`, `data.state` is
+`unavailable` (with `reason` and `message`), `preview` (with `candidateSha256`,
+`destination`, `model`, `apiKeyPresent`, `digest`, `fileCount`, `instructions`, `text`
+and `confirm`) or `reviewed` (with `candidateSha256`, `model`, `answeredBy`,
+`inputTokens`, `outputTokens` and `review`).
 
 ## Native Drizzle review and exact source references
 

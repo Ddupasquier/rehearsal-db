@@ -52,6 +52,7 @@ const documentedCommands = [
   "verify",
   "result",
   "result explain",
+  "candidates review",
 ];
 
 describe("documented CLI contract", () => {
