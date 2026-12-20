@@ -28,6 +28,7 @@ import { inspectRehearsalResources } from "../../runtime/resources/resource_inve
 import { loadRuntimeTopology } from "../../runtime/lifecycle/topology.mjs";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { renderRunResultReport } from "../results/run_result.mjs";
+import { readDatabaseError } from "../results/database_error.mjs";
 import {
   explainLatestFailure,
   renderFailureExplanation,
@@ -108,10 +109,11 @@ export const createInspectionCommandHandlers =
       ["result explain"],
       async ({ planOptions, flags }) => {
         const topology = await loadRuntimeTopology(planOptions);
+        const artifactDirectory = topology.primary.paths.artifactDirectory;
         const data = await explainLatestFailure({
-          result: await readLatestRunResult(
-            topology.primary.paths.artifactDirectory,
-          ),
+          result: await readLatestRunResult(artifactDirectory),
+          databaseErrorFor: (resultId) =>
+            readDatabaseError(artifactDirectory, resultId),
           migrationDirectoryFor: (name) =>
             topology.targets.find((target) => target.name === name)?.paths
               .migrationDirectory ?? null,

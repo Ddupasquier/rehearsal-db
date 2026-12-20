@@ -51,6 +51,7 @@ export type FailureExplanationOutcome =
       readonly model: string;
       readonly apiKeyPresent: boolean;
       readonly digest: string;
+      readonly includesDatabaseError: boolean;
       readonly instructions: string;
       readonly text: string;
       readonly confirm: string;
@@ -107,6 +108,7 @@ const unavailable = (
 export const explainLatestFailure = async ({
   result,
   migrationDirectoryFor,
+  databaseErrorFor = async () => null,
   confirmation,
   environment = process.env,
   send = requestExplanation,
@@ -114,6 +116,10 @@ export const explainLatestFailure = async ({
   readonly result: RunResult | null;
   /** The configured migration folder of a named target, or null when it is not configured. */
   readonly migrationDirectoryFor: (target: string) => string | null;
+  /** The privately saved first error line for a result, or null when none was kept. */
+  readonly databaseErrorFor?: (
+    resultId: string,
+  ) => Promise<{ message: string; token: string | null } | null>;
   readonly confirmation: string | undefined;
   readonly environment?: NodeJS.ProcessEnv;
   readonly send?: (request: {
@@ -148,6 +154,7 @@ export const explainLatestFailure = async ({
     result: result!,
     sql,
     model,
+    databaseError: await databaseErrorFor(result!.resultId),
   });
   if ("refusal" in request) return unavailable(request.refusal);
   const apiKey = environment[EXPLANATION_API_KEY_VARIABLE]?.trim() ?? "";
@@ -160,6 +167,7 @@ export const explainLatestFailure = async ({
       model,
       apiKeyPresent: apiKey.length > 0,
       digest: request.digest,
+      includesDatabaseError: request.includesDatabaseError,
       instructions: request.system,
       text: request.text,
       confirm,

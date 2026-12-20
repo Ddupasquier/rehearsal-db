@@ -242,7 +242,7 @@ export const runOwnedPostgresqlSql = async ({
   migrationSource?: MigrationFailureSource;
   /** The reviewed file these bytes came from, named with psql's line when it fails. */
   migrationFilename?: string;
-  /** Keep the provider's first error line for `--debug`; off unless the CLI asked. */
+  /** Report the provider's first error line in its frame; off unless the CLI asked. */
   providerErrorDetail?: boolean;
   runProcessImplementation?: typeof runOwnedProcess;
 }): Promise<void> => {

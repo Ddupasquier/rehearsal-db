@@ -34,7 +34,7 @@ export const runOwnedSupabaseMigration = async ({
   runtimeWorkdir: string;
   /** The confirmed files this run applies; only these can be named as the failed file. */
   filenames?: readonly string[];
-  /** Keep the provider's first error line for `--debug`; off unless the CLI asked. */
+  /** Report the provider's first error line in its frame; off unless the CLI asked. */
   providerErrorDetail?: boolean;
   runProcessImplementation?: typeof runOwnedProcess;
 }): Promise<void> => {

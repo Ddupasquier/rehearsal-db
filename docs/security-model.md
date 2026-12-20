@@ -105,9 +105,13 @@ and only on request. Its preview prints the exact request and sends nothing. Sen
 needs `ANTHROPIC_API_KEY` and `--confirm-explain=` with the digest of that exact text,
 so a changed file or model cannot be sent under an earlier review. The request goes
 only to `https://api.anthropic.com`, without redirects, and holds the saved failure
-summary and the failed migration file's SQL, after masking connection strings, JWTs,
-bearer tokens and Supabase keys. It never holds row values, baseline data, credentials
-or database tool output. Rehearsal reads the key from the environment, never stores or
+summary, the failed migration file's SQL and the database's first error line when one
+was kept, after masking connection strings, JWTs, bearer tokens and Supabase keys. It
+never holds baseline data, credentials or the rest of the database tool's output. The
+error line is the one part that can quote a value from your data, and the preview
+shows it before anything is sent. Rehearsal keeps that line in an owner-only file
+beside the saved result after a failed Supabase or PostgreSQL migration; it leaves the
+machine only through a confirmed request. Rehearsal reads the key from the environment, never stores or
 prints it, and applies nothing from the answer. Anthropic handles the request under
 the terms of your own API account. See
 [Explaining a failed migration](commands.md#explaining-a-failed-migration).

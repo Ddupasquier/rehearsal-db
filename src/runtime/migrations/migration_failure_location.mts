@@ -12,14 +12,14 @@ export interface MigrationFailureLocation {
   readonly line: number | null;
 }
 
-/** Only with `--debug`: the provider's first error line and the token at its error position. */
+/** The provider's first error line and the token at its error position. */
 export interface MigrationProviderError {
   readonly schemaVersion: 1;
   readonly message: string;
   readonly token: string | null;
 }
 
-/** Set for the runtime manager when the CLI runs with `--debug`. */
+/** Set by the CLI for its runtime manager, which then reports the provider's error line. */
 export const PROVIDER_ERROR_DETAIL_VARIABLE = "REHEARSAL_DEBUG_PROVIDER_ERRORS";
 export const providerErrorDetailRequested = (
   environment: NodeJS.ProcessEnv = process.env,

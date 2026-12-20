@@ -76,7 +76,7 @@ import {
 } from "./runtime_failure_summary.mjs";
 import {
   classifyManagerFailure,
-  managerDebugEnvironment,
+  managerProviderErrorEnvironment,
   managerMigrationFailure,
   type ConfirmedMigrations,
 } from "./manager_failure.mjs";
@@ -361,7 +361,7 @@ export const createRuntimeCommands = ({
         : {}),
       ...(dockerDaemonId ? { REHEARSAL_DOCKER_DAEMON_ID: dockerDaemonId } : {}),
       REHEARSAL_CONFIGURATION_SHA256: configurationSha256,
-      ...managerDebugEnvironment(flags),
+      ...managerProviderErrorEnvironment(),
       ...(process.env.ELECTRON_RUN_AS_NODE === "1"
         ? { ELECTRON_RUN_AS_NODE: "1" }
         : {}),
