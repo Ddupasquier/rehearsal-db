@@ -280,6 +280,69 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
       db.close();
     }
   });
+  it("adds, renames and drops columns on a STRICT table and checks existing rows", async () => {
+    const f = await fixture(
+      "CREATE TABLE items(id INTEGER PRIMARY KEY,value TEXT NOT NULL,legacy TEXT) STRICT; INSERT INTO items VALUES(1,'kept','old'); CREATE TABLE plain(id INTEGER PRIMARY KEY,value TEXT); INSERT INTO plain VALUES(1,'kept');",
+      true,
+    );
+    const change = migration(
+      "ALTER TABLE items ADD COLUMN note TEXT; ALTER TABLE items ADD COLUMN amount INTEGER NOT NULL DEFAULT 0; ALTER TABLE plain ADD COLUMN positive INTEGER CHECK (positive > 0); ALTER TABLE items RENAME COLUMN value TO label; ALTER TABLE items DROP COLUMN legacy; ALTER TABLE items RENAME TO things;",
+    );
+    const result = await runSqliteWorkerJob({
+      operation: "migrate",
+      expectedHistory: [],
+      databasePath: f.databasePath,
+      maximumBytes: max,
+      migrations: [change],
+    });
+    expect(result.history).toEqual([
+      { filename: change.filename, sha256: change.sha256 },
+    ]);
+    const db = new DatabaseSync(f.databasePath);
+    try {
+      expect(
+        db
+          .prepare("PRAGMA table_info(things)")
+          .all()
+          .map(({ name }) => name),
+      ).toEqual(["id", "label", "note", "amount"]);
+      expect(db.prepare("PRAGMA table_list(things)").get().strict).toBe(1);
+      expect(db.prepare("SELECT label,amount FROM things").get()).toEqual({
+        label: "kept",
+        amount: 0,
+      });
+      expect(() =>
+        db.exec("INSERT INTO things(id,label,amount) VALUES(2,'x','text');"),
+      ).toThrow(/cannot store TEXT value in INTEGER column/);
+    } finally {
+      db.close();
+    }
+  });
+  it.each([
+    "ALTER TABLE items ADD COLUMN amount INTEGER DEFAULT 'text';",
+    "ALTER TABLE items ADD COLUMN positive INTEGER DEFAULT 0 CHECK (positive > 0);",
+  ])(
+    "reports a STRICT or CHECK column that existing rows cannot satisfy %#",
+    async (sql) => {
+      const f = await fixture(
+        "CREATE TABLE items(id INTEGER PRIMARY KEY,value TEXT) STRICT; INSERT INTO items VALUES(1,'kept');",
+        true,
+      );
+      await expect(
+        runSqliteWorkerJob({
+          operation: "migrate",
+          expectedHistory: [],
+          databasePath: f.databasePath,
+          maximumBytes: max,
+          migrations: [migration(sql)],
+        }),
+      ).rejects.toMatchObject({
+        code: "SQLITE_MIGRATION_FAILED",
+        refusal: { statement: 1, line: 1 },
+      });
+      expect((await verify(f.databasePath)).history).toEqual([]);
+    },
+  );
   it.each([
     "CREATE TEMP TABLE forbidden(value TEXT);",
     "CREATE TABLE temp.forbidden(value TEXT);",
@@ -288,6 +351,10 @@ describe.skipIf(!qualified)("qualified SQLite worker", () => {
     "ATTACH DATABASE ':memory:' AS other;",
     "PRAGMA writable_schema=ON;",
     "PRAGMA foreign_keys=OFF;",
+    "PRAGMA quick_check;",
+    "PRAGMA integrity_check(renamed_items);",
+    "PRAGMA temp.quick_check(renamed_items);",
+    "PRAGMA quick_check(_rehearsal_sqlite_history);",
     "BEGIN;",
     "COMMIT;",
     "SAVEPOINT nested;",

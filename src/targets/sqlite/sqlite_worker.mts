@@ -279,7 +279,8 @@ const openDatabase = (path: string, readOnly = false): NativeDatabase => {
 };
 // SQLite authorizer action codes: ordinary main-schema SQL plus the exact native
 // temp-catalog operations required by ALTER TABLE. No user temp objects,
-// attachment, PRAGMA, transaction control, virtual tables or unknown operations.
+// attachment, transaction control, virtual tables or unknown operations, and no
+// PRAGMA except the read-only table check described below.
 const allowedActions = new Set([
   1, 2, 7, 8, 9, 10, 11, 16, 17, 18, 19, 20, 21, 23, 26, 27, 28, 31, 33,
 ]);
@@ -307,11 +308,21 @@ const authorize = (
     action === 26
       ? first !== "main"
       : database !== null && database !== "main" && !nativeTempCatalog;
+  // ALTER TABLE ADD COLUMN on a STRICT table, or with a CHECK constraint, makes
+  // SQLite check the table's existing rows through its own
+  // pragma_quick_check(table, schema) query. That PRAGMA only reads one named
+  // main-schema table and changes nothing; every other PRAGMA stays refused.
+  const nativeTableCheck =
+    action === 19 &&
+    first?.toLowerCase() === "quick_check" &&
+    typeof second === "string" &&
+    second.length > 0 &&
+    database === "main";
   if (
     first === JOURNAL ||
     second === JOURNAL ||
-    action === 19 ||
-    !allowedActions.has(action) ||
+    (action === 19 && !nativeTableCheck) ||
+    (action !== 19 && !allowedActions.has(action)) ||
     outsideMain
   )
     return 1;

@@ -5,6 +5,17 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-12-19
+
+### Fixed
+
+- SQLite migrations can run `ALTER TABLE … ADD COLUMN` on a `STRICT` table, and add a
+  column with a `CHECK` constraint to any table. SQLite checks the table's existing
+  rows for these statements, and Rehearsal refused that check with "Rehearsal does not
+  run this kind of statement". `run`, `migrate` and `baseline draft` were affected, so a
+  project whose tables are all `STRICT` could not rehearse most column additions.
+  Migration SQL still may not contain PRAGMAs of its own.
+
 ## [2.13.0] - 2026-12-19
 
 ### Added
