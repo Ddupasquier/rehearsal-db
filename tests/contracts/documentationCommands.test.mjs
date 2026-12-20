@@ -51,6 +51,7 @@ const documentedCommands = [
   "cleanup",
   "verify",
   "result",
+  "result explain",
 ];
 
 describe("documented CLI contract", () => {

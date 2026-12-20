@@ -29,6 +29,10 @@ import { loadRuntimeTopology } from "../../runtime/lifecycle/topology.mjs";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { renderRunResultReport } from "../results/run_result.mjs";
 import {
+  explainLatestFailure,
+  renderFailureExplanation,
+} from "../explain/failure_explanation_workflow.mjs";
+import {
   projectRelativePath,
   readLatestRunResult,
   runResultPath,
@@ -99,6 +103,26 @@ export const createInspectionCommandHandlers =
         },
       });
     }),
+    exactCommands(
+      "run-result-explanation",
+      ["result explain"],
+      async ({ planOptions, flags }) => {
+        const topology = await loadRuntimeTopology(planOptions);
+        const data = await explainLatestFailure({
+          result: await readLatestRunResult(
+            topology.primary.paths.artifactDirectory,
+          ),
+          migrationDirectoryFor: (name) =>
+            topology.targets.find((target) => target.name === name)?.paths
+              .migrationDirectory ?? null,
+          confirmation: flags.explainConfirmation,
+        });
+        return renderedCommand({
+          data,
+          render: () => renderFailureExplanation(data),
+        });
+      },
+    ),
     exactCommands("run-result", ["result"], async ({ planOptions }) => {
       const topology = await loadRuntimeTopology(planOptions);
       const directory = topology.primary.paths.artifactDirectory;

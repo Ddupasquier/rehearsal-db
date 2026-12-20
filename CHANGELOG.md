@@ -5,6 +5,15 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `result explain` asks Claude why the migration in the latest saved result failed. It
+  is optional and uses your own Anthropic API key (`ANTHROPIC_API_KEY`). The command
+  first prints the exact text it would send, which is the saved failure summary and the
+  failed migration file's SQL, and sends nothing; repeating it with
+  `--confirm-explain=<digest>` sends that text once and prints the answer. Rows,
+  baseline data and credentials are never sent, and nothing is applied.
+
 ## [2.13.1] - 2026-12-19
 
 ### Fixed
