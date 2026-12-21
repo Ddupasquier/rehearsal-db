@@ -9,6 +9,18 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.15.0
+
+Core 2.15.0 adds `doctor explain`, an optional command that asks Claude what the failed
+`doctor` checks mean for your database, migration tool and package manager, using your
+own Anthropic API key. `result explain` now also explains a result that failed without
+naming a migration file, such as a refusal or a failed proof; before, it reported
+nothing to explain. Both print the exact text first and send it only with
+`--confirm-explain=<digest>`. Nothing changes for projects that do not use them; see
+[explaining doctor findings](commands.md#explaining-doctor-findings). Existing
+configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.14.0
 
 Core 2.14.0 adds two optional commands that ask Claude for help, using your own
