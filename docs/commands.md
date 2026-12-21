@@ -388,6 +388,34 @@ If a runtime-policy seed moves with that identity, declare its `identityAssociat
 the runtime policy. Later `verify` calls then require the transferred row instead of the
 obsolete placeholder key.
 
+### Draft the identity policy
+
+Instead of writing the identity policy by hand, draft it from the local sandbox:
+
+```bash
+export REHEARSAL_APPROVED_OWNER_EMAIL=<your email>
+npx @rehearsal-db/core identity draft --user=<user id> \
+  --identity=approved-owner \
+  --email-variable=REHEARSAL_APPROVED_OWNER_EMAIL --providers=google
+```
+
+The draft holds the chosen copied account, every foreign key in the `public` schema
+that points at the Auth user table (with how many rows this account has in each), and a
+matcher. The matcher's hash is computed from the environment variable you name; the
+email itself is never written or printed. For a provider account ID, use
+`--subject-variable=<NAME> --providers=github` instead.
+
+Nothing is written until you add `--write`. The policy goes to the configured
+`identityPolicy` file, or to `infrastructure/rehearsal/identity-policy.json` when none is
+configured; the output then tells you the configuration line to add. An existing policy
+keeps its identities and gains the new one; a name that is already declared is refused.
+
+Review the draft before use. Rehearsal cannot discover user IDs inside JSON columns,
+file paths, Storage assets, role claims, signup-created rows, a token hook, references
+outside `public`, or references that must be kept for audit. Add those by hand as
+described in [Identity policy](runtime-policies.md#identity-policy), then check the
+result with `identity plan`.
+
 ### Sign in as a copied account
 
 When the app has an email and password form, you can sign in locally as a copied
@@ -951,9 +979,12 @@ not be inspected, rather than that none exist.
 | `--identity=<name>`                    | Choose one declared local identity association.                                                 |
 | `--confirm-identity=<digest>`          | Confirm that exact local identity plan.                                                         |
 | `--show-passwords`                     | With `identity accounts`, print the test-account passwords in the terminal.                     |
-| `--user=<user id>`                     | With `identity sign-in`, choose the copied account.                                             |
+| `--user=<user id>`                     | With `identity sign-in` or `identity draft`, choose the copied account.                         |
 | `--confirm-sign-in=<user id>`          | Confirm local sign-in for exactly that copied account.                                          |
 | `--remove`                             | With `identity sign-in --user=`, turn local sign-in off for that account.                       |
+| `--email-variable=<NAME>`              | With `identity draft`, the variable that holds the approved email; only its hash is written.    |
+| `--subject-variable=<NAME>`            | With `identity draft`, the variable that holds the provider account ID.                         |
+| `--providers=<list>`                   | With `identity draft`, the sign-in providers the matcher accepts, separated by commas.          |
 | `--write`                              | Apply a setup, policy, or cleanup preview.                                                      |
 
 Use `npx @rehearsal-db/core --help` to list common commands or add `--verbose` for

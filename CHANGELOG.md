@@ -12,6 +12,10 @@ a Changelog, and published versions follow Semantic Versioning.
   `<name>@rehearsal.test` email, declared claims and a generated password, so a tester
   or a proof can sign in as an administrator, a member or any other role without a
   provider or copied data. `identity accounts` lists them.
+- `identity draft` drafts the identity policy from the local sandbox: the chosen
+  copied account, every `public` foreign key that points at the Auth user table and a
+  matcher whose hash is computed from an environment variable, so the email or provider
+  account ID is never written or printed. It writes only with `--write`.
 - `identity sign-in` lets you sign in locally as a copied account without a provider,
   an identity policy or a transfer. After a preview and a confirmation that names the
   account, Rehearsal gives the account's placeholder Auth user a generated password in

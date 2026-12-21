@@ -273,7 +273,9 @@ automatic privilege escalation or a reason to use hosted administrator credentia
 ## Identity policy
 
 The identity policy links one verified local Supabase identity to a copied pseudonymous
-graph without an application callback patch:
+graph without an application callback patch. `identity draft` writes a first version
+from the local sandbox for you to review; see
+[Draft the identity policy](commands.md#draft-the-identity-policy). The complete shape:
 
 ```json
 {

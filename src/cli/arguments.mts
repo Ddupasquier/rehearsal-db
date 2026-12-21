@@ -49,6 +49,9 @@ export interface RehearsalCliFlags {
   signInUser?: string;
   signInConfirmation?: string;
   signInRemove?: boolean;
+  emailVariable?: string;
+  subjectVariable?: string;
+  identityProviders?: string;
   exitGuidedSession: boolean;
   guided: boolean;
 }
@@ -147,6 +150,12 @@ export const parseArguments = (
     else if (argument === "--remove") flags.signInRemove = true;
     else if (argument.startsWith("--user="))
       flags.signInUser = argument.slice("--user=".length);
+    else if (argument.startsWith("--email-variable="))
+      flags.emailVariable = argument.slice("--email-variable=".length);
+    else if (argument.startsWith("--subject-variable="))
+      flags.subjectVariable = argument.slice("--subject-variable=".length);
+    else if (argument.startsWith("--providers="))
+      flags.identityProviders = argument.slice("--providers=".length);
     else if (argument.startsWith("--confirm-sign-in="))
       flags.signInConfirmation = argument.slice("--confirm-sign-in=".length);
     else if (argument === "--plain") flags.plain = true;
@@ -282,6 +291,7 @@ const PROJECT_CHANGING_COMMANDS = new Set([
   "identity claim",
   "identity connect",
   "identity sign-in",
+  "identity draft",
   "run",
   "baseline create",
   "baseline refresh",
@@ -315,6 +325,7 @@ export const commandMutatesProject = ({
       "init",
       "baseline prepare",
       "baseline draft",
+      "identity draft",
       "privacy key",
     ].includes(command)
   )
