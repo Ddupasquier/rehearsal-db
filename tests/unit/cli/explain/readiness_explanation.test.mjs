@@ -80,6 +80,10 @@ describe("readiness explanation request", () => {
       model: DEFAULT_EXPLANATION_MODEL,
     });
     expect(request.failedCount).toBe(2);
+    expect(request.system).toContain("npx @rehearsal-db/core <command>");
+    expect(request.system).toContain(
+      "always keep the `@rehearsal-db/core` package name",
+    );
     expect(request.text).toContain("reported NOT READY");
     expect(request.text).toContain("- Package manager: pnpm");
     expect(request.text).toContain(
