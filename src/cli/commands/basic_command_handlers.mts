@@ -35,6 +35,8 @@ Commands:
   identity claim --identity= --confirm-identity= Apply the exact local association
   identity connect [--identity=] Keep the app open, detect sign-in, and connect once
   doctor                     Check whether Rehearsal is safe and ready
+  doctor explain [--confirm-explain=]
+                             Preview, then send, a request for Claude to explain doctor findings
   database capabilities      Inspect engine-scoped capabilities without starting infrastructure
   discover                   Inspect project metadata and explain setup suggestions
   inspect capabilities [--receipt=] Inspect command requirements and recorded receipt provenance

@@ -230,10 +230,19 @@ redirects. With `--json`, `data.state` is `unavailable` (with `reason` and `mess
 `includesDatabaseError`, `instructions`, `text` and `confirm`) or `explained` (with `model`, `answeredBy`, `inputTokens`,
 `outputTokens` and `explanation`).
 
+When the latest result failed without naming a migration file, `result explain` asks
+about that instead. This covers a refusal, a failed proof, an application that did not
+start, and a migration that failed under Prisma Migrate, Prisma 8, Drizzle Kit or
+Knex, which report no file. The text is then only the saved summary: the failure code, category, message
+and suggestions, the number of environments and migrations, and each proof's kind,
+outcome and exit code. No SQL, proof command or proof output is included, and paths
+Rehearsal recognises in its own message are replaced with `[path]`. A two-part relative
+path without a file extension, such as `supabase/migrations`, is not recognised, so
+read the preview.
+
 An explanation is unavailable when there is no saved result, the last result did not
-fail, the failure names no migration file (proof failures, and Prisma Migrate, Prisma
-8, Drizzle Kit and Knex), the file is missing or has changed since the run, or the
-file is larger than 256 KiB.
+fail, the named file is missing or has changed since the run, or the file is larger
+than 256 KiB.
 
 Summaries hold no row values, SQL, command output, environment values or connection
 strings, and messages pass the same redaction as terminal output. A failed project command also
@@ -381,24 +390,25 @@ obsolete placeholder key.
 
 ## Check and inspect
 
-| Command                                                                                                          | What it does                                                            |
-| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `npx @rehearsal-db/core doctor`                                                                                  | Check dependencies, inputs, and safety rules.                           |
-| `npx @rehearsal-db/core discover`                                                                                | Explain detected facts, suggestions, and decisions.                     |
-| `npx @rehearsal-db/core support`                                                                                 | Print a privacy-safe report for a support request.                      |
-| `npx @rehearsal-db/core activity`                                                                                | Report whether another Rehearsal operation is active.                   |
-| `npx @rehearsal-db/core environments`                                                                            | Show owned runtimes, live resource use, and Docker capacity.            |
-| `npx @rehearsal-db/core resources`                                                                               | Browse images, volumes, container references, and cleanup explanations. |
-| `npx @rehearsal-db/core explain`                                                                                 | Show the exact plan without changing anything.                          |
-| `npx @rehearsal-db/core run --dry-run`                                                                           | Show the same non-mutating plan.                                        |
-| `npx @rehearsal-db/core candidates`                                                                              | List pending migrations and their approval digest.                      |
-| `npx @rehearsal-db/core inspect baseline`                                                                        | Show active and retained baseline metadata without row values.          |
-| `npx @rehearsal-db/core inspect migrations`                                                                      | Classify every historical and candidate migration.                      |
-| `npx @rehearsal-db/core inspect source --target= --native-identity= --source-sha256= --candidate-sha256= --json` | Return an exact reviewed Drizzle source reference.                      |
-| `npx @rehearsal-db/core inspect impact --target=<name>`                                                          | Preview exact aggregate kinds without contacting a database.            |
-| `npx @rehearsal-db/core measure impact --target=<name> --confirm-candidates=<sha256>`                            | Read bounded aggregates from that current verified sandbox.             |
-| `npx @rehearsal-db/core status`                                                                                  | Report baseline, candidates, and local runtime state.                   |
-| `npx @rehearsal-db/core result`                                                                                  | Show the saved result of the last run, verify, or reset.                |
+| Command                                                                                                          | What it does                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `npx @rehearsal-db/core doctor`                                                                                  | Check dependencies, inputs, and safety rules.                                                    |
+| `npx @rehearsal-db/core doctor explain`                                                                          | Preview, then send, a request for Claude to [explain the findings](#explaining-doctor-findings). |
+| `npx @rehearsal-db/core discover`                                                                                | Explain detected facts, suggestions, and decisions.                                              |
+| `npx @rehearsal-db/core support`                                                                                 | Print a privacy-safe report for a support request.                                               |
+| `npx @rehearsal-db/core activity`                                                                                | Report whether another Rehearsal operation is active.                                            |
+| `npx @rehearsal-db/core environments`                                                                            | Show owned runtimes, live resource use, and Docker capacity.                                     |
+| `npx @rehearsal-db/core resources`                                                                               | Browse images, volumes, container references, and cleanup explanations.                          |
+| `npx @rehearsal-db/core explain`                                                                                 | Show the exact plan without changing anything.                                                   |
+| `npx @rehearsal-db/core run --dry-run`                                                                           | Show the same non-mutating plan.                                                                 |
+| `npx @rehearsal-db/core candidates`                                                                              | List pending migrations and their approval digest.                                               |
+| `npx @rehearsal-db/core inspect baseline`                                                                        | Show active and retained baseline metadata without row values.                                   |
+| `npx @rehearsal-db/core inspect migrations`                                                                      | Classify every historical and candidate migration.                                               |
+| `npx @rehearsal-db/core inspect source --target= --native-identity= --source-sha256= --candidate-sha256= --json` | Return an exact reviewed Drizzle source reference.                                               |
+| `npx @rehearsal-db/core inspect impact --target=<name>`                                                          | Preview exact aggregate kinds without contacting a database.                                     |
+| `npx @rehearsal-db/core measure impact --target=<name> --confirm-candidates=<sha256>`                            | Read bounded aggregates from that current verified sandbox.                                      |
+| `npx @rehearsal-db/core status`                                                                                  | Report baseline, candidates, and local runtime state.                                            |
+| `npx @rehearsal-db/core result`                                                                                  | Show the saved result of the last run, verify, or reset.                                         |
 
 State-reporting commands accept `--json` for scripts. Scripts should use the JSON fields
 and process exit code, not parse human-facing text. With `--json`, the JSON result is the
@@ -420,6 +430,43 @@ time, active flag, format, aggregate row/table/migration/Storage counts, and mig
 cutoff. It never reads or returns database row values, credentials, source URLs, or
 environment-file contents. Listing generations does not activate, restore, remove, or
 start anything.
+
+### Explaining doctor findings
+
+`doctor explain` is optional and off until you use it. It runs the same checks as
+`doctor`, then asks Claude, through the Anthropic API and your own API key, what the
+failed checks mean for your database, migration tool and package manager and what to
+do next.
+
+```bash
+npx @rehearsal-db/core doctor explain
+npx @rehearsal-db/core doctor explain --confirm-explain=<digest>
+```
+
+It follows the same rules as
+[`result explain`](#explaining-a-failed-migration). The first command sends nothing and
+prints the destination, the model, the instructions, the exact text and a digest of
+all of them. The text is Rehearsal's own report: each failed check's name, finding and
+suggested fix, the names of the checks that passed, the operating system and
+architecture, the Node.js, npm, Supabase CLI and Docker versions, the detected package
+manager, and each environment's database and migration tool. Environments are renamed
+`runtime-1`, `runtime-2` and so on. Project files, configuration, environment variable
+names and values, credentials and data are never included. Connection strings, JWTs,
+bearer tokens and Supabase keys are masked, and paths Rehearsal recognises in its own
+findings are replaced with `[path]`. A finding can still name a migration file or a
+package, and a two-part relative path without a file extension is not recognised, so
+read the preview.
+
+The second command sends that text once, only when `ANTHROPIC_API_KEY` is set and the
+digest still matches. It runs the checks again first, so a finding that changed since
+the preview changes the digest and the request is refused until you review the new
+preview. Rehearsal prints the answer and the tokens used, and runs, saves and changes
+nothing: the answer is a suggestion to review. When every check passes there is
+nothing to explain and nothing is sent. Unlike `doctor`, the command exits successfully
+when the project is not ready. With `--json`, `data.state` is `unavailable` (with
+`reason` and `message`), `preview` (with `destination`, `model`, `apiKeyPresent`,
+`digest`, `failedCount`, `instructions`, `text` and `confirm`) or `explained` (with
+`model`, `answeredBy`, `inputTokens`, `outputTokens` and `explanation`).
 
 ### Configuration and stale-environment review
 

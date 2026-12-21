@@ -9,6 +9,7 @@ import {
   DEFAULT_EXPLANATION_MODEL,
   MAXIMUM_EXPLAINED_SQL_BYTES,
   buildFailureExplanationRequest,
+  buildStoppedRunExplanationRequest,
   explanationModel,
 } from "../../../../dist/src/cli/explain/failure_explanation.mjs";
 import {
@@ -276,10 +277,76 @@ describe("explain workflow", () => {
     expect(rendered).toContain("ANTHROPIC_API_KEY is not set");
   });
 
+  it("explains a stopped command that names no file from its summary alone", async () => {
+    const base = failed({ migration: null });
+    const result = {
+      ...base,
+      proofs: [
+        {
+          kind: "application",
+          target: "primary",
+          command: "node scripts/prove.mjs --token=hunter2",
+          outcome: "failed",
+          exitCode: 1,
+        },
+      ],
+      failure: {
+        ...base.failure,
+        message:
+          "The proof did not pass; output saved in .rehearsal/results/proof.log for /Users/someone/app.",
+        suggestions: [
+          "Read .rehearsal/results/proof.log, then run rehearsal run.",
+        ],
+      },
+    };
+    const request = buildStoppedRunExplanationRequest({
+      result,
+      model: DEFAULT_EXPLANATION_MODEL,
+    });
+    expect(request.filename).toBeNull();
+    expect(request.text).toContain("stopped without naming a failed migration");
+    expect(request.text).toContain(
+      "Proof 1 (application): failed, exit code 1",
+    );
+    expect(request.text).toContain("output saved in [path] for [path].");
+    expect(request.text).toContain("Read [path], then run rehearsal run.");
+    expect(request.text).not.toContain("migration_sql");
+    expect(request.text).not.toContain("scripts/prove.mjs");
+    expect(request.text).not.toContain("someone");
+    expect(
+      buildStoppedRunExplanationRequest({
+        result: passed(),
+        model: DEFAULT_EXPLANATION_MODEL,
+      }),
+    ).toEqual({ refusal: "not-failed" });
+
+    const preview = await explain({ result, send: neverSend });
+    expect(preview.state).toBe("preview");
+    expect(preview.text).toBe(request.text);
+    expect(preview.digest).toBe(request.digest);
+    const sent = [];
+    const explained = await explain({
+      result,
+      confirmation: request.digest,
+      environment: { ANTHROPIC_API_KEY: "sk-ant-test" },
+      send: async (body) => {
+        sent.push(body);
+        return {
+          text: "The proof failed.",
+          model: DEFAULT_EXPLANATION_MODEL,
+          inputTokens: 1,
+          outputTokens: 2,
+        };
+      },
+    });
+    expect(explained.state).toBe("explained");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toBe(request.text);
+  });
+
   it.each([
     [{ result: null }, "no-result"],
     [{ result: passed() }, "not-failed"],
-    [{ result: failed({ migration: null }) }, "no-failed-migration"],
     [{ migrationDirectoryFor: () => null }, "file-missing"],
     [{ result: failed({ sql: "select 2;\n" }) }, "file-changed"],
   ])("is unavailable without sending: %#", async (overrides, reason) => {

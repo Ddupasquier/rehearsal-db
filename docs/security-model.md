@@ -100,8 +100,8 @@ separate action and review. Checks never start infrastructure or change a releas
 
 ## Optional requests to Claude
 
-`result explain` and `candidates review` are the only commands that can send project
-content to a third party, and only on request. This paragraph describes
+`result explain`, `doctor explain` and `candidates review` are the only commands that
+can send project content to a third party, and only on request. This paragraph describes
 `result explain`; `candidates review` is covered below. Its preview prints the exact request and sends nothing. Sending
 needs `ANTHROPIC_API_KEY` and `--confirm-explain=` with the digest of that exact text,
 so a changed file or model cannot be sent under an earlier review. The request goes
@@ -121,6 +121,14 @@ the terms of your own API account. See
 the pending migrations' filenames and SQL after the same masking, and nothing else.
 Its answer is advice: it never blocks, changes or approves a run. See
 [Production-risk review with Claude](commands.md#production-risk-review-with-claude).
+
+`doctor explain` follows the same rules with `--confirm-explain=`. Its request holds
+Rehearsal's own findings from `doctor`, the detected database, migration tool, package
+manager and tool versions, with environments renamed and recognised paths and secrets
+masked. It holds no project file, configuration or data. `result explain` sends the
+same kind of summary, without SQL, when the latest result stopped without naming a
+migration file. See
+[Explaining doctor findings](commands.md#explaining-doctor-findings).
 
 ## Identity providers
 

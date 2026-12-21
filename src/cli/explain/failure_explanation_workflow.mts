@@ -17,6 +17,7 @@ import {
 import {
   MAXIMUM_EXPLAINED_SQL_BYTES,
   buildFailureExplanationRequest,
+  buildStoppedRunExplanationRequest,
   explainableMigration,
   explanationModel,
   type ExplanationRefusal,
@@ -30,7 +31,7 @@ const REFUSALS: Readonly<Record<ExplanationRefusal, string>> = {
   "not-failed":
     "The last saved result did not fail, so there is nothing to explain.",
   "no-failed-migration":
-    "The last failure did not stop on a migration file Rehearsal can name, so there is no SQL to explain. This covers proof failures and migration tools that report no file.",
+    "The last failure did not stop on a migration file Rehearsal can name, so there is no SQL to explain.",
   "file-missing":
     "The failed migration file is no longer in the migration folder as a regular file.",
   "file-changed":
@@ -125,14 +126,22 @@ export const explainLatestFailure = async ({
   readonly send?: SendExplanationRequest;
 }): Promise<FailureExplanationOutcome> => {
   const migration = explainableMigration(result);
-  if ("refusal" in migration) return unavailable(migration.refusal);
-  const migrationDirectory = migrationDirectoryFor(migration.target);
-  if (migrationDirectory === null) return unavailable("file-missing");
-  const sql = await readFailedMigrationSql({
-    migrationDirectory,
-    ...migration,
-  });
-  if (typeof sql !== "string") return unavailable(sql.refusal);
+  // A refusal, failed proof or application start names no file: explain its summary.
+  const summaryOnly =
+    "refusal" in migration && migration.refusal === "no-failed-migration";
+  if ("refusal" in migration && !summaryOnly)
+    return unavailable(migration.refusal);
+  let sql: string | null = null;
+  if (!("refusal" in migration)) {
+    const migrationDirectory = migrationDirectoryFor(migration.target);
+    if (migrationDirectory === null) return unavailable("file-missing");
+    const read = await readFailedMigrationSql({
+      migrationDirectory,
+      ...migration,
+    });
+    if (typeof read !== "string") return unavailable(read.refusal);
+    sql = read;
+  }
   let model: string;
   try {
     model = explanationModel(environment);
@@ -145,12 +154,15 @@ export const explainLatestFailure = async ({
       suggestions: ["Unset the variable to use the default model."],
     });
   }
-  const request = buildFailureExplanationRequest({
-    result: result!,
-    sql,
-    model,
-    databaseError: await databaseErrorFor(result!.resultId),
-  });
+  const request =
+    sql === null
+      ? buildStoppedRunExplanationRequest({ result: result!, model })
+      : buildFailureExplanationRequest({
+          result: result!,
+          sql,
+          model,
+          databaseError: await databaseErrorFor(result!.resultId),
+        });
   if ("refusal" in request) return unavailable(request.refusal);
   const apiKey = apiKeyFrom(environment);
   const confirm = `${EXPLAIN_COMMAND} --confirm-explain=${request.digest}`;
