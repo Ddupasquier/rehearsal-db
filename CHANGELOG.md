@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-20
+
 ### Added
 
 - `doctor explain` asks Claude what the failed `doctor` checks mean for your database,
