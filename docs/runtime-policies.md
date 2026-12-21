@@ -56,15 +56,74 @@ Point `runtimePolicy` in `rehearsal.config.mjs` to a reviewed file:
 
 Restore order is fixed: Rehearsal creates named schemas and allowlisted extensions
 before dependent schema objects, adds declared triggers after their tables and functions
-exist, then inserts local-only rows after baseline data. Application schema remains in
+exist, then creates declared test accounts and inserts local-only rows after baseline
+data. Application schema remains in
 immutable migrations or the verified schema snapshot. Verification checks extensions,
-triggers, local-only rows, columns, generated/identity behavior, foreign keys, named RLS
+triggers, test accounts, local-only rows, columns, generated/identity behavior, foreign keys, named RLS
 policies, RLS state, and unvalidated constraints.
 
 Use `identityAssociation` when a local seed is intentionally transferred by a named
 identity policy. Verification accepts the configured placeholder before association and
 the exact recorded local identity afterward. Rehearsal stores that mapping only in its
 local internal schema; it does not duplicate the old role or weaken the row check.
+
+### Test accounts
+
+Supabase projects can declare made-up accounts, such as an administrator, a member and
+a blocked user, that exist in every sandbox. They hold no copied data and need no
+provider:
+
+```json
+{
+  "policyVersion": 1,
+  "testAccounts": [
+    {
+      "name": "qa-admin",
+      "userId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "claims": { "app_role": "admin" }
+    },
+    { "name": "qa-member", "userId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }
+  ],
+  "localRows": [
+    {
+      "table": { "schema": "public", "name": "profiles" },
+      "keyColumns": ["user_id"],
+      "values": {
+        "user_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "display_name": "QA member"
+      }
+    }
+  ]
+}
+```
+
+Each restore and `reset` creates the accounts in local Auth before the local-only rows,
+so `localRows` can give an account its profile and role rows by `userId`. An account:
+
+- signs in with the email `<name>@rehearsal.test` and a password. The `.test` domain is
+  reserved for testing, so the address can never belong to a real mailbox;
+- has a confirmed email and the email provider, like an ordinary password sign-up;
+- carries `claims` in its app metadata, where a token hook or policy can read them;
+- is marked `rehearsal_test_account` in its user metadata, so it is easy to tell apart
+  from a copied account.
+
+Rehearsal generates the passwords. One key is created in `.rehearsal/secrets/` on the
+first restore, readable only by you and never committed, and each password is derived
+from it. They stay the same across resets and differ between projects and machines.
+The ignored runtime environment file receives two variables per account, for example
+`REHEARSAL_TEST_ACCOUNT_QA_ADMIN_EMAIL` and `REHEARSAL_TEST_ACCOUNT_QA_ADMIN_PASSWORD`.
+Pass them to your application or proof with
+[`environmentVariables`](configuration.md#application-proof-and-hands-on-sessions), for
+example `"QA_ADMIN_PASSWORD": "primary:REHEARSAL_TEST_ACCOUNT_QA_ADMIN_PASSWORD"`.
+[`identity accounts`](commands.md#test-accounts) lists the accounts.
+
+A name is 2 to 40 lowercase letters, digits or hyphens and starts with a letter. Names
+and user IDs must be unique, at most 32 accounts are accepted, and `claims` cannot set
+`provider` or `providers`. A restore stops if a user ID or email already belongs to
+another local user, including a copied account. Verification checks that every declared
+account still exists with its email, password and claims. Test accounts need the
+Supabase runtime's Auth service and the `pgcrypto` extension, which Supabase installs by
+default; plain PostgreSQL refuses the declaration.
 
 ### Explicit Data API grants
 

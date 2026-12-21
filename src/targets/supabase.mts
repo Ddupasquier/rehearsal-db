@@ -50,6 +50,11 @@ import {
   validateRuntimePolicy,
 } from "../runtime/lifecycle/policy.mjs";
 import {
+  buildTestAccountSql,
+  readOrCreateTestAccountKey,
+  testAccountEnvironment,
+} from "../runtime/lifecycle/test_accounts.mjs";
+import {
   assertCandidateConfirmation,
   readActiveRuntimeInput,
   readCandidateMigrationPlan,
@@ -110,6 +115,7 @@ const runtimePolicy = configuredPaths.runtimePolicy
       JSON.parse(await readFile(configuredPaths.runtimePolicy, "utf8")),
     )
   : null;
+const testAccounts = runtimePolicy?.testAccounts ?? [];
 const environmentKeyPattern = /^[A-Z][A-Z0-9_]*$/u;
 const action = invocation.action;
 
@@ -404,6 +410,12 @@ const writeRuntimeEnvironment = async ({
     SUPABASE_URL: environment.apiUrl,
     SUPABASE_PUBLISHABLE_KEY: environment.publishableKey,
     SUPABASE_SERVICE_ROLE_KEY: environment.serviceRoleKey,
+    ...(testAccounts.length > 0
+      ? testAccountEnvironment(
+          testAccounts,
+          readOrCreateTestAccountKey(artifactRoot),
+        )
+      : {}),
     ...projectRuntime.environmentVariables,
   };
   await writeFile(
@@ -564,6 +576,17 @@ const resetRuntime = async () => {
         paths: active.paths,
         environment,
       });
+      if (testAccounts.length > 0) {
+        runDatabaseSql(
+          buildTestAccountSql(
+            testAccounts,
+            readOrCreateTestAccountKey(artifactRoot),
+          ),
+        );
+        console.log(
+          `Created ${formatCount(testAccounts.length, "declared test account")}.`,
+        );
+      }
       if (runtimePolicy && runtimePolicy.localRows.length > 0) {
         runDatabaseSql(buildRuntimeFinalizationSql(runtimePolicy));
         console.log("Applied reviewed local-only recipes.");

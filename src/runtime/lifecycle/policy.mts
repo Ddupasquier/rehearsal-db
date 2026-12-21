@@ -5,6 +5,11 @@ import {
   validateRuntimePrivileges,
   type RuntimePrivilege,
 } from "./privileges.mjs";
+import {
+  buildTestAccountVerificationChecks,
+  validateRuntimeTestAccounts,
+  type RuntimeTestAccount,
+} from "./test_accounts.mjs";
 
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,62}$/u;
 const IDENTITY_NAME = /^[a-z0-9][a-z0-9-]{1,62}$/u;
@@ -80,6 +85,8 @@ export interface RuntimePolicy {
   }>;
   readonly triggers: readonly RuntimeTrigger[];
   readonly localRows: readonly RuntimeLocalRow[];
+  /** Made-up local Supabase Auth accounts; absent when none are declared. */
+  readonly testAccounts?: readonly RuntimeTestAccount[];
   readonly expectations: readonly RuntimeExpectation[];
   readonly privileges?: readonly RuntimePrivilege[];
 }
@@ -138,8 +145,15 @@ create table if not exists rehearsal_internal.identity_claims (
   claimed_at timestamptz not null default now()
 );`;
 
-export const validateRuntimePolicy = (input: unknown): RuntimePolicy => {
+export const validateRuntimePolicy = (
+  input: unknown,
+  { localAuth = true }: { localAuth?: boolean } = {},
+): RuntimePolicy => {
   const policy = object(input, "runtimePolicy");
+  if (!localAuth && policy.testAccounts !== undefined)
+    throw new Error(
+      "runtimePolicy.testAccounts needs the Supabase runtime target; plain PostgreSQL has no local Auth service.",
+    );
   keys(
     policy,
     [
@@ -147,6 +161,7 @@ export const validateRuntimePolicy = (input: unknown): RuntimePolicy => {
       "prerequisites",
       "triggers",
       "localRows",
+      "testAccounts",
       "expectations",
       "privileges",
     ],
@@ -377,12 +392,20 @@ export const validateRuntimePolicy = (input: unknown): RuntimePolicy => {
     }),
     triggers: Object.freeze(triggers),
     localRows: Object.freeze(localRows),
+    ...(Object.hasOwn(policy, "testAccounts")
+      ? { testAccounts: validateRuntimeTestAccounts(policy.testAccounts) }
+      : {}),
     expectations: Object.freeze(expectations),
     ...(Object.hasOwn(policy, "privileges")
       ? { privileges: validateRuntimePrivileges(policy.privileges) }
       : {}),
   });
 };
+
+/** Plain PostgreSQL has no local Auth service, so it cannot hold test accounts. */
+export const validatePostgresqlRuntimePolicy = (
+  input: unknown,
+): RuntimePolicy => validateRuntimePolicy(input, { localAuth: false });
 
 export const buildRuntimePrerequisiteSql = (input: unknown): string => {
   const policy = validateRuntimePolicy(input);
@@ -493,6 +516,7 @@ export const buildRuntimeVerificationSql = (input: unknown): string => {
         .join(" and ")}
     ) then raise exception 'Rehearsal local-only row is missing'; end if;`);
   }
+  checks.push(...buildTestAccountVerificationChecks(policy.testAccounts ?? []));
   for (const expectation of policy.expectations) {
     const name = `${expectation.table.schema}.${expectation.table.name}`;
     checks.push(`if not exists (

@@ -9,6 +9,7 @@ import { createCapabilityCommandHandlers } from "./capability_command_handlers.m
 import { createBasicCommandHandlers } from "./basic_command_handlers.mjs";
 import { createCommandRegistry } from "../command_registry.mjs";
 import { createIdentityCommandHandlers } from "./identity_command_handlers.mjs";
+import { createTestAccountCommandHandlers } from "./test_account_command_handlers.mjs";
 import { createInspectionCommandHandlers } from "./inspection_command_handlers.mjs";
 import { createEditorCommandHandlers } from "./editor_command_handlers.mjs";
 import { createWorkloadCommandHandlers } from "./workload_command_handlers.mjs";
@@ -53,6 +54,7 @@ export const createCliCommandRegistry = ({
       loadIdentityPolicy: projectCommands.loadIdentityPolicy,
       startRuntimeApplication: runtimeCommands.startRuntimeApplication,
     }),
+    ...createTestAccountCommandHandlers(),
     ...createAssistantCommandHandlers(),
     ...createInspectionCommandHandlers(),
     ...createWorkloadCommandHandlers(),

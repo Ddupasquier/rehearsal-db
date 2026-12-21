@@ -44,6 +44,8 @@ export interface RehearsalCliFlags {
   reviewConfirmation: string | undefined;
   identityConfirmation: string | undefined;
   identityName: string | undefined;
+  /** Print declared test-account passwords in the terminal. */
+  showPasswords?: boolean;
   exitGuidedSession: boolean;
   guided: boolean;
 }
@@ -138,6 +140,7 @@ export const parseArguments = (
     else if (argument === "--dry-run") flags.dryRun = true;
     else if (argument === "--write") flags.write = true;
     else if (argument === "--keep") flags.keep = true;
+    else if (argument === "--show-passwords") flags.showPasswords = true;
     else if (argument === "--plain") flags.plain = true;
     else if (argument.startsWith("--receipt=")) {
       if (flags.receiptPath !== undefined)

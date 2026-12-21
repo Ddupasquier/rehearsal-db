@@ -63,7 +63,7 @@ import {
   buildRuntimePostSchemaSql,
   buildRuntimePrerequisiteSql,
   buildRuntimeVerificationSql,
-  validateRuntimePolicy,
+  validatePostgresqlRuntimePolicy,
 } from "../runtime/lifecycle/policy.mjs";
 const repositoryRoot = process.cwd();
 const invocation = parseRuntimeInvocation();
@@ -107,7 +107,7 @@ const runtimeAdapter = configuredPaths.runtimeAdapter
     )) as RuntimeAdapter)
   : null;
 const runtimePolicy = configuredPaths.runtimePolicy
-  ? validateRuntimePolicy(
+  ? validatePostgresqlRuntimePolicy(
       JSON.parse(await readFile(configuredPaths.runtimePolicy, "utf8")),
     )
   : null;

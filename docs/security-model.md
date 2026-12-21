@@ -146,6 +146,14 @@ refuses to rewrite application paths when copied records refer to files that are
 from local Storage. Existing browser JWTs still require an ordinary refresh or new
 sign-in.
 
+Declared test accounts are made-up users in local Auth only. Their addresses use the
+reserved `.test` domain, they hold no copied data, and their passwords are derived from
+a key that stays in the ignored `.rehearsal/secrets/` directory, readable only by its
+owner. The passwords appear in the ignored runtime environment file and, on request, in
+the terminal; they are not in tracked files or `--json` output. A test account signs in
+through ordinary local Auth, so RLS, role checks and token hooks apply to it as they do
+to any user. See [Test accounts](runtime-policies.md#test-accounts).
+
 ## Remaining responsibilities
 
 Rehearsal cannot prove that retained data is lawful, a sanitization rule is ethically
