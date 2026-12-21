@@ -5,6 +5,22 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `doctor explain` asks Claude what the failed `doctor` checks mean for your database,
+  migration tool and package manager and what to do next. Like `result explain`, it is
+  optional, uses your own Anthropic API key, prints the exact text first and sends it
+  only with `--confirm-explain=<digest>`. It sends Rehearsal's own findings and the
+  detected tools and versions, with environments renamed and recognised paths and
+  secrets masked; no project file, configuration or data.
+
+### Changed
+
+- `result explain` now also explains a result that failed without naming a migration
+  file, such as a refusal, a failed proof or an application that did not start. It
+  sends only the saved summary with recognised paths masked; no SQL, proof command or
+  proof output. Before, it reported that there was nothing to explain.
+
 ## [2.14.0] - 2026-12-20
 
 ### Added
