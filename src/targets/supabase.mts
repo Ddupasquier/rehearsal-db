@@ -55,6 +55,10 @@ import {
   testAccountEnvironment,
 } from "../runtime/lifecycle/test_accounts.mjs";
 import {
+  buildLocalSignInSql,
+  readLocalSignInUsers,
+} from "../identity/local_sign_in.mjs";
+import {
   assertCandidateConfirmation,
   readActiveRuntimeInput,
   readCandidateMigrationPlan,
@@ -586,6 +590,14 @@ const resetRuntime = async () => {
         console.log(
           `Created ${formatCount(testAccounts.length, "declared test account")}.`,
         );
+      }
+      const localSignIns = readLocalSignInUsers(artifactRoot);
+      if (localSignIns.length > 0) {
+        const key = readOrCreateTestAccountKey(artifactRoot);
+        runDatabaseSql(
+          buildLocalSignInSql(localSignIns, key, { missing: "skip" }),
+        );
+        console.log("Reapplied local sign-in to the chosen copied accounts.");
       }
       if (runtimePolicy && runtimePolicy.localRows.length > 0) {
         runDatabaseSql(buildRuntimeFinalizationSql(runtimePolicy));

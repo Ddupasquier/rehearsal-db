@@ -154,6 +154,16 @@ the terminal; they are not in tracked files or `--json` output. A test account s
 through ordinary local Auth, so RLS, role checks and token hooks apply to it as they do
 to any user. See [Test accounts](runtime-policies.md#test-accounts).
 
+`identity sign-in` lets a developer sign in as a copied account's placeholder user. That
+is impersonation, so it is opt-in per account, shows a preview and needs a confirmation
+that names the account. It writes only to the loopback sandbox database, only to rows
+that are still the placeholders restore created, and never to the source. The password
+is derived from the same owner-only key, is printed in the terminal only, and the
+remembered choice stays in the ignored `.rehearsal/secrets/` directory. The data behind
+the account is the sanitized baseline; nothing real about the person is exposed beyond
+what the baseline already holds. See
+[Sign in as a copied account](commands.md#sign-in-as-a-copied-account).
+
 ## Remaining responsibilities
 
 Rehearsal cannot prove that retained data is lawful, a sanitization rule is ethically

@@ -46,6 +46,9 @@ export interface RehearsalCliFlags {
   identityName: string | undefined;
   /** Print declared test-account passwords in the terminal. */
   showPasswords?: boolean;
+  signInUser?: string;
+  signInConfirmation?: string;
+  signInRemove?: boolean;
   exitGuidedSession: boolean;
   guided: boolean;
 }
@@ -141,6 +144,11 @@ export const parseArguments = (
     else if (argument === "--write") flags.write = true;
     else if (argument === "--keep") flags.keep = true;
     else if (argument === "--show-passwords") flags.showPasswords = true;
+    else if (argument === "--remove") flags.signInRemove = true;
+    else if (argument.startsWith("--user="))
+      flags.signInUser = argument.slice("--user=".length);
+    else if (argument.startsWith("--confirm-sign-in="))
+      flags.signInConfirmation = argument.slice("--confirm-sign-in=".length);
     else if (argument === "--plain") flags.plain = true;
     else if (argument.startsWith("--receipt=")) {
       if (flags.receiptPath !== undefined)
@@ -273,6 +281,7 @@ const PROJECT_CHANGING_COMMANDS = new Set([
   "refresh",
   "identity claim",
   "identity connect",
+  "identity sign-in",
   "run",
   "baseline create",
   "baseline refresh",

@@ -10,6 +10,7 @@ import { createBasicCommandHandlers } from "./basic_command_handlers.mjs";
 import { createCommandRegistry } from "../command_registry.mjs";
 import { createIdentityCommandHandlers } from "./identity_command_handlers.mjs";
 import { createTestAccountCommandHandlers } from "./test_account_command_handlers.mjs";
+import { createLocalSignInCommandHandlers } from "./local_sign_in_command_handlers.mjs";
 import { createInspectionCommandHandlers } from "./inspection_command_handlers.mjs";
 import { createEditorCommandHandlers } from "./editor_command_handlers.mjs";
 import { createWorkloadCommandHandlers } from "./workload_command_handlers.mjs";
@@ -55,6 +56,7 @@ export const createCliCommandRegistry = ({
       startRuntimeApplication: runtimeCommands.startRuntimeApplication,
     }),
     ...createTestAccountCommandHandlers(),
+    ...createLocalSignInCommandHandlers(),
     ...createAssistantCommandHandlers(),
     ...createInspectionCommandHandlers(),
     ...createWorkloadCommandHandlers(),
