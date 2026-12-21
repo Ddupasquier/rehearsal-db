@@ -378,6 +378,20 @@ npx @rehearsal-db/core identity claim --identity=approved-owner \
   --confirm-identity=<sha256>
 ```
 
+### Test accounts
+
+List the made-up local accounts declared in the runtime policy:
+
+```bash
+npx @rehearsal-db/core identity accounts
+```
+
+It prints each account's name, email, user ID, claim names and the two runtime
+variables that hold its email and password. Add `--show-passwords` to print the
+passwords in the terminal; `--json` output never includes them, and the two options
+cannot be combined. Before the first restore the passwords do not exist yet. See
+[Test accounts](runtime-policies.md#test-accounts).
+
 The first command shows only hashes and declared reference counts. The second updates
 only the reviewed local relational, JSON, Storage-owner, and claim locations in one
 transaction. It rejects hosted database URLs, wrong or unverified people, ambiguity, and
@@ -910,6 +924,7 @@ not be inspected, rather than that none exist.
 | `--confirm-engine-stop=<digest>`       | Confirm the unchanged whole-VM shutdown review.                                                 |
 | `--identity=<name>`                    | Choose one declared local identity association.                                                 |
 | `--confirm-identity=<digest>`          | Confirm that exact local identity plan.                                                         |
+| `--show-passwords`                     | With `identity accounts`, print the test-account passwords in the terminal.                     |
 | `--write`                              | Apply a setup, policy, or cleanup preview.                                                      |
 
 Use `npx @rehearsal-db/core --help` to list common commands or add `--verbose` for

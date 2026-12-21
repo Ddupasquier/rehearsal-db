@@ -53,6 +53,7 @@ const documentedCommands = [
   "result",
   "result explain",
   "doctor explain",
+  "identity accounts",
   "candidates review",
 ];
 

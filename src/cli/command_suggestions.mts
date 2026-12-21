@@ -35,6 +35,7 @@ export const VALUE_OPTIONS = Object.freeze([
   "--confirm-refresh",
   "--confirm-identity",
   "--identity",
+  "--show-passwords",
   "--records",
   "--ledger",
   "--through",

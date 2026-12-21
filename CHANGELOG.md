@@ -5,6 +5,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Supabase projects can declare made-up test accounts in the runtime policy with
+  `testAccounts`. Every restore and reset creates them in local Auth with a confirmed
+  `<name>@rehearsal.test` email, declared claims and a generated password, so a tester
+  or a proof can sign in as an administrator, a member or any other role without a
+  provider or copied data. `identity accounts` lists them.
+
 ## [2.15.0] - 2026-12-20
 
 ### Added
