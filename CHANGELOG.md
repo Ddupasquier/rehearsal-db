@@ -12,6 +12,10 @@ a Changelog, and published versions follow Semantic Versioning.
   `<name>@rehearsal.test` email, declared claims and a generated password, so a tester
   or a proof can sign in as an administrator, a member or any other role without a
   provider or copied data. `identity accounts` lists them.
+- `identity sign-in` lets you sign in locally as a copied account without a provider,
+  an identity policy or a transfer. After a preview and a confirmation that names the
+  account, Rehearsal gives the account's placeholder Auth user a generated password in
+  the sandbox and applies it again after every reset. `--remove` turns it off.
 
 ## [2.15.0] - 2026-12-20
 

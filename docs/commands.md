@@ -378,6 +378,42 @@ npx @rehearsal-db/core identity claim --identity=approved-owner \
   --confirm-identity=<sha256>
 ```
 
+The first command shows only hashes and declared reference counts. The second updates
+only the reviewed local relational, JSON, Storage-owner, and claim locations in one
+transaction. It rejects hosted database URLs, wrong or unverified people, ambiguity, and
+stale confirmation digests. Reopen the application and sign in again afterward to obtain
+fresh claims. Neither flow bypasses application roles, account blocks, RLS, or MFA.
+
+If a runtime-policy seed moves with that identity, declare its `identityAssociation` in
+the runtime policy. Later `verify` calls then require the transferred row instead of the
+obsolete placeholder key.
+
+### Sign in as a copied account
+
+When the app has an email and password form, you can sign in locally as a copied
+account without a provider, an identity policy or a transfer:
+
+```bash
+npx @rehearsal-db/core identity sign-in
+npx @rehearsal-db/core identity sign-in --user=<user id>
+```
+
+Restore creates a placeholder Auth user for every account the baseline's rows refer to.
+The first command lists them; in a terminal it lets you choose one. The second shows
+what will change and asks for confirmation. Rehearsal then gives that placeholder a
+generated password in the local sandbox and prints its email and password. Scripts
+confirm with `--confirm-sign-in=<user id>`; `--json` output never includes the password.
+
+The choice is remembered in the ignored `.rehearsal/secrets/` directory, so every
+`reset` applies it again with the same password. `--user=<user id> --remove` takes the
+password, the email identity and any open sessions away and forgets the choice.
+
+This is deliberate impersonation on sanitized local data. It works only against the
+loopback sandbox database and only on rows that are still restore's placeholders.
+Sign-in goes through ordinary local Auth, so RLS, role checks and token hooks apply.
+An account with local sign-in turned on cannot also be connected with
+`identity connect`; remove local sign-in first.
+
 ### Test accounts
 
 List the made-up local accounts declared in the runtime policy:
@@ -391,16 +427,6 @@ variables that hold its email and password. Add `--show-passwords` to print the
 passwords in the terminal; `--json` output never includes them, and the two options
 cannot be combined. Before the first restore the passwords do not exist yet. See
 [Test accounts](runtime-policies.md#test-accounts).
-
-The first command shows only hashes and declared reference counts. The second updates
-only the reviewed local relational, JSON, Storage-owner, and claim locations in one
-transaction. It rejects hosted database URLs, wrong or unverified people, ambiguity, and
-stale confirmation digests. Reopen the application and sign in again afterward to obtain
-fresh claims. Neither flow bypasses application roles, account blocks, RLS, or MFA.
-
-If a runtime-policy seed moves with that identity, declare its `identityAssociation` in
-the runtime policy. Later `verify` calls then require the transferred row instead of the
-obsolete placeholder key.
 
 ## Check and inspect
 
@@ -925,6 +951,9 @@ not be inspected, rather than that none exist.
 | `--identity=<name>`                    | Choose one declared local identity association.                                                 |
 | `--confirm-identity=<digest>`          | Confirm that exact local identity plan.                                                         |
 | `--show-passwords`                     | With `identity accounts`, print the test-account passwords in the terminal.                     |
+| `--user=<user id>`                     | With `identity sign-in`, choose the copied account.                                             |
+| `--confirm-sign-in=<user id>`          | Confirm local sign-in for exactly that copied account.                                          |
+| `--remove`                             | With `identity sign-in --user=`, turn local sign-in off for that account.                       |
 | `--write`                              | Apply a setup, policy, or cleanup preview.                                                      |
 
 Use `npx @rehearsal-db/core --help` to list common commands or add `--verbose` for

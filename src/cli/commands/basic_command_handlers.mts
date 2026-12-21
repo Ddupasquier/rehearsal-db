@@ -35,6 +35,7 @@ Commands:
   identity claim --identity= --confirm-identity= Apply the exact local association
   identity connect [--identity=] Keep the app open, detect sign-in, and connect once
   identity accounts [--show-passwords] List the declared local test accounts
+  identity sign-in [--user=]  Sign in locally as a copied account, without a provider
   doctor                     Check whether Rehearsal is safe and ready
   doctor explain [--confirm-explain=]
                              Preview, then send, a request for Claude to explain doctor findings
