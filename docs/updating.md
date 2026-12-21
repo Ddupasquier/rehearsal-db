@@ -171,11 +171,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.13.1
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.14.0
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.13.1
+npm install --save-dev --save-exact @rehearsal-db/core@2.14.0
 npx --no-install @rehearsal-db/core --version
 ```
 
