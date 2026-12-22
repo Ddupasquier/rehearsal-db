@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-22
+
 ### Added
 
 - Supabase projects can declare made-up test accounts in the runtime policy with

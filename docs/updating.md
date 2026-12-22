@@ -9,6 +9,19 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.16.0
+
+Core 2.16.0 adds three optional ways to work with accounts in a local Supabase sandbox.
+A project can declare made-up test accounts in the runtime policy, and every restore and
+reset creates them with a generated password; see
+[test accounts](runtime-policies.md#test-accounts). `identity sign-in` lets you sign in
+as a copied account through your app's email and password form, without a provider; see
+[sign in as a copied account](commands.md#sign-in-as-a-copied-account). `identity draft`
+writes a first version of the identity policy from the sandbox for you to review; see
+[draft the identity policy](commands.md#draft-the-identity-policy). Nothing changes for
+projects that do not use them. Existing configuration and baselines keep working. Check
+the [published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.15.0
 
 Core 2.15.0 adds `doctor explain`, an optional command that asks Claude what the failed
