@@ -83,7 +83,7 @@ Core and Starter have independent versions and distribution channels. Each entry
 
 | Component            | Version    | Official distribution and notes                                                                                                                                                   |
 | -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.15.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.15.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.15.0)                             |
+| Core CLI             | **2.16.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.16.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.16.0)                             |
 | Free VS Code Starter | **1.4.5**  | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.4.5) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
@@ -121,6 +121,7 @@ The tables below list every released feature, with a link to the guide for each.
 | Application proofs          | Project tests, HTTP assertions, readiness and hands-on sessions; see [Standalone workflow](standalone-workflow.md)                                                                                                                                                 |
 | Dependent databases         | Declared dependencies, ordered startup/migration and reverse-order stopping; see [configuration](configuration.md)                                                                                                                                                 |
 | Migration review            | Optional static warnings and supported read-only sandbox [impact measurements](commands.md#static-migration-insights)                                                                                                                                              |
+| Local sign-in               | On Supabase: declared [test accounts](runtime-policies.md#test-accounts), [sign-in as a copied account](commands.md#sign-in-as-a-copied-account) without a provider, and a [drafted identity policy](commands.md#draft-the-identity-policy)                        |
 | Questions for Claude        | Optional [`result explain`](commands.md#explaining-a-failed-migration), [`doctor explain`](commands.md#explaining-doctor-findings) and [`candidates review`](commands.md#production-risk-review-with-claude) send a previewed text with your own Anthropic API key |
 
 Warnings and measurements help review; they do not guarantee correctness. Your proof
