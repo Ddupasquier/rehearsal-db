@@ -44,6 +44,7 @@ const OPERATION_KINDS = new Set([
   "help",
   "identity claim",
   "identity connect",
+  "identity draft",
   "identity sign-in",
   "init",
   "migrate",
