@@ -30,6 +30,7 @@ export const groups = Object.freeze([
       "prisma-8",
       "drizzle",
       "knex",
+      "dbmate",
     ],
   },
   {
@@ -165,6 +166,14 @@ const pageList = [
     shortTitle: "Knex",
     description:
       "Run Knex migrations in an isolated worker against realistic rows in a local PostgreSQL database before they reach production.",
+  },
+  {
+    slug: "dbmate",
+    source: "dbmate.md",
+    title: "Test dbmate migrations before you deploy",
+    shortTitle: "dbmate",
+    description:
+      "Run the up blocks of dbmate migrations against realistic rows in a local PostgreSQL database, with dbmate's own history table.",
   },
   {
     slug: "updating",

@@ -223,3 +223,99 @@ it("retains an exclusive private native failure receipt without replacing prior 
   expect(await readFile(file, "utf8")).toBe(bytes);
   expect(f.runSql).not.toHaveBeenCalled();
 });
+
+async function dbmateFixture(files) {
+  const root = await mkdtemp(join(tmpdir(), "dbmate-runtime-"));
+  roots.push(root);
+  const directory = join(root, "db", "migrations");
+  await mkdir(directory, { recursive: true });
+  const entries = [];
+  for (const [filename, text] of Object.entries(files)) {
+    await writeFile(join(directory, filename), text);
+    const [, version, name] = /^(\d{14})_(.+)\.sql$/u.exec(filename);
+    entries.push({
+      version,
+      name,
+      filename,
+      fileSha256: createHash("sha256").update(text).digest("hex"),
+    });
+  }
+  const sql = [];
+  let dbmateRows = "";
+  const runSql = vi.fn(async (text) => {
+    sql.push(text);
+    if (text.includes("from rehearsal_internal.schema_migrations"))
+      return entries
+        .map((entry) => `${entry.version}\t${entry.name}\t${entry.fileSha256}`)
+        .join("\n");
+    if (text.includes("from schema_migrations")) return dbmateRows;
+    return "";
+  });
+  const runtime = createPostgresqlMigrationRuntime({
+    loaded: {
+      projectRoot: root,
+      config: {
+        runtime: { projectId: "dbmate-runtime" },
+        postgresql: { migrationFormat: { kind: "dbmate" } },
+      },
+      paths: { migrationDirectory: directory, runtimeWorkdir: root },
+    },
+    runSql,
+    assertOwnedTarget: () => "b".repeat(64),
+    assertExpectedBaseline: async () => {},
+    containerName: "unused",
+    database: "unused",
+    databaseUser: "unused",
+  });
+  return {
+    runtime,
+    runSql,
+    sql,
+    entries,
+    setDbmateRows: (rows) => (dbmateRows = rows),
+  };
+}
+const dbmateText = "-- migrate:up\nselect 1;\n-- migrate:down\nselect 2;\n";
+
+it("creates dbmate's history table beside Rehearsal's ledger", async () => {
+  const f = await dbmateFixture({ "20260101000000_init.sql": dbmateText });
+  await f.runtime.initialize();
+  expect(f.sql.join("\n")).toContain("rehearsal_internal.schema_migrations");
+  expect(f.sql.join("\n")).toContain(
+    "create table if not exists schema_migrations (version varchar primary key);",
+  );
+});
+
+it("checks dbmate's history against the applied migrations", async () => {
+  const f = await dbmateFixture({
+    "20260101000000_init.sql": dbmateText,
+    "20260101000100_next.sql": dbmateText,
+  });
+  const baseline = {
+    migrations: {
+      "20260101000000_init.sql": { sha256: f.entries[0].fileSha256 },
+    },
+  };
+  f.setDbmateRows("20260101000000,20260101000100");
+  await expect(
+    f.runtime.verifyLedger({ currentFiles: f.entries, baseline }),
+  ).resolves.toMatchObject({ appliedCandidateCount: 1 });
+  f.setDbmateRows("20260101000000");
+  await expect(
+    f.runtime.verifyLedger({ currentFiles: f.entries, baseline }),
+  ).rejects.toThrow(/dbmate's schema_migrations table differs/u);
+});
+
+it("refuses an unreadable dbmate file while planning, before any SQL", async () => {
+  const f = await dbmateFixture({
+    "20260101000000_init.sql": dbmateText,
+    "20260101000100_next.sql": "-- migrate:up\nselect 1;\n",
+  });
+  await expect(
+    f.runtime.plan({ formatVersion: 2, migrations: {} }),
+  ).rejects.toMatchObject({
+    code: "DBMATE_MIGRATION_UNREADABLE",
+    message: expect.stringContaining("20260101000100_next.sql"),
+  });
+  expect(f.runSql).not.toHaveBeenCalled();
+});

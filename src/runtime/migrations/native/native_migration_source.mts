@@ -7,8 +7,10 @@ import { inspectDrizzleToolchain } from "./drizzle/drizzle_toolchain.mjs";
 import { drizzleMigrationFiles } from "../migration_identity.mjs";
 /** Select native inventory only through explicit reviewed PostgreSQL configuration. */
 import type { loadRehearsalConfig } from "../../../project/configuration.mjs";
+import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { readMigrationFileInventory } from "../migration_history.mjs";
+import { assertDbmateMigrations } from "../formats/dbmate_format.mjs";
 import { readPrismaMigrationInventory } from "./prisma/prisma_history.mjs";
 import { inspectPrismaToolchain } from "./prisma/prisma_toolchain.mjs";
 import { parseNativeMigrationBinding } from "./native_migration_contract.mjs";
@@ -33,6 +35,22 @@ export const readConfiguredMigrationSource = async (
 ) => {
   const directory = pathToFileURL(`${loaded.paths.migrationDirectory}/`);
   const tool = loaded.config.postgresql?.migrationTool;
+  if (loaded.config.postgresql?.migrationFormat?.kind === "dbmate") {
+    // An optional SQL review reads its own bounded copies and reviews only up blocks.
+    if (inventoryReader !== readMigrationFileInventory)
+      return { entries: await inventoryReader(directory), binding: null };
+    // Parse the same bytes the inventory hashes, before any database work.
+    const files: { filename: string; text: string }[] = [];
+    const entries = await readMigrationFileInventory(directory, {
+      readBytes: async (path, filename) => {
+        const bytes = await readFile(path);
+        files.push({ filename, text: bytes.toString("utf8") });
+        return bytes;
+      },
+    });
+    assertDbmateMigrations(files);
+    return { entries, binding: null };
+  }
   if (!tool)
     return { entries: await inventoryReader(directory), binding: null };
   if (tool.kind === "prisma8") {

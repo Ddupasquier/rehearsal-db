@@ -10,7 +10,11 @@ import {
   parseMigrationFailureSource,
   type MigrationFailureSource,
 } from "../../runtime/migrations/migration_failure_source.mjs";
-
+import {
+  DbmateFormatError,
+  dbmateFormatRefusal,
+  dbmateUpScript,
+} from "../../runtime/migrations/formats/dbmate_format.mjs";
 import {
   getOperationCancellationSignal,
   throwIfOperationCancelled,
@@ -301,15 +305,39 @@ export const runOwnedPostgresqlSql = async ({
   }
 };
 
+/** A dbmate file runs only its up blocks; a draft records no dbmate history. */
+const dbmateScript = (
+  sql: string,
+  migration: MigrationFileEntry,
+  recordHistory: boolean,
+) => {
+  try {
+    return dbmateUpScript({
+      text: sql,
+      version: migration.version,
+      recordHistory,
+    });
+  } catch (error) {
+    if (error instanceof DbmateFormatError)
+      throw dbmateFormatRefusal(migration.filename, error);
+    throw error;
+  }
+};
+
 export const runOwnedPostgresqlMigration = async ({
   migration,
   directory,
   migrationKind,
+  dbmate,
   ...options
 }: Omit<
   Parameters<typeof runOwnedPostgresqlSql>[0],
   "sql" | "migrationSource" | "migrationFilename"
-> & { migration: MigrationFileEntry; directory: string }): Promise<void> => {
+> & {
+  migration: MigrationFileEntry;
+  directory: string;
+  dbmate?: { readonly recordHistory: boolean };
+}): Promise<void> => {
   const path = join(directory, migration.filename);
   const canonicalPath = await realpath(path);
   const bytes = await readFile(canonicalPath);
@@ -346,7 +374,7 @@ export const runOwnedPostgresqlMigration = async ({
   await runOwnedPostgresqlSql({
     ...options,
     migrationKind,
-    sql,
+    sql: dbmate ? dbmateScript(sql, migration, dbmate.recordHistory) : sql,
     migrationFilename: migration.filename,
     ...(migrationSource === undefined ? {} : { migrationSource }),
   });

@@ -858,6 +858,7 @@ is installed at the exact version Rehearsal supports, in a layout a run accepts 
 commented out with a CHECK note that names the missing, unsupported or mismatched
 packages, and it never chooses between several tools. Supabase
 projects keep `supabase/migrations`; these tools run only with the PostgreSQL target.
+Setup doesn't detect dbmate yet; set [`migrationFormat`](#dbmate-migrations) yourself.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
 `prisma/migrations/migration_lock.toml` and `drizzle.config.*` as text, and the `name`
@@ -1294,6 +1295,43 @@ writes. Optional capacity admission includes an additional 256 MiB worker and on
 container. JavaScript receives no static SQL Insights or statement-failure attribution.
 Independent real SDK, database, cancellation and adversarial isolation acceptance
 remain required before support is advertised.
+
+### dbmate migrations
+
+`postgresql.migrationFormat` names SQL files written for a migration tool that
+Rehearsal applies itself. Unlike `migrationTool`, no package or binary is pinned or run,
+so the two settings can't be combined. dbmate is the only format so far:
+
+```js
+postgresql: {
+  migrationDirectory: "db/migrations",
+  migrationFormat: { kind: "dbmate" },
+},
+```
+
+Rehearsal reads each file the way dbmate 2.39.0 does and refuses one that dbmate would
+refuse to parse, before any database work. A file holds one or more sections, each a
+`-- migrate:up` block followed by a `-- migrate:down` block, with only comments and blank
+lines before the first. File names stay `YYYYMMDDHHMMSS_name.sql`, the `dbmate new`
+format, and the 14-digit timestamp is the version.
+
+Only up blocks run. Each runs between `BEGIN` and `COMMIT` unless its directive says
+`transaction:false`; then PostgreSQL receives the block as one query, as dbmate sends it.
+After a file's last block, Rehearsal inserts its version into `schema_migrations` in the
+current schema, inside that block's transaction when it has one. The table is created at
+reset as `schema_migrations (version varchar primary key)`, as dbmate creates it, next to
+Rehearsal's own `rehearsal_internal.schema_migrations` ledger, and `verify` checks that
+the two list the same versions. `baseline draft` runs the up blocks without creating
+dbmate's table.
+
+The baseline ledger is Rehearsal's ordinary
+[migration ledger](baselines.md#draft-the-first-baseline), not dbmate's table. Leave
+`schema_migrations` out of the sanitization policy. Static Insights and impact review
+read only the up blocks, with each line at its place in the file.
+
+Not supported yet: setup detection, other version formats, `--migrations-table` or a
+schema-qualified table, `schema.sql` and SQLite. See the
+[dbmate walkthrough](dbmate.md).
 
 ## Application proof and hands-on sessions
 

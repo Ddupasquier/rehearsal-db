@@ -105,6 +105,12 @@ const explanations: Readonly<
     "The database rejected authentication.",
     "Review the disposable local runtime credentials without printing or sharing them.",
   ],
+  // No existing class fits, and the classification values are a published contract.
+  "25001": [
+    "unknown",
+    "A statement that cannot run inside a transaction block ran inside one.",
+    "Run that statement on its own, outside a transaction. In a dbmate file, give it a `-- migrate:up transaction:false` section of its own; in a plain SQL file, remove the BEGIN and COMMIT around it.",
+  ],
   "57014": [
     "timeout_or_cancel",
     "The database reported a cancelled statement, possibly from a timeout.",

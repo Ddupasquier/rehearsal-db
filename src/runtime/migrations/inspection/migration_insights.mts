@@ -15,6 +15,7 @@ import {
   MIGRATION_INSIGHTS_LIMITS,
 } from "./migration_insights_input.mjs";
 import { scanMigrationSql } from "./migration_sql_scan.mjs";
+import { dbmateUpSql } from "../formats/dbmate_format.mjs";
 import { inspectRehearsalMigrations } from "../../lifecycle/plan.mjs";
 import {
   inspectRuntimeTopologyCandidates,
@@ -124,7 +125,12 @@ export const inspectMigrationInsights = async (
         throw inspectionError(
           "Migration Insights could not retain its exact reviewed input. Refresh the plan.",
         );
-      const scan = scanMigrationSql(source);
+      // A dbmate file's down blocks never run, so only its up blocks are reviewed.
+      const scan = scanMigrationSql(
+        target.config.postgresql?.migrationFormat?.kind === "dbmate"
+          ? dbmateUpSql(candidate.filename, source)
+          : source,
+      );
       const remaining =
         MIGRATION_INSIGHTS_LIMITS.maximumFindings - findingCount;
       const limited = scan.findings.length > remaining;

@@ -80,6 +80,8 @@ export interface RehearsalConfig {
     migrationDirectory: string;
     /** Explicit pinned native tool; omission retains timestamped SQL behavior. */
     migrationTool?: import("./configuration_migration_tool.mjs").NativeMigrationTool;
+    /** SQL files in a tool's format that Rehearsal applies itself; excludes `migrationTool`. */
+    migrationFormat?: import("./configuration_migration_format.mjs").MigrationFormat;
     runtimeWorkdir?: string;
     image?: string;
     database?: string;

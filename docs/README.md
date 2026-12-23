@@ -39,6 +39,7 @@ Look up only what you need for your next decision. Start with
 - [Prisma 8 release candidate](prisma-8.md)
 - [Drizzle](drizzle.md)
 - [Knex](knex.md)
+- [dbmate](dbmate.md)
 
 ### Commands and settings
 

@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { normalizeMigrationFormat } from "../../../../dist/src/project/configuration/configuration_migration_format.mjs";
+import { normalizeRehearsalConfig } from "../../../../dist/src/project/configuration/configuration_normalization.mjs";
+
+const input = (postgresql) => ({
+  schemaVersion: 1,
+  project: { name: "dbmate-format-test" },
+  postgresql: { migrationDirectory: "db/migrations", ...postgresql },
+  baseline: { sanitizationPolicy: "rehearsal/sanitization-policy.json" },
+  application: { startCommand: "npm run dev", proofCommand: "npm test" },
+  runtime: { target: "postgresql", databasePort: 58322 },
+});
+
+describe("postgresql.migrationFormat", () => {
+  it("stays off when omitted and selects dbmate explicitly", () => {
+    expect(normalizeMigrationFormat(undefined)).toBeNull();
+    expect(
+      normalizeRehearsalConfig(input()).postgresql.migrationFormat,
+    ).toBeUndefined();
+    const normalized = normalizeRehearsalConfig(
+      input({ migrationFormat: { kind: "dbmate" } }),
+    ).postgresql.migrationFormat;
+    expect(normalized).toEqual({ kind: "dbmate" });
+    expect(Object.isFrozen(normalized)).toBe(true);
+  });
+
+  it.each([
+    null,
+    "dbmate",
+    [],
+    {},
+    { kind: "Dbmate" },
+    { kind: "golang-migrate" },
+    { kind: "flyway" },
+    { kind: "dbmate", migrationsTable: "schema_migrations" },
+    { kind: "dbmate", command: "dbmate" },
+  ])("refuses %j", (value) => {
+    expect(() => normalizeMigrationFormat(value)).toThrow();
+    expect(() =>
+      normalizeRehearsalConfig(input({ migrationFormat: value })),
+    ).toThrow();
+  });
+
+  it("refuses a format and a native tool together", () => {
+    expect(() =>
+      normalizeRehearsalConfig(
+        input({
+          migrationFormat: { kind: "dbmate" },
+          migrationTool: {
+            kind: "prisma",
+            version: "7.10.1",
+            packageDirectory: "node_modules/prisma",
+          },
+        }),
+      ),
+    ).toThrow(/both migrationTool and migrationFormat/u);
+  });
+});

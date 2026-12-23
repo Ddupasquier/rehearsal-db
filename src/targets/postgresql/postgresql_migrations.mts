@@ -60,10 +60,14 @@ import {
   PostgresqlTransportError,
 } from "./postgresql_process.mjs";
 import { deployPrismaMigrations } from "../native/prisma_migration_process.mjs";
+import { DBMATE_HISTORY_TABLE_SQL } from "../../runtime/migrations/formats/dbmate_format.mjs";
 import { inspectPrismaToolchain } from "../../runtime/migrations/native/prisma/prisma_toolchain.mjs";
 
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 const quote = (x: string) => `'${x.replaceAll("'", "''")}'`;
+/** dbmate's own history, in the table it reads from the current schema. */
+const DBMATE_HISTORY_SQL =
+  "select coalesce(string_agg(version, ',' order by version), '') from schema_migrations;";
 
 export const createPostgresqlMigrationRuntime = ({
   loaded,
@@ -83,6 +87,7 @@ export const createPostgresqlMigrationRuntime = ({
   databaseUser: string;
 }) => {
   const tool = loaded.config.postgresql?.migrationTool;
+  const dbmate = loaded.config.postgresql?.migrationFormat?.kind === "dbmate";
   const retainFailure = async (
     baseline: BaselineManifest,
     receipt: { candidateSha256: string; nativeMigrations?: unknown },
@@ -295,6 +300,14 @@ from rehearsal_internal.schema_migrations order by version;`)
           "The PostgreSQL runtime migration ledger differs from the reviewed native/SQL history.",
         );
     }
+    if (
+      dbmate &&
+      (await runSql(DBMATE_HISTORY_SQL)).trim() !==
+        ledger.map((row) => row.version).join(",")
+    )
+      throw new Error(
+        "dbmate's schema_migrations table differs from the migrations Rehearsal applied.",
+      );
     return { ledger, appliedCandidateCount: ledger.length - baselineCount };
   };
   const plan = async (baseline: BaselineManifest) => {
@@ -322,6 +335,7 @@ from rehearsal_internal.schema_migrations order by version;`)
       migration,
       directory,
       migrationKind: kind,
+      ...(dbmate ? { dbmate: { recordHistory: true } } : {}),
     });
     await runSql(`insert into rehearsal_internal.schema_migrations (version, name, file_sha256)
 values (${quote(migration.version)}, ${quote(migration.name)}, ${quote(migration.fileSha256)});`);
@@ -404,7 +418,7 @@ values (${quote(migration.version)}, ${quote(migration.name)}, ${quote(migration
 create table if not exists rehearsal_internal.schema_migrations (
 version text primary key, name text not null,
 file_sha256 text not null check (file_sha256 ~ '^[a-f0-9]{64}$'),
-applied_at timestamptz not null default now());`);
+applied_at timestamptz not null default now());${dbmate ? `\n${DBMATE_HISTORY_TABLE_SQL}` : ""}`);
     },
     restore: async (
       baseline: BaselineManifest,
