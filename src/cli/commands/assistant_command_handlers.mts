@@ -44,7 +44,11 @@ const readinessFacts = async (planOptions: PlanOptions) => {
       topology.targets.map(({ name, config }) => ({
         name,
         database: config.runtime.target,
-        migrationTool: config.postgresql?.migrationTool?.kind ?? "SQL files",
+        migrationTool:
+          config.postgresql?.migrationTool?.kind ??
+          (config.postgresql?.migrationFormat?.kind === "dbmate"
+            ? "dbmate SQL files"
+            : "SQL files"),
       })),
     () => [],
   );

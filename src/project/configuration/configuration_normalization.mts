@@ -11,7 +11,7 @@ import {
 import { validateConfigurationSchema } from "./configuration_schema.mjs";
 import { normalizeApplicationEnvironmentMappings } from "./configuration_application_environment.mjs";
 import { normalizeSqliteConfiguration } from "./configuration_sqlite.mjs";
-import { normalizeMigrationTool } from "./configuration_migration_tool.mjs";
+import { normalizeMigrationMethod } from "./configuration_migration_format.mjs";
 import {
   normalizeResourcePolicy,
   normalizeRequiredServices,
@@ -377,13 +377,7 @@ export const normalizeRehearsalConfig = (input: unknown) => {
       : null,
     postgresql: postgresql
       ? Object.freeze({
-          ...(postgresql.migrationTool === undefined
-            ? {}
-            : {
-                migrationTool: normalizeMigrationTool(
-                  postgresql.migrationTool,
-                )!,
-              }),
+          ...normalizeMigrationMethod(postgresql),
           migrationDirectory: assertRelativePath(
             postgresql.migrationDirectory,
             "config.postgresql.migrationDirectory",

@@ -5,6 +5,18 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- PostgreSQL projects can rehearse dbmate migrations by setting
+  `postgresql.migrationFormat: { kind: "dbmate" }`. Rehearsal reads each file as dbmate
+  2.39.0 does and refuses one dbmate would refuse to parse. It runs only the up blocks,
+  each in its own transaction unless its directive says `transaction:false`, records
+  each version in dbmate's `schema_migrations` table and checks that table on `verify`.
+  `baseline draft`, SQL Insights and impact review read only the up blocks. See the
+  [dbmate walkthrough](https://ddupasquier.github.io/rehearsal-db/dbmate/).
+- A migration that fails with SQLSTATE 25001 is explained: the statement can't run
+  inside a transaction block, with how to run it on its own.
+
 ### Changed
 
 - The npm description, the README and the documentation home page use one name and

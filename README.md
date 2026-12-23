@@ -65,13 +65,13 @@ migrations to run. [Getting started](docs/getting-started.md) walks through it.
 
 ## What it works with
 
-| What                      | Support                                                                    |
-| ------------------------- | -------------------------------------------------------------------------- |
-| Databases                 | PostgreSQL, Supabase and SQLite files                                      |
-| Migrations                | Plain SQL on all three. PostgreSQL also supports Prisma, Drizzle and Knex. |
-| Computers                 | macOS, Linux and Windows through WSL 2 (preview)                           |
-| Hosted database URLs      | Intentionally rejected as rehearsal targets                                |
-| MySQL, MongoDB and others | Currently unsupported                                                      |
+| What                      | Support                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| Databases                 | PostgreSQL, Supabase and SQLite files                                              |
+| Migrations                | Plain SQL on all three. PostgreSQL also supports Prisma, Drizzle, Knex and dbmate. |
+| Computers                 | macOS, Linux and Windows through WSL 2 (preview)                                   |
+| Hosted database URLs      | Intentionally rejected as rehearsal targets                                        |
+| MySQL, MongoDB and others | Currently unsupported                                                              |
 
 Check [Compatibility](COMPATIBILITY.md) for exact versions and platform limits.
 

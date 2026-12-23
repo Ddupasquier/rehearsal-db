@@ -35,6 +35,7 @@ describe("safe provider migration diagnoses", () => {
     ["28P01", "permission", "authentication"],
     ["08006", "connectivity", "connection"],
     ["57014", "timeout_or_cancel", "cancelled"],
+    ["25001", "unknown", "cannot run inside a transaction block"],
     ["XX000", "unknown", "not a confirmed syntax error"],
   ])(
     "maps native SQLSTATE %s without inspecting private values",

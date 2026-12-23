@@ -7,8 +7,9 @@ tests. Core rejects hosted targets. Check that your app and tests also use
 [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 Using a migration tool? Follow the [Prisma 7](prisma-7.md), [Prisma 8](prisma-8.md),
-[Drizzle](drizzle.md) or [Knex](knex.md) walkthrough instead. On Supabase? See
-[Supabase](supabase.md).
+[Drizzle](drizzle.md), [Knex](knex.md) or [dbmate](dbmate.md) walkthrough instead. If
+your files have `-- migrate:up` and `-- migrate:down` lines, they're dbmate files. On
+Supabase? See [Supabase](supabase.md).
 
 ## A failure an empty database hides
 

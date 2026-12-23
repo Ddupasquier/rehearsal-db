@@ -261,8 +261,17 @@ export const draftPostgresqlDatabase = async <Ledger = never,>({
           database: postgresql.database,
           databaseUser: postgresql.user,
           repositoryRoot: projectRoot,
+          // The draft keeps no history table, so dbmate's is not drafted as a user table.
+          ...(postgresql.migrationFormat?.kind === "dbmate"
+            ? { dbmate: { recordHistory: false } }
+            : {}),
         });
       } catch (error) {
+        if (
+          error instanceof RehearsalError &&
+          error.code === "DBMATE_MIGRATION_UNREADABLE"
+        )
+          throw error;
         throw new RehearsalError({
           category: "migration_candidate_failure",
           code: "BASELINE_DRAFT_MIGRATION_FAILED",

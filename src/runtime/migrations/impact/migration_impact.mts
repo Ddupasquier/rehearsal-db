@@ -14,6 +14,7 @@ import {
   throwIfOperationCancelled,
 } from "../../../shared/cancellation.mjs";
 import { inspectRehearsalMigrations } from "../../lifecycle/plan.mjs";
+import { dbmateUpSql } from "../formats/dbmate_format.mjs";
 import { inspectRuntimeTopologyCandidates } from "../../lifecycle/topology.mjs";
 import {
   createMigrationInsightsInput,
@@ -100,7 +101,11 @@ const prepare = async (
         throw refusal(
           "The exact impact-review input could not be retained. Refresh the plan.",
         );
-      const plan = planMigrationImpactSql(source);
+      const plan = planMigrationImpactSql(
+        target.config.postgresql?.migrationFormat?.kind === "dbmate"
+          ? dbmateUpSql(candidate.filename, source)
+          : source,
+      );
       const tasks = plan.tasks.slice(0, remaining);
       remaining -= tasks.length;
       const unknownReasons = [

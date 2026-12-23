@@ -173,6 +173,7 @@ export const validateConfigurationSchema = (
       [
         "migrationDirectory",
         "migrationTool",
+        "migrationFormat",
         "runtimeWorkdir",
         "image",
         "database",

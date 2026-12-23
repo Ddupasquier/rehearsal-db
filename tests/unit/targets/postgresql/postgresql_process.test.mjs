@@ -14,6 +14,7 @@ import {
   readMigrationProviderErrorFrame,
 } from "../../../../dist/src/runtime/migrations/migration_failure_location.mjs";
 import { createUnitTemporaryDirectory } from "../../../helpers/unit_temporary_global.mjs";
+import { dbmateUpScript } from "../../../../dist/src/runtime/migrations/formats/dbmate_format.mjs";
 
 const roots = [];
 afterEach(async () => {
@@ -330,5 +331,84 @@ describe("PostgreSQL migration failure boundary", () => {
       message: 'ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
       token: "SELEC",
     });
+  });
+});
+
+describe("dbmate migrations", () => {
+  const dbmateFile =
+    "-- migrate:up\ncreate table widgets (id int);\ninsert into widgets\n  values (null);\n-- migrate:down\ndrop table widgets;\n";
+  const run = (input, runProcessImplementation, recordHistory = true) =>
+    runOwnedPostgresqlMigration({
+      containerName: "synthetic-owned",
+      database: "postgres",
+      databaseUser: "postgres",
+      repositoryRoot: input.root,
+      migration: input.migration,
+      directory: input.directory,
+      migrationKind: "candidate",
+      dbmate: { recordHistory },
+      runProcessImplementation,
+    });
+
+  it("sends only the up blocks, with dbmate's history row, and names the file's own line", async () => {
+    const input = await inputForTest(dbmateFile);
+    const runProcessImplementation = vi.fn(async () => ({
+      status: 3,
+      signal: null,
+      stdout: "",
+      stderr: "psql:<stdin>:4: ERROR:  23502",
+      stdoutByteCount: 0,
+      stderrByteCount: 29,
+    }));
+    const failure = await run(input, runProcessImplementation).catch(
+      (error) => error,
+    );
+    const sent = runProcessImplementation.mock.calls[0][0].input;
+    expect(sent).toBe(
+      dbmateUpScript({
+        text: dbmateFile,
+        version: input.migration.version,
+        recordHistory: true,
+      }),
+    );
+    expect(sent).not.toContain("drop table");
+    expect(sent).toContain(
+      `insert into schema_migrations (version) values ('${input.migration.version}');`,
+    );
+    expect(readMigrationLocationFrame(failure.message)).toEqual({
+      schemaVersion: 1,
+      filename: input.migration.filename,
+      statement: null,
+      line: 4,
+    });
+  });
+
+  it("records no history for a draft", async () => {
+    const input = await inputForTest(dbmateFile);
+    const runProcessImplementation = vi.fn(async () => ({
+      status: 0,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      stdoutByteCount: 0,
+      stderrByteCount: 0,
+    }));
+    await run(input, runProcessImplementation, false);
+    expect(runProcessImplementation.mock.calls[0][0].input).not.toContain(
+      "schema_migrations",
+    );
+  });
+
+  it("refuses a file without a down block before starting a process", async () => {
+    const input = await inputForTest(
+      "-- migrate:up\ncreate table widgets (id int);\n",
+    );
+    const runProcessImplementation = failedProcess();
+    const failure = await run(input, runProcessImplementation).catch(
+      (error) => error,
+    );
+    expect(failure).toMatchObject({ code: "DBMATE_MIGRATION_UNREADABLE" });
+    expect(failure.message).toContain(input.migration.filename);
+    expect(runProcessImplementation).not.toHaveBeenCalled();
   });
 });
