@@ -1,0 +1,188 @@
+# Test Flyway migrations before you deploy
+
+This walkthrough is for projects that use Flyway with PostgreSQL. Rehearsal starts a
+private PostgreSQL database in Docker on your computer, loads safe sample data into it,
+applies your new versioned migrations and runs your tests. It reads your folder and
+splits each file into statements the way Flyway 13.15.0 does with its default settings,
+and it writes Flyway's own `flyway_schema_history` rows. It never runs Flyway, so you
+don't need Java or the Flyway CLI.
+
+Flyway support is new and ships in the first Core release after 2.16.0.
+
+## A failure an empty database hides
+
+Say every account now needs a plan, and you write:
+
+```sql
+alter table accounts add column plan text not null;
+```
+
+`flyway migrate` passes on an empty database because no row lacks a plan. Production
+already has accounts, and PostgreSQL rejects the column:
+
+```text
+ERROR:  23502: column "plan" of relation "accounts" contains null values
+```
+
+Flyway rolls the migration back and stops, and every later migration waits behind it.
+Rehearsal runs the migration against rows like the ones you really have, so you find
+this before you deploy.
+
+## What you need
+
+- **Node.js 22, 24 or 26.** Node.js 24 is recommended.
+- **Docker**, or another Docker-compatible app, running. `docker info` should finish
+  without an error.
+- **The PostgreSQL 17 image**, downloaded once. Rehearsal never downloads images itself:
+
+  ```bash
+  docker pull postgres:17-alpine
+  ```
+
+- **Your migrations folder**, often `db/migration` or `sql`, with versioned migrations
+  named `V`, a 14-digit timestamp, two underscores, a description and `.sql`, such as
+  `V20260101000000__create_accounts.sql`. Rehearsal doesn't read other versions, such as
+  `V1__` or `V1.2__`, yet.
+- **Flyway's default history table**, `flyway_schema_history` in your database's current
+  schema.
+
+## 1. Install Rehearsal
+
+In your project folder:
+
+```bash
+npm install --save-dev @rehearsal-db/core
+```
+
+## 2. Create your settings file
+
+Open Rehearsal's guide:
+
+```bash
+npx @rehearsal-db/core
+```
+
+Choose **Set the stage**. Review the proposed `rehearsal.config.mjs` and confirm to create
+it. Setup doesn't recognize Flyway yet, so add its settings to the `postgresql` block
+yourself:
+
+```js
+postgresql: {
+  migrationDirectory: "db/migration",
+  migrationFormat: { kind: "flyway" },
+  runtimeWorkdir: ".rehearsal/runtime",
+  image: "postgres:17-alpine",
+  database: "postgres",
+  user: "postgres",
+},
+```
+
+Also set `runtime.target` to `"postgresql"`. Without `migrationFormat`, Rehearsal treats
+the folder as plain SQL and refuses Flyway's `V` file names.
+
+Review every line marked `CHECK`, especially the command that runs your tests. Check that
+your tests use local settings. Your framework may
+[load its own `.env` files](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
+
+## 3. Draft your sample data
+
+A **baseline** is the starting point every rehearsal begins from: safe sample rows, plus
+a record of which migrations they already include.
+
+In the guide, choose **Draft a first baseline**. It asks which migration the baseline
+already includes. Answer with its file name. Pick the newest migration your real database
+already has; every later one becomes a migration you'll rehearse.
+
+The draft applies the migrations through that one in a throwaway PostgreSQL container,
+adds three made-up rows to each table and removes everything it started. It doesn't
+create Flyway's table there, so `flyway_schema_history` never appears among the sample
+tables. Review the sample rows and the privacy policy it shows, then choose **Create the
+baseline**.
+
+As commands:
+
+```bash
+npx @rehearsal-db/core baseline draft --through=<file name>
+npx @rehearsal-db/core baseline draft --through=<file name> --write
+```
+
+Then run the `baseline create` command it prints.
+
+## 4. Check your setup
+
+```bash
+npx @rehearsal-db/core doctor
+```
+
+It prints `READY`, or `NOT READY` with the problem to fix.
+
+## 5. Run a rehearsal
+
+Write your next migration as usual, then choose **Run a rehearsal** in the guide. Read the
+list of migrations it will apply and confirm. Rehearsal resets its private database to
+your baseline and applies each waiting migration in version order, as Flyway does:
+
+1. It splits the file into statements where Flyway splits it.
+2. It sends each statement to PostgreSQL on its own, all inside one transaction.
+3. It adds the migration's row to `flyway_schema_history` and commits.
+
+Then it runs your tests.
+
+Flyway runs a migration outside a transaction when one of its statements can't run
+inside one, such as `create index concurrently`, `vacuum` or `create database`.
+Rehearsal does the same and adds the row after the last statement. Flyway refuses a
+migration that mixes such a statement with ordinary ones, and so does Rehearsal, before
+any SQL runs. Put each one in a migration of its own.
+
+If a statement fails, the result names the file and a line: where PostgreSQL reports the
+error when it can, otherwise the first line of the failed statement.
+
+## Good to know
+
+- Before it starts a database, Rehearsal checks the folder against Flyway's rules. It
+  refuses these files by name:
+  - repeatable (`R__`), undo (`U`) and baseline (`B`) migrations;
+  - callbacks, such as `afterMigrate.sql`;
+  - script migrations, such as `V20260101000000__seed.sh`, and `.sql.conf` script
+    settings;
+  - a `.sql` file Flyway would skip, because a misnamed migration would never run in
+    production either;
+  - two migrations with one version;
+  - a subfolder, because Flyway would also read the migrations in it.
+- Rehearsal also refuses a migration that uses a `${...}` placeholder or a
+  `COPY ... FROM STDIN` with inline data. Flyway replaces placeholders and sends inline
+  data itself; Rehearsal doesn't yet.
+- Each row has the version, a description made from the file name, type `SQL`, the file
+  name, Flyway's checksum of the file, the database user, the time taken and success.
+  `verify` checks that the rows match the migrations Rehearsal applied, checksums
+  included, as `flyway validate` would.
+- When a migration that runs outside a transaction fails, Flyway records a failed row.
+  Rehearsal doesn't write that row; the next rehearsal starts again from your baseline.
+- Leave `flyway_schema_history` out of your [sanitization policy](sanitization.md).
+  Rehearsal writes its rows.
+- `psql` never interprets the SQL: a `:variable` or a backslash command reaches
+  PostgreSQL as written, as it does under Flyway.
+- [SQL Insights](commands.md#static-migration-insights) and
+  [impact review](commands.md#current-sandbox-data-impact) read the migrations as written.
+- A baseline keeps the migrations under their own names. Names in a baseline may use only
+  letters, digits, underscores and hyphens.
+- Not included yet: setup detection, other version styles, the migration types and
+  files listed above, placeholders, a custom `table`, `schemas` or `defaultSchema`,
+  settings such as `mixed`, `group` and `outOfOrder`, and SQLite.
+
+## Official documentation
+
+- [Migrations](https://documentation.red-gate.com/fd/migrations-271585107.html)
+- [Flyway schema history table](https://documentation.red-gate.com/fd/flyway-schema-history-table-273973417.html)
+- [PostgreSQL database](https://documentation.red-gate.com/fd/postgresql-database-277579325.html)
+
+## Rehearsal reference
+
+- [Flyway configuration](configuration.md#flyway-migrations)
+- [Draft the first baseline](baselines.md#draft-the-first-baseline)
+
+## Where to next?
+
+- **[Use the VS Code dashboard](vscode.md)** — See waiting migrations and run them with one button.
+- **[Keep personal data out](sanitization.md)** — Decide what happens to each column before you use real data.
+- **[Manage Docker resources](runtime-lifecycle.md)** — Stop, verify, reset and clean up the private database.

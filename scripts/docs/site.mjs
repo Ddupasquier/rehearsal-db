@@ -32,6 +32,7 @@ export const groups = Object.freeze([
       "knex",
       "dbmate",
       "golang-migrate",
+      "flyway",
     ],
   },
   {
@@ -183,6 +184,14 @@ const pageList = [
     shortTitle: "golang-migrate",
     description:
       "Run golang-migrate up files against realistic rows in a local PostgreSQL database, with golang-migrate's own history row.",
+  },
+  {
+    slug: "flyway",
+    source: "flyway.md",
+    title: "Test Flyway migrations before you deploy",
+    shortTitle: "Flyway",
+    description:
+      "Run Flyway versioned migrations against realistic rows in a local PostgreSQL database, with Flyway's own schema history rows.",
   },
   {
     slug: "updating",

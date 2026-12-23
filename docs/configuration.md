@@ -858,7 +858,7 @@ is installed at the exact version Rehearsal supports, in a layout a run accepts 
 commented out with a CHECK note that names the missing, unsupported or mismatched
 packages, and it never chooses between several tools. Supabase
 projects keep `supabase/migrations`; these tools run only with the PostgreSQL target.
-Setup doesn't detect dbmate or golang-migrate yet; set
+Setup doesn't detect dbmate, golang-migrate or Flyway yet; set
 [`migrationFormat`](#dbmate-migrations) yourself.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
@@ -1301,8 +1301,8 @@ remain required before support is advertised.
 
 `postgresql.migrationFormat` names SQL files written for a migration tool that
 Rehearsal applies itself. Unlike `migrationTool`, no package or binary is pinned or run,
-so the two settings can't be combined. The formats are dbmate and
-[golang-migrate](#golang-migrate-migrations):
+so the two settings can't be combined. The formats are dbmate,
+[golang-migrate](#golang-migrate-migrations) and [Flyway](#flyway-migrations):
 
 ```js
 postgresql: {
@@ -1374,6 +1374,53 @@ of the sanitization policy.
 Not supported yet: setup detection, sequential (`-seq`) or `unix` versions,
 `x-migrations-table`, `x-multi-statement` and SQLite. See the
 [golang-migrate walkthrough](golang-migrate.md).
+
+### Flyway migrations
+
+```js
+postgresql: {
+  migrationDirectory: "db/migration",
+  migrationFormat: { kind: "flyway" },
+},
+```
+
+Rehearsal reads the folder the way Flyway 13.15.0 does with its default settings and
+runs versioned SQL migrations named `VYYYYMMDDHHMMSS__description.sql`. Before any
+database work, it refuses:
+
+- repeatable (`R__`), undo (`U`) and baseline (`B`) migrations, callbacks such as
+  `afterMigrate.sql`, script migrations and `.sql.conf` script settings;
+- a `.sql` file Flyway would skip, two migrations with one version and a subfolder, whose
+  migrations Flyway would also read;
+- a migration with a `${...}` placeholder or a `COPY ... FROM STDIN`;
+- a migration that mixes statements that must run outside a transaction with ones that
+  run inside one, which Flyway refuses while `mixed` is off.
+
+Each migration is split into statements where Flyway's PostgreSQL parser splits it, and
+PostgreSQL receives each statement as its own query. A migration runs inside one
+transaction unless a statement can't, such as `create index concurrently`, `vacuum`,
+`reindex schema` or `create database`; then each statement commits on its own, as under
+Flyway.
+
+After a migration's statements, Rehearsal adds Flyway's row to `flyway_schema_history` in
+the current schema: the next rank, the version, the description with underscores as
+spaces, type `SQL`, the file name, Flyway's CRC-32 checksum, the database user it started
+as, the elapsed milliseconds and `success` true. The row is part of the migration's
+transaction when it has one. A failed migration writes no row; Flyway would record a
+failed row for one outside a transaction, but a rehearsal starts again from its baseline.
+
+The table is created at reset with Flyway's columns, primary key and index, next to
+Rehearsal's own ledger. `verify` checks each row's version, file name, checksum and
+success against the migrations Rehearsal applied. `baseline draft` runs the migrations
+without creating the table. A failure names the file and the line PostgreSQL reports,
+or the first line of the failed statement. A baseline records the format and keeps the
+migrations under their own names, which may use only letters, digits, underscores and
+hyphens. Leave `flyway_schema_history` out of the sanitization policy.
+
+Not supported yet: setup detection, other version styles, the migration types and files
+above, placeholders, a custom `table`, `schemas` or `defaultSchema`, settings such as
+`mixed`, `group`, `outOfOrder` and `executeInTransaction`, and SQLite. See the
+[Flyway walkthrough](flyway.md).
 
 ## Application proof and hands-on sessions
 
