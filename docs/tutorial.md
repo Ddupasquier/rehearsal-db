@@ -162,7 +162,7 @@ migration has run on a real database, don't change it: write a new migration ins
 ## 7. Open the project in VS Code (optional)
 
 To try the same project in the editor, exit the guide, open the temporary `app` folder
-in VS Code and install the [Rehearsal DB extension](vscode.md). On Windows, open the
+in VS Code and install the [Rehearsal extension](vscode.md). On Windows, open the
 folder through **Remote - WSL**. Trust the project after reviewing its files, then
 choose **Rehearsal: Open Dashboard** from the Command Palette, and refresh it if it was
 already open. Opening or refreshing the dashboard only reads; it doesn't rerun anything

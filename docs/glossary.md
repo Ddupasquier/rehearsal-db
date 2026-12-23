@@ -85,7 +85,7 @@ Rehearsal: which data may be used, how it's cleaned and which tests count as pro
 With `resources.workloadQueue` turned on, workloads on one computer take turns;
 `npx @rehearsal-db/core workloads` lists them.
 
-**Starter** — the free edition of the Rehearsal DB extension for VS Code. Its included
+**Starter** — the free edition of the Rehearsal extension for VS Code. Its included
 features stay free.
 
 ## How the pieces fit

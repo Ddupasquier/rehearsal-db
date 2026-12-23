@@ -5,6 +5,12 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The npm description, the README and the documentation home page use one name and
+  tagline: "Rehearsal: test database migrations before you deploy". The docs and the
+  setup helpers name the VS Code extension by its ID, `rehearsal-db.rehearsal-db`.
+
 ### Fixed
 
 - After a passing `run`, `candidates` no longer says there are no candidate migrations

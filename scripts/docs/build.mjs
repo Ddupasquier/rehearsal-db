@@ -210,7 +210,7 @@ export const buildDocs = async (options = {}) => {
 
   const renderHero = () => `<section class="hero">
   <div class="hero-copy">
-    <p class="eyebrow"><span></span> Beyond empty-database testing</p>
+    <p class="eyebrow"><span></span> Rehearsal: test database migrations before you deploy</p>
     <h1>Your migration passed.<br/><em>Production still might not.</em></h1>
     <p class="hero-lede">Testing a migration on an empty database misses the rows that break it. Rehearsal fills a throwaway copy of your database with safe sample data, runs the migrations you approve and checks your app, all on your own computer, before you deploy.</p>
     <div class="hero-actions">
