@@ -90,8 +90,7 @@ refuses publication.
 The prepare job displays the exact package version, SHA-256, source commit and run
 in its summary. Review the candidate and passed checks, then choose **Review
 deployments → npm → Approve and deploy**. That ordinary GitHub approval is the
-publication authorization: no separate chat approval, secret phrase or pasted block
-is required. Comments are optional.
+publication authorization. Comments are optional.
 
 GitHub's enforced, no-bypass `npm` environment admits the publishing job only after
 its protection rules pass. The workflow also reads this run's actual review history
@@ -164,6 +163,10 @@ below still applies to actual release candidates.
     installed Docker fixture. Allow up to six minutes for a first package to propagate
     through the public registry before classifying a missing packument as a release
     failure.
+    Compare each public listing with its release tag. For a `latest` release,
+    `npm view @rehearsal-db/core readme` must match `git show v<version>:README.md`.
+    After a Marketplace release, the listing's README must match `README.md` at the
+    Starter tag, apart from image paths that packaging points at the repository.
     After actual publication is verified, update the public capability catalog's Core
     snapshot and reconcile affected README summaries, installation/update guides and
     roadmap entries through normal documentation review as part of this release.

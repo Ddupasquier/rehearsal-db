@@ -1,11 +1,46 @@
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CORE_VERSION as setupHelperCoreVersion } from "../../installers/shared/setup.mjs";
 import { buildDocs as buildPublicDocs } from "../../scripts/docs/build.mjs";
+import { checkSiteLinks } from "../../scripts/docs/links.mjs";
 import { groups, pageBySlug, pages, site } from "../../scripts/docs/site.mjs";
 
 const repositoryRoot = process.cwd();
+// The Markdown files npm ships, from package.json's allowlist.
+const shippedMarkdown = async () => {
+  const { files } = JSON.parse(
+    await readFile(join(repositoryRoot, "package.json"), "utf8"),
+  );
+  const excluded = new Set(
+    files
+      .filter((entry) => entry.startsWith("!"))
+      .map((entry) => entry.slice(1)),
+  );
+  const guides = (await readdir(join(repositoryRoot, "docs")))
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => `docs/${file}`);
+  return [
+    ...files.filter((entry) => entry.endsWith(".md") && !/[!*]/u.test(entry)),
+    ...(files.includes("docs/*.md") ? guides : []),
+  ].filter((file) => !excluded.has(file));
+};
+const versionParts = (version) =>
+  version.split(/[.-]/u).slice(0, 3).map(Number);
+const atMost = (version, limit) => {
+  const [a, b] = [versionParts(version), versionParts(limit)];
+  const index = a.findIndex((part, position) => part !== b[position]);
+  return index === -1 || a[index] < b[index];
+};
 let ownedOutput;
 let builds = 0;
 beforeAll(async () => {
@@ -425,5 +460,239 @@ describe("documentation site", () => {
     await expect(buildDocs({ base: '/unsafe/"onload=bad/' })).rejects.toThrow(
       "Documentation base must be a root-relative directory path",
     );
+  });
+
+  it("resolves every built link, anchor and repository file", async () => {
+    const result = await buildDocs();
+    expect(
+      await checkSiteLinks({
+        outputRoot: result.outputRoot,
+        base: result.base,
+        repositoryRoot,
+        repository: site.repository,
+      }),
+    ).toEqual([]);
+    // Files outside the site are linked by repository URL, and the check
+    // reads them for their headings.
+    const html = (
+      await Promise.all(
+        pages.map((page) =>
+          readFile(join(result.outputRoot, page.slug, "index.html"), "utf8"),
+        ),
+      )
+    ).join("\n");
+    expect(html).toContain(
+      `href="${site.repository}/blob/main/COMPATIBILITY.md#`,
+    );
+    expect(html).toContain(`href="${site.repository}/blob/main/CHANGELOG.md"`);
+  });
+
+  it("reports each kind of broken link in a failing fixture", async () => {
+    const fixture = join(ownedOutput, "broken-links");
+    const { repository } = site;
+    await mkdir(join(fixture, "guide"), { recursive: true });
+    await mkdir(join(fixture, "assets"));
+    await writeFile(join(fixture, "assets/site.css"), "");
+    await writeFile(
+      join(fixture, "guide/index.html"),
+      '<h2 id="steps">Steps</h2>',
+    );
+    const links = [
+      "#content",
+      "#gone",
+      "/docs/guide/#steps",
+      "/docs/guide/#nowhere",
+      "/docs/missing/",
+      "/docs/assets/site.css",
+      "/docs/assets/missing.js",
+      "releasing.md",
+      "/elsewhere/",
+      `${repository}/blob/main/COMPATIBILITY.md#public-contracts`,
+      `${repository}/blob/main/CHANGELOG.md`,
+      `${repository}/blob/main/COMPATIBILITY.md#no-such-heading`,
+      `${repository}/blob/main/docs/missing.md`,
+      "https://example.com/",
+    ];
+    await writeFile(
+      join(fixture, "index.html"),
+      `<main id="content">${links.map((href) => `<a href="${href}">link</a>`).join("")}</main>`,
+    );
+
+    expect(
+      await checkSiteLinks({
+        outputRoot: fixture,
+        base: "/docs/",
+        repositoryRoot,
+        repository,
+      }),
+    ).toEqual([
+      "/docs/: #gone has no matching anchor",
+      "/docs/: /docs/guide/#nowhere has no matching anchor",
+      "/docs/: /docs/missing/ is not a built page",
+      "/docs/: /docs/assets/missing.js is not a built file",
+      "/docs/: releasing.md is relative, so it breaks on the site; link a page or a repository URL",
+      "/docs/: /elsewhere/ is outside the site's base /docs/",
+      `/docs/: ${repository}/blob/main/COMPATIBILITY.md#no-such-heading has no matching heading`,
+      `/docs/: ${repository}/blob/main/docs/missing.md is not a file in the repository`,
+    ]);
+  });
+
+  it("keeps release checklists and private planning out of the site, search and package", async () => {
+    const shipped = await shippedMarkdown();
+    expect(shipped).toEqual(
+      expect.arrayContaining([
+        "README.md",
+        "docs/index.md",
+        "docs/updating.md",
+      ]),
+    );
+    expect(shipped).not.toContain("docs/releasing.md");
+    expect(shipped).not.toContain("docs/architecture.md");
+    const internal = [
+      /^#+ Maintainers/mu,
+      /^#+ Every release candidate/mu,
+      /release checklist/iu,
+      /owner attestation/iu,
+      /bypass_actors/u,
+      /\b(?:TODO|FIXME)\b/u,
+      /\bBlendCalc\b/iu,
+      /\bProject 6\b/u,
+      /\bPVTI_/u,
+      /\/Users\//u,
+      /Hobby2TB/u,
+      /\bdev-task\b/u,
+      /(?:^|[\s(`])notes\//mu,
+      /chat approval/iu,
+      /test diar(?:y|ies)/iu,
+      /business[- ]planning/iu,
+      /internal tracker/iu,
+    ];
+    const expectPublic = (name, text) => {
+      for (const pattern of internal)
+        expect(pattern.test(text), `${name} matches ${pattern}`).toBe(false);
+    };
+    for (const file of shipped)
+      expectPublic(file, await readFile(join(repositoryRoot, file), "utf8"));
+
+    const result = await buildDocs();
+    for (const page of pages) {
+      const html = await readFile(
+        join(result.outputRoot, page.slug, "index.html"),
+        "utf8",
+      );
+      expectPublic(`/${page.slug}`, html);
+      expect(html, `/${page.slug}`).not.toContain("npm publish");
+    }
+    const searchIndex = JSON.parse(
+      await readFile(
+        join(result.outputRoot, "assets/search-index.json"),
+        "utf8",
+      ),
+    );
+    for (const entry of searchIndex) {
+      expect(entry.href).not.toMatch(/\/(?:releasing|architecture)\//u);
+      expectPublic(`search ${entry.href}`, JSON.stringify(entry));
+    }
+  });
+
+  it("keeps the release snapshot, setup helpers, hosted CI and cited versions in step", async () => {
+    const read = (path) => readFile(join(repositoryRoot, path), "utf8");
+    const [capabilities, ci, helpers, manifest] = await Promise.all([
+      read("docs/capabilities.md"),
+      read("docs/ci.md"),
+      read("installers/README.md"),
+      read("package.json").then(JSON.parse),
+    ]);
+    const core = /^\| Core CLI +\| \*\*(\d+\.\d+\.\d+)\*\* +\|/mu.exec(
+      capabilities,
+    )?.[1];
+    const starter =
+      /^\| Free VS Code Starter \| \*\*(\d+\.\d+\.\d+)\*\* +\|/mu.exec(
+        capabilities,
+      )?.[1];
+    expect(core).toMatch(/^\d+\.\d+\.\d+$/u);
+    expect(starter).toMatch(/^\d+\.\d+\.\d+$/u);
+    // The snapshot names what npm serves. A release change may raise
+    // package.json first; the snapshot follows once npm has the release.
+    expect(atMost(core, manifest.version)).toBe(true);
+    expect(capabilities).toContain(`@rehearsal-db/core/v/${core})`);
+    expect(capabilities).toContain(`rehearsal-db/releases/tag/v${core})`);
+    expect(capabilities).toContain(
+      `rehearsal-vscode/releases/tag/v${starter})`,
+    );
+
+    // The guided setup helpers install exactly the published Core.
+    expect(setupHelperCoreVersion).toBe(core);
+    expect(helpers).toContain(`\`@rehearsal-db/core@${core}\``);
+
+    // Hosted CI examples pin the action and Core at the published release.
+    const pins = [
+      ...ci.matchAll(/github-action@[0-9a-f]{40} # v(\S+)/gu),
+      ...ci.matchAll(/core-version: (\S+)/gu),
+    ].map(([, version]) => version);
+    expect(pins.length).toBeGreaterThanOrEqual(2);
+    for (const version of pins) expect(version).toBe(core);
+
+    // No published page offers a Core newer than this release, or a Starter
+    // newer than the Marketplace release.
+    for (const file of await shippedMarkdown()) {
+      const text = await read(file);
+      for (const [, version] of text.matchAll(/\bCore (\d+\.\d+\.\d+)/gu))
+        expect(
+          atMost(version, manifest.version),
+          `${file}: Core ${version}`,
+        ).toBe(true);
+      for (const [, version] of text.matchAll(/\bStarter (\d+\.\d+\.\d+)/gu))
+        expect(atMost(version, starter), `${file}: Starter ${version}`).toBe(
+          true,
+        );
+      for (const [, version] of text.matchAll(
+        /rehearsal-vscode\/(?:releases\/tag|blob|tree)\/v(\d+\.\d+\.\d+)/gu,
+      ))
+        expect(version, file).toBe(starter);
+    }
+  });
+
+  it("states the sample's requirements the same way wherever it is offered", async () => {
+    const result = await buildDocs();
+    const home = await readFile(join(result.outputRoot, "index.html"), "utf8");
+    const note = /<p class="start-note">([\s\S]*?)<\/p>/u
+      .exec(home)?.[1]
+      .replaceAll(/<[^>]+>/gu, "");
+    const commands = await readFile(
+      join(repositoryRoot, "docs/commands.md"),
+      "utf8",
+    );
+    const start = commands.indexOf("## Try a sample rehearsal");
+    const sample = commands
+      .slice(start, commands.indexOf("```bash", start))
+      .replaceAll(/\s+/gu, " ");
+    for (const text of [note, sample])
+      for (const requirement of [
+        "Node.js 24 or 26",
+        "lsof",
+        "ps",
+        "macOS",
+        "Linux",
+        "WSL 2",
+      ])
+        expect(text).toContain(requirement);
+    expect(sample).toContain("(sqlite.md#requirements)");
+    expect(home).toContain('href="/rehearsal-db/sqlite/#requirements"');
+
+    // The qualified Node.js releases are all 24 or 26.
+    const sqlite = await readFile(
+      join(repositoryRoot, "docs/sqlite.md"),
+      "utf8",
+    );
+    const from = sqlite.indexOf("## Requirements");
+    const requirements = sqlite.slice(from, sqlite.indexOf("\n## ", from));
+    const majors = [
+      ...requirements.matchAll(/^\s*\|[^|]+\|[^|]+\|([^|]+)\|\s*$/gmu),
+    ].flatMap(([, cell]) =>
+      [...cell.matchAll(/\b(\d+)\.\d+\.\d+\b/gu)].map(([, major]) => major),
+    );
+    expect(majors.length).toBeGreaterThan(0);
+    expect(new Set(majors)).toEqual(new Set(["24", "26"]));
   });
 });

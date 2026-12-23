@@ -2,6 +2,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked, TextRenderer } from "marked";
+import { checkSiteLinks } from "./links.mjs";
 import {
   groupForPage,
   groups,
@@ -440,7 +441,22 @@ export const buildDocs = async (options = {}) => {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const result = await buildDocs();
-  console.log(
-    `Built ${result.pages} documentation pages in ${result.outputRoot} (base ${result.base}).`,
-  );
+  // Publication uploads this output only when the build succeeds, so a broken
+  // link stops the deployment instead of reaching readers.
+  const problems = await checkSiteLinks({
+    outputRoot: result.outputRoot,
+    base: result.base,
+    repositoryRoot: defaultRepositoryRoot,
+    repository: defaultSite.repository,
+  });
+  if (problems.length > 0) {
+    console.error(
+      `Found ${problems.length} broken documentation link(s):\n${problems.map((problem) => `- ${problem}`).join("\n")}`,
+    );
+    process.exitCode = 1;
+  } else {
+    console.log(
+      `Built ${result.pages} documentation pages in ${result.outputRoot} (base ${result.base}); every link resolves.`,
+    );
+  }
 }
