@@ -1,0 +1,12 @@
+{
+  "name": "rehearsal-postgresql-tutorial",
+  "private": true,
+  "description": "A fictional PostgreSQL project for the Rehearsal tutorial.",
+  "scripts": {
+    "dev": "node -e \"process.exit(0)\"",
+    "proof": "node proof.mjs"
+  },
+  "devDependencies": {
+    "@rehearsal-db/core": "2.16.0"
+  }
+}
