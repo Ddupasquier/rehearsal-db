@@ -212,11 +212,7 @@ export const buildDocs = async (options = {}) => {
   <div class="hero-copy">
     <p class="eyebrow"><span></span> Rehearsal: test database migrations before you deploy</p>
     <h1>Your migration passed.<br/><em>Production still might not.</em></h1>
-    <p class="hero-lede">Testing a migration on an empty database misses the rows that break it. Rehearsal fills a throwaway copy of your database with safe sample data, runs the migrations you approve and checks your app, all on your own computer, before you deploy.</p>
-    <div class="hero-actions">
-      <a class="button primary" href="${hrefFor("getting-started")}">Get started ${icon("arrow")}</a>
-      <a class="button secondary" href="${hrefFor("vscode")}">Free VS Code Starter</a>
-    </div>
+    <p class="hero-lede">Testing a migration on an empty database misses the rows that break it. Rehearsal loads sample rows you review into a throwaway local database, applies your migrations in order and runs your tests, all on your own computer.</p>
     <a class="download-count" href="${site.package}" target="_blank" rel="noreferrer">
       <img src="${site.downloadsBadge}" alt="Monthly downloads of @rehearsal-db/core from npm" />
     </a>
@@ -227,6 +223,28 @@ export const buildDocs = async (options = {}) => {
   <div class="hero-art" aria-hidden="true">
     <img src="${base}assets/hero-stage.svg" alt="" />
   </div>
+</section>
+<section class="start-choices" aria-labelledby="start-choices-title">
+  <h2 id="start-choices-title">Choose how to start</h2>
+  <ul>
+    <li class="start-choice start-sample">
+      <h3>Try a sample</h3>
+      <p>Run the bundled SQLite example. You don't need a project or Docker.</p>
+      <div class="start-command"><code>npx @rehearsal-db/core try</code><button type="button" class="copy-sample" aria-label="Copy the sample command">Copy</button></div>
+      <p class="start-note">Needs a <a href="${hrefFor("sqlite")}#requirements">supported Node.js 24 or 26 build</a> with <code>lsof</code> and <code>ps</code>, on macOS, Linux or Windows inside WSL 2.</p>
+      <a class="start-link" href="${hrefFor("commands")}#try-a-sample-rehearsal">What the sample does ${icon("arrow")}</a>
+    </li>
+    <li class="start-choice">
+      <h3>Set up my project</h3>
+      <p>Install Core in your project, then follow the terminal guide to your first result.</p>
+      <a class="button primary" href="${hrefFor("getting-started")}">Set up my project ${icon("arrow")}</a>
+    </li>
+    <li class="start-choice">
+      <h3>Use VS Code</h3>
+      <p>Install the free Starter extension and follow <strong>Next best step</strong> on its dashboard.</p>
+      <a class="button secondary" href="${hrefFor("vscode")}">Use VS Code ${icon("arrow")}</a>
+    </li>
+  </ul>
 </section>
 <section class="migration-story" aria-labelledby="migration-story-title">
   <p class="eyebrow">One migration. Two very different outcomes.</p>
@@ -250,13 +268,8 @@ export const buildDocs = async (options = {}) => {
       <p>Decide how your app should handle older accounts, update the migration and rehearse again from the same starting data. Run your tests and try the app yourself before releasing.</p>
     </li>
   </ol>
-  <p class="story-limit">An illustrative PostgreSQL example. A rehearsal can only catch cases your sample data and tests include; passing is evidence, not a guarantee.</p>
+  <p class="story-limit">An illustrative PostgreSQL example. A rehearsal can only catch cases your sample data and tests include, so choose rows that exercise the change: duplicate values before a unique constraint, a row whose parent is missing before a foreign key. Passing is evidence, not a guarantee.</p>
   <a class="button secondary" href="${hrefFor("tutorial")}">Try the hands-on tutorial ${icon("arrow")}</a>
-</section>
-<section class="install-strip" aria-label="Quick install">
-  <div><span>01</span><p>Install it</p></div>
-  <code>npm install --save-dev @rehearsal-db/core</code>
-  <button type="button" class="copy-install">Copy</button>
 </section>`;
 
   const renderPager = (page) => {
