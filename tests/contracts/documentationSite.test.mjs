@@ -272,7 +272,7 @@ describe("documentation site", () => {
     expect(home).toContain("Production still might not.");
     expect(home).toContain("Why an empty database is not enough");
     expect(home).toContain(
-      "<title>Rehearsal · Test database migrations against real data</title>",
+      "<title>Rehearsal: test database migrations before you deploy</title>",
     );
     expect(home).toContain('property="og:description"');
     expect(home).toContain(

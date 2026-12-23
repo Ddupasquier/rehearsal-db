@@ -2,9 +2,9 @@ import packageMetadata from "../../package.json" with { type: "json" };
 
 export const site = Object.freeze({
   name: "Rehearsal",
-  homeTitle: "Rehearsal · Test database migrations against real data",
+  homeTitle: "Rehearsal: test database migrations before you deploy",
   description:
-    "Test PostgreSQL, Supabase and SQLite migrations against reviewed local data before deployment.",
+    "Rehearsal: test database migrations before you deploy. Rehearse PostgreSQL, Supabase and SQLite migrations against reviewed local data.",
   url: "https://ddupasquier.github.io/rehearsal-db/",
   package: "https://www.npmjs.com/package/@rehearsal-db/core",
   downloadsBadge:

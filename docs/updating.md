@@ -180,7 +180,7 @@ SQLite and native ORM integrations have narrower requirements than general platf
 
 ### VS Code extension
 
-Open **Extensions**, find **Rehearsal DB** (`rehearsal-db.rehearsal-db`), and choose
+Open **Extensions**, find the Rehearsal extension (`rehearsal-db.rehearsal-db`), and choose
 **Update** when available. Save your work and reload only when you are ready, if VS Code
 asks. For a direct download, follow the [verified VSIX instructions](vscode.md#direct-github-installation).
 

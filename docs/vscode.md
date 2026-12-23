@@ -1,7 +1,8 @@
 # Test database migrations in VS Code
 
-The **Rehearsal DB** extension gives you a dashboard in VS Code to review
-migrations, run them against local sample data and see which change failed.
+The **Rehearsal** extension (`rehearsal-db.rehearsal-db`) gives you a dashboard in
+VS Code to review migrations, run them against local sample data and see which change
+failed.
 **Starter** is the free edition of the extension. It uses **Core**, the command-line
 tool in your project. You can install both from VS Code.
 

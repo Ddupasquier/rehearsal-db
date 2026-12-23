@@ -4,7 +4,7 @@
 
 <h1 align="center">Rehearsal</h1>
 
-<p align="center"><strong>Your migration passed on an empty database. Production won't be empty.</strong></p>
+<p align="center"><strong>Test database migrations before you deploy.</strong></p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@rehearsal-db/core"><img alt="npm version" src="https://img.shields.io/npm/v/%40rehearsal-db%2Fcore?style=flat-square&logo=npm&logoColor=white&labelColor=1c2a34&color=287b5c" /></a>
@@ -20,8 +20,9 @@
   <a href="https://github.com/Ddupasquier/rehearsal-db">Source on GitHub</a>
 </p>
 
-Making email addresses required can work on an empty table and fail on the first
-account with a missing email. **Rehearsal** lets you catch that failure before
+Your migration passed on an empty database. Production won't be empty. Making email
+addresses required can work on an empty table and fail on the first account with a
+missing email. **Rehearsal** lets you catch that failure before
 deployment. It loads sample rows you review into a disposable database, applies
 your pending migrations in order and runs your tests.
 

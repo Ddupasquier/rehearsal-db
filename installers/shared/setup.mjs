@@ -242,7 +242,7 @@ export const runSetup = async (options, injected = {}) => {
       );
     if (options.installExtension)
       throw new Error(
-        "No installation was started. This helper cannot prove the VS Code host for WSL extension installation. Open the project in VS Code connected to WSL and install Rehearsal DB (rehearsal-db.rehearsal-db) from that window's Extensions view. Use --install-cli separately for the CLI; --install is not supported in WSL.",
+        "No installation was started. This helper cannot prove the VS Code host for WSL extension installation. Open the project in VS Code connected to WSL and install the Rehearsal extension (rehearsal-db.rehearsal-db) from that window's Extensions view. Use --install-cli separately for the CLI; --install is not supported in WSL.",
       );
   }
   const manifestPath = join(project, "package.json");
@@ -342,7 +342,7 @@ export const runSetup = async (options, injected = {}) => {
   if (options.installExtension) {
     if (!checks.code)
       throw new Error(
-        "The current host's code command is unavailable. Install Rehearsal DB from VS Code's Extensions view instead.",
+        "The current host's code command is unavailable. Install the Rehearsal extension (rehearsal-db.rehearsal-db) from VS Code's Extensions view instead.",
       );
     const installed = await run("code", ["--list-extensions"]);
     if (
@@ -351,7 +351,7 @@ export const runSetup = async (options, injected = {}) => {
         .some((id) => id.trim().toLowerCase() === "rehearsal-db.rehearsal")
     )
       throw new Error(
-        "Finish/save work, explicitly uninstall legacy rehearsal-db.rehearsal and reload VS Code before installing Rehearsal DB. No extension was silently removed.",
+        "Finish/save work, explicitly uninstall legacy rehearsal-db.rehearsal and reload VS Code before installing rehearsal-db.rehearsal-db. No extension was silently removed.",
       );
     await run("code", ["--install-extension", EXTENSION_ID]);
     const listing = await run("code", ["--list-extensions"]);
