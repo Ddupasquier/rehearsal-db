@@ -7,6 +7,7 @@
  * dbmate does.
  */
 import { RehearsalError } from "../../../shared/diagnostics.mjs";
+import { psqlOneQuery } from "./psql_one_query.mjs";
 
 // Go's RE2 `\s` is exactly [\t\n\f\r ]; JavaScript's `\s` is wider.
 const SPACE = "[\\t\\n\\f\\r ]";
@@ -123,10 +124,6 @@ export const DBMATE_HISTORY_TABLE_SQL =
 
 const lineBreaks = (text: string) => "\n".repeat(matchCount(text, /\n/gu));
 
-/** One line of SQL text: an escape string holding the block, newlines included. */
-const escapeString = (text: string) =>
-  `E'${text.replace(/[\\'\n\r]/gu, (character) => ({ "\\": "\\\\", "'": "''", "\n": "\\n", "\r": "\\r" })[character]!)}'`;
-
 /**
  * The psql script for one dbmate file's up blocks. Every line keeps its number, so
  * psql's `psql:<stdin>:<line>:` prefix still names a line of the file. A
@@ -161,8 +158,7 @@ export const dbmateUpScript = ({
       script += `BEGIN;${section.up};${last ? history : ""}COMMIT;${lineBreaks(section.down)}`;
       return;
     }
-    // \gexec sends the selected text to the server as one query.
-    script += `select ${escapeString(section.up)} \\gexec${lineBreaks(section.up)}${lineBreaks(section.down)}`;
+    script += `${psqlOneQuery(section.up)}${lineBreaks(section.up)}${lineBreaks(section.down)}`;
     // dbmate records a non-transactional file's version after its SQL, outside it.
     if (last && history) trailing = `\n${history}`;
   });

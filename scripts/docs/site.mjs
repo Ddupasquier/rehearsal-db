@@ -31,6 +31,7 @@ export const groups = Object.freeze([
       "drizzle",
       "knex",
       "dbmate",
+      "golang-migrate",
     ],
   },
   {
@@ -174,6 +175,14 @@ const pageList = [
     shortTitle: "dbmate",
     description:
       "Run the up blocks of dbmate migrations against realistic rows in a local PostgreSQL database, with dbmate's own history table.",
+  },
+  {
+    slug: "golang-migrate",
+    source: "golang-migrate.md",
+    title: "Test golang-migrate migrations before you deploy",
+    shortTitle: "golang-migrate",
+    description:
+      "Run golang-migrate up files against realistic rows in a local PostgreSQL database, with golang-migrate's own history row.",
   },
   {
     slug: "updating",

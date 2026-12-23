@@ -18,6 +18,7 @@ import {
   readMigrationFileInventory,
   type MigrationFileEntry,
 } from "../../runtime/migrations/migration_history.mjs";
+import { migrationFileNaming } from "../../runtime/migrations/formats/migration_file_naming.mjs";
 import type { MigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
 import {
   draftPostgresqlDatabase,
@@ -251,6 +252,11 @@ export const draftPostgresqlBaseline = async (
           "./",
           pathToFileURL(`${loaded.paths.migrationDirectory}${sep}`),
         ),
+        {
+          naming: migrationFileNaming(
+            loaded.config.postgresql?.migrationFormat,
+          ),
+        },
       );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

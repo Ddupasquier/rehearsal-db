@@ -20,6 +20,8 @@ import {
   createMigrationReplayReceipt,
   readMigrationSourceBundle,
 } from "../runtime/migrations/migration_history.mjs";
+import { migrationFileNaming } from "../runtime/migrations/formats/migration_file_naming.mjs";
+import type { MigrationFormat } from "../project/configuration/configuration_migration_format.mjs";
 import {
   createPrivacyEngine,
   validateExecutablePrivacyPolicy,
@@ -473,6 +475,7 @@ export const refreshPostgresqlBaseline = async ({
   privacyKey,
   artifactRoot,
   migrationDirectory,
+  migrationFormat,
   limits: limitInput,
   availableBytes,
   clientFactory,
@@ -487,6 +490,8 @@ export const refreshPostgresqlBaseline = async ({
   privacyKey: Uint8Array | string;
   artifactRoot: string;
   migrationDirectory: string;
+  /** The configured tool format, whose file names the baseline keeps. */
+  migrationFormat?: MigrationFormat;
   limits?: Partial<ExtractionLimits>;
   availableBytes?: number;
   clientFactory?: SourceClientFactory;
@@ -578,6 +583,7 @@ export const refreshPostgresqlBaseline = async ({
     const migrationFiles = await readMigrationSourceBundle({
       directory: new URL("./", pathToFileURL(`${migrationDirectory}/`)),
       sourceLedger,
+      naming: migrationFileNaming(migrationFormat),
     });
     const migrationReceipt = createMigrationReplayReceipt({
       files: migrationFiles,
@@ -680,6 +686,7 @@ export const refreshPostgresqlBaseline = async ({
         migrationHistorySha256: migrationReceipt.historySha256,
         sanitizationPolicySha256: policySha256,
         sourceMigrationHistory: sourceLedger,
+        ...(migrationFormat ? { migrationFormat } : {}),
         sourceReceiptSha256: sha256(
           canonicalJson({
             targetFingerprint: sourceAccessReceipt.targetFingerprint,

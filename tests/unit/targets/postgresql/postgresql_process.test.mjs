@@ -15,6 +15,7 @@ import {
 } from "../../../../dist/src/runtime/migrations/migration_failure_location.mjs";
 import { createUnitTemporaryDirectory } from "../../../helpers/unit_temporary_global.mjs";
 import { dbmateUpScript } from "../../../../dist/src/runtime/migrations/formats/dbmate_format.mjs";
+import { golangMigrateUpScript } from "../../../../dist/src/runtime/migrations/formats/golang_migrate_format.mjs";
 
 const roots = [];
 afterEach(async () => {
@@ -346,7 +347,7 @@ describe("dbmate migrations", () => {
       migration: input.migration,
       directory: input.directory,
       migrationKind: "candidate",
-      dbmate: { recordHistory },
+      migrationFormat: { kind: "dbmate", recordHistory },
       runProcessImplementation,
     });
 
@@ -410,5 +411,95 @@ describe("dbmate migrations", () => {
     expect(failure).toMatchObject({ code: "DBMATE_MIGRATION_UNREADABLE" });
     expect(failure.message).toContain(input.migration.filename);
     expect(runProcessImplementation).not.toHaveBeenCalled();
+  });
+});
+
+describe("golang-migrate migrations", () => {
+  const upFile =
+    "create table widgets (id int not null);\n\ninsert into widgets\n  values (null);\n";
+  const run = (input, runProcessImplementation, recordHistory = true) =>
+    runOwnedPostgresqlMigration({
+      containerName: "synthetic-owned",
+      database: "postgres",
+      databaseUser: "postgres",
+      repositoryRoot: input.root,
+      migration: input.migration,
+      directory: input.directory,
+      migrationKind: "candidate",
+      migrationFormat: { kind: "golang-migrate", recordHistory },
+      runProcessImplementation,
+    });
+  const ran = (stderr) =>
+    vi.fn(async () => ({
+      status: stderr ? 3 : 0,
+      signal: null,
+      stdout: "",
+      stderr,
+      stdoutByteCount: 0,
+      stderrByteCount: Buffer.byteLength(stderr),
+    }));
+
+  it("sends the file as one query between golang-migrate's dirty and clean rows", async () => {
+    const input = await inputForTest(upFile, "20261020000100_broken.up.sql");
+    const runProcessImplementation = ran("");
+    await run(input, runProcessImplementation);
+    const call = runProcessImplementation.mock.calls[0][0];
+    expect(call.input).toBe(
+      golangMigrateUpScript({
+        text: upFile,
+        version: input.migration.version,
+        recordHistory: true,
+      }),
+    );
+    expect(call.input.split("\n")).toEqual([
+      "begin; truncate schema_migrations; insert into schema_migrations (version, dirty) values (20261020000100, true); commit;",
+      "select E'create table widgets (id int not null);\\n\\ninsert into widgets\\n  values (null);\\n' \\gexec",
+      "begin; truncate schema_migrations; insert into schema_migrations (version, dirty) values (20261020000100, false); commit;",
+      "",
+    ]);
+    // Verbose errors carry psql's LINE n:, counted within the file.
+    expect(call.args).toContain("VERBOSITY=verbose");
+  });
+
+  it("names the file's line from psql's LINE n:, never the script line", async () => {
+    const input = await inputForTest(upFile, "20261020000100_broken.up.sql");
+    const failure = await run(
+      input,
+      ran(
+        'psql:<stdin>:2: ERROR:  42601: syntax error at or near "PRIVATE_SQL_CANARY"\nLINE 3: PRIVATE_SQL_CANARY\n        ^\nLOCATION:  scanner_yyerror, scan.l:1244',
+      ),
+    ).catch((error) => error);
+    expect(readMigrationLocationFrame(failure.message)).toEqual({
+      schemaVersion: 1,
+      filename: input.migration.filename,
+      statement: null,
+      line: 3,
+    });
+    expect(failure.message).not.toContain("PRIVATE_SQL_CANARY");
+    expect(failure.message).toContain("Migration SQLSTATE: 42601.");
+  });
+
+  it("leaves the line unknown when the error has no position", async () => {
+    const input = await inputForTest(upFile, "20261020000100_broken.up.sql");
+    const failure = await run(
+      input,
+      ran(
+        'psql:<stdin>:2: ERROR:  23502: null value in column "id"\nDETAIL:  PRIVATE_ROW_CANARY',
+      ),
+    ).catch((error) => error);
+    expect(readMigrationLocationFrame(failure.message)).toMatchObject({
+      filename: input.migration.filename,
+      line: null,
+    });
+    expect(failure.message).not.toContain("PRIVATE_ROW_CANARY");
+  });
+
+  it("records no history for a draft", async () => {
+    const input = await inputForTest(upFile, "20261020000100_broken.up.sql");
+    const runProcessImplementation = ran("");
+    await run(input, runProcessImplementation, false);
+    expect(runProcessImplementation.mock.calls[0][0].input).toBe(
+      "select E'create table widgets (id int not null);\\n\\ninsert into widgets\\n  values (null);\\n' \\gexec\n",
+    );
   });
 });

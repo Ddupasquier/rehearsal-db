@@ -111,6 +111,23 @@ export const readPsqlFailureLine = (stderr: string): number | null => {
   return reported.size === 1 && isPosition(line) ? line : null;
 };
 
+/**
+ * The `LINE n:` psql prints under its only error, at verbose or default verbosity,
+ * for an error with a position. psql counts it within the query it sent, so for a
+ * file sent as one query it is the file's line. Null without one; the excerpt after
+ * it is never kept.
+ */
+export const readPsqlQueryLine = (stderr: string): number | null => {
+  const lines = providerLines(stderr) ?? [];
+  const errors = lines.flatMap((line, index) =>
+    PSQL_ERROR.test(line) ? [index] : [],
+  );
+  if (errors.length !== 1) return null;
+  const match = lines[errors[0]! + 1]?.match(/^LINE (\d{1,7}): /u);
+  const line = match ? Number(match[1]) : null;
+  return isPosition(line) ? line : null;
+};
+
 const tokenAt = (text: string, column: number): string | null => {
   const at = text[column];
   if (at === undefined || /\s/u.test(at)) return null;

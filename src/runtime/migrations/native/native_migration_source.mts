@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { readMigrationFileInventory } from "../migration_history.mjs";
 import { assertDbmateMigrations } from "../formats/dbmate_format.mjs";
+import { GOLANG_MIGRATE_NAMING } from "../formats/golang_migrate_format.mjs";
 import { readPrismaMigrationInventory } from "./prisma/prisma_history.mjs";
 import { inspectPrismaToolchain } from "./prisma/prisma_toolchain.mjs";
 import { parseNativeMigrationBinding } from "./native_migration_contract.mjs";
@@ -35,6 +36,14 @@ export const readConfiguredMigrationSource = async (
 ) => {
   const directory = pathToFileURL(`${loaded.paths.migrationDirectory}/`);
   const tool = loaded.config.postgresql?.migrationTool;
+  if (loaded.config.postgresql?.migrationFormat?.kind === "golang-migrate")
+    // Up files are plain SQL, so an optional review reads them as they are.
+    return {
+      entries: await inventoryReader(directory, {
+        naming: GOLANG_MIGRATE_NAMING,
+      }),
+      binding: null,
+    };
   if (loaded.config.postgresql?.migrationFormat?.kind === "dbmate") {
     // An optional SQL review reads its own bounded copies and reviews only up blocks.
     if (inventoryReader !== readMigrationFileInventory)

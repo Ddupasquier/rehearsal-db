@@ -14,6 +14,14 @@ a Changelog, and published versions follow Semantic Versioning.
   each version in dbmate's `schema_migrations` table and checks that table on `verify`.
   `baseline draft`, SQL Insights and impact review read only the up blocks. See the
   [dbmate walkthrough](https://ddupasquier.github.io/rehearsal-db/dbmate/).
+- PostgreSQL projects can rehearse golang-migrate migrations by setting
+  `postgresql.migrationFormat: { kind: "golang-migrate" }`. Rehearsal reads the folder as
+  golang-migrate 4.20.1 does, runs only the `.up.sql` files, each sent as one query, and
+  keeps golang-migrate's one-row `schema_migrations` table, marked dirty before each file
+  and clean after it. Files golang-migrate would read differently are refused by name
+  before any SQL runs, and a failure names the file's own line when PostgreSQL reports a
+  position. See the
+  [golang-migrate walkthrough](https://ddupasquier.github.io/rehearsal-db/golang-migrate/).
 - A migration that fails with SQLSTATE 25001 is explained: the statement can't run
   inside a transaction block, with how to run it on its own.
 

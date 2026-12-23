@@ -373,6 +373,7 @@ export const createMigrationInsightsInput = (projectRoot: string) => {
   const readerFor = (target?: string) => {
     const readInventory: typeof readMigrationFileInventory = async (
       directory,
+      options,
     ) => {
       const configured = resolve(fileURLToPath(directory));
       let ancestry: HeldPathAncestry | undefined;
@@ -403,6 +404,7 @@ export const createMigrationInsightsInput = (projectRoot: string) => {
         const inventory = await readMigrationFileInventory(
           pathToFileURL(`${held.path}${sep}`),
           {
+            ...(options?.naming ? { naming: options.naming } : {}),
             maximumFiles: MIGRATION_INSIGHTS_LIMITS.maximumFiles,
             maximumDirectoryEntries:
               MIGRATION_INSIGHTS_LIMITS.maximumDirectoryEntries,

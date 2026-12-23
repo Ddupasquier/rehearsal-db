@@ -40,6 +40,7 @@ Look up only what you need for your next decision. Start with
 - [Drizzle](drizzle.md)
 - [Knex](knex.md)
 - [dbmate](dbmate.md)
+- [golang-migrate](golang-migrate.md)
 
 ### Commands and settings
 

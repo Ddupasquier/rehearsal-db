@@ -530,6 +530,55 @@ describe("Rehearsal baseline artifacts", () => {
     expect(await listIncompleteBaselineBuilds({ artifactRoot })).toEqual([]);
   });
 
+  it("keeps golang-migrate up file names only in a golang-migrate baseline", async () => {
+    const artifactRoot = await createArtifactRoot();
+    const migrationFiles = [
+      {
+        filename: "20260911223000_create_widgets.up.sql",
+        content: "select 1;\n",
+      },
+    ];
+    const golang = await createAndActivateBaseline({
+      artifactRoot,
+      generationId: "20260912T120000Z-a1a1a1a1a1a1",
+      metadata: { ...metadata, migrationFormat: { kind: "golang-migrate" } },
+      records: [],
+      migrationFiles,
+    });
+    expect(Object.keys(golang.migrations)).toEqual([
+      "20260911223000_create_widgets.up.sql",
+    ]);
+    expect(golang.migrationFormat).toEqual({ kind: "golang-migrate" });
+    expect(await verifyActiveBaseline({ artifactRoot })).toEqual(golang);
+
+    for (const [filename, format] of [
+      ["20260911223000_create_widgets.up.sql", undefined],
+      ["20260911223000_create_widgets.up.sql", { kind: "dbmate" }],
+      ["20260911223000_create_widgets.sql", { kind: "golang-migrate" }],
+      ["20260911223000_create.widgets.up.sql", { kind: "golang-migrate" }],
+    ]) {
+      const failure = await createAndActivateBaseline({
+        artifactRoot,
+        generationId: "20260912T120100Z-b2b2b2b2b2b2",
+        metadata: {
+          ...metadata,
+          ...(format ? { migrationFormat: format } : {}),
+        },
+        records: [],
+        migrationFiles: [{ filename, content: "select 1;\n" }],
+      }).catch((error) => error);
+      expect(failure).toMatchObject({
+        code: "MIGRATION_NAME_UNSUPPORTED",
+        expected:
+          format?.kind === "golang-migrate"
+            ? "YYYYMMDDHHMMSS_name.up.sql"
+            : "YYYYMMDDHHMMSS_name.sql",
+        actual: filename,
+      });
+    }
+    expect(await verifyActiveBaseline({ artifactRoot })).toEqual(golang);
+  });
+
   it("removes only an explicitly named Rehearsal artifact root", async () => {
     const artifactRoot = await createArtifactRoot();
     await createAndActivateBaseline({

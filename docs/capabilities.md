@@ -8,7 +8,7 @@ migration tool below to find the right walkthrough.
 | Area                            | What Rehearsal offers                                                                                                                                                                        |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Databases                       | PostgreSQL, Supabase and SQLite files                                                                                                                                                        |
-| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex and dbmate.                                                                                |
+| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex, dbmate and golang-migrate.                                                                |
 | Terminal and VS Code            | Review pending migrations and run them locally. Core rejects hosted targets. Check your [app and test settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env) too. |
 | Optional [GitHub Action](ci.md) | Runs automatically on a GitHub-hosted runner with synthetic or reviewed, sanitized inputs you commit.                                                                                        |
 | Data                            | Start with fictional rows. [Preparing data from a real source](production-source.md) requires separate approval.                                                                             |
@@ -24,6 +24,7 @@ writes yours:
 - **[Drizzle Kit](drizzle.md)** — SQL files plus a `meta/_journal.json`. PostgreSQL.
 - **[Knex](knex.md)** — JavaScript migration files. PostgreSQL.
 - **[dbmate](dbmate.md)** — SQL files with `-- migrate:up` and `-- migrate:down` blocks. PostgreSQL.
+- **[golang-migrate](golang-migrate.md)** — Pairs of `.up.sql` and `.down.sql` files. PostgreSQL.
 - **[Plain SQL files](#2-plain-sql-which-database)** — `.sql` files you write yourself, or that Supabase creates. Next, pick your database.
 
 ### Not sure which you use?
@@ -37,6 +38,7 @@ Look for these in your project:
 | A migrations folder with `meta/_journal.json`                 | Drizzle Kit             |
 | A `knexfile` and a Knex migrations folder                     | Knex                    |
 | `.sql` files with `-- migrate:up` and `-- migrate:down` lines | dbmate                  |
+| Files named like `20260101000000_name.up.sql` and `.down.sql` | golang-migrate          |
 | `supabase/config.toml` and `supabase/migrations/`             | Supabase with plain SQL |
 | A database file your app opens, such as `app.db` or `.sqlite` | SQLite with plain SQL   |
 | A folder of files named like `20260101000000_name.sql`        | Plain SQL on PostgreSQL |
@@ -49,16 +51,17 @@ Look for these in your project:
 
 ### Every combination
 
-Prisma, Drizzle, Knex and dbmate work with PostgreSQL. Supabase and SQLite use plain SQL files.
+Prisma, Drizzle, Knex, dbmate and golang-migrate work with PostgreSQL. Supabase and SQLite use plain SQL files.
 
-| Migrations written with | PostgreSQL                   | Supabase                   | SQLite                   |
-| ----------------------- | ---------------------------- | -------------------------- | ------------------------ |
-| Plain SQL files         | [Walkthrough](postgresql.md) | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md) |
-| Prisma Migrate 7.10.1   | [Walkthrough](prisma-7.md)   | Not supported              | Not supported            |
-| Prisma 8.0.0-rc.25      | [Walkthrough](prisma-8.md)   | Not supported              | Not supported            |
-| Drizzle Kit 0.31.11     | [Walkthrough](drizzle.md)    | Not supported              | Not supported            |
-| Knex 3.3.0              | [Walkthrough](knex.md)       | Not supported              | Not supported            |
-| dbmate 2.39.0 files     | [Walkthrough](dbmate.md)     | Not supported              | Not supported            |
+| Migrations written with     | PostgreSQL                       | Supabase                   | SQLite                   |
+| --------------------------- | -------------------------------- | -------------------------- | ------------------------ |
+| Plain SQL files             | [Walkthrough](postgresql.md)     | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md) |
+| Prisma Migrate 7.10.1       | [Walkthrough](prisma-7.md)       | Not supported              | Not supported            |
+| Prisma 8.0.0-rc.25          | [Walkthrough](prisma-8.md)       | Not supported              | Not supported            |
+| Drizzle Kit 0.31.11         | [Walkthrough](drizzle.md)        | Not supported              | Not supported            |
+| Knex 3.3.0                  | [Walkthrough](knex.md)           | Not supported              | Not supported            |
+| dbmate 2.39.0 files         | [Walkthrough](dbmate.md)         | Not supported              | Not supported            |
+| golang-migrate 4.20.1 files | [Walkthrough](golang-migrate.md) | Not supported              | Not supported            |
 
 MySQL, MongoDB and other databases aren't supported yet. A hosted database address is
 never a rehearsal target.
@@ -113,7 +116,7 @@ The tables below list every released feature, with a link to the guide for each.
 
 | Capability                  | What is included                                                                                                                                                                                                                                                   |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Migration workflows         | Exact SQL histories, native Prisma 7/8, Drizzle and Knex PostgreSQL profiles, and dbmate files; see [toolchains](#supported-environments-and-toolchains)                                                                                                           |
+| Migration workflows         | Exact SQL histories, native Prisma 7/8, Drizzle and Knex PostgreSQL profiles, and dbmate and golang-migrate files; see [toolchains](#supported-environments-and-toolchains)                                                                                        |
 | File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed SQL migrations [without Docker](sqlite.md)                                                                                                                                                                |
 | Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)                                                                                                                                          |
 | First sample rehearsal      | [`rehearsal try`](commands.md#try-a-sample-rehearsal) runs a complete rehearsal on bundled synthetic SQLite data                                                                                                                                                   |
@@ -167,19 +170,20 @@ inspection is read-only, updates never force a reload and Starter has no telemet
 
 ## Supported environments and toolchains
 
-| Area                           | Walkthrough and exact limits                                                                                                                                               |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node and local platforms       | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
-| PostgreSQL                     | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
-| Supabase                       | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
-| SQLite                         | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
-| Prisma Migrate 7.10.1          | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
-| Prisma 8 RC · 8.0.0-rc.25      | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
-| Drizzle PostgreSQL             | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
-| Knex PostgreSQL · 3.3.0        | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
-| dbmate PostgreSQL · 2.39.0     | [dbmate walkthrough](dbmate.md) · [file rules, transactions and history table](configuration.md#dbmate-migrations)                                                         |
-| Package managers               | npm, pnpm, Bun and Yarn, except Yarn Plug'n'Play: [package managers](configuration.md#package-managers)                                                                    |
-| Desktop editor and VM controls | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
+| Area                               | Walkthrough and exact limits                                                                                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node and local platforms           | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
+| PostgreSQL                         | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
+| Supabase                           | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
+| SQLite                             | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
+| Prisma Migrate 7.10.1              | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
+| Prisma 8 RC · 8.0.0-rc.25          | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
+| Drizzle PostgreSQL                 | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
+| Knex PostgreSQL · 3.3.0            | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
+| dbmate PostgreSQL · 2.39.0         | [dbmate walkthrough](dbmate.md) · [file rules, transactions and history table](configuration.md#dbmate-migrations)                                                         |
+| golang-migrate PostgreSQL · 4.20.1 | [golang-migrate walkthrough](golang-migrate.md) · [file rules and history row](configuration.md#golang-migrate-migrations)                                                 |
+| Package managers                   | npm, pnpm, Bun and Yarn, except Yarn Plug'n'Play: [package managers](configuration.md#package-managers)                                                                    |
+| Desktop editor and VM controls     | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
 
 General platform support does not qualify every native SDK or binding. Use an older
 release's bundled documentation when its behavior differs.

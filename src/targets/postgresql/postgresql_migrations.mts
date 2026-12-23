@@ -61,6 +61,12 @@ import {
 } from "./postgresql_process.mjs";
 import { deployPrismaMigrations } from "../native/prisma_migration_process.mjs";
 import { DBMATE_HISTORY_TABLE_SQL } from "../../runtime/migrations/formats/dbmate_format.mjs";
+import {
+  GOLANG_MIGRATE_HISTORY_SQL,
+  GOLANG_MIGRATE_HISTORY_TABLE_SQL,
+  golangMigrateHistoryRow,
+} from "../../runtime/migrations/formats/golang_migrate_format.mjs";
+import { migrationFileNaming } from "../../runtime/migrations/formats/migration_file_naming.mjs";
 import { inspectPrismaToolchain } from "../../runtime/migrations/native/prisma/prisma_toolchain.mjs";
 
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
@@ -87,7 +93,13 @@ export const createPostgresqlMigrationRuntime = ({
   databaseUser: string;
 }) => {
   const tool = loaded.config.postgresql?.migrationTool;
-  const dbmate = loaded.config.postgresql?.migrationFormat?.kind === "dbmate";
+  const format = loaded.config.postgresql?.migrationFormat;
+  const historyTableSql =
+    format?.kind === "dbmate"
+      ? DBMATE_HISTORY_TABLE_SQL
+      : format?.kind === "golang-migrate"
+        ? GOLANG_MIGRATE_HISTORY_TABLE_SQL
+        : null;
   const retainFailure = async (
     baseline: BaselineManifest,
     receipt: { candidateSha256: string; nativeMigrations?: unknown },
@@ -300,13 +312,22 @@ from rehearsal_internal.schema_migrations order by version;`)
           "The PostgreSQL runtime migration ledger differs from the reviewed native/SQL history.",
         );
     }
+    // The loop above proved each row's version equals its reviewed file's.
+    const versions = ledger.map((row) => row.version!);
     if (
-      dbmate &&
-      (await runSql(DBMATE_HISTORY_SQL)).trim() !==
-        ledger.map((row) => row.version).join(",")
+      format?.kind === "dbmate" &&
+      (await runSql(DBMATE_HISTORY_SQL)).trim() !== versions.join(",")
     )
       throw new Error(
         "dbmate's schema_migrations table differs from the migrations Rehearsal applied.",
+      );
+    if (
+      format?.kind === "golang-migrate" &&
+      (await runSql(GOLANG_MIGRATE_HISTORY_SQL)).trim() !==
+        golangMigrateHistoryRow(versions)
+    )
+      throw new Error(
+        "golang-migrate's schema_migrations row differs from the last migration Rehearsal applied.",
       );
     return { ledger, appliedCandidateCount: ledger.length - baselineCount };
   };
@@ -335,7 +356,9 @@ from rehearsal_internal.schema_migrations order by version;`)
       migration,
       directory,
       migrationKind: kind,
-      ...(dbmate ? { dbmate: { recordHistory: true } } : {}),
+      ...(format
+        ? { migrationFormat: { kind: format.kind, recordHistory: true } }
+        : {}),
     });
     await runSql(`insert into rehearsal_internal.schema_migrations (version, name, file_sha256)
 values (${quote(migration.version)}, ${quote(migration.name)}, ${quote(migration.fileSha256)});`);
@@ -418,7 +441,7 @@ values (${quote(migration.version)}, ${quote(migration.name)}, ${quote(migration
 create table if not exists rehearsal_internal.schema_migrations (
 version text primary key, name text not null,
 file_sha256 text not null check (file_sha256 ~ '^[a-f0-9]{64}$'),
-applied_at timestamptz not null default now());${dbmate ? `\n${DBMATE_HISTORY_TABLE_SQL}` : ""}`);
+applied_at timestamptz not null default now());${historyTableSql ? `\n${historyTableSql}` : ""}`);
     },
     restore: async (
       baseline: BaselineManifest,
@@ -516,6 +539,7 @@ applied_at timestamptz not null default now());${dbmate ? `\n${DBMATE_HISTORY_TA
       } else {
         for (const migration of await readMigrationFileInventory(
           pathToFileURL(`${directory}/`),
+          { naming: migrationFileNaming(format) },
         ))
           await applySql(migration, directory, "baseline");
       }

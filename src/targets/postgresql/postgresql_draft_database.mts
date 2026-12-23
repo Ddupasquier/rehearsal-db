@@ -261,9 +261,14 @@ export const draftPostgresqlDatabase = async <Ledger = never,>({
           database: postgresql.database,
           databaseUser: postgresql.user,
           repositoryRoot: projectRoot,
-          // The draft keeps no history table, so dbmate's is not drafted as a user table.
-          ...(postgresql.migrationFormat?.kind === "dbmate"
-            ? { dbmate: { recordHistory: false } }
+          // The draft keeps no history table, so a tool's is not drafted as a user table.
+          ...(postgresql.migrationFormat
+            ? {
+                migrationFormat: {
+                  kind: postgresql.migrationFormat.kind,
+                  recordHistory: false,
+                },
+              }
             : {}),
         });
       } catch (error) {
