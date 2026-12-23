@@ -5,6 +5,7 @@ import {
   type RehearsalErrorCategory,
 } from "../../shared/diagnostics.mjs";
 import { formatDuration } from "../presentation/terminal.mjs";
+import { MIGRATION_FAILURE_NO_RETRY_NOTE } from "../../runtime/migrations/migration_failure.mjs";
 
 export const RUN_RESULT_SCHEMA_VERSION = 1;
 export const RUN_RESULT_COMMANDS = Object.freeze([
@@ -111,22 +112,28 @@ const PROOF_LABELS: Readonly<Record<RunResultProofKind, string>> = {
 const count = (value: number, noun: string): string =>
   `${value} ${noun}${value === 1 ? "" : "s"}`;
 
+/** "x.sql at statement 1"; older results name only the file. */
+export const failedMigrationLocation = (
+  migration: RunResultFailedMigration,
+): string =>
+  !("target" in migration)
+    ? migration.filename
+    : migration.statement !== null
+      ? `${migration.filename} at statement ${migration.statement}`
+      : migration.line !== null
+        ? `${migration.filename} at line ${migration.line}`
+        : migration.filename;
+
 /** "x.sql at statement 1 (migration 14 of 14 for primary)"; older results name only the file. */
 export const describeFailedMigration = (
   migration: RunResultFailedMigration,
   migrations: readonly RunResultMigration[],
 ): string => {
   if (!("target" in migration)) return migration.filename;
-  const point =
-    migration.statement !== null
-      ? ` at statement ${migration.statement}`
-      : migration.line !== null
-        ? ` at line ${migration.line}`
-        : "";
   const total = migrations.filter(
     ({ target }) => target === migration.target,
   ).length;
-  return `${migration.filename}${point} (${
+  return `${failedMigrationLocation(migration)} (${
     migration.position === null
       ? `for ${migration.target}`
       : `migration ${migration.position} of ${total} for ${migration.target}`
@@ -232,7 +239,11 @@ export const renderRunResultReport = ({
       ? `Failed migration: ${describeFailedMigration(result.failure.migration, result.migrations)}`
       : null,
     result.failure?.message ?? null,
-    ...(result.failure?.suggestions ?? []).map((value) => `Try: ${value}`),
+    ...(result.failure?.suggestions ?? []).map((value) =>
+      value === MIGRATION_FAILURE_NO_RETRY_NOTE
+        ? `Note: ${value}`
+        : `Try: ${value}`,
+    ),
     path ? `Saved: ${path}` : null,
   ]
     .filter((entry) => entry !== null)

@@ -28,6 +28,7 @@ import type { createRuntimeCommands } from "../runtime/runtime_commands.mjs";
 import type { RecordRuntimeResult } from "../runtime/runtime_results.mjs";
 import type { RuntimeAction } from "../runtime/runtime_stack_runner.mjs";
 import { runtimeActionCopy } from "../presentation/runtime_action_copy.mjs";
+import type { RuntimeActionFollowup } from "../runtime/runtime_action_followup.mjs";
 import {
   formatDuration,
   isHumanTerminal,
@@ -56,8 +57,11 @@ interface RuntimeActionServices {
   prepareDependentTargets: RuntimeCommands["prepareDependentTargets"];
   proveRuntimeStack: RuntimeCommands["proveRuntimeStack"];
   runRuntimeStack: RuntimeCommands["runRuntimeStack"];
-  /** The candidate migrations `candidates` reports, read after a reset. */
-  countCandidates: (options: CommandContext["planOptions"]) => Promise<number>;
+  /** Read-only context for the next step, such as candidates waiting after a reset. */
+  readFollowup: (
+    action: RuntimeAction,
+    options: CommandContext["planOptions"],
+  ) => Promise<RuntimeActionFollowup>;
 }
 
 export const createRuntimeActionHandlers = ({
@@ -85,7 +89,7 @@ const executeRuntimeAction = async (
     prepareDependentTargets,
     proveRuntimeStack,
     runRuntimeStack,
-    countCandidates,
+    readFollowup,
   }: RuntimeActionServices,
   { command, flags, planOptions, guided, state }: CommandContext,
   markStarted: () => void,
@@ -230,11 +234,8 @@ const executeRuntimeAction = async (
     hasApplicationLaunch:
       topology.primary.config.application.readiness !== null,
     runtimeState: persistence?.lifecycle.runtimeState,
-    // The reset has succeeded; a count it cannot read only leaves run out of the hint.
-    waitingCandidates:
-      command === "reset"
-        ? await countCandidates(planOptions).catch(() => undefined)
-        : undefined,
+    // The action has succeeded; context it cannot read only keeps the generic hint.
+    ...(await readFollowup(command, planOptions).catch(() => ({}))),
   });
   const data =
     command === "run"

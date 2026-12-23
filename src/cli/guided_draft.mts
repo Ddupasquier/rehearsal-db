@@ -78,7 +78,7 @@ export const guideBaselineDraft = async ({
       loaded.config.runtime.target === "sqlite"
         ? await draftSqliteBaseline(loaded, options)
         : await draftPostgresqlBaseline(loaded, options);
-    console.log(`\n${renderBaselineDraft(preview)}\n`);
+    console.log(`\n${renderBaselineDraft(preview, { guided: true })}\n`);
     if (
       [preview.records, preview.ledgerFile].some(
         (file) => file.action === "exists",

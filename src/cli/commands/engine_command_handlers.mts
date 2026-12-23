@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 import {
   createInstalledPackageFingerprint,
   assertInstalledPackageFingerprint,
+  describeProjectOperationLocks,
 } from "../../shared/operation_guard.mjs";
+import { inspectWorkloads } from "../../runtime/resources/workload_queue.mjs";
 import { OPERATION_CANCELLATION_SIGNALS } from "../../shared/cancellation.mjs";
 import {
   exactCommands,
@@ -63,12 +65,45 @@ const readableReason = (
       ? COLIMA_MISSING
       : ENGINE_LIFECYCLE_REASON_LABELS[reason];
 
+/**
+ * Names the Rehearsal work that blocks a shutdown, for readable output only: the JSON
+ * keeps its fixed fields. Work that cannot be described is left out, not guessed.
+ */
+const describeActiveWork = async (
+  environment: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> => {
+  const lines = new Map<string, string>();
+  for (const {
+    command,
+    pid,
+    startedAt,
+    alive,
+  } of await describeProjectOperationLocks().catch(() => []))
+    lines.set(
+      `${pid} ${command}`,
+      `  rehearsal ${command} (process ${pid}, ${alive ? `started ${startedAt}` : "its process has exited; the next Rehearsal command in that project clears it"})`,
+    );
+  const queue = await inspectWorkloads(
+    environment.REHEARSAL_USER_STATE_DIRECTORY
+      ? { stateDirectory: environment.REHEARSAL_USER_STATE_DIRECTORY }
+      : {},
+  ).catch(() => ({ entries: [] }));
+  for (const { command, pid, phase, owner } of queue.entries)
+    if (!lines.has(`${pid} ${command}`))
+      lines.set(
+        `${pid} ${command}`,
+        `  rehearsal ${command} (process ${pid}, ${owner === "dead" ? "its process has exited; review it with rehearsal workloads" : phase === "held" ? "running" : "waiting"})`,
+      );
+  return lines.size ? ["Rehearsal work in progress:", ...lines.values()] : [];
+};
+
 export const createEngineCommandHandlers = (
   services: {
     inspect?: typeof inspectEngineLifecycle;
     plan?: typeof planEngineShutdown;
     stop?: typeof shutdownEngine;
     onPath?: (command: string) => boolean;
+    activeWork?: () => Promise<readonly string[]>;
   } = {},
 ): readonly CommandDefinition[] => [
   exactCommands("engine-status", ["engine status"], async ({ planOptions }) => {
@@ -108,13 +143,17 @@ export const createEngineCommandHandlers = (
         });
       if (flags.engineStopConfirmation === undefined || flags.dryRun) {
         const data = await (services.plan ?? planEngineShutdown)({ cwd });
+        const active =
+          data.reason === "coordination-active"
+            ? await (services.activeWork ?? describeActiveWork)()
+            : [];
         return renderedCommand({
           data,
           render: (value) => {
             const impact = value.impact
               ? `${value.impact.runningCount} running container(s) are affected by whole-VM shutdown.\n${value.impact.containers.map((container) => `  ${container.name}: ${container.state}`).join("\n")}\n`
               : "Affected workload inspection is unavailable.\n";
-            return `VM SHUTDOWN — REVIEW\n${readableReason(value.reason, services.onPath ?? commandOnPath)}\n${impact}Databases, volumes and images are not deleted.\n${value.state === "review-required" && value.consentDigest ? `After reviewing all shared workloads, rerun engine stop --confirm-engine-stop=${value.consentDigest}.` : "No VM shutdown was requested."}`;
+            return `VM SHUTDOWN — REVIEW\n${readableReason(value.reason, services.onPath ?? commandOnPath)}\n${active.length ? `${active.join("\n")}\n` : ""}${impact}Databases, volumes and images are not deleted.\n${value.state === "review-required" && value.consentDigest ? `After reviewing all shared workloads, rerun engine stop --confirm-engine-stop=${value.consentDigest}.` : "No VM shutdown was requested."}`;
           },
         });
       }
@@ -157,6 +196,10 @@ export const createEngineCommandHandlers = (
               confirmed: { profileStopped: false, vmProcessAbsent: false },
             }
           : observed;
+      const active =
+        data.reason === "coordination-active"
+          ? await (services.activeWork ?? describeActiveWork)()
+          : [];
       return renderedCommand({
         data,
         status: confirmed
@@ -166,7 +209,7 @@ export const createEngineCommandHandlers = (
             : "error",
         exitCode: confirmed ? 0 : data.status === "cancelled" ? 130 : 1,
         render: (value) =>
-          `VM shutdown: ${value.status}.\n${ENGINE_LIFECYCLE_REASON_LABELS[value.reason]}\n${confirmed ? "The reviewed Colima profile is stopped and its captured VM process has exited." : "A confirmed VM process exit was not established by this request."}\nNo database, volume or image deletion was requested.`,
+          `VM shutdown: ${value.status}.\n${ENGINE_LIFECYCLE_REASON_LABELS[value.reason]}\n${active.length ? `${active.join("\n")}\n` : ""}${confirmed ? "The reviewed Colima profile is stopped and its captured VM process has exited." : "A confirmed VM process exit was not established by this request."}\nNo database, volume or image deletion was requested.`,
       });
     },
   ),

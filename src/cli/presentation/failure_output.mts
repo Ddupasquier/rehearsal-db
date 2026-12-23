@@ -7,6 +7,7 @@ import {
   type RehearsalErrorOverrides,
 } from "../../shared/diagnostics.mjs";
 import {
+  MIGRATION_FAILURE_NO_RETRY_NOTE,
   parseMigrationFailureDiagnostic,
   type MigrationFailureDiagnostic,
 } from "../../runtime/migrations/migration_failure.mjs";
@@ -107,6 +108,61 @@ export const attachFailureNotes = (
 const UNCLASSIFIED_EXPECTATION =
   "a safe, versioned, local-only Rehearsal operation";
 
+/**
+ * The terminal view of a database migration failure. The first line already names the
+ * file and the cause, so Actual keeps only the database's code (and the cause when the
+ * first line lacks it), and the encoded input frame, process byte counts and raw
+ * context are left out. JSON, the saved result and the diagnostic ID are unchanged.
+ */
+const humanMigrationFailure = (
+  failure: RehearsalError,
+): { failure: RehearsalError; notes: readonly string[] } | undefined => {
+  const { context } = failure;
+  if (
+    context === null ||
+    typeof context !== "object" ||
+    Array.isArray(context) ||
+    !("migrationFailure" in context)
+  )
+    return undefined;
+  let diagnostic: MigrationFailureDiagnostic;
+  try {
+    diagnostic = parseMigrationFailureDiagnostic(context.migrationFailure);
+  } catch {
+    return undefined;
+  }
+  const code = diagnostic.sqlState
+    ? `The database reported SQLSTATE ${diagnostic.sqlState}.`
+    : diagnostic.evidence === "ambiguous"
+      ? "The database reported more than one error code."
+      : "The database's error code could not be read.";
+  const suggestions = failure.suggestions.filter(
+    (suggestion) => suggestion !== MIGRATION_FAILURE_NO_RETRY_NOTE,
+  );
+  return {
+    failure: new RehearsalError({
+      category: failure.category,
+      code: failure.code,
+      message: failure.message,
+      expected: failure.expected,
+      actual: [
+        code,
+        ...(failure.message.includes(diagnostic.summary)
+          ? []
+          : [diagnostic.summary]),
+        "The SQL and the database's own output are withheld.",
+      ].join(" "),
+      ...(failure.refused === undefined ? {} : { refused: failure.refused }),
+      suggestions,
+      cause: failure.cause,
+    }),
+    notes:
+      suggestions.length === failure.suggestions.length
+        ? []
+        : [MIGRATION_FAILURE_NO_RETRY_NOTE],
+  };
+};
+
 /** The exact failure the CLI reports, so saved results match terminal and JSON output. */
 export const normalizeReportedCliFailure = (error: unknown): RehearsalError =>
   normalizeCliFailure(error, {
@@ -123,14 +179,17 @@ export const renderCliFailureOutput = (
   const failure = normalizeReportedCliFailure(error);
   const json = argv.includes("--json");
   const debug = argv.includes("--debug");
+  // --debug keeps the complete fields for diagnosis.
+  const human = json || debug ? undefined : humanMigrationFailure(failure);
   return {
     json,
     text: json
       ? JSON.stringify(serializeRehearsalError(failure, { debug }), null, 2)
       : [
-          renderHumanError(failure, {
+          renderHumanError(human?.failure ?? failure, {
             debug,
             genericExpected: UNCLASSIFIED_EXPECTATION,
+            notes: human?.notes ?? [],
           }),
           ...(error !== null &&
           typeof error === "object" &&

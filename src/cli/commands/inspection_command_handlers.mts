@@ -290,14 +290,25 @@ export const createInspectionCommandHandlers =
       },
     ),
     exactCommands("candidates", ["candidates"], async ({ planOptions }) => {
-      const { topology: _topology, ...data } =
-        await topologyCandidateSummary(planOptions);
+      // Files a run already applied to the current sandbox are no longer pending, but
+      // the digest still covers them: run restores the baseline and applies them again.
+      const applied: { target: string; filename: string }[] = [];
+      const { topology: _topology, ...data } = await topologyCandidateSummary(
+        planOptions,
+        (target, inspection) =>
+          inspection.migrations
+            .filter(({ status }) => status === "applied_to_current_runtime")
+            .forEach(({ filename }) =>
+              applied.push({ target: target.name, filename }),
+            ),
+      );
       return renderedCommand({
         data,
         render: (result, verbosity) =>
           renderCandidates(
             result,
             verbosity as Parameters<typeof renderCandidates>[1],
+            applied,
           ),
       });
     }),

@@ -150,6 +150,82 @@ describe("CLI aggregate failure output", () => {
 });
 
 describe("CLI entry failure presentation", () => {
+  it("states a migration failure's cause once in the terminal and keeps every field in JSON and --debug", () => {
+    const notNull = migrationFailureDiagnostic({
+      provider: "postgresql",
+      sqlState: "23502",
+    });
+    const [advice, note] = notNull.suggestions;
+    const message = `002_require_description.sql failed at line 1 (migration 2 of 2 for primary). ${notNull.summary}`;
+    const actual = [
+      "Error: The confirmed candidate PostgreSQL migration failed (exit 3; stderr 207 bytes). SQL and provider output are withheld.",
+      "Migration SQLSTATE: 23502.",
+      "Rehearsal migration input v1: eyJzY2hlbWFWZXJzaW9uIjoxfQ",
+      notNull.summary,
+      advice,
+      note,
+    ].join("\n");
+    const failure = new RehearsalError({
+      category: "migration_candidate_failure",
+      code: "CANDIDATE_MIGRATION_FAILED",
+      message,
+      expected: "the isolated runtime operation to finish and verify",
+      actual,
+      context: { action: "run", migrationFailure: notNull },
+      suggestions: [
+        "Fix 002_require_description.sql at line 1, then run rehearsal run again.",
+        ...notNull.suggestions,
+      ],
+    });
+    const human = renderCliFailureOutput(failure, ["--plain"]).text;
+    const lines = human.split("\n");
+    expect(lines[0]).toBe(`Rehearsal stopped: ${message}`);
+    expect(lines).toContain(
+      "Actual: The database reported SQLSTATE 23502. The SQL and the database's own output are withheld.",
+    );
+    expect(human.split(notNull.summary)).toHaveLength(2);
+    expect(lines).toContain(`Try: ${advice}`);
+    expect(lines).toContain(`Note: ${note}`);
+    expect(lines).not.toContain(`Try: ${note}`);
+    for (const noise of ["Rehearsal migration input", "Context:", "bytes)"])
+      expect(human).not.toContain(noise);
+    expect(lines.at(-1)).toBe(
+      `Diagnostic: ${failure.diagnosticId} (migration_candidate_failure)`,
+    );
+
+    const json = JSON.parse(
+      renderCliFailureOutput(failure, ["--json"]).text,
+    ).error;
+    expect(json).toMatchObject({
+      diagnosticId: failure.diagnosticId,
+      actual,
+      context: { action: "run", migrationFailure: notNull },
+      suggestions: failure.suggestions,
+    });
+
+    const debug = renderCliFailureOutput(failure, ["--debug"]).text;
+    expect(debug).toContain("Rehearsal migration input v1:");
+    expect(debug).toContain("Context:");
+    expect(debug).toContain(`Try: ${note}`);
+  });
+
+  it("says when the database's error code could not be read and keeps the cause the first line lacks", () => {
+    const unknown = migrationFailureDiagnostic({ provider: "postgresql" });
+    const failure = new RehearsalError({
+      category: "migration_candidate_failure",
+      code: "CANDIDATE_MIGRATION_FAILED",
+      message: "002_require_description.sql failed.",
+      actual: "PRIVATE_FRAME",
+      context: { migrationFailure: unknown },
+      suggestions: unknown.suggestions,
+    });
+    const human = renderCliFailureOutput(failure, []).text;
+    expect(human).toContain(
+      `Actual: The database's error code could not be read. ${unknown.summary} The SQL and the database's own output are withheld.`,
+    );
+    expect(human).not.toContain("PRIVATE_");
+  });
+
   it("preserves closed Knex phase and cleanup evidence across the entry formatter without exposing frames or private errors", () => {
     const primary = markKnexFailure(new Error("PRIVATE_NATIVE_SQL"), {
       phase: "restore",

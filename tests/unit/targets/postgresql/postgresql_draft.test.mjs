@@ -575,6 +575,12 @@ describe("PostgreSQL baseline draft", () => {
       "Not drafted, because a privacy policy names only lowercase tables and columns: MixedCase",
     );
     expect(text).toContain("Nothing was written. Rerun with --write");
+    // The guide asks before writing, so its preview does not send people to --write.
+    const guided = renderBaselineDraft(preview, { guided: true });
+    expect(guided).toContain(
+      "Nothing has been written yet. Review the files above before you choose below.",
+    );
+    expect(guided).not.toContain("--write");
 
     const written = await draftPostgresqlBaseline(loaded, {
       through: "20260102000000_create_invoices.sql",

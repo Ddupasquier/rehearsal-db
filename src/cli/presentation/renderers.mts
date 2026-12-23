@@ -313,42 +313,61 @@ export const renderMigrations = (
   ].join("\n");
 };
 
+/**
+ * Pending candidates, then any a run already applied to the current sandbox. Those are
+ * not waiting, but the digest covers them because run restores the baseline first.
+ */
 export const renderCandidates = (
   summary: CandidateSummary,
   verbosity: Verbosity,
+  applied: readonly { target: string; filename: string }[] = [],
 ): string => {
   const multipleTargets = (summary.targets?.length ?? 0) > 1;
+  const entries = (
+    candidates: readonly { filename: string; sha256: string }[],
+    target: string | null,
+  ) => {
+    const done = applied.filter(
+      (entry) => target === null || entry.target === target,
+    );
+    return candidates.length || done.length
+      ? [
+          ...candidates.map((migration) =>
+            verbosity === "normal"
+              ? `  → ${migration.filename}`
+              : `  → ${migration.filename} (${migration.sha256})`,
+          ),
+          ...done.map(
+            ({ filename }) =>
+              `  ✓ ${filename} — already applied to the current sandbox`,
+          ),
+        ]
+      : ["  ✓ No candidate migrations"];
+  };
   return [
     "REHEARSAL CANDIDATES",
     ...(multipleTargets
       ? (summary.targets ?? []).flatMap((target) => [
           "",
           `${target.name} — baseline ${target.baselineGenerationId}`,
-          ...(target.candidates.length
-            ? target.candidates.map((migration) =>
-                verbosity === "normal"
-                  ? `  → ${migration.filename}`
-                  : `  → ${migration.filename} (${migration.sha256})`,
-              )
-            : ["  ✓ No candidate migrations"]),
+          ...entries(target.candidates, target.name),
         ])
       : [
           `Baseline: ${summary.baselineGenerationId}`,
-          ...(summary.candidates.length
-            ? summary.candidates.map((migration) =>
-                verbosity === "normal"
-                  ? `  → ${migration.filename}`
-                  : `  → ${migration.filename} (${migration.sha256})`,
-              )
-            : ["  ✓ No candidate migrations"]),
+          ...entries(summary.candidates, null),
         ]),
     "",
     `${multipleTargets ? COMBINED_DIGEST_LABEL : "Candidate digest"}: ${summary.candidateSha256}`,
     `${multipleTargets ? "Pending across all targets" : "Pending"}: ${summary.candidateCount}`,
+    ...(applied.length
+      ? [`Already applied to the current sandbox: ${applied.length}`]
+      : []),
     "",
     summary.candidateCount
       ? "Next: run rehearsal run for a guided confirmation, or pass the full digest in automation."
-      : "Next: run rehearsal run to verify the baseline and application proof.",
+      : applied.length
+        ? `Next: run rehearsal verify to check the current sandbox, or rehearsal run to restore the baseline and rehearse ${applied.length === 1 ? "it" : "them"} again.`
+        : "Next: run rehearsal run to verify the baseline and application proof.",
   ].join("\n");
 };
 

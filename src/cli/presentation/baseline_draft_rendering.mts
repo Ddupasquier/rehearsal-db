@@ -17,8 +17,10 @@ const ends = <T,>(items: readonly T[]): (T | null)[] =>
     ? [...items.slice(0, 5), null, ...items.slice(-5)]
     : [...items];
 
+/** `guided` replaces the --write advice, since the guide offers to write the files itself. */
 export const renderBaselineDraft = (
   result: SqliteDraftResult | PostgresqlDraftResult,
+  { guided = false }: { guided?: boolean } = {},
 ): string => {
   const ledger: readonly { filename: string; sha256?: string }[] =
     result.ledger;
@@ -97,8 +99,10 @@ export const renderBaselineDraft = (
   if (result.mode === "preview") {
     lines.push(
       blocked.length
-        ? `Nothing was written. ${blocked.map((file) => file.path).join(" and ")} already exist${blocked.length === 1 ? "s" : ""}, and Rehearsal never overwrites ${blocked.length === 1 ? "it" : "them"}. Delete or rename ${blocked.length === 1 ? "it" : "them"} before --write.`
-        : "Nothing was written. Rerun with --write to create these files.",
+        ? `Nothing was written. ${blocked.map((file) => file.path).join(" and ")} already exist${blocked.length === 1 ? "s" : ""}, and Rehearsal never overwrites ${blocked.length === 1 ? "it" : "them"}. Delete or rename ${blocked.length === 1 ? "it" : "them"} before ${guided ? "drafting again" : "--write"}.`
+        : guided
+          ? "Nothing has been written yet. Review the files above before you choose below."
+          : "Nothing was written. Rerun with --write to create these files.",
     );
   } else
     lines.push(

@@ -124,6 +124,14 @@ waiting, with their count, for example
 With none waiting, it names `verify`, and `open` when an application launch is
 configured. `reset --json` returns the same sentence in `data.nextAction`.
 
+After a `run` passes, `candidates` lists its files as already applied to the current
+sandbox, shows `Pending: 0` with an `Already applied to the current sandbox:` count, and
+`status` names the same files. `run` restores the baseline and applies them again.
+After a failed `run`, `status` names the file to fix, or says the file has changed since
+and that `rehearsal run` rehearses the change. These lines are terminal output only; in
+`candidates --json`, `candidateCount` still counts only migrations the sandbox does not
+hold yet.
+
 ### Run results
 
 `run`, `verify` and `reset` end with one line that says what happened. When `run` fails
@@ -147,7 +155,10 @@ Rehearsal stopped: 20261208230000_account_data_deletion.sql failed at statement 
 
 Supabase reports the statement, counted from 1 within the file; psql reports the line
 where the failing statement ends. The first suggestion names the file to fix. SQL text
-and the tool's output stay withheld. With `--debug`, the output adds the tool's first
+and the tool's output stay withheld. The terminal states the cause once, gives the
+database's error code on the `Actual:` line and prints the statement that no SQL change
+or retry was made as a `Note:`; `--json`, `--debug` and the saved result keep every
+field, and the diagnostic ID is the same. With `--debug`, the output adds the tool's first
 error line and the token at its error position; that line can contain names or values
 from your schema or data.
 
@@ -1340,7 +1351,10 @@ fixed `reason`), and `safety`. A failed daemon probe does not prove a VM stopped
 Colima can remove its Docker context when it stops; a subsequent default Docker
 selection is not inferred to be Colima. When the `docker` or `colima` command is not
 on `PATH`, the readable status and preview say so, and status adds how to install an
-engine; the JSON keeps the same states and reasons.
+engine; the JSON keeps the same states and reasons. When other Rehearsal work blocks a
+shutdown (`coordination-active`), the readable preview and result list each command in
+progress with its process ID, and say when that process has already exited; the JSON
+keeps the same fields.
 
 Preview `data` contains `schemaVersion: 1`, `action: "engine-stop"`, `state`
 (`review-required`, `already-stopped`, `unsupported` or `blocked`), fixed `reason`,
