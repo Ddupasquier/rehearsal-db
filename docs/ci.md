@@ -1,4 +1,4 @@
-# Rehearse in CI
+# Test database migrations in GitHub Actions
 
 The Rehearsal GitHub Action rehearses a pull request's pending migrations on a
 GitHub-hosted runner with the free CLI. It needs no secrets and no access to your

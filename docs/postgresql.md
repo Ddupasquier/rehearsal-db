@@ -1,4 +1,4 @@
-# PostgreSQL with SQL migrations
+# Test PostgreSQL migrations before you deploy
 
 This walkthrough is for projects that keep their database changes as plain `.sql` files
 and run PostgreSQL. Rehearsal starts a private PostgreSQL database in Docker on your
@@ -9,6 +9,25 @@ tests. Core rejects hosted targets. Check that your app and tests also use
 Using a migration tool? Follow the [Prisma 7](prisma-7.md), [Prisma 8](prisma-8.md),
 [Drizzle](drizzle.md) or [Knex](knex.md) walkthrough instead. On Supabase? See
 [Supabase](supabase.md).
+
+## A failure an empty database hides
+
+Say prices were stored as text and a migration converts them to numbers:
+
+```sql
+alter table products
+  alter column price type numeric(10,2) using price::numeric(10,2);
+```
+
+On a database built from your migrations the table is empty, so the change passes. In
+production one row holds `call for price`, and PostgreSQL stops the migration:
+
+```text
+ERROR:  22P02: invalid input syntax for type numeric: "call for price"
+```
+
+Rehearsal runs the migration against rows like the ones you really have, so you find the
+odd value before you deploy.
 
 ## What you need
 

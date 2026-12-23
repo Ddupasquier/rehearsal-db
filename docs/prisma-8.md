@@ -1,4 +1,4 @@
-# Prisma 8 release candidate
+# Test Prisma 8 RC migrations before you deploy
 
 This walkthrough is for projects trying the Prisma 8 release candidate,
 **8.0.0-rc.25**, with PostgreSQL. Prisma 8 compiles migrations into a graph instead of
@@ -12,6 +12,21 @@ Prisma 7 history into a Prisma 8 one.
 This support is narrow on purpose: one exact release candidate, migrations in a single
 straight line, tested on Ubuntu. Check [what's supported](#supported-scope) before you
 start.
+
+## A failure a fresh database hides
+
+Say `Member` already has a `teamId` column and you turn it into a relation to `Team`, so
+the migration adds a foreign key named `Member_teamId_fkey`. With development data, every
+member points at a team that exists and the migration applies. Production still has
+members of a team that was deleted long ago, and PostgreSQL refuses the foreign key:
+
+```text
+ERROR:  23503: insert or update on table "Member" violates foreign key constraint "Member_teamId_fkey"
+DETAIL:  Key (teamId)=(7) is not present in table "Team".
+```
+
+Rehearsal applies the compiled migration to rows like the ones you really have, so
+orphaned rows are found before the release.
 
 ## What you need
 

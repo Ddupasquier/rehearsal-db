@@ -1,4 +1,4 @@
-# SQLite rehearsals
+# Test SQLite migrations before you deploy
 
 This walkthrough is for apps that keep their data in a SQLite file. Rehearsal copies a
 reviewed SQLite file from your project, builds safe sample data from it and restores
@@ -20,6 +20,28 @@ owned file. It does not need a database server, Docker, or a VM.
 | Prepare data            | [Privacy decisions](#privacy-decisions) · [Migration history](#migration-history) |
 | Use the sandbox         | [Run](#run) · [Keep or remove data](#keep-or-remove-data)                         |
 | Understand the boundary | [Supported scope](#supported-scope) · [Failure recovery](#failure-recovery)       |
+
+## A failure an empty file hides
+
+SQLite can't add `NOT NULL` to an existing column, so the usual migration rebuilds the
+table and copies the rows across:
+
+```sql
+CREATE TABLE notes_new (id INTEGER PRIMARY KEY, body TEXT, owner_id INTEGER NOT NULL);
+INSERT INTO notes_new (id, body, owner_id) SELECT id, body, owner_id FROM notes;
+DROP TABLE notes;
+ALTER TABLE notes_new RENAME TO notes;
+```
+
+On a new, empty file there is nothing to copy and the migration passes. The file your
+users have holds older notes without an owner, and SQLite stops at the copy:
+
+```text
+NOT NULL constraint failed: notes_new.owner_id
+```
+
+Rehearsal runs the migration against a safe copy of a real file, so you find those rows
+before you ship the update.
 
 ## Requirements
 

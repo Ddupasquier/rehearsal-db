@@ -89,76 +89,82 @@ const pageList = [
   {
     slug: "getting-started",
     source: "getting-started.md",
-    title: "Getting started",
+    title: "Set up Rehearsal and test your first migration",
+    shortTitle: "Getting started",
     description:
-      "Set up Rehearsal and run your first rehearsal in your own project.",
+      "Install Rehearsal in your own project and test a database migration against realistic local data, step by step.",
   },
   {
     slug: "vscode",
     source: "vscode.md",
-    title: "VS Code extension",
+    title: "Test database migrations in VS Code",
+    shortTitle: "VS Code extension",
     description:
-      "Rehearse migrations from a dashboard in VS Code, with the same safety checks.",
+      "Review migrations, run them against local sample data and see which change failed, from a dashboard in VS Code.",
   },
   {
     slug: "tutorial",
     source: "tutorial.md",
-    title: "Hands-on tutorial",
+    title: "Fix a migration that fails on existing rows",
+    shortTitle: "Hands-on tutorial",
     description:
-      "Rehearse, break and fix a migration in a throwaway example project.",
+      "Watch a valid PostgreSQL migration fail on existing rows, fix it and run it again in a throwaway example project.",
   },
   {
     slug: "postgresql",
     source: "postgresql.md",
-    title: "PostgreSQL with SQL migrations",
+    title: "Test PostgreSQL migrations before you deploy",
     shortTitle: "PostgreSQL + SQL",
     description:
-      "Walk through rehearsing plain SQL migrations on a local PostgreSQL database in Docker.",
+      "Run plain SQL migrations against realistic rows in a private local PostgreSQL database and catch failures before production.",
   },
   {
     slug: "supabase",
     source: "supabase.md",
-    title: "Supabase",
+    title: "Test Supabase migrations before you deploy",
+    shortTitle: "Supabase",
     description:
-      "Walk through rehearsing Supabase migrations on a private local Supabase stack, with Auth and Storage.",
+      "See why supabase db reset can pass while production fails, then test migrations on a private local Supabase stack with real-shaped rows.",
   },
   {
     slug: "sqlite",
     source: "sqlite.md",
-    title: "SQLite rehearsals",
+    title: "Test SQLite migrations before you deploy",
     shortTitle: "SQLite",
     description:
-      "Configure file-backed SQLite rehearsals and review the qualified runtime, privacy and recovery limits.",
+      "Run SQL migrations against a safe copy of your SQLite file and catch failures on existing rows, without Docker or a database server.",
   },
   {
     slug: "prisma-7",
     source: "prisma-7.md",
-    title: "Prisma Migrate 7",
+    title: "Test Prisma Migrate 7 migrations before you deploy",
     shortTitle: "Prisma 7",
     description:
-      "Walk through rehearsing Prisma Migrate 7.10.1 migrations on a local PostgreSQL database.",
+      "Run prisma migrate deploy against realistic rows in a local PostgreSQL database and catch failures a fresh database hides.",
   },
   {
     slug: "prisma-8",
     source: "prisma-8.md",
-    title: "Prisma 8 release candidate",
+    title: "Test Prisma 8 RC migrations before you deploy",
     shortTitle: "Prisma 8 RC",
     description:
-      "Walk through rehearsing Prisma 8.0.0-rc.25 compiled migrations on a local PostgreSQL database.",
+      "Run Prisma 8.0.0-rc.25 compiled migrations against realistic rows in a local PostgreSQL database before they reach production.",
   },
   {
     slug: "drizzle",
     source: "drizzle.md",
-    title: "Drizzle",
+    title: "Test Drizzle migrations before you deploy",
+    shortTitle: "Drizzle",
     description:
-      "Walk through rehearsing Drizzle Kit migrations on a local PostgreSQL database.",
+      "Run Drizzle Kit migrations against realistic rows in a local PostgreSQL database and catch failures an empty database hides.",
   },
   {
     slug: "knex",
     source: "knex.md",
-    title: "Knex",
+    title: "Test Knex migrations before you deploy",
+    shortTitle: "Knex",
     description:
-      "Walk through rehearsing Knex migrations in an isolated worker against a local PostgreSQL database.",
+      "Run Knex migrations in an isolated worker against realistic rows in a local PostgreSQL database before they reach production.",
   },
   {
     slug: "updating",
@@ -218,9 +224,10 @@ const pageList = [
   {
     slug: "ci",
     source: "ci.md",
-    title: "Rehearse in CI",
+    title: "Test database migrations in GitHub Actions",
+    shortTitle: "Rehearse in CI",
     description:
-      "Rehearse a pull request's migrations on GitHub Actions with committed synthetic records.",
+      "Test a pull request's pending migrations on GitHub Actions against committed synthetic records, with no secrets or production access.",
   },
   {
     slug: "configuration",
