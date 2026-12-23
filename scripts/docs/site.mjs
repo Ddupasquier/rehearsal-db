@@ -276,7 +276,7 @@ const pageList = [
     source: "stability.md",
     title: "Stability contract",
     description:
-      "The stable core compatibility promise and evidence-based release verification policy.",
+      "What stays compatible within a Core major version, which npm channel to use and how to upgrade.",
   },
   {
     slug: "runtime-lifecycle",

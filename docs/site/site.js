@@ -73,17 +73,6 @@ const escapeHtml = (value) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
 
-const openSearch = async () => {
-  dialog?.showModal();
-  searchInput?.focus();
-  if (!searchIndex) {
-    searchIndex = await fetch(`${base}assets/search-index.json`).then(
-      (response) => response.json(),
-    );
-  }
-};
-
-searchButton?.addEventListener("click", openSearch);
 dialog?.addEventListener("click", (event) => {
   if (event.target === dialog) dialog.close();
 });
@@ -101,7 +90,8 @@ const scorePage = (page, terms) => {
   return score;
 };
 
-searchInput?.addEventListener("input", () => {
+// Typing can start before the index arrives; results render once it does.
+const renderResults = () => {
   const terms = searchInput.value
     .toLowerCase()
     .trim()
@@ -110,6 +100,10 @@ searchInput?.addEventListener("input", () => {
   if (terms.length === 0) {
     results.innerHTML =
       '<p class="search-hint">Type a command, concept, or error message.</p>';
+    return;
+  }
+  if (!searchIndex) {
+    results.innerHTML = '<p class="search-hint">Loading search…</p>';
     return;
   }
   const matches = searchIndex
@@ -125,7 +119,27 @@ searchInput?.addEventListener("input", () => {
         )
         .join("")
     : '<p class="search-hint">No match yet. Try a shorter or more general phrase.</p>';
-});
+};
+
+const openSearch = async () => {
+  dialog?.showModal();
+  searchInput?.focus();
+  if (!searchIndex) {
+    try {
+      const response = await fetch(`${base}assets/search-index.json`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      searchIndex = await response.json();
+    } catch {
+      results.innerHTML =
+        '<p class="search-hint">Search could not load. Use the menu to find a page.</p>';
+      return;
+    }
+  }
+  renderResults();
+};
+
+searchInput?.addEventListener("input", renderResults);
+searchButton?.addEventListener("click", openSearch);
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeMenu();
@@ -156,10 +170,11 @@ document.querySelectorAll(".copy-code").forEach((button) => {
   );
 });
 
-document.querySelector(".copy-install")?.addEventListener("click", (event) => {
+document.querySelector(".copy-sample")?.addEventListener("click", (event) => {
   copyText(
     event.currentTarget,
-    document.querySelector(".install-strip code").textContent,
+    event.currentTarget.closest(".start-command").querySelector("code")
+      .textContent,
   );
 });
 

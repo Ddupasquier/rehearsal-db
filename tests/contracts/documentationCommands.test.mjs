@@ -291,7 +291,6 @@ describe("documented CLI contract", () => {
       "adapters",
       "security-model",
       "troubleshooting",
-      "releasing",
       "glossary",
       "roadmap",
       "standalone-workflow",
@@ -300,6 +299,25 @@ describe("documented CLI contract", () => {
     ]) {
       expect(index).toContain(`${guide}.md`);
     }
+    // Publishing is contributor guidance, reached from CONTRIBUTING.md.
+    expect(index).not.toContain("releasing.md");
+  });
+
+  it("links the contributor guides from CONTRIBUTING.md", async () => {
+    const contributing = await readFile(join(root, "CONTRIBUTING.md"), "utf8");
+    const links = [
+      ...contributing.matchAll(/(?<!!)\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)/gu),
+    ].map(([, link]) => link);
+
+    expect(links).toEqual(
+      expect.arrayContaining([
+        "docs/architecture.md",
+        "docs/releasing.md",
+        "SECURITY.md",
+      ]),
+    );
+    for (const link of links.filter((value) => !/^[a-z]+:/u.test(value)))
+      await expect(access(join(root, link))).resolves.toBeUndefined();
   });
 
   it("does not contain broken local Markdown links", async () => {
@@ -741,9 +759,12 @@ describe("documented CLI contract", () => {
       "ordinary GitHub approval is the publication authorization",
     );
     expect(normalizedReleaseGuide).toContain(
-      "no separate chat approval, secret phrase or pasted block is required",
+      "Authorize publication once, in the protected `npm` deployment review",
     );
     expect(normalizedReleaseGuide).toContain("Comments are optional.");
+    expect(normalizedReleaseGuide).not.toMatch(
+      /chat approval|secret phrase|pasted block/iu,
+    );
     expect(normalizedReleaseGuide).toContain(
       "short-lived GitHub OIDC identity",
     );

@@ -1,27 +1,5 @@
 # Rehearsal documentation
 
-## Start here
-
-- **[Try a sample](commands.md#try-a-sample-rehearsal)** — Run the bundled SQLite example without a project or Docker.
-- **[Set up your project](getting-started.md)** — Install Core and follow the terminal guide to your first result.
-- **[Use VS Code](vscode.md)** — Install the free Starter extension and follow **Next best step** on the dashboard.
-
-For the sample, use a [supported Node.js 24 or 26 build](sqlite.md#requirements)
-with `lsof` and `ps`. Run the following command on macOS, Linux or Windows inside WSL 2.
-
-```bash
-npx @rehearsal-db/core try
-```
-
-To practice fixing a failed migration, follow the [PostgreSQL tutorial](tutorial.md)
-with Docker.
-
-## Why an empty database is not enough
-
-Choose sample rows that exercise the change. Before adding a unique constraint,
-include duplicate values. Before adding a foreign key, include a row whose parent
-is missing.
-
 ## How a rehearsal works
 
 1. Save the sample rows and their migration history as a **baseline**.
@@ -53,9 +31,6 @@ Core rejects hosted database targets during ordinary runs. Check that your app
 and tests also use [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 Start with fictional rows. [Preparing data from a real source](production-source.md)
 requires separate approval.
-
-The optional [GitHub Action](ci.md) runs automatically on a GitHub-hosted runner
-using synthetic or reviewed, sanitized inputs you commit.
 
 ## Already installed?
 

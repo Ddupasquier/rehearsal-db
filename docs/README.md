@@ -52,6 +52,5 @@ Look up only what you need for your next decision. Start with
 - [Roadmap](roadmap.md)
 - [Compatibility and upgrades](stability.md)
 
-For contributors, see [Contributing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md),
-[architecture](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/architecture.md)
-and [publishing](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/releasing.md).
+For contributors, see [Contributing](https://github.com/Ddupasquier/rehearsal-db/blob/main/CONTRIBUTING.md)
+and the [architecture](https://github.com/Ddupasquier/rehearsal-db/blob/main/docs/architecture.md).
