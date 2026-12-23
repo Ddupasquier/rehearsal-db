@@ -5,6 +5,22 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- After a passing `run`, `candidates` no longer says there are no candidate migrations
+  while `status` lists them. Both name the files already applied to the current
+  sandbox, and `candidates` counts them next to `Pending`.
+- A failed migration's terminal output states the cause once and gives the database's
+  error code without the encoded migration input, the raw context or process byte
+  counts. The statement that no SQL change or retry was made is a `Note:` rather than a
+  suggestion. `--json`, `--debug`, the saved result and the diagnostic ID are unchanged.
+- After a failed `run`, `status` says which file to fix before running again, or that
+  the file has changed and `run` rehearses the change.
+- When other Rehearsal work blocks `engine stop`, the readable output names each
+  command in progress with its process ID. The JSON is unchanged.
+- The guide's baseline draft preview no longer tells you to rerun with `--write` above
+  its own prompt to write the files.
+
 ## [2.16.0] - 2026-12-22
 
 ### Added

@@ -65,9 +65,10 @@ const services = ({
       };
     }),
     runRuntimeStack,
-    countCandidates: vi.fn(async () => {
+    readFollowup: vi.fn(async (action) => {
+      if (action !== "reset") return {};
       if (candidateError) throw candidateError;
-      return candidates;
+      return { waitingCandidates: candidates };
     }),
   };
 };
@@ -232,8 +233,9 @@ describe("reset next step", () => {
       });
       expect(lastLine).toBe(expected);
       expect(result.data.nextAction).toBe(expected);
-      expect(injected.countCandidates).toHaveBeenCalledOnce();
-      expect(injected.countCandidates).toHaveBeenCalledWith(
+      expect(injected.readFollowup).toHaveBeenCalledOnce();
+      expect(injected.readFollowup).toHaveBeenCalledWith(
+        "reset",
         context().planOptions,
       );
     }
@@ -263,14 +265,86 @@ describe("reset next step", () => {
     }
   });
 
-  it("reads candidates and adds a JSON next step only after a reset", async () => {
+  it("adds a JSON next step only after a reset", async () => {
     for (const command of ["run", "start", "migrate", "verify", "stop"]) {
       const injected = services({ mode: "keep-until-stop", candidates: 3 });
       const [handler] = createRuntimeActionHandlers(injected);
       const result = await handler.handle({ ...context(), command });
-      expect(injected.countCandidates).not.toHaveBeenCalled();
+      expect(injected.readFollowup).toHaveBeenCalledWith(
+        command,
+        context().planOptions,
+      );
       expect(result.data).not.toHaveProperty("nextAction");
       expect(result.render("normal")).not.toContain("waiting");
+    }
+  });
+});
+
+describe("status next step", () => {
+  const status = async (followup) => {
+    const injected = services({ mode: "keep-until-stop" });
+    if (followup instanceof Error)
+      injected.readFollowup.mockRejectedValue(followup);
+    else injected.readFollowup.mockResolvedValue({ status: followup });
+    const [handler] = createRuntimeActionHandlers(injected);
+    const result = await handler.handle({ ...context(), command: "status" });
+    return { result, output: result.render("normal") };
+  };
+  const generic = "Next: run rehearsal verify, reset, stop, or discard.";
+
+  it("leads back to the file the last run stopped on", async () => {
+    const { result, output } = await status({
+      applied: [],
+      failedMigration: {
+        location: "002_require_description.sql at statement 1",
+        filename: "002_require_description.sql",
+        changed: false,
+      },
+    });
+    expect(output.split("\n").at(-1)).toBe(
+      "Next: fix 002_require_description.sql at statement 1, then run rehearsal run again. Or run rehearsal verify, reset, stop, or discard.",
+    );
+    expect(result.data).not.toHaveProperty("nextAction");
+  });
+
+  it("points to rehearsing the change once the failed file has changed", async () => {
+    const { output } = await status({
+      applied: [],
+      failedMigration: {
+        location: "002_require_description.sql at statement 1",
+        filename: "002_require_description.sql",
+        changed: true,
+      },
+    });
+    expect(output.split("\n").at(-1)).toBe(
+      "Next: the last run stopped on 002_require_description.sql, which has changed since. Run rehearsal run to rehearse your change, or rehearsal verify, reset, stop, or discard.",
+    );
+  });
+
+  it("names candidates the current sandbox already holds", async () => {
+    for (const [applied, expected] of [
+      [
+        ["001_add_widgets.sql"],
+        "Already applied to the current sandbox: 001_add_widgets.sql. rehearsal run restores the baseline and rehearses it again.",
+      ],
+      [
+        ["a.sql", "b.sql", "c.sql"],
+        "Already applied to the current sandbox: a.sql, b.sql and c.sql. rehearsal run restores the baseline and rehearses them again.",
+      ],
+    ]) {
+      const { output } = await status({ applied, failedMigration: null });
+      expect(output).toContain(`${expected}\n\n${generic}`);
+    }
+  });
+
+  it("keeps the generic step when there is nothing to add or it cannot be read", async () => {
+    for (const followup of [
+      { applied: [], failedMigration: null },
+      new Error("result unreadable"),
+    ]) {
+      const { output } = await status(followup);
+      expect(output.split("\n").at(-1)).toBe(generic);
+      expect(output).not.toContain("Already applied");
     }
   });
 });

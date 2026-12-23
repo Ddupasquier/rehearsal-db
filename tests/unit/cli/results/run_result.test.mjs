@@ -5,6 +5,7 @@ import {
   renderRunResultLine,
   renderRunResultReport,
 } from "../../../../dist/src/cli/results/run_result.mjs";
+import { MIGRATION_FAILURE_NO_RETRY_NOTE } from "../../../../dist/src/runtime/migrations/migration_failure.mjs";
 
 const digest = "a".repeat(64);
 const base = {
@@ -253,6 +254,25 @@ describe("run result contract", () => {
       saved,
     );
     expect(result.failure.migration).toEqual(migration);
+    const noted = renderRunResultReport({
+      path: null,
+      result: createRunResult(
+        {
+          ...result,
+          failure: {
+            ...result.failure,
+            suggestions: [
+              "Backfill the rows.",
+              MIGRATION_FAILURE_NO_RETRY_NOTE,
+            ],
+          },
+        },
+        saved,
+      ),
+    }).split("\n");
+    expect(noted).toContain("Try: Backfill the rows.");
+    expect(noted).toContain(`Note: ${MIGRATION_FAILURE_NO_RETRY_NOTE}`);
+    expect(noted).not.toContain(`Try: ${MIGRATION_FAILURE_NO_RETRY_NOTE}`);
     expect(result.line).toBe(
       `✗ 20260201000000_add_status.sql failed · details in ${saved.location}`,
     );

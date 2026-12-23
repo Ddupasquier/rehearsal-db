@@ -505,3 +505,30 @@ export const inspectProjectOperationLocks = async (): Promise<string[]> =>
     if (hasErrorCode(error, "ENOENT")) return [];
     throw error;
   });
+
+/**
+ * The command, process and start time of each project operation holding a lock, for
+ * naming what blocks a shared action. Unreadable or unsafe lock owners are skipped.
+ */
+export const describeProjectOperationLocks = async (): Promise<
+  readonly Readonly<{
+    command: string;
+    pid: number;
+    startedAt: string;
+    /** False once the owner has exited; that project's next command clears the lock. */
+    alive: boolean;
+  }>[]
+> => {
+  const owners = [];
+  for (const entry of await inspectProjectOperationLocks()) {
+    try {
+      const { command, pid, startedAt } = await readPrivateLockOwner(
+        join(lockRoot(), entry, "owner.json"),
+      );
+      owners.push({ command, pid, startedAt, alive: processIsAlive(pid) });
+    } catch {
+      /* An owner that cannot be read safely is still counted by the lock itself. */
+    }
+  }
+  return owners;
+};

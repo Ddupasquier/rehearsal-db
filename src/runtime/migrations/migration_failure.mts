@@ -25,6 +25,13 @@ export interface MigrationFailureDiagnostic {
   readonly source?: MigrationFailureSource;
 }
 
+/**
+ * The last entry of every diagnostic's suggestions. It states what Rehearsal did not
+ * do rather than advice, so human output prints it as a note, not a Try line.
+ */
+export const MIGRATION_FAILURE_NO_RETRY_NOTE =
+  "No automatic SQL change or retry was performed. The failure itself does not prove rollback or cleanup; inspect runtime status before retrying.";
+
 const explanations: Readonly<
   Record<string, readonly [MigrationFailureClassification, string, string]>
 > = {
@@ -143,7 +150,7 @@ export const migrationFailureDiagnostic = ({
         (connectivity
           ? "Check the disposable local database connection and runtime status before retrying."
           : "Review the exact candidate locally and its database requirements. Do not assume syntax, data or permissions are the cause."),
-      "No automatic SQL change or retry was performed. The failure itself does not prove rollback or cleanup; inspect runtime status before retrying.",
+      MIGRATION_FAILURE_NO_RETRY_NOTE,
     ],
   };
 };

@@ -133,7 +133,7 @@ describe("configuration-independent engine CLI", () => {
         safety,
       })),
       stop = vi.fn();
-    await execute({ plan, stop }, "engine stop", [
+    await execute({ plan, stop, activeWork: async () => [] }, "engine stop", [
       "--dry-run",
       `--confirm-engine-stop=${"c".repeat(64)}`,
     ]);
@@ -147,6 +147,61 @@ describe("configuration-independent engine CLI", () => {
     ).rejects.toMatchObject({ category: "configuration_invalid" });
     expect(stop).not.toHaveBeenCalled();
   });
+  it("names the Rehearsal work that blocks a VM shutdown and keeps the JSON result", async () => {
+    const blocked = {
+      schemaVersion: 1,
+      action: "engine-stop",
+      state: "blocked",
+      reason: "coordination-active",
+      engine: null,
+      impact: null,
+      consentDigest: null,
+      safety,
+    };
+    const work = [
+      "Rehearsal work in progress:",
+      "  rehearsal run (process 4242, started 2026-12-23T17:00:00.000Z)",
+    ];
+    const activeWork = vi.fn(async () => work);
+    const preview = await execute(
+      { plan: vi.fn(async () => blocked), activeWork },
+      "engine stop",
+      [],
+    );
+    expect(preview.data).toBe(blocked);
+    const lines = preview.render("normal").split("\n");
+    expect(lines.slice(2, 4)).toEqual(work);
+    expect(lines.at(-1)).toBe("No VM shutdown was requested.");
+
+    const refused = {
+      ...outcome("refused", false, false),
+      reason: "coordination-active",
+    };
+    const stopped = await execute(
+      { stop: vi.fn(async () => refused), activeWork },
+      "engine stop",
+      [`--confirm-engine-stop=${"c".repeat(64)}`],
+    );
+    expect(stopped.data).toBe(refused);
+    expect(stopped.render("normal").split("\n").slice(2, 4)).toEqual(work);
+
+    activeWork.mockClear();
+    const ready = await execute(
+      {
+        plan: vi.fn(async () => ({
+          ...blocked,
+          state: "review-required",
+          reason: "ready",
+        })),
+        activeWork,
+      },
+      "engine stop",
+      [],
+    );
+    expect(activeWork).not.toHaveBeenCalled();
+    expect(ready.render("normal")).not.toContain("work in progress");
+  });
+
   it.each([
     ["stopped", true, true, "success", 0],
     ["stopped", true, false, "error", 1],

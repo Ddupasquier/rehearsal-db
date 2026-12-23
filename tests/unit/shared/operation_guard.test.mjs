@@ -16,6 +16,7 @@ import {
   acquireProjectOperation,
   assertInstalledPackageFingerprint,
   createInstalledPackageFingerprint,
+  describeProjectOperationLocks,
   inspectProjectOperationLocks,
   inspectProjectOperationState,
   projectOperationKind,
@@ -175,6 +176,41 @@ describe("project operation guard", () => {
       });
     } finally {
       await operation.release();
+    }
+  });
+
+  it("describes each held lock's command and start time, and whether its process still runs", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rehearsal-operation-describe-"));
+    roots.push(root);
+    const before = new Set(await inspectProjectOperationLocks());
+    const operation = await acquireProjectOperation({
+      projectRoot: root,
+      command: "run",
+    });
+    const lockName = (await inspectProjectOperationLocks()).find(
+      (name) => !before.has(name),
+    );
+    const ownerPath = join(lockRoot, lockName, "owner.json");
+    try {
+      expect(await describeProjectOperationLocks()).toContainEqual({
+        command: "run",
+        pid: process.pid,
+        startedAt: operation.startedAt,
+        alive: true,
+      });
+      const owner = JSON.parse(await readFile(ownerPath, "utf8"));
+      await writeFile(
+        ownerPath,
+        `${JSON.stringify({ ...owner, pid: Number.MAX_SAFE_INTEGER })}\n`,
+      );
+      expect(await describeProjectOperationLocks()).toContainEqual({
+        command: "run",
+        pid: Number.MAX_SAFE_INTEGER,
+        startedAt: operation.startedAt,
+        alive: false,
+      });
+    } finally {
+      await rm(join(lockRoot, lockName), { recursive: true, force: true });
     }
   });
 

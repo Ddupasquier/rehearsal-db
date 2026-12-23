@@ -295,13 +295,19 @@ const formatValue = (value: unknown): string =>
 /**
  * Human output drops lines that restate the first one: an Actual equal to the message,
  * and an Expected the caller marks as its generic placeholder. JSON keeps both fields.
+ * Notes are statements, not advice, and print before the Try lines.
  */
 export const renderHumanError = (
   error: unknown,
   {
     debug = false,
     genericExpected,
-  }: { debug?: boolean; genericExpected?: string } = {},
+    notes = [],
+  }: {
+    debug?: boolean;
+    genericExpected?: string;
+    notes?: readonly string[];
+  } = {},
 ): string => {
   const { error: failure } = serializeRehearsalError(error, { debug });
   const expected = failure.expected ? formatValue(failure.expected) : null;
@@ -312,6 +318,7 @@ export const renderHumanError = (
     actual && actual !== failure.message ? `Actual: ${actual}` : null,
     failure.context ? `Context: ${formatValue(failure.context)}` : null,
     failure.refused ? `Refused: ${failure.refused}` : null,
+    ...notes.map((value) => `Note: ${value}`),
     ...(failure.suggestions ?? []).map((value) => `Try: ${value}`),
     `Diagnostic: ${failure.diagnosticId} (${failure.category})`,
     debug && failure.cause ? `Cause: ${failure.cause}` : null,
