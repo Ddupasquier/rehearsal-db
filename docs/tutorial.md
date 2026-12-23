@@ -1,11 +1,12 @@
 # Fix a migration that fails on existing rows
 
 In this hands-on PostgreSQL tutorial, you'll watch a migration fail on existing
-rows, fix it and run it again. Allow about ten minutes after building Core from
-source and downloading the Docker image. You'll work in a temporary example project
-with fictional data. You don't need access to your own database.
+rows, fix it and run it again. Allow about ten minutes after downloading the Docker
+image. You'll work in a small example project with fictional data, in a temporary
+folder, using the published Rehearsal package. You don't need access to your own
+database, and you don't build Rehearsal.
 
-For a quick demo without Git or Docker, use the [SQLite sample](commands.md#try-a-sample-rehearsal).
+For a quick demo without Docker, use the [SQLite sample](commands.md#try-a-sample-rehearsal).
 It needs a [supported Node.js 24 or 26 build](sqlite.md#requirements), `lsof` and
 `ps`. With those installed, run `npx @rehearsal-db/core try`.
 
@@ -14,48 +15,38 @@ sandbox in plain language.
 
 ## What you need
 
-- Git
 - Node.js 22, 24 or 26 with npm (Node.js 24 is recommended)
 - Docker, or another Docker-compatible app, running
+- `curl` and `tar`, which macOS, Linux and WSL 2 include
 
 On Windows, work inside the [WSL 2 Linux workspace](getting-started.md#windows-use-a-wsl-2-linux-workspace).
 
-## 1. Get Rehearsal ready
-
-Clone the Rehearsal repository, unless you already have it:
+## 1. Download the PostgreSQL image
 
 ```bash
-git clone https://github.com/Ddupasquier/rehearsal-db.git
-cd rehearsal-db
-```
-
-Then build it and download the PostgreSQL image:
-
-```bash
-npm ci --ignore-scripts
-npm run build
 docker pull postgres:17-alpine
 ```
 
-The build prepares a local copy of Rehearsal for the example project. Rehearsal never
-downloads the database image during a rehearsal, so you download it here.
+Rehearsal never downloads the database image during a rehearsal, so you download it
+here.
 
-## 2. Make a temporary project
+## 2. Download the example project
 
-From the Rehearsal repository folder, run this whole block:
+Run this whole block:
 
 ```bash
-rehearsal_repo=$PWD
 tutorial_dir=$(mktemp -d)
-cp -R tests/fixtures/postgresql-project "$tutorial_dir/app"
-cd "$tutorial_dir/app"
-npm install --ignore-scripts --no-save --install-links "$rehearsal_repo"
+cd "$tutorial_dir"
+curl -fsSL https://github.com/Ddupasquier/rehearsal-db/archive/refs/heads/main.tar.gz |
+  tar -xz --strip-components=2 rehearsal-db-main/examples/postgresql-tutorial
+cd postgresql-tutorial
+npm install --ignore-scripts
 ```
 
-This copies an example project into a new temporary folder and installs Rehearsal into
-it. Nothing starts or changes a database yet. (`--install-links` installs a real copy
-rather than a link back to the repository; the VS Code extension won't use a package
-that lives outside the project's folder or its Git repository.)
+This downloads the [example project](https://github.com/Ddupasquier/rehearsal-db/tree/main/examples/postgresql-tutorial)
+into a new temporary folder and installs the published `@rehearsal-db/core` package
+from npm, at the exact version the example names. Nothing starts or changes a database
+yet.
 
 The example project contains:
 
@@ -64,10 +55,12 @@ The example project contains:
 - a new migration, `20260101000100_add_widget_description.sql`, that adds a
   `description` column;
 - one made-up widget row;
-- a reviewed sanitization policy, the decision for every column of sample data;
+- a reviewed sanitization policy, the decision for every column of sample data, with
+  the **migration cutoff** `20260101000000`: the last migration the sample data
+  already includes;
 - a **proof**: a small check that the migrated database looks right.
 
-The example uses the runtime ID `rehearsal-postgresql-fixture` and port `59422`. Run one
+The example uses the runtime ID `rehearsal-postgresql-tutorial` and port `59447`. Run one
 copy at a time, or change `runtime.projectId` and `runtime.databasePort` in
 `rehearsal.config.mjs` to unused values first. If the port is busy, see
 [port troubleshooting](troubleshooting.md#a-port-is-already-in-use-or-cannot-be-bound)
@@ -101,8 +94,9 @@ doesn't include yet:
 Confirm it. Rehearsal starts a local PostgreSQL database that only your computer can
 reach, loads the baseline, applies the migration and runs the proof.
 
-You should see a passing result that ends with the example's proof message. Afterward,
-Rehearsal stops the database and keeps its data. To check that database yourself later,
+You should see a passing result. Its last line starts with
+`✓ Rehearsed 1 migration · proof passed`. Afterward, Rehearsal stops the database and
+keeps its data. To check that database yourself later,
 run `npx --no-install @rehearsal-db/core start`, then
 `npx --no-install @rehearsal-db/core verify`.
 
@@ -111,8 +105,8 @@ run `npx --no-install @rehearsal-db/core start`, then
 Now the useful part: a migration that works on an empty table and fails on real rows.
 The example widget has no `description`, so making that column required will fail.
 
-Exit the guide. From the temporary `app` folder, copy the deliberately unsafe migration
-in as a new one:
+Exit the guide. From the `postgresql-tutorial` folder, copy the deliberately unsafe
+migration in as a new one:
 
 ```bash
 cp demo/require-description.sql database/migrations/20260101000200_require_widget_description.sql
@@ -161,16 +155,16 @@ migration has run on a real database, don't change it: write a new migration ins
 
 ## 7. Open the project in VS Code (optional)
 
-To try the same project in the editor, exit the guide, open the temporary `app` folder
-in VS Code and install the [Rehearsal extension](vscode.md). On Windows, open the
-folder through **Remote - WSL**. Trust the project after reviewing its files, then
+To try the same project in the editor, exit the guide, open the `postgresql-tutorial`
+folder in VS Code and install the [Rehearsal extension](vscode.md). On Windows, open
+the folder through **Remote - WSL**. Trust the project after reviewing its files, then
 choose **Rehearsal: Open Dashboard** from the Command Palette, and refresh it if it was
 already open. Opening or refreshing the dashboard only reads; it doesn't rerun anything
 or reset the database.
 
-If the dashboard says the package is linked from outside the project, repeat the
-install command from step 2 in the `app` folder and refresh. Don't bypass that check or
-reset anything to make it go away.
+If the dashboard says Core isn't installed, run `npm install --ignore-scripts` in the
+`postgresql-tutorial` folder and refresh. Don't bypass that check or reset anything to
+make it go away.
 
 ## 8. Check and clean up
 
@@ -188,6 +182,10 @@ npx --no-install @rehearsal-db/core discard
 They show the sandbox's status, start it, check it, put it back to the baseline, stop
 it and finally delete it. `discard` removes only this example's container and data.
 The temporary folder stays on disk; delete it when you're done.
+
+The example installs one exact Core version, so it keeps working after newer releases.
+To try a newer release, change the version in its `package.json` and run
+`npm install --ignore-scripts` again.
 
 ## What you learned
 

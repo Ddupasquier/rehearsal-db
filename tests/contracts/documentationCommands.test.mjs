@@ -481,11 +481,11 @@ describe("documented CLI contract", () => {
     }
   });
 
-  it("keeps beginner examples parseable and tied to the proved fixture", async () => {
-    const [baselineGuide, tutorial] = await Promise.all([
-      readFile(join(root, "docs/baselines.md"), "utf8"),
-      readFile(join(root, "docs/tutorial.md"), "utf8"),
-    ]);
+  it("keeps beginner baseline examples parseable", async () => {
+    const baselineGuide = await readFile(
+      join(root, "docs/baselines.md"),
+      "utf8",
+    );
     const documentedJson = [
       ...baselineGuide.matchAll(/```json\n([\s\S]*?)\n```/gu),
     ].map(([, source]) => JSON.parse(source));
@@ -503,8 +503,118 @@ describe("documented CLI contract", () => {
       version: "20260101000000",
       name: "create_widgets",
     });
-    expect(tutorial).toContain("tests/fixtures/postgresql-project");
-    expect(tutorial).toContain("20260101000100_add_widget_description.sql");
+  });
+
+  it("runs the tutorial from the downloadable example on the published Core", async () => {
+    const sample = join(root, "examples/postgresql-tutorial");
+    const read = (path) => readFile(join(sample, path), "utf8");
+    const [
+      tutorial,
+      capabilities,
+      manifest,
+      samplePackage,
+      config,
+      policy,
+      ledger,
+      records,
+      firstMigration,
+    ] = await Promise.all([
+      readFile(join(root, "docs/tutorial.md"), "utf8"),
+      readFile(join(root, "docs/capabilities.md"), "utf8"),
+      readFile(join(root, "package.json"), "utf8").then(JSON.parse),
+      read("package.json").then(JSON.parse),
+      read("rehearsal.config.mjs"),
+      read("rehearsal/sanitization-policy.json").then(JSON.parse),
+      read("rehearsal/migration-ledger.json").then(JSON.parse),
+      read("rehearsal/sanitized-data.ndjson"),
+      read("database/migrations/20260101000000_create_widgets.sql"),
+    ]);
+
+    // No engine checkout, local build or test fixture.
+    for (const internal of [
+      "git clone",
+      "npm run build",
+      "--install-links",
+      "tests/fixtures",
+    ])
+      expect(tutorial).not.toContain(internal);
+    expect(tutorial).toContain(
+      "curl -fsSL https://github.com/Ddupasquier/rehearsal-db/archive/refs/heads/main.tar.gz |",
+    );
+    expect(tutorial).toContain(
+      "tar -xz --strip-components=2 rehearsal-db-main/examples/postgresql-tutorial",
+    );
+
+    // The example installs exactly the published Core and never ships in it.
+    const published = /^\| Core CLI +\| \*\*(\d+\.\d+\.\d+)\*\* +\|/mu.exec(
+      capabilities,
+    )?.[1];
+    expect(published).toMatch(/^\d+\.\d+\.\d+$/u);
+    expect(samplePackage.devDependencies).toEqual({
+      "@rehearsal-db/core": published,
+    });
+    expect(samplePackage.dependencies).toBeUndefined();
+    expect(manifest.files.some((entry) => entry.includes("examples"))).toBe(
+      false,
+    );
+
+    // The runtime ID, port and image are the ones the tutorial names.
+    const projectId = /projectId: "([^"]+)"/u.exec(config)?.[1];
+    const port = /databasePort: (\d+)/u.exec(config)?.[1];
+    const image = /image: "([^"]+)"/u.exec(config)?.[1];
+    expect(tutorial.replace(/\s+/gu, " ")).toContain(
+      `runtime ID \`${projectId}\` and port \`${port}\``,
+    );
+    expect(tutorial).toContain(`docker pull ${image}\n`);
+
+    // The cutoff is the ledger's last migration; exactly one file follows it.
+    const cutoff = policy.migrationCutoff;
+    expect(ledger.at(-1).version).toBe(cutoff);
+    expect(ledger[0].statements).toEqual([
+      firstMigration.trim().replace(/;$/u, ""),
+    ]);
+    expect(tutorial).toContain(`\`${cutoff}\``);
+    const migrations = (
+      await readdir(join(sample, "database/migrations"))
+    ).sort();
+    const candidates = migrations.filter((file) => file.slice(0, 14) > cutoff);
+    expect(candidates).toEqual(["20260101000100_add_widget_description.sql"]);
+    expect(tutorial).toContain(`\n${candidates[0]}\n`);
+
+    // Every copied file exists and lands after the existing migrations.
+    const copies = [...tutorial.matchAll(/^cp (\S+) (\S+)$/gmu)];
+    expect(copies).toHaveLength(2);
+    for (const [, from, to] of copies) {
+      await expect(access(join(sample, from))).resolves.toBeUndefined();
+      expect(to).toMatch(/^database\/migrations\/\d{14}_[a-z_]+\.sql$/u);
+      expect(to.slice(20, 34) > migrations.at(-1).slice(0, 14)).toBe(true);
+    }
+
+    // Every sample row is fictional and covered column by column by the policy.
+    for (const line of records.trim().split("\n")) {
+      const { schema = "public", table, row } = JSON.parse(line);
+      const declared = policy.tables.find(
+        (entry) =>
+          entry.name === table && (entry.schema ?? "public") === schema,
+      );
+      expect(declared, `${schema}.${table}`).toBeDefined();
+      expect(Object.keys(row).sort()).toEqual(
+        declared.columns.map(({ name }) => name).sort(),
+      );
+    }
+    for (const file of await readdir(sample, { recursive: true })) {
+      if (!/\.(?:md|mjs|json|ndjson|sql)$/u.test(file)) continue;
+      expect(await read(file), file).not.toMatch(/blendcalc|\/Users\//iu);
+    }
+
+    // Each Rehearsal command the tutorial runs exists in the CLI.
+    const helpText = usage();
+    const commands = [
+      ...tutorial.matchAll(/npx --no-install @rehearsal-db\/core ([a-z]+)/gu),
+    ].map(([, command]) => command);
+    expect(commands.length).toBeGreaterThanOrEqual(6);
+    for (const command of commands)
+      expect(helpText).toMatch(new RegExp(`^  ${command}\\b`, "mu"));
   });
 
   it("respects user-owned container runtime capacity", async () => {
