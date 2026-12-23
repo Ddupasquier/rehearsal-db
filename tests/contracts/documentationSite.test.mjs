@@ -270,7 +270,6 @@ describe("documentation site", () => {
     const home = await readFile(join(result.outputRoot, "index.html"), "utf8");
 
     expect(home).toContain("Production still might not.");
-    expect(home).toContain("Why an empty database is not enough");
     expect(home).toContain(
       "<title>Rehearsal: test database migrations before you deploy</title>",
     );
@@ -278,11 +277,53 @@ describe("documentation site", () => {
     expect(home).toContain(
       '<link rel="canonical" href="https://ddupasquier.github.io/rehearsal-db/" />',
     );
-    expect(home).toContain("npm install --save-dev @rehearsal-db/core");
-    expect(home).toContain(
-      'href="/rehearsal-db/vscode/">Free VS Code Starter</a>',
-    );
     expect(home).not.toContain("@rehearsal-db/core@beta");
+  });
+
+  it("offers one set of three ways to start, with the sample's command and requirements", async () => {
+    const result = await buildDocs();
+    const home = await readFile(join(result.outputRoot, "index.html"), "utf8");
+    const choices = home.slice(
+      home.indexOf('<section class="start-choices"'),
+      home.indexOf(
+        "</section>",
+        home.indexOf('<section class="start-choices"'),
+      ),
+    );
+    expect(choices).toContain("Choose how to start");
+    expect(
+      [...choices.matchAll(/<h3>([^<]+)<\/h3>/gu)].map(([, title]) => title),
+    ).toEqual(["Try a sample", "Set up my project", "Use VS Code"]);
+    for (const destination of [
+      'href="/rehearsal-db/commands/#try-a-sample-rehearsal"',
+      'href="/rehearsal-db/sqlite/#requirements"',
+      'href="/rehearsal-db/getting-started/"',
+      'href="/rehearsal-db/vscode/"',
+    ])
+      expect(choices).toContain(destination);
+    expect(choices).toContain("<code>npx @rehearsal-db/core try</code>");
+    expect(choices).toContain('class="copy-sample"');
+    // One set of choices: no install strip, no second list from docs/index.md,
+    // and the hosted CI path stays in its guide.
+    expect(home).not.toContain("install-strip");
+    expect(home).not.toContain("Start here");
+    expect(home.split("npx @rehearsal-db/core try")).toHaveLength(2);
+    expect(home).not.toContain("GitHub-hosted runner");
+    const setup = await readFile(
+      join(result.outputRoot, "getting-started/index.html"),
+      "utf8",
+    );
+    expect(setup).toContain("npm install --save-dev @rehearsal-db/core");
+    const commands = await readFile(
+      join(result.outputRoot, "commands/index.html"),
+      "utf8",
+    );
+    expect(commands).toContain('id="try-a-sample-rehearsal"');
+    const sqlite = await readFile(
+      join(result.outputRoot, "sqlite/index.html"),
+      "utf8",
+    );
+    expect(sqlite).toContain('id="requirements"');
   });
 
   it("links Starter's detailed contracts while retaining essential user boundaries", async () => {
