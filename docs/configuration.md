@@ -858,7 +858,8 @@ is installed at the exact version Rehearsal supports, in a layout a run accepts 
 commented out with a CHECK note that names the missing, unsupported or mismatched
 packages, and it never chooses between several tools. Supabase
 projects keep `supabase/migrations`; these tools run only with the PostgreSQL target.
-Setup doesn't detect dbmate yet; set [`migrationFormat`](#dbmate-migrations) yourself.
+Setup doesn't detect dbmate or golang-migrate yet; set
+[`migrationFormat`](#dbmate-migrations) yourself.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
 `prisma/migrations/migration_lock.toml` and `drizzle.config.*` as text, and the `name`
@@ -1300,7 +1301,8 @@ remain required before support is advertised.
 
 `postgresql.migrationFormat` names SQL files written for a migration tool that
 Rehearsal applies itself. Unlike `migrationTool`, no package or binary is pinned or run,
-so the two settings can't be combined. dbmate is the only format so far:
+so the two settings can't be combined. The formats are dbmate and
+[golang-migrate](#golang-migrate-migrations):
 
 ```js
 postgresql: {
@@ -1332,6 +1334,46 @@ read only the up blocks, with each line at its place in the file.
 Not supported yet: setup detection, other version formats, `--migrations-table` or a
 schema-qualified table, `schema.sql` and SQLite. See the
 [dbmate walkthrough](dbmate.md).
+
+### golang-migrate migrations
+
+```js
+postgresql: {
+  migrationDirectory: "db/migrations",
+  migrationFormat: { kind: "golang-migrate" },
+},
+```
+
+Rehearsal reads the folder the way golang-migrate 4.20.1 does. Each version has a
+`YYYYMMDDHHMMSS_name.up.sql` file, the `migrate create -ext sql` format, and an optional
+`YYYYMMDDHHMMSS_name.down.sql`. Only up files run, and down files are never read for SQL.
+Before any database work, Rehearsal refuses:
+
+- a `.sql` file golang-migrate would skip;
+- an up file whose extension isn't exactly `.sql`;
+- two files with the same version and direction;
+- a down file without its up file.
+
+PostgreSQL receives each up file as one query, as golang-migrate's PostgreSQL driver
+sends it, so its statements succeed or fail together. Around each file, Rehearsal keeps
+golang-migrate's one row in `schema_migrations` in the current schema: it marks the
+version dirty before the file and clean after it, each in its own transaction. A failed
+file leaves the version dirty, as golang-migrate does.
+
+The table is created at reset as
+`schema_migrations (version bigint not null primary key, dirty boolean not null)`, next to
+Rehearsal's own ledger. `verify` checks that the row names the last migration Rehearsal
+applied and is clean. `baseline draft` runs the up files without creating the table.
+
+A failure names the file's line when PostgreSQL reports an error position, counted
+within the file. Rehearsal reads verbose `psql` errors for that number only; the SQL stays
+withheld. A baseline records the format and keeps the up files under their own names,
+which may use only letters, digits, underscores and hyphens. Leave `schema_migrations` out
+of the sanitization policy.
+
+Not supported yet: setup detection, sequential (`-seq`) or `unix` versions,
+`x-migrations-table`, `x-multi-statement` and SQLite. See the
+[golang-migrate walkthrough](golang-migrate.md).
 
 ## Application proof and hands-on sessions
 
