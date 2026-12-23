@@ -16,6 +16,7 @@ import {
 import { createUnitTemporaryDirectory } from "../../../helpers/unit_temporary_global.mjs";
 import { dbmateUpScript } from "../../../../dist/src/runtime/migrations/formats/dbmate_format.mjs";
 import { golangMigrateUpScript } from "../../../../dist/src/runtime/migrations/formats/golang_migrate_format.mjs";
+import { flywayMigrationScript } from "../../../../dist/src/runtime/migrations/formats/flyway_format.mjs";
 
 const roots = [];
 afterEach(async () => {
@@ -500,6 +501,109 @@ describe("golang-migrate migrations", () => {
     await run(input, runProcessImplementation, false);
     expect(runProcessImplementation.mock.calls[0][0].input).toBe(
       "select E'create table widgets (id int not null);\\n\\ninsert into widgets\\n  values (null);\\n' \\gexec\n",
+    );
+  });
+});
+
+describe("Flyway migrations", () => {
+  const file =
+    "create table widgets (id int not null);\n\ninsert into widgets\n  values (null);\n";
+  const filename = "V20261020000100__broken.sql";
+  const run = (input, runProcessImplementation, recordHistory = true) =>
+    runOwnedPostgresqlMigration({
+      containerName: "synthetic-owned",
+      database: "postgres",
+      databaseUser: "postgres",
+      repositoryRoot: input.root,
+      migration: input.migration,
+      directory: input.directory,
+      migrationKind: "candidate",
+      migrationFormat: { kind: "flyway", recordHistory },
+      runProcessImplementation,
+    });
+  const ran = (stderr) =>
+    vi.fn(async () => ({
+      status: stderr ? 3 : 0,
+      signal: null,
+      stdout: "",
+      stderr,
+      stdoutByteCount: 0,
+      stderrByteCount: Buffer.byteLength(stderr),
+    }));
+
+  it("sends each statement as its own query with Flyway's success row", async () => {
+    const input = await inputForTest(file, filename);
+    const runProcessImplementation = ran("");
+    await run(input, runProcessImplementation);
+    const call = runProcessImplementation.mock.calls[0][0];
+    expect(call.input).toBe(
+      flywayMigrationScript({
+        text: file,
+        version: input.migration.version,
+        name: input.migration.name,
+        filename,
+        recordHistory: true,
+      }).script,
+    );
+    expect(call.input.split("\n").slice(1, 4)).toEqual([
+      "begin;",
+      "select E'create table widgets (id int not null)' \\gexec",
+      "select E'insert into widgets\\n  values (null)' \\gexec",
+    ]);
+    expect(call.args).toContain("VERBOSITY=verbose");
+  });
+
+  it("names the file line from the failed statement and psql's LINE n:", async () => {
+    const input = await inputForTest(file, filename);
+    const failure = await run(
+      input,
+      ran(
+        'psql:<stdin>:4: ERROR:  42601: syntax error at or near "PRIVATE_SQL_CANARY"\nLINE 2:   PRIVATE_SQL_CANARY\n        ^\nLOCATION:  scanner_yyerror, scan.l:1244',
+      ),
+    ).catch((error) => error);
+    expect(readMigrationLocationFrame(failure.message)).toEqual({
+      schemaVersion: 1,
+      filename,
+      statement: null,
+      line: 4,
+    });
+    expect(failure.message).not.toContain("PRIVATE_SQL_CANARY");
+    expect(failure.message).toContain("Migration SQLSTATE: 42601.");
+  });
+
+  it("names the statement's first line when the error has no position", async () => {
+    const input = await inputForTest(file, filename);
+    const failure = await run(
+      input,
+      ran(
+        'psql:<stdin>:4: ERROR:  23502: null value in column "id"\nDETAIL:  PRIVATE_ROW_CANARY',
+      ),
+    ).catch((error) => error);
+    expect(readMigrationLocationFrame(failure.message)).toMatchObject({
+      filename,
+      line: 3,
+    });
+    expect(failure.message).not.toContain("PRIVATE_ROW_CANARY");
+  });
+
+  it("refuses a migration Flyway would refuse before starting psql", async () => {
+    const input = await inputForTest(
+      "create table a (id int);\ncreate index concurrently i on a (id);\n",
+      filename,
+    );
+    const runProcessImplementation = ran("");
+    await expect(run(input, runProcessImplementation)).rejects.toMatchObject({
+      code: "FLYWAY_MIGRATION_UNREADABLE",
+    });
+    expect(runProcessImplementation).not.toHaveBeenCalled();
+  });
+
+  it("records no history for a draft", async () => {
+    const input = await inputForTest(file, filename);
+    const runProcessImplementation = ran("");
+    await run(input, runProcessImplementation, false);
+    expect(runProcessImplementation.mock.calls[0][0].input).toBe(
+      "begin;\nselect E'create table widgets (id int not null)' \\gexec\nselect E'insert into widgets\\n  values (null)' \\gexec\ncommit;\n",
     );
   });
 });

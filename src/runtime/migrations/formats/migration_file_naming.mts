@@ -4,6 +4,7 @@ import {
   PLAIN_SQL_MIGRATION_NAMING,
   type MigrationFileNaming,
 } from "../migration_history.mjs";
+import { FLYWAY_NAMING } from "./flyway_format.mjs";
 import { GOLANG_MIGRATE_NAMING } from "./golang_migrate_format.mjs";
 
 export const migrationFileNaming = (
@@ -11,4 +12,6 @@ export const migrationFileNaming = (
 ): MigrationFileNaming =>
   format?.kind === "golang-migrate"
     ? GOLANG_MIGRATE_NAMING
-    : PLAIN_SQL_MIGRATION_NAMING;
+    : format?.kind === "flyway"
+      ? FLYWAY_NAMING
+      : PLAIN_SQL_MIGRATION_NAMING;

@@ -12,6 +12,10 @@ import { pathToFileURL } from "node:url";
 import { readMigrationFileInventory } from "../migration_history.mjs";
 import { assertDbmateMigrations } from "../formats/dbmate_format.mjs";
 import { GOLANG_MIGRATE_NAMING } from "../formats/golang_migrate_format.mjs";
+import {
+  assertFlywayMigrations,
+  FLYWAY_NAMING,
+} from "../formats/flyway_format.mjs";
 import { readPrismaMigrationInventory } from "./prisma/prisma_history.mjs";
 import { inspectPrismaToolchain } from "./prisma/prisma_toolchain.mjs";
 import { parseNativeMigrationBinding } from "./native_migration_contract.mjs";
@@ -44,6 +48,26 @@ export const readConfiguredMigrationSource = async (
       }),
       binding: null,
     };
+  if (loaded.config.postgresql?.migrationFormat?.kind === "flyway") {
+    // Migrations are plain SQL, so an optional review reads them as they are.
+    if (inventoryReader !== readMigrationFileInventory)
+      return {
+        entries: await inventoryReader(directory, { naming: FLYWAY_NAMING }),
+        binding: null,
+      };
+    // Split the same bytes the inventory hashes, before any database work.
+    const files: { filename: string; text: string }[] = [];
+    const entries = await readMigrationFileInventory(directory, {
+      naming: FLYWAY_NAMING,
+      readBytes: async (path, filename) => {
+        const bytes = await readFile(path);
+        files.push({ filename, text: bytes.toString("utf8") });
+        return bytes;
+      },
+    });
+    assertFlywayMigrations(files);
+    return { entries, binding: null };
+  }
   if (loaded.config.postgresql?.migrationFormat?.kind === "dbmate") {
     // An optional SQL review reads its own bounded copies and reviews only up blocks.
     if (inventoryReader !== readMigrationFileInventory)

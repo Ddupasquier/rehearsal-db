@@ -108,6 +108,8 @@ export interface MigrationFileNaming {
   ) => MigrationHistoryEntry | null;
   /** Checks across every listed file, before any is read. */
   readonly check?: (filenames: readonly string[], directory: URL) => void;
+  /** Called for a subfolder, for a tool that also reads migrations in subfolders. Throws a refusal. */
+  readonly subfolder?: (name: string, directory: URL) => void;
 }
 
 export const PLAIN_SQL_MIGRATION_NAMING: MigrationFileNaming = Object.freeze({
@@ -130,8 +132,12 @@ export const readMigrationFileInventory = async (
 ): Promise<MigrationFileEntry[]> => {
   const naming = options.naming ?? PLAIN_SQL_MIGRATION_NAMING;
   let names: string[] = [];
+  const subfolders: string[] = [];
   if (options.maximumDirectoryEntries === undefined) {
-    names = (await readdir(directory)).filter(naming.lists);
+    const entries = await readdir(directory, { withFileTypes: true });
+    names = entries.map((entry) => entry.name).filter(naming.lists);
+    for (const entry of entries)
+      if (entry.isDirectory()) subfolders.push(entry.name);
   } else {
     let visited = 0;
     // Async directory iteration closes its descriptor on success and refusal.
@@ -142,8 +148,11 @@ export const readMigrationFileInventory = async (
           "Migration inspection exceeds its bounded directory inventory.",
         );
       if (naming.lists(entry.name)) names.push(entry.name);
+      if (entry.isDirectory()) subfolders.push(entry.name);
     }
   }
+  if (naming.subfolder)
+    for (const name of subfolders.sort()) naming.subfolder(name, directory);
   names.sort();
   if (options.maximumFiles !== undefined && names.length > options.maximumFiles)
     throw new Error("Migration inspection exceeds its bounded file inventory.");

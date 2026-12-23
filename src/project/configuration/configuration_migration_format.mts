@@ -16,12 +16,17 @@ export interface GolangMigrateMigrationFormat {
   readonly kind: "golang-migrate";
 }
 
+export interface FlywayMigrationFormat {
+  readonly kind: "flyway";
+}
+
 export type MigrationFormat =
-  DbmateMigrationFormat | GolangMigrateMigrationFormat;
+  DbmateMigrationFormat | GolangMigrateMigrationFormat | FlywayMigrationFormat;
 
 const FORMAT_KINDS: readonly MigrationFormat["kind"][] = [
   "dbmate",
   "golang-migrate",
+  "flyway",
 ];
 
 export const normalizeMigrationFormat = (
@@ -33,7 +38,7 @@ export const normalizeMigrationFormat = (
   const kind = FORMAT_KINDS.find((known) => known === format.kind);
   if (kind === undefined)
     throw new Error(
-      'config.postgresql.migrationFormat.kind must be "dbmate" or "golang-migrate", the formats Rehearsal reads so far.',
+      'config.postgresql.migrationFormat.kind must be "dbmate", "golang-migrate" or "flyway", the formats Rehearsal reads so far.',
     );
   return Object.freeze({ kind });
 };
