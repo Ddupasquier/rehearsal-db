@@ -1,4 +1,4 @@
-# Prisma Migrate 7
+# Test Prisma Migrate 7 migrations before you deploy
 
 This walkthrough is for projects that use Prisma Migrate **7.10.1** with PostgreSQL.
 Rehearsal starts a private PostgreSQL database in Docker on your computer, loads safe
@@ -7,6 +7,26 @@ runs your tests.
 
 Trying the Prisma 8 release candidate? See [Prisma 8](prisma-8.md). The two are separate:
 Rehearsal never converts a Prisma 7 history.
+
+## A failure a fresh database hides
+
+Say you make an optional field required by changing `name String?` to `name String` on
+your `User` model. The migration Prisma writes contains:
+
+```sql
+ALTER TABLE "User" ALTER COLUMN "name" SET NOT NULL;
+```
+
+`prisma migrate dev` applies it to your development database without trouble when every
+user there has a name. Production has users who never set one, and `prisma migrate deploy`
+fails with PostgreSQL's error:
+
+```text
+ERROR:  23502: column "name" of relation "User" contains null values
+```
+
+Rehearsal runs `migrate deploy` against rows like the ones you really have, so the
+missing names show up on your computer first.
 
 ## What you need
 

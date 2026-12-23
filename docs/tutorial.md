@@ -1,4 +1,4 @@
-# Hands-on tutorial
+# Fix a migration that fails on existing rows
 
 In this hands-on PostgreSQL tutorial, you'll watch a migration fail on existing
 rows, fix it and run it again. Allow about ten minutes after building Core from

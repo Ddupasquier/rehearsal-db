@@ -1,10 +1,32 @@
-# Knex
+# Test Knex migrations before you deploy
 
 This walkthrough is for projects that use Knex migrations with PostgreSQL and the `pg`
 driver. Knex migrations are JavaScript, so Rehearsal runs them with Knex's own
 `migrate.latest()` inside a locked-down Docker container that can reach only Rehearsal's
 private PostgreSQL database. Rehearsal loads safe sample data into that database first,
 then runs your tests.
+
+## A failure an empty database hides
+
+Say a counter was created as `bigint` and a migration narrows it to a regular integer:
+
+```js
+exports.up = (knex) =>
+  knex.schema.alterTable("page_views", (table) => {
+    table.integer("count").alter();
+  });
+```
+
+`knex migrate:latest` passes on an empty database and on small test counts. In production
+one page has been viewed three billion times, which doesn't fit in an integer, and
+PostgreSQL stops the migration:
+
+```text
+ERROR:  22003: integer out of range
+```
+
+Rehearsal runs the migration against rows like the ones you really have, so the oversized
+value is caught on your computer.
 
 ## What you need
 

@@ -1,9 +1,29 @@
-# Drizzle
+# Test Drizzle migrations before you deploy
 
 This walkthrough is for projects that use Drizzle Kit migrations with PostgreSQL and the
 `pg` driver. Rehearsal starts a private PostgreSQL database in Docker on your computer,
 loads safe sample data into it, applies your new migrations with Drizzle Kit's own
 `migrate` and runs your tests.
+
+## A failure an empty database hides
+
+Say you add a check to your schema so an invoice total can't be negative, and Drizzle Kit
+generates:
+
+```sql
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_total_cents_check" CHECK ("invoices"."total_cents" >= 0);
+```
+
+`drizzle-kit migrate` passes on an empty database because there is nothing to check.
+Production has one refund stored as a negative total, and PostgreSQL rejects the
+constraint:
+
+```text
+ERROR:  23514: check constraint "invoices_total_cents_check" of relation "invoices" is violated by some row
+```
+
+Rehearsal runs the migration against rows like the ones you really have, so you learn
+about the refund before you deploy.
 
 ## What you need
 

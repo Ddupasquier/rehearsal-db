@@ -1,4 +1,28 @@
-# Supabase
+# Test Supabase migrations before you deploy
+
+`supabase db reset` rebuilds your local database from your migrations and seed file. A
+migration that depends on the rows already in production can pass there every time and
+still fail when you deploy it.
+
+Take a migration that makes profile emails unique:
+
+```sql
+alter table public.profiles
+  add constraint profiles_email_key unique (email);
+```
+
+After `supabase db reset` the table holds only your seed rows, so the constraint is
+created and the reset succeeds. Production has two profiles with the same email, and
+PostgreSQL refuses the same statement:
+
+```text
+ERROR:  23505: could not create unique index "profiles_email_key"
+DETAIL:  Key (email)=(ana@example.com) is duplicated.
+```
+
+The SQL is valid. The data is the problem, and a rebuilt database doesn't have that
+data. Rehearsal applies the migration to rows shaped like yours first, so you see this
+error on your computer and not during a deploy.
 
 This walkthrough is for projects built on Supabase, with migrations in
 `supabase/migrations`. Rehearsal starts its own private Supabase stack on your computer,

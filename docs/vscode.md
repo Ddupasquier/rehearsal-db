@@ -1,4 +1,4 @@
-# Rehearsal for VS Code
+# Test database migrations in VS Code
 
 The **Rehearsal DB** extension gives you a dashboard in VS Code to review
 migrations, run them against local sample data and see which change failed.

@@ -1,4 +1,4 @@
-# Getting started
+# Set up Rehearsal and test your first migration
 
 Test migrations in a temporary PostgreSQL or Supabase database on your computer.
 Rehearsal loads sample data, applies the migrations you approve and runs your tests.
