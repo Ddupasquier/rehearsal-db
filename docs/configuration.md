@@ -934,8 +934,12 @@ environment files. Execution requires Node 22.12+ in the 22 series, 24 or 26.
 **Prisma 7 SDK dependency maintenance.** Upstream `@prisma/config@7.10.1`
 pins `effect@3.20.0`, which is affected by the high-severity
 [Effect ReDoS advisory GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw).
-The advisory identifies `3.22.1` as the patched version. The reviewed security-maintenance
-profile retains Prisma **7.10.1** with this scoped npm override, qualified on
+The advisory identifies `3.22.1` as the patched version. Upstream `prisma@7.10.1` also
+depends on `mysql2@3.24.4`, which is affected by the high-severity
+[mysql2 SQL injection advisory GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9);
+its patched version is `3.25.0`. Prisma installs `mysql2` whichever database the project
+uses, so the audit reports it for PostgreSQL projects too. The reviewed security-maintenance
+profile retains Prisma **7.10.1** with these scoped npm overrides, qualified on
 PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24:
 
 ```json
@@ -943,12 +947,15 @@ PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24:
   "overrides": {
     "@prisma/config@7.10.1": {
       "effect": "3.22.1"
+    },
+    "prisma@7.10.1": {
+      "mysql2": "3.25.0"
     }
   }
 }
 ```
 
-Merge that entry into the application's npm-root `package.json` overrides; keep
+Merge those entries into the application's npm-root `package.json` overrides; keep
 other entries and the existing lockfile. With npm, update the lock without running
 install scripts:
 
@@ -956,13 +963,13 @@ install scripts:
 npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 ```
 
-Other package managers spell the same override and lock-only update differently:
+Other package managers spell the same overrides and lock-only update differently:
 
-| Package manager | Override in `package.json`                                              | Update the lock without scripts                 |
-| --------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
-| pnpm            | `"pnpm": { "overrides": { "@prisma/config@7.10.1>effect": "3.22.1" } }` | `pnpm install --lockfile-only --ignore-scripts` |
-| Yarn            | `"resolutions": { "@prisma/config@npm:7.10.1/effect": "3.22.1" }`       | `yarn install --mode=update-lockfile`           |
-| Bun             | the npm `overrides` entry above                                         | `bun install --lockfile-only --ignore-scripts`  |
+| Package manager | Overrides in `package.json`                                                                               | Update the lock without scripts                 |
+| --------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| pnpm            | `"pnpm": { "overrides": { "@prisma/config@7.10.1>effect": "3.22.1", "prisma@7.10.1>mysql2": "3.25.0" } }` | `pnpm install --lockfile-only --ignore-scripts` |
+| Yarn            | `"resolutions": { "@prisma/config@npm:7.10.1/effect": "3.22.1", "prisma@npm:7.10.1/mysql2": "3.25.0" }`   | `yarn install --mode=update-lockfile`           |
+| Bun             | the npm `overrides` entries above                                                                         | `bun install --lockfile-only --ignore-scripts`  |
 
 Review the manifest and lockfile diff before applying the reviewed lock through the
 project's normal npm installation workflow, with scripts still disabled. This does

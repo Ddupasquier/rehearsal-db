@@ -32,26 +32,31 @@ Rehearsal never converts a Prisma 7 history.
 - **Core 2.1 or later**, and Starter 0.1.26 or later if you use VS Code. Drafting sample
   data needs Core 2.11.0 or later.
 
-### Patch the `effect` dependency in Prisma 7
+### Patch the `effect` and `mysql2` dependencies in Prisma 7
 
-Prisma 7.10.1 depends on a version of `effect` with a known high-severity advisory
-([GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw)). Add this
-override to your `package.json`, keeping any overrides you already have:
+Prisma 7.10.1 depends on versions of two packages with known high-severity advisories:
+`effect` ([GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw)) and
+`mysql2` ([GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9)).
+Prisma installs `mysql2` even when your database is PostgreSQL, so both apply to you. Add
+these overrides to your `package.json`, keeping any overrides you already have:
 
 ```json
 {
   "overrides": {
     "@prisma/config@7.10.1": {
       "effect": "3.22.1"
+    },
+    "prisma@7.10.1": {
+      "mysql2": "3.25.0"
     }
   }
 }
 ```
 
-Bun reads this override as written; pnpm and Yarn spell it differently. Then update your
+Bun reads these overrides as written; pnpm and Yarn spell them differently. Then update your
 lockfile with scripts turned off.
 [Prisma 7 dependency maintenance](configuration.md#native-prisma-migrations) shows the
-override and lockfile command for each package manager. Rehearsal
+overrides and lockfile command for each package manager. Rehearsal
 never changes your dependencies for you.
 
 ## 1. Install Rehearsal
