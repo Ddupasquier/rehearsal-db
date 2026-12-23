@@ -49,6 +49,7 @@ import {
 } from "../runtime/migrations/native/native_migration_contract.mjs";
 
 import type { MigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
+import type { MigrationFormat } from "../project/configuration/configuration_migration_format.mjs";
 import {
   readDrizzleMigrationInventory,
   type DrizzleMigrationEntry,
@@ -85,6 +86,8 @@ export interface BaselineStorageAsset {
 
 export interface BaselineMetadata extends Record<string, unknown> {
   readonly nativeMigrations?: NativeMigrationBinding;
+  /** The tool format whose SQL files the baseline holds, under the tool's own names. */
+  readonly migrationFormat?: MigrationFormat;
   readonly migrationCutoff: MigrationCutoff;
   readonly migrationHistorySha256: string;
   readonly sanitizationPolicySha256: string;
@@ -188,16 +191,30 @@ const currentLinkName = "current";
 // Supabase CLI and hand-written names often use hyphens or capitals. The name stays
 // a single path segment: no dots, separators, spaces or control characters.
 const migrationNamePattern = /^\d{14}_[A-Za-z0-9_-]+\.sql$/u;
-const unsupportedBaselineMigrationName = (filename: string) =>
+// A golang-migrate baseline holds the up files under their own names.
+const golangMigrateNamePattern = /^\d{14}_[A-Za-z0-9_-]+\.up\.sql$/u;
+const sqlMigrationNamePattern = (
+  format: BaselineMetadata["migrationFormat"],
+) =>
+  format?.kind === "golang-migrate"
+    ? golangMigrateNamePattern
+    : migrationNamePattern;
+const unsupportedBaselineMigrationName = (
+  filename: string,
+  format: BaselineMetadata["migrationFormat"],
+) =>
   new RehearsalError({
     category: "migration_verification_failure",
     code: "MIGRATION_NAME_UNSUPPORTED",
     message: `A baseline cannot include the migration ${JSON.stringify(filename)}: after its 14-digit version, a SQL migration name may use only letters, digits, underscores and hyphens.`,
-    expected: "YYYYMMDDHHMMSS_name.sql",
+    expected:
+      format?.kind === "golang-migrate"
+        ? "YYYYMMDDHHMMSS_name.up.sql"
+        : "YYYYMMDDHHMMSS_name.sql",
     actual: filename,
     refused: "No baseline was created and the active baseline is unchanged.",
     suggestions: [
-      "Rename the migration, for example to 20260101000000_create_widgets.sql, or create the baseline through an earlier migration.",
+      `Rename the migration, for example to ${format?.kind === "golang-migrate" ? "20260101000000_create_widgets.up.sql" : "20260101000000_create_widgets.sql"}, or create the baseline through an earlier migration.`,
     ],
   });
 const storageBucketPattern = /^[a-z0-9][a-z0-9.-]{0,99}$/u;
@@ -669,9 +686,14 @@ export const createAndActivateBaseline = async ({
       if (
         nativeBinding === null &&
         typeof migration?.filename === "string" &&
-        !migrationNamePattern.test(migration.filename)
+        !sqlMigrationNamePattern(metadata.migrationFormat).test(
+          migration.filename,
+        )
       )
-        throw unsupportedBaselineMigrationName(migration.filename);
+        throw unsupportedBaselineMigrationName(
+          migration.filename,
+          metadata.migrationFormat,
+        );
       if (
         !migration ||
         !(
@@ -681,7 +703,7 @@ export const createAndActivateBaseline = async ({
               ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,185}\.cjs$/u
               : nativeBinding?.kind === "drizzle"
                 ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u
-                : migrationNamePattern
+                : sqlMigrationNamePattern(metadata.migrationFormat)
         ).test(migration.filename) ||
         typeof migration.content !== "string" ||
         Object.hasOwn(migrationManifest, migration.filename)
@@ -1304,7 +1326,7 @@ export const verifyActiveBaseline = async ({
               ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,185}\.cjs$/u
               : nativeBinding?.kind === "drizzle"
                 ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u
-                : migrationNamePattern
+                : sqlMigrationNamePattern(manifest.migrationFormat)
       ).test(filename)
     ) {
       throw new Error("The active Rehearsal migration manifest is invalid.");

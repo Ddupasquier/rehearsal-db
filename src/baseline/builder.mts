@@ -24,6 +24,7 @@ import {
   createMigrationReplayReceipt,
   readMigrationSourceBundle,
 } from "../runtime/migrations/migration_history.mjs";
+import { migrationFileNaming } from "../runtime/migrations/formats/migration_file_naming.mjs";
 import { validateRuntimeSanitizationPolicy } from "./sanitization_policy.mjs";
 import { createPrismaBaseline } from "./producers/prisma_builder.mjs";
 import { resolveProjectInput } from "./baseline_inputs.mjs";
@@ -193,12 +194,14 @@ export const createSyntheticBaselineFromFiles = async ({
       `The sanitization policy cutoff ${describeMigrationCutoff(policy.migrationCutoff)} does not match migration ledger cutoff ${migrationCutoff.version}.`,
     );
   }
+  const migrationFormat = loaded.config.postgresql?.migrationFormat;
   const migrationFiles = await readMigrationSourceBundle({
     directory: new URL(
       "./",
       pathToFileURL(`${loaded.paths.migrationDirectory}${sep}`),
     ),
     sourceLedger: sourceMigrationHistory,
+    naming: migrationFileNaming(migrationFormat),
   });
   const migrationReceipt = createMigrationReplayReceipt({
     files: migrationFiles,
@@ -216,6 +219,7 @@ export const createSyntheticBaselineFromFiles = async ({
         .update(policyBytes)
         .digest("hex"),
       sourceMigrationHistory,
+      ...(migrationFormat ? { migrationFormat } : {}),
     },
     expectedTables,
     migrationFiles,

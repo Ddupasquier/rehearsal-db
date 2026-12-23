@@ -7,6 +7,7 @@ import { sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { readMigrationFileInventory } from "../../runtime/migrations/migration_history.mjs";
+import { migrationFileNaming } from "../../runtime/migrations/formats/migration_file_naming.mjs";
 import { executedDraftChoices } from "./executed_draft.mjs";
 import { nativeDraftChoices } from "./native_draft.mjs";
 import { readSqliteMigrations } from "./sqlite_baseline.mjs";
@@ -59,6 +60,11 @@ export const draftableMigrations = async (
           "./",
           pathToFileURL(`${loaded.paths.migrationDirectory}${sep}`),
         ),
+        {
+          naming: migrationFileNaming(
+            loaded.config.postgresql?.migrationFormat,
+          ),
+        },
       )
     ).map((file) => file.filename);
   } catch {

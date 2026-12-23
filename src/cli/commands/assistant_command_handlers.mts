@@ -46,8 +46,8 @@ const readinessFacts = async (planOptions: PlanOptions) => {
         database: config.runtime.target,
         migrationTool:
           config.postgresql?.migrationTool?.kind ??
-          (config.postgresql?.migrationFormat?.kind === "dbmate"
-            ? "dbmate SQL files"
+          (config.postgresql?.migrationFormat
+            ? `${config.postgresql.migrationFormat.kind} SQL files`
             : "SQL files"),
       })),
     () => [],

@@ -224,7 +224,7 @@ it("retains an exclusive private native failure receipt without replacing prior 
   expect(f.runSql).not.toHaveBeenCalled();
 });
 
-async function dbmateFixture(files) {
+async function dbmateFixture(files, kind = "dbmate") {
   const root = await mkdtemp(join(tmpdir(), "dbmate-runtime-"));
   roots.push(root);
   const directory = join(root, "db", "migrations");
@@ -232,7 +232,13 @@ async function dbmateFixture(files) {
   const entries = [];
   for (const [filename, text] of Object.entries(files)) {
     await writeFile(join(directory, filename), text);
-    const [, version, name] = /^(\d{14})_(.+)\.sql$/u.exec(filename);
+    const match = (
+      kind === "golang-migrate"
+        ? /^(\d{14})_(.+)\.up\.sql$/u
+        : /^(\d{14})_(.+)\.sql$/u
+    ).exec(filename);
+    if (!match) continue;
+    const [, version, name] = match;
     entries.push({
       version,
       name,
@@ -256,7 +262,7 @@ async function dbmateFixture(files) {
       projectRoot: root,
       config: {
         runtime: { projectId: "dbmate-runtime" },
-        postgresql: { migrationFormat: { kind: "dbmate" } },
+        postgresql: { migrationFormat: { kind } },
       },
       paths: { migrationDirectory: directory, runtimeWorkdir: root },
     },
@@ -315,6 +321,72 @@ it("refuses an unreadable dbmate file while planning, before any SQL", async () 
     f.runtime.plan({ formatVersion: 2, migrations: {} }),
   ).rejects.toMatchObject({
     code: "DBMATE_MIGRATION_UNREADABLE",
+    message: expect.stringContaining("20260101000100_next.sql"),
+  });
+  expect(f.runSql).not.toHaveBeenCalled();
+});
+
+const golangFixture = (files) => dbmateFixture(files, "golang-migrate");
+
+it("creates golang-migrate's history table beside Rehearsal's ledger", async () => {
+  const f = await golangFixture({
+    "20260101000000_init.up.sql": "select 1;\n",
+  });
+  await f.runtime.initialize();
+  expect(f.sql.join("\n")).toContain(
+    "create table if not exists schema_migrations (version bigint not null primary key, dirty boolean not null);",
+  );
+});
+
+it("checks golang-migrate's one row against the last applied migration", async () => {
+  const f = await golangFixture({
+    "20260101000000_init.up.sql": "select 1;\n",
+    "20260101000000_init.down.sql": "select 2;\n",
+    "20260101000100_next.up.sql": "select 3;\n",
+  });
+  const baseline = {
+    migrations: {
+      "20260101000000_init.up.sql": { sha256: f.entries[0].fileSha256 },
+    },
+  };
+  f.setDbmateRows("20260101000100:false");
+  await expect(
+    f.runtime.verifyLedger({ currentFiles: f.entries, baseline }),
+  ).resolves.toMatchObject({ appliedCandidateCount: 1 });
+  for (const row of ["20260101000100:true", "20260101000000:false", ""]) {
+    f.setDbmateRows(row);
+    await expect(
+      f.runtime.verifyLedger({ currentFiles: f.entries, baseline }),
+    ).rejects.toThrow(/golang-migrate's schema_migrations row differs/u);
+  }
+});
+
+it("plans only golang-migrate's up files", async () => {
+  const f = await golangFixture({
+    "20260101000000_init.up.sql": "select 1;\n",
+    "20260101000000_init.down.sql": "select 2;\n",
+  });
+  const plan = await f.runtime.plan({
+    formatVersion: 2,
+    migrationCutoff: "20260101000000",
+    migrations: {
+      "20260101000000_init.up.sql": { sha256: f.entries[0].fileSha256 },
+    },
+  });
+  expect(plan.currentFiles.map((file) => file.filename)).toEqual([
+    "20260101000000_init.up.sql",
+  ]);
+});
+
+it("refuses a SQL file golang-migrate would skip while planning, before any SQL", async () => {
+  const f = await golangFixture({
+    "20260101000000_init.up.sql": "select 1;\n",
+    "20260101000100_next.sql": "select 2;\n",
+  });
+  await expect(
+    f.runtime.plan({ formatVersion: 2, migrations: {} }),
+  ).rejects.toMatchObject({
+    code: "GOLANG_MIGRATE_MIGRATION_UNREADABLE",
     message: expect.stringContaining("20260101000100_next.sql"),
   });
   expect(f.runSql).not.toHaveBeenCalled();

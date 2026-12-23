@@ -94,17 +94,44 @@ const assertOrderedUniqueHistory = <Entry extends MigrationHistoryEntry>(
   return entries;
 };
 
+/**
+ * Which files of a migration folder hold its history, and their versions. Plain SQL
+ * reads every `.sql` file; a tool format may skip files its tool never runs.
+ */
+export interface MigrationFileNaming {
+  /** Directory entries this naming looks at; every other entry is ignored. */
+  readonly lists: (filename: string) => boolean;
+  /** A listed file's version and name, or null for one the tool never runs. Throws a refusal. */
+  readonly parse: (
+    filename: string,
+    directory: URL,
+  ) => MigrationHistoryEntry | null;
+  /** Checks across every listed file, before any is read. */
+  readonly check?: (filenames: readonly string[], directory: URL) => void;
+}
+
+export const PLAIN_SQL_MIGRATION_NAMING: MigrationFileNaming = Object.freeze({
+  lists: (filename: string) => filename.endsWith(".sql"),
+  parse: (filename: string, directory: URL) => {
+    const match = migrationNamePattern.exec(filename);
+    if (!match) throw unreadableMigrationName(directory, filename);
+    return { version: match[1]!, name: match[2]! };
+  },
+});
+
 export const readMigrationFileInventory = async (
   directory: URL,
   options: {
     readonly maximumFiles?: number;
     readonly maximumDirectoryEntries?: number;
     readonly readBytes?: (path: URL, filename: string) => Promise<Buffer>;
+    readonly naming?: MigrationFileNaming;
   } = {},
 ): Promise<MigrationFileEntry[]> => {
+  const naming = options.naming ?? PLAIN_SQL_MIGRATION_NAMING;
   let names: string[] = [];
   if (options.maximumDirectoryEntries === undefined) {
-    names = (await readdir(directory)).filter((name) => name.endsWith(".sql"));
+    names = (await readdir(directory)).filter(naming.lists);
   } else {
     let visited = 0;
     // Async directory iteration closes its descriptor on success and refusal.
@@ -114,23 +141,24 @@ export const readMigrationFileInventory = async (
         throw new Error(
           "Migration inspection exceeds its bounded directory inventory.",
         );
-      if (entry.name.endsWith(".sql")) names.push(entry.name);
+      if (naming.lists(entry.name)) names.push(entry.name);
     }
   }
   names.sort();
   if (options.maximumFiles !== undefined && names.length > options.maximumFiles)
     throw new Error("Migration inspection exceeds its bounded file inventory.");
+  naming.check?.(names, directory);
   const entries: MigrationFileEntry[] = [];
   for (const filename of names) {
-    const match = migrationNamePattern.exec(filename);
-    if (!match) throw unreadableMigrationName(directory, filename);
+    const match = naming.parse(filename, directory);
+    if (!match) continue;
     const path = new URL(filename, directory);
     const bytes = options.readBytes
       ? await options.readBytes(path, filename)
       : await readFile(path);
     entries.push({
-      version: match[1]!,
-      name: match[2]!,
+      version: match.version,
+      name: match.name,
       filename,
       fileSha256: sha256(bytes),
     });
@@ -141,12 +169,17 @@ export const readMigrationFileInventory = async (
 export const readMigrationSourceBundle = async ({
   directory,
   sourceLedger,
+  naming,
 }: {
   directory: URL;
   sourceLedger: readonly MigrationLedgerEntry[];
+  naming?: MigrationFileNaming;
 }): Promise<MigrationSourceEntry[]> => {
   assertOrderedUniqueHistory(sourceLedger, "Source migration ledger");
-  const inventory = await readMigrationFileInventory(directory);
+  const inventory = await readMigrationFileInventory(
+    directory,
+    naming ? { naming } : {},
+  );
   if (sourceLedger.length > inventory.length) {
     throw new Error(
       "The source migration history contains a version absent from local migration source.",

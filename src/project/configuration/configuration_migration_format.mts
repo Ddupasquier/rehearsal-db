@@ -12,7 +12,17 @@ export interface DbmateMigrationFormat {
   readonly kind: "dbmate";
 }
 
-export type MigrationFormat = DbmateMigrationFormat;
+export interface GolangMigrateMigrationFormat {
+  readonly kind: "golang-migrate";
+}
+
+export type MigrationFormat =
+  DbmateMigrationFormat | GolangMigrateMigrationFormat;
+
+const FORMAT_KINDS: readonly MigrationFormat["kind"][] = [
+  "dbmate",
+  "golang-migrate",
+];
 
 export const normalizeMigrationFormat = (
   value: unknown,
@@ -20,11 +30,12 @@ export const normalizeMigrationFormat = (
   if (value === undefined) return null;
   const format = assertPlainObject(value, "config.postgresql.migrationFormat");
   assertKnownKeys(format, ["kind"], "config.postgresql.migrationFormat");
-  if (format.kind !== "dbmate")
+  const kind = FORMAT_KINDS.find((known) => known === format.kind);
+  if (kind === undefined)
     throw new Error(
-      'config.postgresql.migrationFormat.kind must be "dbmate", the only format Rehearsal reads so far.',
+      'config.postgresql.migrationFormat.kind must be "dbmate" or "golang-migrate", the formats Rehearsal reads so far.',
     );
-  return Object.freeze({ kind: "dbmate" });
+  return Object.freeze({ kind });
 };
 
 /**

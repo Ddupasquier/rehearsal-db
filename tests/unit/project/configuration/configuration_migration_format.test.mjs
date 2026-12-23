@@ -22,6 +22,11 @@ describe("postgresql.migrationFormat", () => {
     ).postgresql.migrationFormat;
     expect(normalized).toEqual({ kind: "dbmate" });
     expect(Object.isFrozen(normalized)).toBe(true);
+    expect(
+      normalizeRehearsalConfig(
+        input({ migrationFormat: { kind: "golang-migrate" } }),
+      ).postgresql.migrationFormat,
+    ).toEqual({ kind: "golang-migrate" });
   });
 
   it.each([
@@ -30,8 +35,9 @@ describe("postgresql.migrationFormat", () => {
     [],
     {},
     { kind: "Dbmate" },
-    { kind: "golang-migrate" },
     { kind: "flyway" },
+    { kind: "golang_migrate" },
+    { kind: "migrate" },
     { kind: "dbmate", migrationsTable: "schema_migrations" },
     { kind: "dbmate", command: "dbmate" },
   ])("refuses %j", (value) => {

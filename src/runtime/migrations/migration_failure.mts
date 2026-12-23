@@ -109,7 +109,7 @@ const explanations: Readonly<
   "25001": [
     "unknown",
     "A statement that cannot run inside a transaction block ran inside one.",
-    "Run that statement on its own, outside a transaction. In a dbmate file, give it a `-- migrate:up transaction:false` section of its own; in a plain SQL file, remove the BEGIN and COMMIT around it.",
+    "Run that statement on its own, outside a transaction. In a dbmate file, give it a `-- migrate:up transaction:false` section of its own; with golang-migrate, put it alone in a migration file; in a plain SQL file, remove the BEGIN and COMMIT around it.",
   ],
   "57014": [
     "timeout_or_cancel",

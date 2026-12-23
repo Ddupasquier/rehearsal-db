@@ -34,7 +34,9 @@ import {
   providerErrorDetailRequested,
   readProviderError,
   readPsqlFailureLine,
+  readPsqlQueryLine,
 } from "../../runtime/migrations/migration_failure_location.mjs";
+import { golangMigrateUpScript } from "../../runtime/migrations/formats/golang_migrate_format.mjs";
 
 export const POSTGRESQL_COMMAND_BUDGETS = Object.freeze({
   metadata: 10_000,
@@ -234,6 +236,7 @@ export const runOwnedPostgresqlSql = async ({
   migrationKind,
   migrationSource,
   migrationFilename,
+  failureLine = "script",
   providerErrorDetail = providerErrorDetailRequested(),
   runProcessImplementation = runOwnedProcess,
 }: {
@@ -246,6 +249,12 @@ export const runOwnedPostgresqlSql = async ({
   migrationSource?: MigrationFailureSource;
   /** The reviewed file these bytes came from, named with psql's line when it fails. */
   migrationFilename?: string;
+  /**
+   * Where a failure's line comes from: the script line psql names, or, for a file
+   * sent as one query, psql's `LINE n:` within it. That needs verbose errors, whose
+   * excerpt is read for its number only; stderr is never shown.
+   */
+  failureLine?: "script" | "query";
   /** Report the provider's first error line in its frame; off unless the CLI asked. */
   providerErrorDetail?: boolean;
   runProcessImplementation?: typeof runOwnedProcess;
@@ -257,7 +266,8 @@ export const runOwnedPostgresqlSql = async ({
       database,
       databaseUser,
       purpose: "migration",
-      verbosity: providerErrorDetail ? "verbose" : "sqlstate",
+      verbosity:
+        providerErrorDetail || failureLine === "query" ? "verbose" : "sqlstate",
     }),
     {
       cwd: repositoryRoot,
@@ -290,7 +300,10 @@ export const runOwnedPostgresqlSql = async ({
                   schemaVersion: 1,
                   filename: migrationFilename,
                   statement: null,
-                  line: readPsqlFailureLine(result.stderr),
+                  line:
+                    failureLine === "query"
+                      ? readPsqlQueryLine(result.stderr)
+                      : readPsqlFailureLine(result.stderr),
                 }
               : undefined,
           providerError: providerErrorDetail
@@ -328,15 +341,19 @@ export const runOwnedPostgresqlMigration = async ({
   migration,
   directory,
   migrationKind,
-  dbmate,
+  migrationFormat,
   ...options
 }: Omit<
   Parameters<typeof runOwnedPostgresqlSql>[0],
-  "sql" | "migrationSource" | "migrationFilename"
+  "sql" | "migrationSource" | "migrationFilename" | "failureLine"
 > & {
   migration: MigrationFileEntry;
   directory: string;
-  dbmate?: { readonly recordHistory: boolean };
+  /** A tool format whose history rows Rehearsal writes; a draft records none. */
+  migrationFormat?: {
+    readonly kind: "dbmate" | "golang-migrate";
+    readonly recordHistory: boolean;
+  };
 }): Promise<void> => {
   const path = join(directory, migration.filename);
   const canonicalPath = await realpath(path);
@@ -374,8 +391,19 @@ export const runOwnedPostgresqlMigration = async ({
   await runOwnedPostgresqlSql({
     ...options,
     migrationKind,
-    sql: dbmate ? dbmateScript(sql, migration, dbmate.recordHistory) : sql,
+    sql:
+      migrationFormat?.kind === "dbmate"
+        ? dbmateScript(sql, migration, migrationFormat.recordHistory)
+        : migrationFormat?.kind === "golang-migrate"
+          ? golangMigrateUpScript({
+              text: sql,
+              version: migration.version,
+              recordHistory: migrationFormat.recordHistory,
+            })
+          : sql,
     migrationFilename: migration.filename,
+    failureLine:
+      migrationFormat?.kind === "golang-migrate" ? "query" : "script",
     ...(migrationSource === undefined ? {} : { migrationSource }),
   });
 };

@@ -224,6 +224,9 @@ export const runSourceBaselineRefresh = async ({
       privacyKey,
       artifactRoot: loaded.paths.artifactDirectory,
       migrationDirectory: loaded.paths.migrationDirectory,
+      ...(loaded.config.postgresql?.migrationFormat
+        ? { migrationFormat: loaded.config.postgresql.migrationFormat }
+        : {}),
       limits: {
         batchRows: preparation.batchRows,
         maximumRows: preparation.maximumRows,
