@@ -22,6 +22,7 @@ rehearsal-db/
 │   ├── integration/       multi-module and terminal behavior
 │   ├── contracts/         public documentation and package promises
 │   └── fixtures/          disposable example projects
+├── examples/               downloadable tutorial projects on the published Core
 └── docs/                  user and maintainer documentation
 ```
 
@@ -31,6 +32,9 @@ rehearsal-db/
 - `dist/` is rebuilt from TypeScript before tests and packaging; never hand-edit it.
 - Database-specific lifecycle behavior belongs in `src/targets/`.
 - `scripts/verification/` is never included in the npm package.
+- `examples/` is never included in the npm package. Each example installs one exact
+  published Core version from npm, and readers download it from GitHub. Tests and
+  verification scripts use `tests/fixtures/`, never an example.
 - Public consumers use only the paths declared in `package.json#exports`.
 - Existing public `runtime/migration_history`, `container_retirement`,
   `service_environment` and `managed_prototype` module paths remain small export
