@@ -150,7 +150,7 @@ A few features need particular versions:
 
 If the dashboard says **Project package link needs repair**, VS Code can't safely use
 the Rehearsal package because it lives outside your project. Install a copy inside the
-project, as in the [tutorial](tutorial.md#2-make-a-temporary-project), or a reviewed
+project, as in the [tutorial](tutorial.md#2-download-the-example-project), or a reviewed
 published package. Don't bypass the check.
 
 ## Direct GitHub installation
