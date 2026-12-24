@@ -32,7 +32,10 @@ import {
 import type { RehearsalConfigPathOptions } from "../../project/configuration.mjs";
 import { createCandidateMigrationReceipt } from "../recovery/restore.mjs";
 import { readMigrationFileInventory } from "../migrations/migration_history.mjs";
-import { readConfiguredMigrationSource } from "../migrations/native/native_migration_source.mjs";
+import {
+  assertConfiguredCandidatesFinish,
+  readConfiguredMigrationSource,
+} from "../migrations/native/native_migration_source.mjs";
 import {
   draftCommand,
   draftableMigrations,
@@ -339,6 +342,9 @@ const loadPlanInputs = async (
     currentFiles,
     nativeMigrations: source.binding,
   });
+  // Optional reviews read the migrations as written, as they do for other refusals.
+  if (inventoryReader === readMigrationFileInventory)
+    await assertConfiguredCandidatesFinish(loaded, candidateReceipt.candidates);
   const runtimeReceipt = await readRuntimeReceipt(loaded.paths.runtimeWorkdir);
   const appliedCandidateDigest =
     runtimeReceipt?.target === loaded.config.runtime.target &&

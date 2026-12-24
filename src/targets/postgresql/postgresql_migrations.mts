@@ -37,7 +37,7 @@ import { inspectDrizzleToolchain } from "../../runtime/migrations/native/drizzle
 import { deployDrizzleMigrations } from "../native/drizzle_migration_process.mjs";
 /** PostgreSQL migration ownership: existing SQL ledger or explicitly selected native producer. */
 import { pathToFileURL } from "node:url";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { BaselineManifest } from "../../baseline/artifact.mjs";
@@ -45,7 +45,10 @@ import {
   readMigrationFileInventory,
   type MigrationFileEntry,
 } from "../../runtime/migrations/migration_history.mjs";
-import { readConfiguredMigrationSource } from "../../runtime/migrations/native/native_migration_source.mjs";
+import {
+  assertConfiguredCandidatesFinish,
+  readConfiguredMigrationSource,
+} from "../../runtime/migrations/native/native_migration_source.mjs";
 import { parseNativeMigrationBinding } from "../../runtime/migrations/native/native_migration_contract.mjs";
 import {
   normalizePrismaMigrationLedger,
@@ -66,6 +69,11 @@ import {
   GOLANG_MIGRATE_HISTORY_TABLE_SQL,
   golangMigrateHistoryRow,
 } from "../../runtime/migrations/formats/golang_migrate_format.mjs";
+import {
+  FLYWAY_HISTORY_SQL,
+  FLYWAY_HISTORY_TABLE_SQL,
+  flywayHistoryRows,
+} from "../../runtime/migrations/formats/flyway_format.mjs";
 import { migrationFileNaming } from "../../runtime/migrations/formats/migration_file_naming.mjs";
 import { inspectPrismaToolchain } from "../../runtime/migrations/native/prisma/prisma_toolchain.mjs";
 
@@ -99,7 +107,9 @@ export const createPostgresqlMigrationRuntime = ({
       ? DBMATE_HISTORY_TABLE_SQL
       : format?.kind === "golang-migrate"
         ? GOLANG_MIGRATE_HISTORY_TABLE_SQL
-        : null;
+        : format?.kind === "flyway"
+          ? FLYWAY_HISTORY_TABLE_SQL
+          : null;
   const retainFailure = async (
     baseline: BaselineManifest,
     receipt: { candidateSha256: string; nativeMigrations?: unknown },
@@ -329,18 +339,42 @@ from rehearsal_internal.schema_migrations order by version;`)
       throw new Error(
         "golang-migrate's schema_migrations row differs from the last migration Rehearsal applied.",
       );
+    if (format?.kind === "flyway") {
+      // Flyway validates each applied row's script and checksum against its file.
+      const applied = await Promise.all(
+        ledger.map(async (row, index) => {
+          const { filename } = currentFiles[index]!;
+          return {
+            version: row.version!,
+            filename,
+            text: await readFile(
+              join(loaded.paths.migrationDirectory, filename),
+              "utf8",
+            ),
+          };
+        }),
+      );
+      if (
+        (await runSql(FLYWAY_HISTORY_SQL)).trim() !== flywayHistoryRows(applied)
+      )
+        throw new Error(
+          "Flyway's flyway_schema_history table differs from the migrations Rehearsal applied.",
+        );
+    }
     return { ledger, appliedCandidateCount: ledger.length - baselineCount };
   };
   const plan = async (baseline: BaselineManifest) => {
     const source = await readConfiguredMigrationSource(loaded);
+    const receipt = createCandidateMigrationReceipt({
+      baselineManifest: baseline,
+      currentFiles: source.entries,
+      nativeMigrations: source.binding,
+    });
+    await assertConfiguredCandidatesFinish(loaded, receipt.candidates);
     return {
       currentFiles: source.entries,
       nativeMigrations: source.binding,
-      ...createCandidateMigrationReceipt({
-        baselineManifest: baseline,
-        currentFiles: source.entries,
-        nativeMigrations: source.binding,
-      }),
+      ...receipt,
     };
   };
   const applySql = async (

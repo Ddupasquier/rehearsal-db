@@ -7,10 +7,11 @@ tests. Core rejects hosted targets. Check that your app and tests also use
 [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 Using a migration tool? Follow the [Prisma 7](prisma-7.md), [Prisma 8](prisma-8.md),
-[Drizzle](drizzle.md), [Knex](knex.md), [dbmate](dbmate.md) or
-[golang-migrate](golang-migrate.md) walkthrough instead. If your files have
-`-- migrate:up` and `-- migrate:down` lines, they're dbmate files; pairs of `.up.sql` and
-`.down.sql` files are golang-migrate files. On
+[Drizzle](drizzle.md), [Knex](knex.md), [dbmate](dbmate.md),
+[golang-migrate](golang-migrate.md) or [Flyway](flyway.md) walkthrough instead. If your
+files have `-- migrate:up` and `-- migrate:down` lines, they're dbmate files; pairs of
+`.up.sql` and `.down.sql` files are golang-migrate files; files named like
+`V20260101000000__name.sql` are Flyway files. On
 Supabase? See [Supabase](supabase.md).
 
 ## A failure an empty database hides

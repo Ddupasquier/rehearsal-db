@@ -192,13 +192,27 @@ const currentLinkName = "current";
 // a single path segment: no dots, separators, spaces or control characters.
 const migrationNamePattern = /^\d{14}_[A-Za-z0-9_-]+\.sql$/u;
 // A golang-migrate baseline holds the up files under their own names.
-const golangMigrateNamePattern = /^\d{14}_[A-Za-z0-9_-]+\.up\.sql$/u;
-const sqlMigrationNamePattern = (
-  format: BaselineMetadata["migrationFormat"],
-) =>
+// The names a baseline keeps for each format: a pattern, its shape and an example.
+const sqlMigrationNames = (format: BaselineMetadata["migrationFormat"]) =>
   format?.kind === "golang-migrate"
-    ? golangMigrateNamePattern
-    : migrationNamePattern;
+    ? {
+        pattern: /^\d{14}_[A-Za-z0-9_-]+\.up\.sql$/u,
+        expected: "YYYYMMDDHHMMSS_name.up.sql",
+        example: "20260101000000_create_widgets.up.sql",
+      }
+    : format?.kind === "flyway"
+      ? {
+          pattern: /^V\d{14}__[A-Za-z0-9_-]+\.sql$/u,
+          expected: "VYYYYMMDDHHMMSS__description.sql",
+          example: "V20260101000000__create_widgets.sql",
+        }
+      : {
+          pattern: migrationNamePattern,
+          expected: "YYYYMMDDHHMMSS_name.sql",
+          example: "20260101000000_create_widgets.sql",
+        };
+const sqlMigrationNamePattern = (format: BaselineMetadata["migrationFormat"]) =>
+  sqlMigrationNames(format).pattern;
 const unsupportedBaselineMigrationName = (
   filename: string,
   format: BaselineMetadata["migrationFormat"],
@@ -207,14 +221,11 @@ const unsupportedBaselineMigrationName = (
     category: "migration_verification_failure",
     code: "MIGRATION_NAME_UNSUPPORTED",
     message: `A baseline cannot include the migration ${JSON.stringify(filename)}: after its 14-digit version, a SQL migration name may use only letters, digits, underscores and hyphens.`,
-    expected:
-      format?.kind === "golang-migrate"
-        ? "YYYYMMDDHHMMSS_name.up.sql"
-        : "YYYYMMDDHHMMSS_name.sql",
+    expected: sqlMigrationNames(format).expected,
     actual: filename,
     refused: "No baseline was created and the active baseline is unchanged.",
     suggestions: [
-      `Rename the migration, for example to ${format?.kind === "golang-migrate" ? "20260101000000_create_widgets.up.sql" : "20260101000000_create_widgets.sql"}, or create the baseline through an earlier migration.`,
+      `Rename the migration, for example to ${sqlMigrationNames(format).example}, or create the baseline through an earlier migration.`,
     ],
   });
 const storageBucketPattern = /^[a-z0-9][a-z0-9.-]{0,99}$/u;

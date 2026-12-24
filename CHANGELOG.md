@@ -22,6 +22,18 @@ a Changelog, and published versions follow Semantic Versioning.
   before any SQL runs, and a failure names the file's own line when PostgreSQL reports a
   position. See the
   [golang-migrate walkthrough](https://ddupasquier.github.io/rehearsal-db/golang-migrate/).
+- PostgreSQL projects can rehearse Flyway migrations by setting
+  `postgresql.migrationFormat: { kind: "flyway" }`. Rehearsal reads the folder as Flyway
+  13.15.0 does with its default settings, runs versioned SQL migrations statement by
+  statement where Flyway splits them, inside one transaction unless a statement such as
+  `create index concurrently` can't run in one, and writes Flyway's
+  `flyway_schema_history` rows, checksums included, which `verify` checks. Repeatable,
+  undo and baseline migrations, callbacks, placeholders and migrations Flyway would
+  refuse are refused by name before any SQL runs. So is a candidate Flyway would hang on
+  under its default transactional lock, such as one with `create index concurrently`,
+  unless `transactionalLock: false` matches the project's
+  `flyway.postgresql.transactional.lock=false`. See the
+  [Flyway walkthrough](https://ddupasquier.github.io/rehearsal-db/flyway/).
 - A migration that fails with SQLSTATE 25001 is explained: the statement can't run
   inside a transaction block, with how to run it on its own.
 

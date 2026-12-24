@@ -686,7 +686,10 @@ export const refreshPostgresqlBaseline = async ({
         migrationHistorySha256: migrationReceipt.historySha256,
         sanitizationPolicySha256: policySha256,
         sourceMigrationHistory: sourceLedger,
-        ...(migrationFormat ? { migrationFormat } : {}),
+        // The baseline keeps only how its files are named, not run-time settings.
+        ...(migrationFormat
+          ? { migrationFormat: { kind: migrationFormat.kind } }
+          : {}),
         sourceReceiptSha256: sha256(
           canonicalJson({
             targetFingerprint: sourceAccessReceipt.targetFingerprint,

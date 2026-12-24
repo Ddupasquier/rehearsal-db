@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { crc32 } from "node:zlib";
 import {
   mkdtemp,
   mkdir,
@@ -224,7 +225,7 @@ it("retains an exclusive private native failure receipt without replacing prior 
   expect(f.runSql).not.toHaveBeenCalled();
 });
 
-async function dbmateFixture(files, kind = "dbmate") {
+async function dbmateFixture(files, kind = "dbmate", format = { kind }) {
   const root = await mkdtemp(join(tmpdir(), "dbmate-runtime-"));
   roots.push(root);
   const directory = join(root, "db", "migrations");
@@ -235,7 +236,9 @@ async function dbmateFixture(files, kind = "dbmate") {
     const match = (
       kind === "golang-migrate"
         ? /^(\d{14})_(.+)\.up\.sql$/u
-        : /^(\d{14})_(.+)\.sql$/u
+        : kind === "flyway"
+          ? /^V(\d{14})__(.+)\.sql$/u
+          : /^(\d{14})_(.+)\.sql$/u
     ).exec(filename);
     if (!match) continue;
     const [, version, name] = match;
@@ -254,7 +257,11 @@ async function dbmateFixture(files, kind = "dbmate") {
       return entries
         .map((entry) => `${entry.version}\t${entry.name}\t${entry.fileSha256}`)
         .join("\n");
-    if (text.includes("from schema_migrations")) return dbmateRows;
+    if (
+      text.includes("from schema_migrations") ||
+      text.includes("from flyway_schema_history;")
+    )
+      return dbmateRows;
     return "";
   });
   const runtime = createPostgresqlMigrationRuntime({
@@ -262,7 +269,7 @@ async function dbmateFixture(files, kind = "dbmate") {
       projectRoot: root,
       config: {
         runtime: { projectId: "dbmate-runtime" },
-        postgresql: { migrationFormat: { kind } },
+        postgresql: { migrationFormat: format },
       },
       paths: { migrationDirectory: directory, runtimeWorkdir: root },
     },
@@ -390,4 +397,105 @@ it("refuses a SQL file golang-migrate would skip while planning, before any SQL"
     message: expect.stringContaining("20260101000100_next.sql"),
   });
   expect(f.runSql).not.toHaveBeenCalled();
+});
+
+const flywayFixture = (files, format = { kind: "flyway" }) =>
+  dbmateFixture(files, "flyway", format);
+
+it("creates Flyway's history table beside Rehearsal's ledger", async () => {
+  const f = await flywayFixture({ "V20260101000000__init.sql": "select 1;\n" });
+  await f.runtime.initialize();
+  const sql = f.sql.join("\n");
+  expect(sql).toContain("create table flyway_schema_history (installed_rank");
+  expect(sql).toContain(
+    "add constraint flyway_schema_history_pk primary key (installed_rank)",
+  );
+});
+
+it("checks Flyway's rows, scripts and checksums against the applied migrations", async () => {
+  const f = await flywayFixture({
+    "V20260101000000__init.sql": "select 1;\n",
+    "V20260101000100__next.sql": "select 2;\n",
+  });
+  const baseline = {
+    migrations: {
+      "V20260101000000__init.sql": { sha256: f.entries[0].fileSha256 },
+    },
+  };
+  const row = (version, filename, text) =>
+    `${version}:${filename}:${crc32(text.replace(/\n$/u, "")) | 0}:true`;
+  const rows = [
+    row("20260101000000", "V20260101000000__init.sql", "select 1;\n"),
+    row("20260101000100", "V20260101000100__next.sql", "select 2;\n"),
+  ];
+  f.setDbmateRows(rows.join(","));
+  await expect(
+    f.runtime.verifyLedger({ currentFiles: f.entries, baseline }),
+  ).resolves.toMatchObject({ appliedCandidateCount: 1 });
+  for (const wrong of [
+    rows[0],
+    `${rows[0]},${rows[1].replace(/:true$/u, ":false")}`,
+    `${rows[0]},${row("20260101000100", "V20260101000100__next.sql", "select 3;")}`,
+  ]) {
+    f.setDbmateRows(wrong);
+    await expect(
+      f.runtime.verifyLedger({ currentFiles: f.entries, baseline }),
+    ).rejects.toThrow(/Flyway's flyway_schema_history table differs/u);
+  }
+});
+
+it("refuses a migration Flyway would refuse while planning, before any SQL", async () => {
+  const f = await flywayFixture({
+    "V20260101000000__init.sql": "select 1;\n",
+    "V20260101000100__next.sql":
+      "create table a (id int);\ncreate index concurrently i on a (id);\n",
+  });
+  await expect(
+    f.runtime.plan({ formatVersion: 2, migrations: {} }),
+  ).rejects.toMatchObject({
+    code: "FLYWAY_MIGRATION_UNREADABLE",
+    message: expect.stringContaining("V20260101000100__next.sql"),
+  });
+  await expect(
+    (await flywayFixture({ "R__view.sql": "select 1;\n" })).runtime.plan({
+      formatVersion: 2,
+      migrations: {},
+    }),
+  ).rejects.toMatchObject({ code: "FLYWAY_MIGRATION_UNREADABLE" });
+  expect(f.runSql).not.toHaveBeenCalled();
+});
+
+it("refuses a candidate that would hang under Flyway's transactional lock unless it is off", async () => {
+  const files = {
+    "V20260101000000__index.sql": "create index concurrently i on a (id);\n",
+    "V20260101000100__next.sql": "create index concurrently j on a (id);\n",
+  };
+  const planned = async (format) => {
+    const f = await flywayFixture(files, format);
+    const result = await f.runtime
+      .plan({
+        formatVersion: 2,
+        migrationCutoff: "20260101000000",
+        migrations: {
+          "V20260101000000__index.sql": { sha256: f.entries[0].fileSha256 },
+        },
+      })
+      .catch((error) => error);
+    expect(f.runSql).not.toHaveBeenCalled();
+    return result;
+  };
+  // Only the candidate counts: Flyway never runs the applied migration again.
+  expect(await planned(undefined)).toMatchObject({
+    code: "FLYWAY_TRANSACTIONAL_LOCK_WAIT",
+    message: expect.stringMatching(
+      /^The Flyway migration V20260101000100__next\.sql runs outside a transaction.*\(line 1\)\.$/u,
+    ),
+  });
+  expect(
+    await planned({ kind: "flyway", transactionalLock: true }),
+  ).toMatchObject({ code: "FLYWAY_TRANSACTIONAL_LOCK_WAIT" });
+  const plan = await planned({ kind: "flyway", transactionalLock: false });
+  expect(plan.candidates.map((entry) => entry.filename)).toEqual([
+    "V20260101000100__next.sql",
+  ]);
 });

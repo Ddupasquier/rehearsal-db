@@ -579,6 +579,52 @@ describe("Rehearsal baseline artifacts", () => {
     expect(await verifyActiveBaseline({ artifactRoot })).toEqual(golang);
   });
 
+  it("keeps Flyway versioned file names only in a Flyway baseline", async () => {
+    const artifactRoot = await createArtifactRoot();
+    const flyway = await createAndActivateBaseline({
+      artifactRoot,
+      generationId: "20260912T120000Z-a1a1a1a1a1a1",
+      metadata: { ...metadata, migrationFormat: { kind: "flyway" } },
+      records: [],
+      migrationFiles: [
+        {
+          filename: "V20260911223000__create_widgets.sql",
+          content: "select 1;\n",
+        },
+      ],
+    });
+    expect(Object.keys(flyway.migrations)).toEqual([
+      "V20260911223000__create_widgets.sql",
+    ]);
+    expect(flyway.migrationFormat).toEqual({ kind: "flyway" });
+    expect(await verifyActiveBaseline({ artifactRoot })).toEqual(flyway);
+
+    for (const [filename, format] of [
+      ["V20260911223000__create_widgets.sql", undefined],
+      ["20260911223000_create_widgets.sql", { kind: "flyway" }],
+      ["V20260911223000__create.widgets.sql", { kind: "flyway" }],
+    ]) {
+      const failure = await createAndActivateBaseline({
+        artifactRoot,
+        generationId: "20260912T120100Z-b2b2b2b2b2b2",
+        metadata: {
+          ...metadata,
+          ...(format ? { migrationFormat: format } : {}),
+        },
+        records: [],
+        migrationFiles: [{ filename, content: "select 1;\n" }],
+      }).catch((error) => error);
+      expect(failure).toMatchObject({
+        code: "MIGRATION_NAME_UNSUPPORTED",
+        expected: format
+          ? "VYYYYMMDDHHMMSS__description.sql"
+          : "YYYYMMDDHHMMSS_name.sql",
+        actual: filename,
+      });
+    }
+    expect(await verifyActiveBaseline({ artifactRoot })).toEqual(flyway);
+  });
+
   it("removes only an explicitly named Rehearsal artifact root", async () => {
     const artifactRoot = await createArtifactRoot();
     await createAndActivateBaseline({
