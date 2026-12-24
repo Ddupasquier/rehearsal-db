@@ -650,6 +650,12 @@ installed at the supported version, the tool's decision becomes a high-confidenc
 `postgresql.migrationTool` suggestion, with its migration folder. See
 [migration tool detection](configuration.md#migration-tool-detection).
 
+A dbmate, golang-migrate or Flyway folder is listed as a `database.<format>` fact, such
+as `database.flyway`. When it is the only tool or format found and a rehearsal would
+accept its file names, it becomes a `postgresql.migrationFormat` suggestion with its
+folder; otherwise it is a decision that gives the reason. See
+[migration format detection](configuration.md#migration-format-detection).
+
 `discover`, setup previews and `doctor` also report versioned `containerEngines`
 options for the detected host. The current verified local Docker selection is
 preserved automatically. Other installed tools and local contexts are choices,

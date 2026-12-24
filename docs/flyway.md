@@ -63,8 +63,9 @@ npx @rehearsal-db/core
 ```
 
 Choose **Set the stage**. Review the proposed `rehearsal.config.mjs` and confirm to create
-it. Setup doesn't recognize Flyway yet, so add its settings to the `postgresql` block
-yourself:
+it. Setup recognizes a Flyway folder in `db/migration`, `src/main/resources/db/migration`,
+`sql` or one of the other [usual places](configuration.md#migration-format-detection)
+and adds its settings to the `postgresql` block:
 
 ```js
 postgresql: {
@@ -77,8 +78,11 @@ postgresql: {
 },
 ```
 
-Also set `runtime.target` to `"postgresql"`. Without `migrationFormat`, Rehearsal treats
-the folder as plain SQL and refuses Flyway's `V` file names.
+Setup doesn't read Flyway's own configuration. If your migrations live somewhere else,
+add these lines yourself and set `runtime.target` to `"postgresql"`. Without
+`migrationFormat`, Rehearsal treats the folder as plain SQL and refuses Flyway's `V` file
+names. If setup adds the settings with a `CHECK` note, the note gives the reason a
+rehearsal would refuse the files as they are, such as a version that isn't a timestamp.
 
 Review every line marked `CHECK`, especially the command that runs your tests. Check that
 your tests use local settings. Your framework may
@@ -182,7 +186,7 @@ error when it can, otherwise the first line of the failed statement.
   [impact review](commands.md#current-sandbox-data-impact) read the migrations as written.
 - A baseline keeps the migrations under their own names. Names in a baseline may use only
   letters, digits, underscores and hyphens.
-- Not included yet: setup detection, other version styles, the migration types and
+- Not included yet: other version styles, the migration types and
   files listed above, placeholders, a custom `table`, `schemas` or `defaultSchema`,
   settings such as `mixed`, `group` and `outOfOrder`, and SQLite.
 

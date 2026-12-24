@@ -858,14 +858,40 @@ is installed at the exact version Rehearsal supports, in a layout a run accepts 
 commented out with a CHECK note that names the missing, unsupported or mismatched
 packages, and it never chooses between several tools. Supabase
 projects keep `supabase/migrations`; these tools run only with the PostgreSQL target.
-Setup doesn't detect dbmate, golang-migrate or Flyway yet; set
-[`migrationFormat`](#dbmate-migrations) yourself.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
 `prisma/migrations/migration_lock.toml` and `drizzle.config.*` as text, and the `name`
 and `version` fields of each installed package's own `package.json`. It never runs
 project code or tool configuration and never reads `.env` files.
 [`discover`](commands.md#smart-project-discovery) reports the same result.
+
+### Migration format detection
+
+From the first Core release after 2.16.0, `setup` and `init` also recognize dbmate,
+golang-migrate and Flyway folders and draft `migrationDirectory` and
+[`migrationFormat`](#dbmate-migrations). Rehearsal applies these formats' SQL itself, so
+no tool or package needs to be installed. Setup looks in `db/migrations`,
+`database/migrations`, `migrations`, `db/migration`, `src/main/resources/db/migration`
+and `sql`.
+
+| Format         | Found from                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------- |
+| dbmate         | a `.sql` file whose name starts with a number and has a `-- migrate:up` line near its start |
+| golang-migrate | `.up.sql` or `.down.sql` files whose names start with a number                              |
+| Flyway         | `.sql` files named `V<version>__`, `U<version>__` or `R__`                                  |
+
+When exactly one format is found and no migration tool is, setup adds its settings.
+When a rehearsal would refuse the folder's file names, for example sequential
+golang-migrate versions or a Flyway `R__` file, setup still adds them with a CHECK note
+that gives the reason. When more than one tool or format is found, setup adds none of
+their settings and a CHECK note names them. For Flyway, add
+[`transactionalLock: false`](#flyway-migrations) yourself if the project sets
+`flyway.postgresql.transactional.lock=false`.
+
+Format detection reads file names, and for dbmate the first 64 KiB of up to 20 files. It
+never reads dbmate, golang-migrate or Flyway configuration, so a folder set only there
+isn't found. Folders reached through a link and folders with more than 500 entries are
+skipped. [`discover`](commands.md#smart-project-discovery) reports the same result.
 
 ### Package managers
 
@@ -1331,7 +1357,7 @@ The baseline ledger is Rehearsal's ordinary
 `schema_migrations` out of the sanitization policy. Static Insights and impact review
 read only the up blocks, with each line at its place in the file.
 
-Not supported yet: setup detection, other version formats, `--migrations-table` or a
+Not supported yet: other version formats, `--migrations-table` or a
 schema-qualified table, `schema.sql` and SQLite. See the
 [dbmate walkthrough](dbmate.md).
 
@@ -1371,7 +1397,7 @@ withheld. A baseline records the format and keeps the up files under their own n
 which may use only letters, digits, underscores and hyphens. Leave `schema_migrations` out
 of the sanitization policy.
 
-Not supported yet: setup detection, sequential (`-seq`) or `unix` versions,
+Not supported yet: sequential (`-seq`) or `unix` versions,
 `x-migrations-table`, `x-multi-statement` and SQLite. See the
 [golang-migrate walkthrough](golang-migrate.md).
 
@@ -1433,7 +1459,7 @@ or the first line of the failed statement. A baseline records the format and kee
 migrations under their own names, which may use only letters, digits, underscores and
 hyphens. Leave `flyway_schema_history` out of the sanitization policy.
 
-Not supported yet: setup detection, other version styles, the migration types and files
+Not supported yet: other version styles, the migration types and files
 above, placeholders, a custom `table`, `schemas` or `defaultSchema`, settings such as
 `mixed`, `group`, `outOfOrder` and `executeInTransaction`, and SQLite. See the
 [Flyway walkthrough](flyway.md).

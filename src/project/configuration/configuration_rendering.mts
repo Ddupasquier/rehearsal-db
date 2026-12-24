@@ -2,6 +2,7 @@
 
 import type { DetectedProject } from "../discovery/project_detection.mjs";
 import type { DetectedMigrationTool } from "../discovery/project_migration_tool_detection.mjs";
+import type { DetectedMigrationFormat } from "../discovery/project_migration_format_detection.mjs";
 import { createRuntimeProjectId } from "../runtime_project_identity.mjs";
 
 export const renderDetectedConfig = (
@@ -32,8 +33,8 @@ export default defineRehearsalConfig({
 	// Project files Rehearsal reads. Every path stays inside this repository.
 	supabase: {
 		workdir: ".",${
-      detected.migrationTools?.length
-        ? `\n\t\t// CHECK: found ${detected.migrationTools.map(({ name, migrationDirectory }) => `${name} migrations in ${migrationDirectory}`).join(" and ")}.\n\t\t// Supabase rehearsals read supabase/migrations. Prisma, Drizzle and Knex run with runtime.target "postgresql".`
+      detected.migrationTools?.length || detected.migrationFormats?.length
+        ? `\n\t\t// CHECK: found ${[...(detected.migrationTools ?? []), ...(detected.migrationFormats ?? [])].map(({ name, migrationDirectory }) => `${name} migrations in ${migrationDirectory}`).join(" and ")}.\n\t\t// Supabase rehearsals read supabase/migrations. Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway run with runtime.target "postgresql".`
         : ""
     }
 		migrationDirectory: "supabase/migrations",
@@ -180,19 +181,52 @@ const TOOL_GUIDES: Readonly<Record<DetectedMigrationTool["kind"], string>> = {
   knex: "knex.md",
 };
 
+const FORMAT_GUIDES: Readonly<Record<DetectedMigrationFormat["kind"], string>> =
+  {
+    dbmate: "dbmate.md",
+    "golang-migrate": "golang-migrate.md",
+    flyway: "flyway.md",
+  };
+
+/** A detected format's settings, written even when its files need a fix first. */
+const migrationFormatLines = (format: DetectedMigrationFormat): string =>
+  [
+    ...(format.problem === null
+      ? [
+          `\t\t// Detected ${format.name} migrations. Rehearsal applies their SQL itself and writes ${format.name}'s own history rows.`,
+        ]
+      : [
+          `\t\t// CHECK: this project appears to keep ${format.name} migrations, but a rehearsal refuses them as they are:`,
+          ...format.problem
+            .split(/(?<=\.)\s+/u)
+            .map((sentence) => `\t\t// ${sentence}`),
+        ]),
+    ...(format.kind === "flyway"
+      ? [
+          "\t\t// If your Flyway configuration sets postgresql.transactional.lock=false, add transactionalLock: false.",
+        ]
+      : []),
+    `\t\t// Guide: ${DOCS}/${FORMAT_GUIDES[format.kind]}`,
+    `\t\tmigrationDirectory: ${JSON.stringify(format.migrationDirectory)},`,
+    `\t\tmigrationFormat: { kind: ${JSON.stringify(format.kind)} },`,
+  ].join("\n");
+
 /**
  * The migration lines of the PostgreSQL block, tab-indented. With one detected
  * tool the settings are written, active only when the supported versions are
- * installed; with several tools nothing is guessed.
+ * installed; one detected format is written as it is; with several tools or
+ * formats nothing is guessed.
  */
 const postgresqlMigrationLines = (detected: DetectedProject): string => {
   const tools = detected.migrationTools ?? [];
-  if (tools.length > 1)
+  const formats = detected.migrationFormats ?? [];
+  if (tools.length + formats.length > 1)
     return [
-      `\t\t// CHECK: found more than one migration tool: ${tools.map(({ name, migrationDirectory }) => `${name} (${migrationDirectory})`).join(", ")}.`,
-      `\t\t// Keep the one this database uses and add its migrationTool settings. Guide: ${DOCS}/capabilities.md`,
+      `\t\t// CHECK: found more than one migration tool: ${[...tools, ...formats].map(({ name, migrationDirectory }) => `${name} (${migrationDirectory})`).join(", ")}.`,
+      `\t\t// Keep the one this database uses and add its migrationTool or migrationFormat settings. Guide: ${DOCS}/capabilities.md`,
       `\t\tmigrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
     ].join("\n");
+  if (formats[0]) return migrationFormatLines(formats[0]);
   const tool = tools[0];
   if (!tool)
     return `\t\tmigrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`;

@@ -34,6 +34,14 @@ a Changelog, and published versions follow Semantic Versioning.
   unless `transactionalLock: false` matches the project's
   `flyway.postgresql.transactional.lock=false`. See the
   [Flyway walkthrough](https://ddupasquier.github.io/rehearsal-db/flyway/).
+- `setup` and `init`, and so **Set the stage** in the guide, recognize dbmate,
+  golang-migrate and Flyway folders from their file names, and dbmate's `-- migrate:up`
+  line, and draft `migrationDirectory` and `migrationFormat`. When a rehearsal would
+  refuse the file names, the settings come with a CHECK note that gives the reason; when
+  more than one tool or format is found, setup names them and adds none. `discover`
+  reports the same result. Detection reads no tool configuration and follows no link.
+  See
+  [migration format detection](https://ddupasquier.github.io/rehearsal-db/configuration/#migration-format-detection).
 - A migration that fails with SQLSTATE 25001 is explained: the statement can't run
   inside a transaction block, with how to run it on its own.
 

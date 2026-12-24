@@ -17,6 +17,7 @@ import {
   detectPrisma8MigrationMetadata,
 } from "./project_migration_tool_detection.mjs";
 import type { DetectedMigrationTool } from "./project_migration_tool_detection.mjs";
+import type { DetectedMigrationFormat } from "./project_migration_format_detection.mjs";
 
 export { detectPrisma8MigrationMetadata };
 
@@ -147,6 +148,7 @@ const readySummary = (tool: DetectedMigrationTool): string =>
 export const addMigrationToolDiscovery = async ({
   root,
   migrationDirectories,
+  migrationFormats,
   dependencies,
   facts,
   decisions,
@@ -155,6 +157,8 @@ export const addMigrationToolDiscovery = async ({
 }: {
   root: string;
   migrationDirectories: readonly { path: string }[];
+  /** dbmate, golang-migrate or Flyway folders; Rehearsal applies their SQL itself. */
+  migrationFormats: readonly DetectedMigrationFormat[];
   dependencies: Readonly<Record<string, string>>;
   facts: DetectedDiscoveryItem[];
   decisions: DecisionDiscoveryItem[];
@@ -187,6 +191,7 @@ export const addMigrationToolDiscovery = async ({
   // A suggestion replaces the decision only when nothing else competes for it.
   const ready =
     !hasSupabaseConfig &&
+    migrationFormats.length === 0 &&
     tools.length === 1 &&
     tools[0]!.problem === null &&
     signals.every((kind) => kind === tools[0]!.kind)
@@ -215,9 +220,17 @@ export const addMigrationToolDiscovery = async ({
       ),
     );
   else decisions.push(...toolDecisions);
+  const format = addMigrationFormatDiscovery({
+    formats: migrationFormats,
+    competing: hasSupabaseConfig || tools.length > 0 || signals.length > 0,
+    facts,
+    decisions,
+    suggestions,
+  });
+  const owner = ready ?? format;
   const readyFolderOnly =
-    ready !== null &&
-    migrationDirectories.every(({ path }) => path === ready.migrationDirectory);
+    owner !== null &&
+    migrationDirectories.every(({ path }) => path === owner.migrationDirectory);
   if (
     readyFolderOnly ||
     (migrationDirectories.length === 1 &&
@@ -225,7 +238,7 @@ export const addMigrationToolDiscovery = async ({
       !nativeDrizzle &&
       !nativePrisma8)
   ) {
-    const path = ready?.migrationDirectory ?? migrationDirectories[0]!.path;
+    const path = owner?.migrationDirectory ?? migrationDirectories[0]!.path;
     suggestions.push(
       suggested(
         "database.migrationDirectory",
@@ -237,8 +250,8 @@ export const addMigrationToolDiscovery = async ({
           {
             kind: "file",
             source: path,
-            detail: ready
-              ? `This is where ${ready.name} keeps its migrations.`
+            detail: owner
+              ? `This is where ${owner.name} keeps its migrations.`
               : "This is the only conventional migration directory found.",
           },
         ],
@@ -272,6 +285,83 @@ export const addMigrationToolDiscovery = async ({
     );
   }
 };
+/**
+ * Facts for each detected format, and setup's choice: the format's settings when it
+ * is the only migration layout found, otherwise a decision. Returns the format setup
+ * proposes, or null.
+ */
+const addMigrationFormatDiscovery = ({
+  formats,
+  competing,
+  facts,
+  decisions,
+  suggestions,
+}: {
+  formats: readonly DetectedMigrationFormat[];
+  /** Supabase, a migration tool or a tool's layout was also found. */
+  competing: boolean;
+  facts: DetectedDiscoveryItem[];
+  decisions: DecisionDiscoveryItem[];
+  suggestions: SuggestedDiscoveryItem[];
+}): DetectedMigrationFormat | null => {
+  const evidence = (format: DetectedMigrationFormat): DiscoveryEvidence[] =>
+    format.evidence.map((source) => ({
+      kind: "file",
+      source,
+      detail:
+        format.kind === "dbmate"
+          ? "The file starts a -- migrate:up block; only its first bytes were read."
+          : `The file is named the way ${format.name} names migrations; it was not read.`,
+    }));
+  for (const format of formats)
+    facts.push(
+      detected(
+        `database.${format.kind}`,
+        `${format.name} migrations`,
+        format.migrationDirectory,
+        evidence(format),
+      ),
+    );
+  if (formats.length === 0) return null;
+  const only = !competing && formats.length === 1 ? formats[0]! : null;
+  if (only && only.problem === null) {
+    suggestions.push(
+      suggested(
+        "database.migrationFormat.settings",
+        "Migration format",
+        only.name,
+        "high",
+        "Rehearsal applies this format's SQL itself and writes its history rows; no tool is installed or run. Setup adds these settings; review them before your first rehearsal.",
+        evidence(only),
+        "postgresql.migrationFormat",
+      ),
+    );
+    return only;
+  }
+  decisions.push(
+    only
+      ? decision(
+          "database.migrationFormat",
+          "Migration format",
+          only.name,
+          `How should this project's ${only.name} migrations be rehearsed?`,
+          only.problem!,
+          evidence(only),
+          "postgresql.migrationFormat",
+        )
+      : decision(
+          "database.migrationFormat",
+          "Migration format",
+          formats.map(({ name }) => name),
+          "Which migration tool does this database use?",
+          "More than one migration tool or format was found; Rehearsal does not guess between them.",
+          formats.flatMap(evidence),
+          "postgresql.migrationFormat",
+        ),
+  );
+  return only;
+};
+
 export const addKnexMigrationDiscovery = (
   facts: DetectedDiscoveryItem[],
   decisions: DecisionDiscoveryItem[],

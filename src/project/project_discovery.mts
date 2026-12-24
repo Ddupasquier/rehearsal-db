@@ -8,6 +8,7 @@
 
 import { resolve } from "node:path";
 import { addMigrationToolDiscovery } from "./discovery/project_discovery_migration_tool.mjs";
+import { detectMigrationFormats } from "./discovery/project_migration_format_detection.mjs";
 import { inspectContainerEngineOptions } from "../runtime/engines/engine_discovery.mjs";
 import type { ContainerEngineDiscovery } from "../runtime/engines/engine_discovery.mjs";
 import { discoverApplication } from "./discovery/project_discovery_application.mjs";
@@ -103,6 +104,11 @@ export const discoverProjectProfile = async ({
       })),
     )
   ).filter(({ exists }) => exists);
+  // A format's own folder counts even where a plain-SQL project would not keep one.
+  const migrationFormats = await detectMigrationFormats(root);
+  for (const { migrationDirectory } of migrationFormats)
+    if (!migrationDirectories.some(({ path }) => path === migrationDirectory))
+      migrationDirectories.push({ path: migrationDirectory, exists: true });
   if (migrationDirectories.length > 0) {
     facts.push(
       detected(
@@ -245,6 +251,7 @@ export const discoverProjectProfile = async ({
   await addMigrationToolDiscovery({
     root,
     migrationDirectories,
+    migrationFormats,
     dependencies,
     facts,
     decisions,
@@ -569,6 +576,11 @@ export const discoverProjectProfile = async ({
           ? [field("postgresql.migrationTool", "decision_required")]
           : hasSuggestion("postgresql.migrationTool")
             ? [field("postgresql.migrationTool", "suggested")]
+            : []),
+        ...(hasDecision("postgresql.migrationFormat")
+          ? [field("postgresql.migrationFormat", "decision_required")]
+          : hasSuggestion("postgresql.migrationFormat")
+            ? [field("postgresql.migrationFormat", "suggested")]
             : []),
         {
           path: "configuration.path",
