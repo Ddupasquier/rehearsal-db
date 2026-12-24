@@ -33,6 +33,23 @@ describe("postgresql.migrationFormat", () => {
     ).toEqual({ kind: "flyway" });
   });
 
+  it("keeps Flyway's transactional lock setting for Flyway only", () => {
+    for (const transactionalLock of [false, true]) {
+      const normalized = normalizeRehearsalConfig(
+        input({ migrationFormat: { kind: "flyway", transactionalLock } }),
+      ).postgresql.migrationFormat;
+      expect(normalized).toEqual({ kind: "flyway", transactionalLock });
+      expect(Object.isFrozen(normalized)).toBe(true);
+    }
+    expect(() =>
+      normalizeMigrationFormat({ kind: "flyway", transactionalLock: "false" }),
+    ).toThrow(/transactionalLock must be true or false/u);
+    for (const kind of ["dbmate", "golang-migrate"])
+      expect(() =>
+        normalizeMigrationFormat({ kind, transactionalLock: false }),
+      ).toThrow(/transactionalLock/u);
+  });
+
   it.each([
     null,
     "dbmate",

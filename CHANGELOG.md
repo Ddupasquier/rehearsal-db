@@ -29,7 +29,10 @@ a Changelog, and published versions follow Semantic Versioning.
   `create index concurrently` can't run in one, and writes Flyway's
   `flyway_schema_history` rows, checksums included, which `verify` checks. Repeatable,
   undo and baseline migrations, callbacks, placeholders and migrations Flyway would
-  refuse are refused by name before any SQL runs. See the
+  refuse are refused by name before any SQL runs. So is a candidate Flyway would hang on
+  under its default transactional lock, such as one with `create index concurrently`,
+  unless `transactionalLock: false` matches the project's
+  `flyway.postgresql.transactional.lock=false`. See the
   [Flyway walkthrough](https://ddupasquier.github.io/rehearsal-db/flyway/).
 - A migration that fails with SQLSTATE 25001 is explained: the statement can't run
   inside a transaction block, with how to run it on its own.

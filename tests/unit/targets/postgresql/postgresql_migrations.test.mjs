@@ -225,7 +225,7 @@ it("retains an exclusive private native failure receipt without replacing prior 
   expect(f.runSql).not.toHaveBeenCalled();
 });
 
-async function dbmateFixture(files, kind = "dbmate") {
+async function dbmateFixture(files, kind = "dbmate", format = { kind }) {
   const root = await mkdtemp(join(tmpdir(), "dbmate-runtime-"));
   roots.push(root);
   const directory = join(root, "db", "migrations");
@@ -269,7 +269,7 @@ async function dbmateFixture(files, kind = "dbmate") {
       projectRoot: root,
       config: {
         runtime: { projectId: "dbmate-runtime" },
-        postgresql: { migrationFormat: { kind } },
+        postgresql: { migrationFormat: format },
       },
       paths: { migrationDirectory: directory, runtimeWorkdir: root },
     },
@@ -399,7 +399,8 @@ it("refuses a SQL file golang-migrate would skip while planning, before any SQL"
   expect(f.runSql).not.toHaveBeenCalled();
 });
 
-const flywayFixture = (files) => dbmateFixture(files, "flyway");
+const flywayFixture = (files, format = { kind: "flyway" }) =>
+  dbmateFixture(files, "flyway", format);
 
 it("creates Flyway's history table beside Rehearsal's ledger", async () => {
   const f = await flywayFixture({ "V20260101000000__init.sql": "select 1;\n" });
@@ -462,4 +463,39 @@ it("refuses a migration Flyway would refuse while planning, before any SQL", asy
     }),
   ).rejects.toMatchObject({ code: "FLYWAY_MIGRATION_UNREADABLE" });
   expect(f.runSql).not.toHaveBeenCalled();
+});
+
+it("refuses a candidate that would hang under Flyway's transactional lock unless it is off", async () => {
+  const files = {
+    "V20260101000000__index.sql": "create index concurrently i on a (id);\n",
+    "V20260101000100__next.sql": "create index concurrently j on a (id);\n",
+  };
+  const planned = async (format) => {
+    const f = await flywayFixture(files, format);
+    const result = await f.runtime
+      .plan({
+        formatVersion: 2,
+        migrationCutoff: "20260101000000",
+        migrations: {
+          "V20260101000000__index.sql": { sha256: f.entries[0].fileSha256 },
+        },
+      })
+      .catch((error) => error);
+    expect(f.runSql).not.toHaveBeenCalled();
+    return result;
+  };
+  // Only the candidate counts: Flyway never runs the applied migration again.
+  expect(await planned(undefined)).toMatchObject({
+    code: "FLYWAY_TRANSACTIONAL_LOCK_WAIT",
+    message: expect.stringMatching(
+      /^The Flyway migration V20260101000100__next\.sql runs outside a transaction.*\(line 1\)\.$/u,
+    ),
+  });
+  expect(
+    await planned({ kind: "flyway", transactionalLock: true }),
+  ).toMatchObject({ code: "FLYWAY_TRANSACTIONAL_LOCK_WAIT" });
+  const plan = await planned({ kind: "flyway", transactionalLock: false });
+  expect(plan.candidates.map((entry) => entry.filename)).toEqual([
+    "V20260101000100__next.sql",
+  ]);
 });

@@ -4,6 +4,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  assertFlywayCandidateFinishes,
   assertFlywayMigrations,
   FLYWAY_NAMING,
   flywayChecksum,
@@ -156,6 +157,7 @@ describe("Flyway statements", () => {
         { sql: "select 1", line: 11 },
       ],
       transactional: true,
+      lockWaitLine: null,
     });
   });
 
@@ -171,6 +173,7 @@ describe("Flyway statements", () => {
     expect(split("-- nothing\n;;\n/* still nothing */\n")).toEqual({
       statements: [],
       transactional: true,
+      lockWaitLine: null,
     });
     expect(split("\ufeffselect 1;").statements).toEqual([
       { sql: "select 1", line: 1 },
@@ -196,6 +199,43 @@ describe("Flyway statements", () => {
       "select 'vacuum';",
     ])
       expect(split(sql).transactional, sql).toBe(true);
+  });
+
+  // Each case was run with Flyway 13.15.0 and its default transactional lock on
+  // PostgreSQL 17: the first list hung, the second finished or ran in a transaction.
+  it("finds statements that wait forever on Flyway's default transactional lock", () => {
+    for (const sql of [
+      "create index concurrently t_idx2 on t (id);",
+      "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS t_u ON t (id);",
+      "reindex schema concurrently other;",
+      "reindex (concurrently) schema public;",
+      "reindex database concurrently postgres;",
+      "reindex schema public;",
+      "reindex database postgres;",
+      "reindex system postgres;",
+      "vacuum full;",
+      "vacuum (full);",
+      "vacuum (full, analyze) public.flyway_schema_history;",
+      'VACUUM FULL "flyway_schema_history";',
+    ])
+      expect(split(sql).lockWaitLine, sql).toBe(1);
+    for (const sql of [
+      "drop index concurrently t_idx;",
+      "vacuum;",
+      "vacuum (verbose) widgets;",
+      "vacuum full t;",
+      "vacuum (full, analyze) t (id);",
+      "vacuum (full false);",
+      "create database other;",
+      "create index t_idx on t (id);",
+      "reindex table concurrently t;",
+    ])
+      expect(split(sql).lockWaitLine, sql).toBeNull();
+    expect(
+      split(
+        "-- one at a time\nvacuum t;\ncreate index concurrently i on t (id);",
+      ).lockWaitLine,
+    ).toBe(3);
   });
 
   it("refuses what Flyway refuses and what Rehearsal can't send", () => {
@@ -242,6 +282,41 @@ describe("Flyway statements", () => {
         },
       ]),
     ).toThrow(/mixes statements.*\(line 2\)/u);
+  });
+
+  it("refuses a candidate that would hang under Flyway's transactional lock, but not an applied one", () => {
+    const text = "-- index\ncreate index concurrently i on a (id);\n";
+    // Flyway never runs an applied migration again, so the folder still reads.
+    expect(() =>
+      assertFlywayMigrations([{ filename: "V20260101000000__i.sql", text }]),
+    ).not.toThrow();
+    let refusal;
+    try {
+      assertFlywayCandidateFinishes("V20260101000000__i.sql", text);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal?.code).toBe("FLYWAY_TRANSACTIONAL_LOCK_WAIT");
+    expect(refusal?.message).toMatch(
+      /The Flyway migration V20260101000000__i\.sql runs outside a transaction.*postgresql\.transactional\.lock=true.*would hang \(line 2\)\./u,
+    );
+    expect(refusal?.message).not.toContain("create index");
+    expect(refusal?.suggestions?.[0]).toMatch(
+      /flyway\.postgresql\.transactional\.lock=false.*"transactionalLock": false/u,
+    );
+    expect(() =>
+      assertFlywayCandidateFinishes(
+        "V20260101000100__drop.sql",
+        "drop index concurrently i;\n",
+      ),
+    ).not.toThrow();
+    // Other problems keep their own refusal.
+    expect(() =>
+      assertFlywayCandidateFinishes(
+        "V20260101000200__mixed.sql",
+        "select 1;\ncreate index concurrently j on a (id);\n",
+      ),
+    ).toThrow(/mixes statements/u);
   });
 });
 

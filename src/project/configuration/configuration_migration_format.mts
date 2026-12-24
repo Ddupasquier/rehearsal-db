@@ -18,6 +18,11 @@ export interface GolangMigrateMigrationFormat {
 
 export interface FlywayMigrationFormat {
   readonly kind: "flyway";
+  /**
+   * Flyway's `postgresql.transactional.lock`, true by default. When it is on,
+   * Rehearsal refuses a candidate that would wait forever on Flyway's lock.
+   */
+  readonly transactionalLock?: boolean;
 }
 
 export type MigrationFormat =
@@ -34,13 +39,26 @@ export const normalizeMigrationFormat = (
 ): MigrationFormat | null => {
   if (value === undefined) return null;
   const format = assertPlainObject(value, "config.postgresql.migrationFormat");
-  assertKnownKeys(format, ["kind"], "config.postgresql.migrationFormat");
   const kind = FORMAT_KINDS.find((known) => known === format.kind);
+  assertKnownKeys(
+    format,
+    kind === "flyway" ? ["kind", "transactionalLock"] : ["kind"],
+    "config.postgresql.migrationFormat",
+  );
   if (kind === undefined)
     throw new Error(
       'config.postgresql.migrationFormat.kind must be "dbmate", "golang-migrate" or "flyway", the formats Rehearsal reads so far.',
     );
-  return Object.freeze({ kind });
+  if (kind !== "flyway" || format.transactionalLock === undefined)
+    return Object.freeze({ kind });
+  if (typeof format.transactionalLock !== "boolean")
+    throw new Error(
+      "config.postgresql.migrationFormat.transactionalLock must be true or false, matching the project's flyway.postgresql.transactional.lock setting.",
+    );
+  return Object.freeze({
+    kind,
+    transactionalLock: format.transactionalLock,
+  });
 };
 
 /**

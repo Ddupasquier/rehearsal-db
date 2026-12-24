@@ -45,7 +45,10 @@ import {
   readMigrationFileInventory,
   type MigrationFileEntry,
 } from "../../runtime/migrations/migration_history.mjs";
-import { readConfiguredMigrationSource } from "../../runtime/migrations/native/native_migration_source.mjs";
+import {
+  assertConfiguredCandidatesFinish,
+  readConfiguredMigrationSource,
+} from "../../runtime/migrations/native/native_migration_source.mjs";
 import { parseNativeMigrationBinding } from "../../runtime/migrations/native/native_migration_contract.mjs";
 import {
   normalizePrismaMigrationLedger,
@@ -362,14 +365,16 @@ from rehearsal_internal.schema_migrations order by version;`)
   };
   const plan = async (baseline: BaselineManifest) => {
     const source = await readConfiguredMigrationSource(loaded);
+    const receipt = createCandidateMigrationReceipt({
+      baselineManifest: baseline,
+      currentFiles: source.entries,
+      nativeMigrations: source.binding,
+    });
+    await assertConfiguredCandidatesFinish(loaded, receipt.candidates);
     return {
       currentFiles: source.entries,
       nativeMigrations: source.binding,
-      ...createCandidateMigrationReceipt({
-        baselineManifest: baseline,
-        currentFiles: source.entries,
-        nativeMigrations: source.binding,
-      }),
+      ...receipt,
     };
   };
   const applySql = async (

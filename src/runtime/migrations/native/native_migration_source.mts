@@ -8,11 +8,13 @@ import { drizzleMigrationFiles } from "../migration_identity.mjs";
 /** Select native inventory only through explicit reviewed PostgreSQL configuration. */
 import type { loadRehearsalConfig } from "../../../project/configuration.mjs";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readMigrationFileInventory } from "../migration_history.mjs";
 import { assertDbmateMigrations } from "../formats/dbmate_format.mjs";
 import { GOLANG_MIGRATE_NAMING } from "../formats/golang_migrate_format.mjs";
 import {
+  assertFlywayCandidateFinishes,
   assertFlywayMigrations,
   FLYWAY_NAMING,
 } from "../formats/flyway_format.mjs";
@@ -21,6 +23,25 @@ import { inspectPrismaToolchain } from "./prisma/prisma_toolchain.mjs";
 import { parseNativeMigrationBinding } from "./native_migration_contract.mjs";
 import { RehearsalError } from "../../../shared/diagnostics.mjs";
 type LoadedRehearsalConfig = Awaited<ReturnType<typeof loadRehearsalConfig>>;
+
+/**
+ * Refuse a Flyway candidate that Flyway would hang on under its default
+ * transactional lock, before any database work. Only candidates count: Flyway
+ * never runs an applied migration again. Each reviewed hash is checked again
+ * when its migration runs.
+ */
+export const assertConfiguredCandidatesFinish = async (
+  loaded: Pick<LoadedRehearsalConfig, "config" | "paths">,
+  candidates: readonly { readonly filename: string }[],
+) => {
+  const format = loaded.config.postgresql?.migrationFormat;
+  if (format?.kind !== "flyway" || format.transactionalLock === false) return;
+  for (const { filename } of candidates)
+    assertFlywayCandidateFinishes(
+      filename,
+      await readFile(join(loaded.paths.migrationDirectory, filename), "utf8"),
+    );
+};
 
 /** An optional SQL analysis that does not apply to this tool is a refusal, not an internal failure. */
 const unsupportedSqlAnalysis = (message: string) =>

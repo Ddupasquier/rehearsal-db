@@ -219,7 +219,10 @@ export const createSyntheticBaselineFromFiles = async ({
         .update(policyBytes)
         .digest("hex"),
       sourceMigrationHistory,
-      ...(migrationFormat ? { migrationFormat } : {}),
+      // The baseline keeps only how its files are named, not run-time settings.
+      ...(migrationFormat
+        ? { migrationFormat: { kind: migrationFormat.kind } }
+        : {}),
     },
     expectedTables,
     migrationFiles,

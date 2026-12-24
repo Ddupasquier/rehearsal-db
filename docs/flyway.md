@@ -134,6 +134,22 @@ Rehearsal does the same and adds the row after the last statement. Flyway refuse
 migration that mixes such a statement with ordinary ones, and so does Rehearsal, before
 any SQL runs. Put each one in a migration of its own.
 
+With Flyway's default `postgresql.transactional.lock=true`, Flyway keeps its lock in a
+second transaction that stays open while it runs a migration outside a transaction. Some
+statements wait for that transaction forever, so Flyway hangs on them:
+`create index concurrently`, `reindex` of a schema, database or system, and `vacuum full`
+of every table or of `flyway_schema_history`. Rehearsal refuses a waiting migration with
+one of these before any SQL runs. Statements such as `drop index concurrently` and a plain
+`vacuum` finish, so they pass. Migrations your baseline already includes aren't checked,
+because Flyway never runs them again.
+
+Flyway advises turning the lock off for these statements. If your project sets
+`flyway.postgresql.transactional.lock=false`, tell Rehearsal too:
+
+```js
+migrationFormat: { kind: "flyway", transactionalLock: false },
+```
+
 If a statement fails, the result names the file and a line: where PostgreSQL reports the
 error when it can, otherwise the first line of the failed statement.
 

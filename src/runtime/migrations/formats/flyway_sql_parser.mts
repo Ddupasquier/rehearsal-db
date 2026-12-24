@@ -33,6 +33,12 @@ export interface FlywayMigration {
   readonly statements: readonly FlywayStatement[];
   /** Flyway runs the whole migration in one transaction unless a statement can't. */
   readonly transactional: boolean;
+  /**
+   * The line of the first statement that waits forever, outside a transaction, for
+   * the transaction Flyway's default `postgresql.transactional.lock=true` holds
+   * open; null when none does.
+   */
+  readonly lockWaitLine: number | null;
 }
 
 // PostgreSQLParser.detectCanExecuteInTransaction, matched (as Java `matches()`
@@ -68,6 +74,62 @@ const isWhitespace = (c: string) =>
   /[\t\n\v\f\r\u001c-\u001f\u00a0]/u.test(c) ||
   (/[\p{Zs}\u2028\u2029]/u.test(c) && !/[\u2007\u202f]/u.test(c));
 const isKeyword = (text: string) => /^[\p{L}_]+$/u.test(text);
+
+// With postgresql.transactional.lock=true, Flyway's default, Flyway applies a
+// migration outside a transaction while another connection sits idle in the
+// transaction holding its lock, having read flyway_schema_history and the catalogs
+// below. Checked with Flyway 13.15.0 on PostgreSQL 17, these statements wait for
+// that transaction, which ends only after them.
+const LOCKED_TABLES = new Set([
+  "FLYWAY_SCHEMA_HISTORY",
+  "PG_CLASS",
+  "PG_NAMESPACE",
+]);
+const VACUUM_OPTIONS = new Set([
+  "FULL",
+  "FREEZE",
+  "VERBOSE",
+  "ANALYZE",
+  "ANALYSE",
+]);
+/** For a statement Flyway runs outside a transaction. */
+const waitsForFlywayLock = (tokens: readonly Token[]) => {
+  const words = tokens
+    .filter((token) => token.kind === "keyword" || token.kind === "identifier")
+    .map((token) => ({ text: token.text.toUpperCase(), parens: token.parens }));
+  const top = words
+    .filter((word) => word.parens === 0)
+    .map((word) => word.text);
+  // A concurrent build waits for every older transaction.
+  if (/^CREATE( UNIQUE)? INDEX CONCURRENTLY( |$)/u.test(top.join(" ")))
+    return true;
+  // Flyway runs only REINDEX of a schema, database or system outside a
+  // transaction. A concurrent one waits for older transactions; a plain one needs
+  // the indexes of flyway_schema_history or the catalogs, except in a schema
+  // without the history table, which Rehearsal can't tell from the file.
+  if (top[0] === "REINDEX") return true;
+  if (top[0] !== "VACUUM") return false;
+  // VACUUM FULL locks each table it rewrites: all of them, or those listed.
+  let full = false;
+  const tables: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (tables.length > 0) {
+      if (word.parens === 0) tables.push(word.text.split(".").at(-1)!);
+    } else if (word.parens > 0) {
+      const next = words[i + 1];
+      if (word.text === "FULL")
+        full = !(
+          next?.parens === word.parens && /^(FALSE|OFF)$/u.test(next.text)
+        );
+    } else if (VACUUM_OPTIONS.has(word.text)) full ||= word.text === "FULL";
+    else tables.push(word.text.split(".").at(-1)!);
+  }
+  return (
+    full &&
+    (tables.length === 0 || tables.some((table) => LOCKED_TABLES.has(table)))
+  );
+};
 
 export const parseFlywayMigration = (source: string): FlywayMigration => {
   // Flyway reads the file without a byte order mark.
@@ -226,7 +288,10 @@ export const parseFlywayMigration = (source: string): FlywayMigration => {
     return parts;
   }
 
-  const statements: (FlywayStatement & { transactional: boolean })[] = [];
+  const statements: (FlywayStatement & {
+    transactional: boolean;
+    waitsForLock: boolean;
+  })[] = [];
   let tokens: Token[] = [];
   let keywords = 0;
   let simplified: string[] = [];
@@ -247,10 +312,12 @@ export const parseFlywayMigration = (source: string): FlywayMigration => {
     if (first !== null) {
       const line = lineAt(first.start);
       if (copy) throw new FlywayParseError("copy_from_stdin", line);
+      const transactional = canRunInTransaction ?? true;
       statements.push({
         sql: text.slice(first.start, end).trim(),
         line,
-        transactional: canRunInTransaction ?? true,
+        transactional,
+        waitsForLock: !transactional && waitsForFlywayLock(tokens),
       });
     }
     tokens = [];
@@ -332,5 +399,7 @@ export const parseFlywayMigration = (source: string): FlywayMigration => {
   return {
     statements: statements.map(({ sql, line }) => ({ sql, line })),
     transactional: outside === undefined,
+    lockWaitLine:
+      statements.find((statement) => statement.waitsForLock)?.line ?? null,
   };
 };

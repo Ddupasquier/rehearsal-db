@@ -1402,6 +1402,22 @@ transaction unless a statement can't, such as `create index concurrently`, `vacu
 `reindex schema` or `create database`; then each statement commits on its own, as under
 Flyway.
 
+With Flyway's default `postgresql.transactional.lock=true`, Flyway holds its lock in a
+second transaction that stays open while it runs a migration outside one, and some
+statements wait for that transaction forever: `create index concurrently`, `reindex` of a
+schema, database or system, and `vacuum full` of every table, of `flyway_schema_history`
+or of the catalogs Flyway reads. Before any SQL runs, Rehearsal refuses a candidate
+migration with one of them. Migrations the baseline includes aren't checked, because
+Flyway never runs them again. When the project sets
+`flyway.postgresql.transactional.lock=false`, as Flyway advises for these statements, set
+the same in Rehearsal:
+
+```js
+migrationFormat: { kind: "flyway", transactionalLock: false },
+```
+
+`transactionalLock` is `true` or `false` and applies to Flyway only.
+
 After a migration's statements, Rehearsal adds Flyway's row to `flyway_schema_history` in
 the current schema: the next rank, the version, the description with underscores as
 spaces, type `SQL`, the file name, Flyway's CRC-32 checksum, the database user it started

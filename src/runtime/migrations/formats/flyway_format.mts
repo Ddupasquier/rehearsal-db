@@ -204,13 +204,23 @@ const PROBLEM_TEXT: Record<FlywayParseProblem, string> = {
 
 export class FlywayFormatError extends Error {
   constructor(
-    readonly problem: FlywayParseProblem | "placeholder",
+    readonly problem: FlywayParseProblem | "placeholder" | "transactional_lock",
     readonly line: number,
   ) {
     super(problem);
     this.name = "FlywayFormatError";
   }
 }
+
+const SUGGESTIONS: Partial<Record<FlywayFormatError["problem"], string[]>> = {
+  mixed_transactions: [
+    "Put statements such as CREATE INDEX CONCURRENTLY in a migration of their own, as Flyway requires.",
+  ],
+  transactional_lock: [
+    'Set flyway.postgresql.transactional.lock=false in the project\'s Flyway configuration, as Flyway advises for statements such as CREATE INDEX CONCURRENTLY, and set "transactionalLock": false in config.postgresql.migrationFormat so Rehearsal checks migrations under the same setting.',
+    "Or deploy the change without this statement.",
+  ],
+};
 
 /** Name the file, the line and Flyway's rule; never the SQL. */
 export const flywayFormatRefusal = (
@@ -219,21 +229,21 @@ export const flywayFormatRefusal = (
 ) =>
   new RehearsalError({
     category: "migration_verification_failure",
-    code: "FLYWAY_MIGRATION_UNREADABLE",
+    code:
+      error.problem === "transactional_lock"
+        ? "FLYWAY_TRANSACTIONAL_LOCK_WAIT"
+        : "FLYWAY_MIGRATION_UNREADABLE",
     message: `The Flyway migration ${filename} ${
       error.problem === "placeholder"
         ? "uses a ${...} placeholder, which Flyway replaces before running; Rehearsal does not replace placeholders yet"
-        : PROBLEM_TEXT[error.problem]
+        : error.problem === "transactional_lock"
+          ? "runs outside a transaction, and with Flyway's default postgresql.transactional.lock=true this statement waits forever for the transaction in which Flyway holds its lock, so Flyway would hang"
+          : PROBLEM_TEXT[error.problem]
     } (line ${error.line}).`,
     refused: "No migration SQL was started.",
-    suggestions:
-      error.problem === "mixed_transactions"
-        ? [
-            "Put statements such as CREATE INDEX CONCURRENTLY in a migration of their own, as Flyway requires.",
-          ]
-        : [
-            "Rehearse this migration without the statement, or rehearse it with Flyway itself.",
-          ],
+    suggestions: SUGGESTIONS[error.problem] ?? [
+      "Rehearse this migration without the statement, or rehearse it with Flyway itself.",
+    ],
   });
 
 /** Parse a migration as Flyway would, refusing what Rehearsal can't run like it. */
@@ -265,6 +275,25 @@ export const assertFlywayMigrations = (
         throw flywayFormatRefusal(file.filename, error);
       throw error;
     }
+};
+
+/**
+ * Refuse a candidate Flyway would hang on under its default transactional lock.
+ * Only candidates count: Flyway never runs an applied migration again.
+ */
+export const assertFlywayCandidateFinishes = (
+  filename: string,
+  text: string,
+) => {
+  try {
+    const { lockWaitLine } = readFlywayMigration(text);
+    if (lockWaitLine !== null)
+      throw new FlywayFormatError("transactional_lock", lockWaitLine);
+  } catch (error) {
+    if (error instanceof FlywayFormatError)
+      throw flywayFormatRefusal(filename, error);
+    throw error;
+  }
 };
 
 const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
