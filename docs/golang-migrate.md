@@ -63,8 +63,9 @@ npx @rehearsal-db/core
 ```
 
 Choose **Set the stage**. Review the proposed `rehearsal.config.mjs` and confirm to create
-it. Setup doesn't recognize golang-migrate yet, so add its settings to the `postgresql`
-block yourself:
+it. Setup recognizes a golang-migrate folder in `db/migrations`, `migrations` or one of
+the other [usual places](configuration.md#migration-format-detection) and adds its
+settings to the `postgresql` block:
 
 ```js
 postgresql: {
@@ -77,9 +78,12 @@ postgresql: {
 },
 ```
 
-Also set `runtime.target` to `"postgresql"`. Without `migrationFormat`, Rehearsal treats
-the folder as plain SQL: it refuses a version that has both an up and a down file, and it
-runs files through `psql` statement by statement instead of as one query.
+If your migrations live somewhere else, add these lines yourself and set `runtime.target`
+to `"postgresql"`. Without `migrationFormat`, Rehearsal treats the folder as plain SQL: it
+refuses a version that has both an up and a down file, and it runs files through `psql`
+statement by statement instead of as one query. If setup adds the settings with a
+`CHECK` note, the note gives the reason a rehearsal would refuse the files as they are,
+such as sequential versions.
 
 Review every line marked `CHECK`, especially the command that runs your tests. Check that
 your tests use local settings. Your framework may
@@ -160,7 +164,7 @@ row, such as the null `plan` above, names only the file, as it does under golang
   are never reviewed or run.
 - A baseline keeps the up files under their own names. Names in a baseline may use only
   letters, digits, underscores and hyphens.
-- Not included yet: setup detection, sequential or `unix` versions, a custom
+- Not included yet: sequential or `unix` versions, a custom
   `x-migrations-table`, `x-multi-statement` and SQLite.
 
 ## Official documentation

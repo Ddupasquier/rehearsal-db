@@ -65,8 +65,9 @@ npx @rehearsal-db/core
 ```
 
 Choose **Set the stage**. Review the proposed `rehearsal.config.mjs` and confirm to create
-it. Setup doesn't recognize dbmate yet, so add the dbmate settings to the `postgresql`
-block yourself:
+it. Setup recognizes a dbmate folder in `db/migrations` or one of the other
+[usual places](configuration.md#migration-format-detection) and adds the dbmate settings
+to the `postgresql` block:
 
 ```js
 postgresql: {
@@ -79,8 +80,10 @@ postgresql: {
 },
 ```
 
-Also set `runtime.target` to `"postgresql"`. Without `migrationFormat`, Rehearsal treats
-the files as plain SQL and runs their down blocks too.
+If your migrations live somewhere else, add these lines yourself and set `runtime.target`
+to `"postgresql"`. Without `migrationFormat`, Rehearsal treats the files as plain SQL and
+runs their down blocks too. If setup adds the settings with a `CHECK` note, the note
+gives the reason a rehearsal would refuse the files as they are.
 
 Review every line marked `CHECK`, especially the command that runs your tests. Check that
 your tests use local settings. Your framework may
@@ -148,7 +151,7 @@ a `transaction:false` block it names the block's `-- migrate:up` line instead.
   `drop table` in a down block is never reported as a change you're about to make.
 - Transaction blocks go through `psql`, as plain SQL files do, so a `psql` command such
   as `\copy` would run in a rehearsal but fail under dbmate.
-- Not included yet: setup detection, versions other than 14 digits, a custom
+- Not included yet: versions other than 14 digits, a custom
   `--migrations-table`, dbmate's `schema.sql` and SQLite.
 
 ## Official documentation

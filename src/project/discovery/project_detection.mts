@@ -9,6 +9,8 @@ import type {
   DetectedMigrationTool,
   MigrationToolHints,
 } from "./project_migration_tool_detection.mjs";
+import { detectMigrationFormats } from "./project_migration_format_detection.mjs";
+import type { DetectedMigrationFormat } from "./project_migration_format_detection.mjs";
 
 /**
  * The lockfiles that make setup and doctor choose a package manager, in order: the
@@ -51,6 +53,11 @@ export interface DetectedProject {
    * versions. Setup writes `postgresql.migrationTool` only for one ready tool.
    */
   migrationTools?: readonly DetectedMigrationTool[];
+  /**
+   * dbmate, golang-migrate or Flyway folders, whose SQL Rehearsal applies itself.
+   * Setup writes `postgresql.migrationFormat` only for one format and no tool.
+   */
+  migrationFormats?: readonly DetectedMigrationFormat[];
 }
 
 /** The database a project without Rehearsal configuration most likely uses. */
@@ -62,7 +69,8 @@ export const detectedRuntimeTarget = (
     : detected.sqliteTools.length > 0 ||
         (detected.sqliteDatabases.length > 0 &&
           detected.postgresqlTools.length === 0 &&
-          !detected.migrationTools?.length)
+          !detected.migrationTools?.length &&
+          !detected.migrationFormats?.length)
       ? "sqlite"
       : "postgresql";
 
@@ -71,7 +79,8 @@ export const detectedMigrationHistory = (detected: DetectedProject): boolean =>
   detected.hasMigrations ||
   detected.hasPostgresqlMigrations ||
   detected.prismaMigrationDirectory !== null ||
-  detected.drizzleMigrationDirectory !== null;
+  detected.drizzleMigrationDirectory !== null ||
+  Boolean(detected.migrationFormats?.length);
 
 const SQLITE_HEADER = Buffer.from("SQLite format 3\0", "latin1");
 const SQLITE_EXTENSIONS = new Set([".sqlite", ".sqlite3", ".db"]);
@@ -394,5 +403,6 @@ export const inspectDetectedProject = async ({
       },
       toolHints(tools),
     ),
+    migrationFormats: await detectMigrationFormats(root),
   };
 };

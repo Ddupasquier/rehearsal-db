@@ -461,7 +461,7 @@ const summarizeSetupReadinessChecks = (
   ];
 };
 
-/** What setup did with a detected migration tool, only when it drafts a new PostgreSQL config. */
+/** What setup did with a detected migration tool or format, only when it drafts a new PostgreSQL config. */
 const setupMigrationToolLines = (result: {
   target: "postgresql" | "supabase" | "sqlite";
   configurationAction: "create" | "update" | "unchanged";
@@ -470,18 +470,32 @@ const setupMigrationToolLines = (result: {
       readonly name: string;
       readonly problem: string | null;
     }[];
+    readonly migrationFormats?: readonly {
+      readonly name: string;
+      readonly problem: string | null;
+    }[];
   };
 }): string[] => {
   const tools = result.detected?.migrationTools ?? [];
-  if (result.configurationAction !== "create" || tools.length === 0) return [];
+  const formats = result.detected?.migrationFormats ?? [];
+  const found = [...tools, ...formats];
+  if (result.configurationAction !== "create" || found.length === 0) return [];
   if (result.target !== "postgresql")
     return [
-      `Migration tool: ${tools.map(({ name }) => name).join(", ")} found; it runs only with the PostgreSQL database choice`,
+      `Migration tool: ${found.map(({ name }) => name).join(", ")} found; it runs only with the PostgreSQL database choice`,
     ];
-  if (tools.length > 1)
+  if (found.length > 1)
     return [
-      `Migration tools: ${tools.map(({ name }) => name).join(", ")} found; keep one in the configuration`,
+      `Migration tools: ${found.map(({ name }) => name).join(", ")} found; keep one in the configuration`,
     ];
+  const [format] = formats;
+  if (format)
+    return format.problem === null
+      ? [`Migration format: ${format.name}; settings added`]
+      : [
+          `Migration format: ${format.name}; settings added, but a rehearsal refuses these files as they are:`,
+          `  ${format.problem}`,
+        ];
   const [tool] = tools;
   return tool!.problem === null
     ? [
@@ -508,6 +522,10 @@ export const renderSetup = (result: {
     readonly sqliteDatabases?: readonly string[];
     readonly sqliteTools?: readonly string[];
     readonly migrationTools?: readonly {
+      readonly name: string;
+      readonly problem: string | null;
+    }[];
+    readonly migrationFormats?: readonly {
       readonly name: string;
       readonly problem: string | null;
     }[];
