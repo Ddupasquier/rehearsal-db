@@ -34,10 +34,15 @@ import {
   type SqliteWorkerRefusal,
 } from "../../targets/sqlite/sqlite_worker_contract.mjs";
 import {
+  appliedSqliteMigrations,
   assertSqliteToolHistory,
   sqliteWorkerFormat,
 } from "../../targets/sqlite/sqlite_migration_format.mjs";
-import { assertDbmateMigrations } from "../../runtime/migrations/formats/dbmate_format.mjs";
+import {
+  assertSqliteFormatMigrations,
+  isSqliteMigrationFilename,
+  sqliteMigrationNames,
+} from "../../targets/sqlite/sqlite_migration_names.mjs";
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 export interface SqliteHistoryEntry {
   readonly filename: string;
@@ -72,23 +77,7 @@ export interface SqliteBaselineManifest {
 /** Synthetic records `baseline draft` writes; `baseline create` accepts them as a source. */
 export const SQLITE_DRAFT_RECORDS = "rehearsal/synthetic.sqlite";
 const generationPattern = /^sqlite-[0-9]{13}-[a-f0-9-]{36}$/u;
-// Hyphens and capitals are common in hand-written names; the name stays one path
-// segment, with no dots, separators, spaces or control characters.
-const migrationPattern = /^([0-9]{14})_([A-Za-z0-9_-]+)\.sql$/u;
 const shaPattern = /^[a-f0-9]{64}$/u;
-const unsupportedMigrationName = (folder: string, filename: string) =>
-  new RehearsalError({
-    category: "migration_verification_failure",
-    code: "MIGRATION_NAME_UNSUPPORTED",
-    message: `The migration folder ${folder} contains ${JSON.stringify(filename)}: a SQLite migration is named YYYYMMDDHHMMSS_name.sql, with only letters, digits, underscores and hyphens in the name.`,
-    expected: "YYYYMMDDHHMMSS_name.sql",
-    actual: filename,
-    refused: "No further Rehearsal action was performed.",
-    suggestions: [
-      "Rename the migration, for example to 20260101000000_create_widgets.sql.",
-      "Move SQL files that are not migrations out of the migration folder.",
-    ],
-  });
 export const readSqliteMigrations = (
   loaded: Loaded,
 ): readonly SqliteMigrationEntry[] => {
@@ -97,7 +86,7 @@ export const readSqliteMigrations = (
     loaded.paths.migrationDirectory,
   );
   const directoryBefore = fs.lstatSync(path, { bigint: true });
-  const names: string[] = [];
+  const names: { name: string; directory: boolean }[] = [];
   const directory = fs.opendirSync(path);
   try {
     for (
@@ -105,7 +94,7 @@ export const readSqliteMigrations = (
       entry !== null;
       entry = directory.readSync()
     ) {
-      names.push(entry.name);
+      names.push({ name: entry.name, directory: entry.isDirectory() });
       if (names.length > 1000)
         throw sqliteError(
           "SQLITE_INPUT_INVALID",
@@ -115,46 +104,40 @@ export const readSqliteMigrations = (
   } finally {
     directory.closeSync();
   }
-  // Only .sql files are migrations, as for PostgreSQL: a Finder .DS_Store or a
-  // README beside them is not part of the history.
-  const migrationNames = names.filter((name) => name.endsWith(".sql")).sort();
-  const misnamed = migrationNames.find((name) => !migrationPattern.test(name));
-  if (misnamed !== undefined) throw unsupportedMigrationName(path, misnamed);
+  const format = loaded.config.sqlite?.migrationFormat;
   const versions = new Set<string>();
   let totalBytes = 0;
-  const entries = migrationNames.map((filename) => {
-    const match = migrationPattern.exec(filename)!;
-    if (versions.has(match[1]!))
-      throw sqliteError(
-        "SQLITE_INPUT_INVALID",
-        "SQLite migration versions must be unique.",
+  const entries = sqliteMigrationNames(path, names, format).map(
+    ({ filename, version, name }) => {
+      if (versions.has(version))
+        throw sqliteError(
+          "SQLITE_INPUT_INVALID",
+          "SQLite migration versions must be unique.",
+        );
+      versions.add(version);
+      const source = sqliteProjectPath(
+        loaded.projectRoot,
+        join(path, filename),
       );
-    versions.add(match[1]!);
-    const source = sqliteProjectPath(loaded.projectRoot, join(path, filename));
-    const identity = sqliteFileIdentity(source);
-    const s = fs.lstatSync(source);
-    if (s.size > 2 * 1024 * 1024 || totalBytes + s.size > 6 * 1024 * 1024)
-      throw sqliteError(
-        "SQLITE_INPUT_INVALID",
-        "SQLite migrations exceed the 2 MiB file or 6 MiB inventory bound.",
-      );
-    const bytes = readSqliteBytes(source, 2 * 1024 * 1024);
-    totalBytes += bytes.length;
-    if (totalBytes > 6 * 1024 * 1024)
-      throw sqliteError(
-        "SQLITE_INPUT_INVALID",
-        "SQLite migration inventory exceeds 6 MiB.",
-      );
-    assertSqliteFile(source, identity);
-    const sql = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return {
-      filename,
-      sha256: sqliteSha256(bytes),
-      sql,
-      version: match[1]!,
-      name: match[2]!,
-    };
-  });
+      const identity = sqliteFileIdentity(source);
+      const s = fs.lstatSync(source);
+      if (s.size > 2 * 1024 * 1024 || totalBytes + s.size > 6 * 1024 * 1024)
+        throw sqliteError(
+          "SQLITE_INPUT_INVALID",
+          "SQLite migrations exceed the 2 MiB file or 6 MiB inventory bound.",
+        );
+      const bytes = readSqliteBytes(source, 2 * 1024 * 1024);
+      totalBytes += bytes.length;
+      if (totalBytes > 6 * 1024 * 1024)
+        throw sqliteError(
+          "SQLITE_INPUT_INVALID",
+          "SQLite migration inventory exceeds 6 MiB.",
+        );
+      assertSqliteFile(source, identity);
+      const sql = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return { filename, sha256: sqliteSha256(bytes), sql, version, name };
+    },
+  );
   const directoryAfter = fs.lstatSync(path, { bigint: true });
   if (
     directoryBefore.dev !== directoryAfter.dev ||
@@ -166,11 +149,8 @@ export const readSqliteMigrations = (
       "SQLITE_INPUT_INVALID",
       "The SQLite migration directory changed during inspection.",
     );
-  // Refuse a file dbmate would refuse, by name, before any database work.
-  if (loaded.config.sqlite?.migrationFormat?.kind === "dbmate")
-    assertDbmateMigrations(
-      entries.map(({ filename, sql }) => ({ filename, text: sql })),
-    );
+  // Refuse a file the format's tool would refuse, by name, before any database work.
+  assertSqliteFormatMigrations(format, entries);
   return entries;
 };
 
@@ -306,7 +286,7 @@ export const createSqliteBaseline = async (
       assertSqliteToolHistory(
         loaded.config.sqlite.migrationFormat,
         result,
-        history,
+        appliedSqliteMigrations(history, files),
         "baseline",
       );
     } catch (error) {
@@ -620,7 +600,7 @@ export const readSqliteBaseline = (
         (x) =>
           !x ||
           typeof x.filename !== "string" ||
-          !migrationPattern.test(x.filename) ||
+          !isSqliteMigrationFilename(x.filename) ||
           typeof x.sha256 !== "string" ||
           !shaPattern.test(x.sha256),
       )

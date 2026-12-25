@@ -61,8 +61,12 @@ export const normalizeMigrationFormat = (
   });
 };
 
-/** The formats a SQLite rehearsal reads so far. */
-export type SqliteMigrationFormat = DbmateMigrationFormat;
+/**
+ * The formats a SQLite rehearsal reads so far. Flyway's `transactionalLock` is a
+ * PostgreSQL setting, so a SQLite Flyway format has only its kind.
+ */
+export type SqliteMigrationFormat =
+  DbmateMigrationFormat | { readonly kind: "flyway" };
 
 export const normalizeSqliteMigrationFormat = (
   value: unknown,
@@ -70,11 +74,17 @@ export const normalizeSqliteMigrationFormat = (
   if (value === undefined) return null;
   const format = assertPlainObject(value, "config.sqlite.migrationFormat");
   assertKnownKeys(format, ["kind"], "config.sqlite.migrationFormat");
-  if (format.kind !== "dbmate")
+  // golang-migrate's official image has no SQLite driver, so the real tool could
+  // never check the rows Rehearsal would write.
+  if (format.kind === "golang-migrate")
     throw new Error(
-      'config.sqlite.migrationFormat.kind must be "dbmate", the format Rehearsal reads for SQLite so far.',
+      'config.sqlite.migrationFormat.kind "golang-migrate" is for PostgreSQL only: golang-migrate\'s official image has no SQLite driver. SQLite projects can use "dbmate" or "flyway".',
     );
-  return Object.freeze({ kind: "dbmate" });
+  if (format.kind !== "dbmate" && format.kind !== "flyway")
+    throw new Error(
+      'config.sqlite.migrationFormat.kind must be "dbmate" or "flyway", the formats Rehearsal reads for SQLite so far.',
+    );
+  return Object.freeze({ kind: format.kind });
 };
 
 /**

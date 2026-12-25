@@ -23,9 +23,9 @@ writes yours:
 - **[Prisma 8 release candidate](prisma-8.md)** — Compiled migrations in `migrations/app`. PostgreSQL.
 - **[Drizzle Kit](drizzle.md)** — SQL files plus a `meta/_journal.json`. PostgreSQL.
 - **[Knex](knex.md)** — JavaScript migration files. PostgreSQL.
-- **[dbmate](dbmate.md)** — SQL files with `-- migrate:up` and `-- migrate:down` blocks. PostgreSQL.
+- **[dbmate](dbmate.md)** — SQL files with `-- migrate:up` and `-- migrate:down` blocks. PostgreSQL and SQLite.
 - **[golang-migrate](golang-migrate.md)** — Pairs of `.up.sql` and `.down.sql` files. PostgreSQL.
-- **[Flyway](flyway.md)** — Versioned SQL files named like `V20260101000000__name.sql`. PostgreSQL.
+- **[Flyway](flyway.md)** — Versioned SQL files named like `V20260101000000__name.sql`. PostgreSQL and SQLite.
 - **[Plain SQL files](#2-plain-sql-which-database)** — `.sql` files you write yourself, or that Supabase creates. Next, pick your database.
 
 ### Not sure which you use?
@@ -53,7 +53,7 @@ Look for these in your project:
 
 ### Every combination
 
-Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase uses plain SQL files, and SQLite plain SQL or dbmate files.
+Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase uses plain SQL files, and SQLite plain SQL, dbmate or Flyway files.
 
 | Migrations written with     | PostgreSQL                       | Supabase                   | SQLite                                   |
 | --------------------------- | -------------------------------- | -------------------------- | ---------------------------------------- |
@@ -64,7 +64,7 @@ Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway work with PostgreSQL. S
 | Knex 3.3.0                  | [Walkthrough](knex.md)           | Not supported              | Not supported                            |
 | dbmate 2.39.0 files         | [Walkthrough](dbmate.md)         | Not supported              | [Walkthrough](dbmate.md#sqlite-projects) |
 | golang-migrate 4.20.1 files | [Walkthrough](golang-migrate.md) | Not supported              | Not supported                            |
-| Flyway 13.15.0 files        | [Walkthrough](flyway.md)         | Not supported              | Not supported                            |
+| Flyway 13.15.0 files        | [Walkthrough](flyway.md)         | Not supported              | [Walkthrough](flyway.md#sqlite-projects) |
 
 MySQL, MongoDB and other databases aren't supported yet. A hosted database address is
 never a rehearsal target.

@@ -1364,7 +1364,7 @@ schema-qualified table and `schema.sql`. See the
 #### dbmate with SQLite
 
 From the first Core release after 2.16.0, a SQLite project sets the same field in its
-`sqlite` block. dbmate is the only format SQLite reads so far:
+`sqlite` block. SQLite reads dbmate and [Flyway](#flyway-with-sqlite) files:
 
 ```js
 sqlite: {
@@ -1426,8 +1426,12 @@ which may use only letters, digits, underscores and hyphens. Leave `schema_migra
 of the sanitization policy.
 
 Not supported yet: sequential (`-seq`) or `unix` versions,
-`x-migrations-table`, `x-multi-statement` and SQLite. See the
+`x-migrations-table` and `x-multi-statement`. See the
 [golang-migrate walkthrough](golang-migrate.md).
+
+golang-migrate is for PostgreSQL only. Its official image has no SQLite driver, so the
+real tool could never check the rows Rehearsal writes; a `sqlite` block with
+`{ kind: "golang-migrate" }` is refused with that reason.
 
 ### Flyway migrations
 
@@ -1488,9 +1492,45 @@ migrations under their own names, which may use only letters, digits, underscore
 hyphens. Leave `flyway_schema_history` out of the sanitization policy.
 
 Not supported yet: other version styles, the migration types and files
-above, placeholders, a custom `table`, `schemas` or `defaultSchema`, settings such as
-`mixed`, `group`, `outOfOrder` and `executeInTransaction`, and SQLite. See the
+above, placeholders, a custom `table`, `schemas` or `defaultSchema`, and settings such
+as `mixed`, `group`, `outOfOrder` and `executeInTransaction`. See the
 [Flyway walkthrough](flyway.md).
+
+#### Flyway with SQLite
+
+From the first Core release after 2.16.0, a SQLite project sets the same field in its
+`sqlite` block:
+
+```js
+sqlite: {
+  sourceDatabase: "db/app.sqlite",
+  migrationDirectory: "db/migration",
+  migrationFormat: { kind: "flyway" },
+},
+```
+
+Files are named and refused as above, and a placeholder is refused too. A description may
+use only letters, digits, underscores and hyphens, because the baseline keeps the
+migrations under their own names. `transactionalLock` is a PostgreSQL setting and is
+refused here. SQLite splits each file into statements itself, and the whole candidate
+runs in the SQLite sandbox's single transaction, as plain SQLite migrations do, so
+PRAGMAs and transaction statements stay refused.
+
+After each file, Rehearsal adds Flyway's row to `flyway_schema_history`: the next rank,
+the version, the description with underscores as spaces, type `SQL`, the file name,
+Flyway's CRC-32 checksum, an empty `installed_by` (Flyway's SQLite connection has no
+user), the elapsed milliseconds and `success` 1. When the file has no table, Rehearsal
+creates it and its `flyway_schema_history_s_idx` index with the text Flyway 13.15.0 uses
+on SQLite.
+
+A SQLite baseline is a copy of a database file, so Flyway's table is part of the records:
+keep every column in the privacy policy with the action `KEEP`. `baseline create` refuses
+with `SQLITE_TOOL_HISTORY_MISMATCH` (exit code 4) unless the rows match the ledger: the
+same versions and file names in order, each successful, with the checksum of the file as
+it is now. Otherwise Flyway would treat a different set as applied, or `flyway validate`
+would refuse a changed file. `baseline draft` writes a row for each migration it applies,
+and its drafted policy keeps them. `verify` checks the rows again and refuses a sandbox
+whose rows changed with the same code (exit code 7); `reset` restores it.
 
 ## Application proof and hands-on sessions
 
