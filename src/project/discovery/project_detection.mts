@@ -9,7 +9,10 @@ import type {
   DetectedMigrationTool,
   MigrationToolHints,
 } from "./project_migration_tool_detection.mjs";
-import { detectMigrationFormats } from "./project_migration_format_detection.mjs";
+import {
+  detectMigrationFormats,
+  isSqliteMigrationFormat,
+} from "./project_migration_format_detection.mjs";
 import type { DetectedMigrationFormat } from "./project_migration_format_detection.mjs";
 
 /**
@@ -60,7 +63,12 @@ export interface DetectedProject {
   migrationFormats?: readonly DetectedMigrationFormat[];
 }
 
-/** The database a project without Rehearsal configuration most likely uses. */
+/**
+ * The database a project without Rehearsal configuration most likely uses. A SQLite
+ * file with plain SQL, dbmate or Flyway files means SQLite, unless something points
+ * at PostgreSQL: a PostgreSQL package, a migration tool, or golang-migrate files,
+ * which Rehearsal reads for PostgreSQL only.
+ */
 export const detectedRuntimeTarget = (
   detected: DetectedProject,
 ): "supabase" | "postgresql" | "sqlite" =>
@@ -70,7 +78,7 @@ export const detectedRuntimeTarget = (
         (detected.sqliteDatabases.length > 0 &&
           detected.postgresqlTools.length === 0 &&
           !detected.migrationTools?.length &&
-          !detected.migrationFormats?.length)
+          (detected.migrationFormats ?? []).every(isSqliteMigrationFormat))
       ? "sqlite"
       : "postgresql";
 

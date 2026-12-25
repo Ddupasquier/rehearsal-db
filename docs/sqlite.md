@@ -97,9 +97,13 @@ project root or in `data/`, `db/`, `database/`, `prisma/`, `storage/` or `var/`,
 when Prisma or Drizzle is configured for SQLite, and no Supabase or PostgreSQL
 configuration is present. The draft has CHECK comments for the source file, the SQL
 migration folder and the variable your application reads for its database path.
-Prisma and Drizzle migration folders are named but not used, because SQLite
-rehearsals read only plain SQL files. `setup` does not write privacy decisions or the
-migration ledger; [`baseline draft`](#draft-the-first-baseline) drafts both.
+From the first Core release after 2.16.0, a
+[dbmate or Flyway folder](configuration.md#migration-format-detection) becomes
+`migrationDirectory` and `migrationFormat`, with a CHECK when a rehearsal would refuse
+its file names. golang-migrate files, a PostgreSQL package or a migration tool keep
+setup on PostgreSQL. Prisma and Drizzle migration folders are named but not used,
+because SQLite rehearsals read plain SQL, dbmate and Flyway files only. `setup` does not write privacy decisions or the migration ledger;
+[`baseline draft`](#draft-the-first-baseline) drafts both.
 
 ```js
 export default {

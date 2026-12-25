@@ -471,8 +471,10 @@ const setupMigrationToolLines = (result: {
       readonly problem: string | null;
     }[];
     readonly migrationFormats?: readonly {
+      readonly kind?: string;
       readonly name: string;
       readonly problem: string | null;
+      readonly sqliteProblem?: string | null;
     }[];
   };
 }): string[] => {
@@ -480,22 +482,34 @@ const setupMigrationToolLines = (result: {
   const formats = result.detected?.migrationFormats ?? [];
   const found = [...tools, ...formats];
   if (result.configurationAction !== "create" || found.length === 0) return [];
-  if (result.target !== "postgresql")
-    return [
-      `Migration tool: ${found.map(({ name }) => name).join(", ")} found; it runs only with the PostgreSQL database choice`,
-    ];
+  const postgresqlOnly = [
+    `Migration tool: ${found.map(({ name }) => name).join(", ")} found; it runs only with the PostgreSQL database choice`,
+  ];
+  if (result.target === "supabase") return postgresqlOnly;
   if (found.length > 1)
     return [
       `Migration tools: ${found.map(({ name }) => name).join(", ")} found; keep one in the configuration`,
     ];
   const [format] = formats;
-  if (format)
-    return format.problem === null
+  // SQLite reads dbmate and Flyway files; every other tool needs PostgreSQL.
+  if (
+    result.target === "sqlite" &&
+    format?.kind !== "dbmate" &&
+    format?.kind !== "flyway"
+  )
+    return postgresqlOnly;
+  if (format) {
+    const problem =
+      result.target === "sqlite"
+        ? (format.sqliteProblem ?? null)
+        : format.problem;
+    return problem === null
       ? [`Migration format: ${format.name}; settings added`]
       : [
           `Migration format: ${format.name}; settings added, but a rehearsal refuses these files as they are:`,
-          `  ${format.problem}`,
+          `  ${problem}`,
         ];
+  }
   const [tool] = tools;
   return tool!.problem === null
     ? [
@@ -526,8 +540,10 @@ export const renderSetup = (result: {
       readonly problem: string | null;
     }[];
     readonly migrationFormats?: readonly {
+      readonly kind?: string;
       readonly name: string;
       readonly problem: string | null;
+      readonly sqliteProblem?: string | null;
     }[];
   };
   files: readonly {

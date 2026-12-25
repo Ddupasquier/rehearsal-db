@@ -60,6 +60,11 @@ a Changelog, and published versions follow Semantic Versioning.
   reports the same result. Detection reads no tool configuration and follows no link.
   See
   [migration format detection](https://ddupasquier.github.io/rehearsal-db/configuration/#migration-format-detection).
+- Beside a SQLite file, a dbmate or Flyway folder makes `setup` and `init` choose SQLite
+  and draft `sqlite.migrationDirectory` and `sqlite.migrationFormat`, with a CHECK note
+  when a SQLite rehearsal would refuse the file names. golang-migrate files, a
+  PostgreSQL package or a migration tool keep setup on PostgreSQL. See
+  [migration format detection](https://ddupasquier.github.io/rehearsal-db/configuration/#migration-format-detection).
 - A migration that fails with SQLSTATE 25001 is explained: the statement can't run
   inside a transaction block, with how to run it on its own.
 

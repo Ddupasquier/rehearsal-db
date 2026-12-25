@@ -888,6 +888,14 @@ their settings and a CHECK note names them. For Flyway, add
 [`transactionalLock: false`](#flyway-migrations) yourself if the project sets
 `flyway.postgresql.transactional.lock=false`.
 
+When the project also has a [SQLite file](sqlite.md#configuration) and no PostgreSQL
+package or migration tool, a dbmate or Flyway folder makes setup choose SQLite and write
+the same two settings in the `sqlite` block, as in
+[dbmate with SQLite](#dbmate-with-sqlite) and [Flyway with SQLite](#flyway-with-sqlite).
+The file-name check then follows the SQLite rules, which keep only letters, digits,
+underscores and hyphens in a name, and refuse a Flyway subfolder. golang-migrate files
+keep setup on PostgreSQL, because Rehearsal reads them for PostgreSQL only.
+
 Format detection reads file names, and for dbmate the first 64 KiB of up to 20 files. It
 never reads dbmate, golang-migrate or Flyway configuration, so a folder set only there
 isn't found. Folders reached through a link and folders with more than 500 entries are
