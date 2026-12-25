@@ -16,6 +16,12 @@ import { DatabaseSync, backup } from "node:sqlite";
 import { isQualifiedSqliteVersion } from "./sqlite_qualification.mjs";
 import { fillSyntheticRows } from "./sqlite_worker_draft.mjs";
 import {
+  createToolHistory,
+  formatMigration,
+  readToolHistory,
+  recordToolHistory,
+} from "./sqlite_worker_formats.mjs";
+import {
   ReportedRefusal,
   constraintRefusal,
   foreignKeyRefusal,
@@ -656,7 +662,11 @@ const snapshot = async (
         throw foreignKeyRefusal(output, job.policy) ?? error;
       throw error;
     }
-    const result = inspect(output, readHistory(output));
+    const toolHistory = readToolHistory(output, job.migrationFormat);
+    const result = {
+      ...inspect(output, readHistory(output)),
+      ...(toolHistory ? { toolHistory } : {}),
+    };
     output.close();
     output = undefined;
     copy.close();
@@ -784,8 +794,15 @@ const draft = (
     let tables;
     try {
       db.setAuthorizer(authorize);
-      for (const migration of job.migrations)
-        runMigrationStatements(db, migration, fail);
+      createToolHistory(db, job.migrationFormat);
+      for (const migration of job.migrations) {
+        runMigrationStatements(
+          db,
+          formatMigration(migration, job.migrationFormat),
+          fail,
+        );
+        recordToolHistory(db, migration, job.migrationFormat);
+      }
       db.setAuthorizer(null);
       schema(db);
       const guarded = db;
@@ -799,7 +816,11 @@ const draft = (
       db.exec("ROLLBACK;");
       throw error;
     }
-    const result = inspect(db);
+    const toolHistory = readToolHistory(db, job.migrationFormat);
+    const result = {
+      ...inspect(db),
+      ...(toolHistory ? { toolHistory } : {}),
+    };
     db.close();
     db = undefined;
     checkFile(work);
@@ -880,9 +901,15 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
       db.exec("BEGIN IMMEDIATE;");
       db.setAuthorizer(authorize);
       try {
+        createToolHistory(db, job.migrationFormat);
         for (const migration of job.migrations) {
           assertJournal();
-          runMigrationStatements(db, migration, fail);
+          runMigrationStatements(
+            db,
+            formatMigration(migration, job.migrationFormat),
+            fail,
+          );
+          recordToolHistory(db, migration, job.migrationFormat);
           assertJournal();
         }
         db.setAuthorizer(null);
@@ -897,7 +924,11 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
         throw error;
       }
     }
-    const result = inspect(db, history);
+    const toolHistory = readToolHistory(db, job.migrationFormat);
+    const result = {
+      ...inspect(db, history),
+      ...(toolHistory ? { toolHistory } : {}),
+    };
     checkFile(identity);
     boundFiles(job.databasePath, job.maximumBytes);
     return result;

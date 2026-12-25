@@ -14,6 +14,13 @@ a Changelog, and published versions follow Semantic Versioning.
   each version in dbmate's `schema_migrations` table and checks that table on `verify`.
   `baseline draft`, SQL Insights and impact review read only the up blocks. See the
   [dbmate walkthrough](https://ddupasquier.github.io/rehearsal-db/dbmate/).
+- SQLite projects can rehearse dbmate migrations too, by setting
+  `sqlite.migrationFormat: { kind: "dbmate" }`. Rehearsal runs only the up blocks, inside
+  the SQLite sandbox's single transaction, and writes dbmate's own `schema_migrations`
+  rows. `baseline create` refuses records whose dbmate rows differ from the migration
+  ledger with `SQLITE_TOOL_HISTORY_MISMATCH`, `baseline draft` records the versions it
+  applies, and `verify` checks the table. See
+  [dbmate with SQLite](https://ddupasquier.github.io/rehearsal-db/dbmate/#sqlite-projects).
 - PostgreSQL projects can rehearse golang-migrate migrations by setting
   `postgresql.migrationFormat: { kind: "golang-migrate" }`. Rehearsal reads the folder as
   golang-migrate 4.20.1 does, runs only the `.up.sql` files, each sent as one query, and

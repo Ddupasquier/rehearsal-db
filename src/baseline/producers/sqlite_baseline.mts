@@ -19,6 +19,7 @@ import {
   parseSqliteJson,
   writeSqliteJson,
   assertSqliteFile,
+  unlinkSqliteFile,
   type SqliteFileIdentity,
 } from "../../targets/sqlite/sqlite_files.mjs";
 import { isQualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
@@ -32,6 +33,11 @@ import {
   type SQLitePrivacyPolicy,
   type SqliteWorkerRefusal,
 } from "../../targets/sqlite/sqlite_worker_contract.mjs";
+import {
+  assertSqliteToolHistory,
+  sqliteWorkerFormat,
+} from "../../targets/sqlite/sqlite_migration_format.mjs";
+import { assertDbmateMigrations } from "../../runtime/migrations/formats/dbmate_format.mjs";
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 export interface SqliteHistoryEntry {
   readonly filename: string;
@@ -160,6 +166,11 @@ export const readSqliteMigrations = (
       "SQLITE_INPUT_INVALID",
       "The SQLite migration directory changed during inspection.",
     );
+  // Refuse a file dbmate would refuse, by name, before any database work.
+  if (loaded.config.sqlite?.migrationFormat?.kind === "dbmate")
+    assertDbmateMigrations(
+      entries.map(({ filename, sql }) => ({ filename, text: sql })),
+    );
   return entries;
 };
 
@@ -280,6 +291,7 @@ export const createSqliteBaseline = async (
         policy,
         maximumBytes: loaded.config.sqlite.maximumBytes,
         history,
+        ...sqliteWorkerFormat(loaded.config.sqlite.migrationFormat),
       },
       {
         timeoutMs: loaded.config.sqlite.timeoutSeconds * 1000,
@@ -290,6 +302,23 @@ export const createSqliteBaseline = async (
     );
     owner.assertOwned();
     generation.assertOwned();
+    try {
+      assertSqliteToolHistory(
+        loaded.config.sqlite.migrationFormat,
+        result,
+        history,
+        "baseline",
+      );
+    } catch (error) {
+      // The copy is this attempt's own file; remove it so nothing half-made stays.
+      try {
+        unlinkSqliteFile(database, sqliteFileIdentity(database));
+        retireRefusedGeneration(generation);
+      } catch {
+        /* The mismatch stays the reported failure; the folder is kept for review. */
+      }
+      throw error;
+    }
     assertSqliteFile(policyPath, policyIdentity);
     if (
       sqliteSha256(readSqliteBytes(policyPath, 256 * 1024)) !==

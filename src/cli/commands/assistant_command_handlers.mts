@@ -48,7 +48,9 @@ const readinessFacts = async (planOptions: PlanOptions) => {
           config.postgresql?.migrationTool?.kind ??
           (config.postgresql?.migrationFormat
             ? `${config.postgresql.migrationFormat.kind === "flyway" ? "Flyway" : config.postgresql.migrationFormat.kind} SQL files`
-            : "SQL files"),
+            : config.sqlite?.migrationFormat
+              ? `${config.sqlite.migrationFormat.kind} SQL files`
+              : "SQL files"),
       })),
     () => [],
   );

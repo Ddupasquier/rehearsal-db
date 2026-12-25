@@ -9,6 +9,7 @@ import {
   isQualifiedSqliteVersion,
 } from "../../targets/sqlite/sqlite_qualification.mjs";
 import type { QualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
+import { normalizeSqliteMigrationFormat } from "./configuration_migration_format.mjs";
 export const normalizeSqliteConfiguration = (
   sqlite: PlainObject | null,
   resources: PlainObject,
@@ -51,6 +52,9 @@ export const normalizeSqliteConfiguration = (
       "SQLite uses file budgets; container capacity admission and COPY caches do not apply.",
     );
   if (!sqlite) return null;
+  const migrationFormat = normalizeSqliteMigrationFormat(
+    sqlite.migrationFormat,
+  );
   return Object.freeze({
     sourceDatabase: assertRelativePath(
       sqlite.sourceDatabase,
@@ -60,6 +64,8 @@ export const normalizeSqliteConfiguration = (
       sqlite.migrationDirectory,
       "config.sqlite.migrationDirectory",
     ),
+    // Only a set format joins the configuration, so existing digests are unchanged.
+    ...(migrationFormat ? { migrationFormat } : {}),
     runtimeWorkdir: assertRelativePath(
       sqlite.runtimeWorkdir ?? ".rehearsal/runtime",
       "config.sqlite.runtimeWorkdir",

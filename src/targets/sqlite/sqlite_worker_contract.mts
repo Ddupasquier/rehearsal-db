@@ -16,6 +16,11 @@ export interface SqliteHistoryEntry {
   readonly filename: string;
   readonly sha256: string;
 }
+/**
+ * A migration format the worker applies itself: it runs only each dbmate file's up
+ * blocks and writes dbmate's own schema_migrations rows.
+ */
+export type SqliteWorkerMigrationFormat = "dbmate";
 export interface SqliteJournalIdentity {
   readonly dev: string;
   readonly ino: string;
@@ -30,6 +35,7 @@ export type SqliteWorkerJob =
       readonly policy: SQLitePrivacyPolicy;
       readonly history: readonly SqliteHistoryEntry[];
       readonly maximumBytes: number;
+      readonly migrationFormat?: SqliteWorkerMigrationFormat;
     }
   | {
       readonly operation: "migrate";
@@ -42,6 +48,7 @@ export type SqliteWorkerJob =
         readonly sha256: string;
       }[];
       readonly maximumBytes: number;
+      readonly migrationFormat?: SqliteWorkerMigrationFormat;
     }
   | {
       /** Build a new database from migrations and fill it with synthetic rows. */
@@ -53,6 +60,7 @@ export type SqliteWorkerJob =
         readonly sha256: string;
       }[];
       readonly maximumBytes: number;
+      readonly migrationFormat?: SqliteWorkerMigrationFormat;
     }
   | {
       readonly operation: "verify";
@@ -60,6 +68,7 @@ export type SqliteWorkerJob =
       readonly expectedHistory: readonly SqliteHistoryEntry[];
       readonly databasePath: string;
       readonly maximumBytes: number;
+      readonly migrationFormat?: SqliteWorkerMigrationFormat;
     };
 export interface SqliteWorkerResult {
   readonly sqliteVersion: QualifiedSqliteVersion;
@@ -67,6 +76,12 @@ export interface SqliteWorkerResult {
   readonly rowCount: number;
   readonly schemaSha256: string;
   readonly history: readonly SqliteHistoryEntry[];
+  /**
+   * Only when the job names a migration format: the versions in that tool's history
+   * table, in order; empty when the table is absent. A value that is not a string of
+   * at most 128 characters, or a table that cannot be read, is reported as "".
+   */
+  readonly toolHistory?: readonly string[];
   /** Only for `draft`: each table's columns, row count and up to three preview rows. */
   readonly draft?: { readonly tables: readonly SqliteDraftTable[] };
 }
