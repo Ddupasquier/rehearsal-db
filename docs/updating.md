@@ -9,6 +9,21 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.17.0
+
+Core 2.17.0 rehearses migrations written for dbmate, golang-migrate and Flyway. Rehearsal
+applies their SQL itself, without running the tool, and writes the tool's own history
+rows, which the real tool then reads as its own. dbmate and Flyway work with PostgreSQL
+and SQLite, and golang-migrate with PostgreSQL. `setup` recognizes their folders and
+drafts `migrationFormat`; see
+[migration format detection](configuration.md#migration-format-detection) and the
+[dbmate](dbmate.md), [golang-migrate](golang-migrate.md) and [Flyway](flyway.md)
+walkthroughs. After a passing `run`, `candidates` and `status` now agree on which files
+are already applied, and a failed migration's output states its cause once. Nothing
+changes for projects that do not set `migrationFormat`. Existing configuration and
+baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.16.0
 
 Core 2.16.0 adds three optional ways to work with accounts in a local Supabase sandbox.
