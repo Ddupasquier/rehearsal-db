@@ -95,6 +95,8 @@ export interface RehearsalConfig {
   sqlite?: {
     sourceDatabase: string;
     migrationDirectory: string;
+    /** dbmate SQL files that Rehearsal applies itself, writing dbmate's history rows. */
+    migrationFormat?: import("./configuration_migration_format.mjs").SqliteMigrationFormat;
     runtimeWorkdir?: string;
     /** Optional; any qualified SQLite runs regardless of this value. */
     expectedVersion?: "3.53.4" | "3.54.1";

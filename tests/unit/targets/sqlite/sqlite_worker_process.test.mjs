@@ -65,6 +65,36 @@ describe.skipIf(!supportedRuntime)("private SQLite worker transport", () => {
     expect(observed.cancellationGraceMs).toBe(1000);
     expect(observed.env.NODE_OPTIONS).toBeUndefined();
   });
+  it("returns a migration format's versions only for a job that names one", async () => {
+    const verify = {
+      operation: "verify",
+      databasePath: "/private/database.sqlite",
+      expectedHistory: [],
+      maximumBytes: 64 * 1024 * 1024,
+    };
+    const dbmate = { ...verify, migrationFormat: "dbmate" };
+    const reply = (value) => async () =>
+      result({
+        stdout: JSON.stringify(value),
+        stdoutByteCount: Buffer.byteLength(JSON.stringify(value)),
+      });
+    const versions = { ...success, toolHistory: ["20260101000000"] };
+    expect(await runSqliteWorkerJob(dbmate, {}, reply(versions))).toEqual(
+      versions,
+    );
+    // A job without a format gets no versions, and a format job always does.
+    for (const [sent, value] of [
+      [verify, versions],
+      [dbmate, success],
+      [dbmate, { ...success, toolHistory: "20260101000000" }],
+      [dbmate, { ...success, toolHistory: [20260101000000] }],
+      [dbmate, { ...success, toolHistory: ["9".repeat(129)] }],
+      [dbmate, { ...success, toolHistory: Array(1002).fill("1") }],
+    ])
+      await expect(
+        runSqliteWorkerJob(sent, {}, reply(value)),
+      ).rejects.toMatchObject({ code: "SQLITE_WORKER_RESULT_INVALID" });
+  });
   it("accepts results from each qualified SQLite version and refuses any other", async () => {
     for (const sqliteVersion of ["3.53.4", "3.54.1"]) {
       const qualified = { ...success, sqliteVersion };

@@ -53,18 +53,18 @@ Look for these in your project:
 
 ### Every combination
 
-Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase and SQLite use plain SQL files.
+Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase uses plain SQL files, and SQLite plain SQL or dbmate files.
 
-| Migrations written with     | PostgreSQL                       | Supabase                   | SQLite                   |
-| --------------------------- | -------------------------------- | -------------------------- | ------------------------ |
-| Plain SQL files             | [Walkthrough](postgresql.md)     | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md) |
-| Prisma Migrate 7.10.1       | [Walkthrough](prisma-7.md)       | Not supported              | Not supported            |
-| Prisma 8.0.0-rc.25          | [Walkthrough](prisma-8.md)       | Not supported              | Not supported            |
-| Drizzle Kit 0.31.11         | [Walkthrough](drizzle.md)        | Not supported              | Not supported            |
-| Knex 3.3.0                  | [Walkthrough](knex.md)           | Not supported              | Not supported            |
-| dbmate 2.39.0 files         | [Walkthrough](dbmate.md)         | Not supported              | Not supported            |
-| golang-migrate 4.20.1 files | [Walkthrough](golang-migrate.md) | Not supported              | Not supported            |
-| Flyway 13.15.0 files        | [Walkthrough](flyway.md)         | Not supported              | Not supported            |
+| Migrations written with     | PostgreSQL                       | Supabase                   | SQLite                                   |
+| --------------------------- | -------------------------------- | -------------------------- | ---------------------------------------- |
+| Plain SQL files             | [Walkthrough](postgresql.md)     | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md)                 |
+| Prisma Migrate 7.10.1       | [Walkthrough](prisma-7.md)       | Not supported              | Not supported                            |
+| Prisma 8.0.0-rc.25          | [Walkthrough](prisma-8.md)       | Not supported              | Not supported                            |
+| Drizzle Kit 0.31.11         | [Walkthrough](drizzle.md)        | Not supported              | Not supported                            |
+| Knex 3.3.0                  | [Walkthrough](knex.md)           | Not supported              | Not supported                            |
+| dbmate 2.39.0 files         | [Walkthrough](dbmate.md)         | Not supported              | [Walkthrough](dbmate.md#sqlite-projects) |
+| golang-migrate 4.20.1 files | [Walkthrough](golang-migrate.md) | Not supported              | Not supported                            |
+| Flyway 13.15.0 files        | [Walkthrough](flyway.md)         | Not supported              | Not supported                            |
 
 MySQL, MongoDB and other databases aren't supported yet. A hosted database address is
 never a rehearsal target.

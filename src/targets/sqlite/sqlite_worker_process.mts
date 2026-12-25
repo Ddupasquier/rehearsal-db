@@ -320,11 +320,12 @@ export const runSqliteWorkerJob = async (
     } catch {
       throw failure("result");
     }
+    const format = "migrationFormat" in job ? job.migrationFormat : undefined;
     if (
       typeof value !== "object" ||
       value === null ||
       Object.keys(value).sort().join(",") !==
-        `${job.operation === "draft" ? "draft," : ""}history,rowCount,schemaSha256,sqliteVersion,tableCount` ||
+        `${job.operation === "draft" ? "draft," : ""}history,rowCount,schemaSha256,sqliteVersion,tableCount${format ? ",toolHistory" : ""}` ||
       !("sqliteVersion" in value) ||
       !isQualifiedSqliteVersion(value.sqliteVersion) ||
       !("tableCount" in value) ||
@@ -364,6 +365,18 @@ export const runSqliteWorkerJob = async (
     )
       throw failure("result");
     if (job.operation === "draft" && !validDraftPreview(value))
+      throw failure("result");
+    // Versions only; the parent compares them and never prints them.
+    if (
+      format &&
+      (!("toolHistory" in value) ||
+        !Array.isArray(value.toolHistory) ||
+        value.toolHistory.length > 1001 ||
+        value.toolHistory.some(
+          (version: unknown) =>
+            typeof version !== "string" || version.length > 128,
+        ))
+    )
       throw failure("result");
     return value as SqliteWorkerResult;
   } finally {

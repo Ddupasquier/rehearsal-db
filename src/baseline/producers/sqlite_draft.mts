@@ -21,6 +21,10 @@ import type {
 } from "../../targets/sqlite/sqlite_worker_contract.mjs";
 import { runSqliteWorkerJob } from "../../targets/sqlite/sqlite_worker_process.mjs";
 import {
+  assertSqliteToolHistory,
+  sqliteWorkerFormat,
+} from "../../targets/sqlite/sqlite_migration_format.mjs";
+import {
   DRAFT_LIST_LIMIT,
   draftError,
   resolveDraftThrough,
@@ -196,6 +200,7 @@ export const draftSqliteBaseline = async (
           sha256,
         })),
         maximumBytes: loaded.config.sqlite.maximumBytes,
+        ...sqliteWorkerFormat(loaded.config.sqlite.migrationFormat),
       },
       {
         timeoutMs: loaded.config.sqlite.timeoutSeconds * 1000,
@@ -203,6 +208,12 @@ export const draftSqliteBaseline = async (
           ? { signal: getOperationCancellationSignal()! }
           : {}),
       },
+    );
+    assertSqliteToolHistory(
+      loaded.config.sqlite.migrationFormat,
+      result,
+      ledger,
+      "draft",
     );
     const tables = result.draft?.tables ?? [];
     const policy = reviewPolicy(loaded, tables);

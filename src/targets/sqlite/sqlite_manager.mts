@@ -19,6 +19,10 @@ import { runOwnedProcess } from "../../shared/owned_process.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
 import { sqliteOpenHandleInspector } from "./sqlite_open_handles.mjs";
 import {
+  assertSqliteToolHistory,
+  sqliteWorkerFormat,
+} from "./sqlite_migration_format.mjs";
+import {
   runSqliteWorkerJob,
   SqliteWorkerFailure,
 } from "./sqlite_worker_process.mjs";
@@ -194,13 +198,32 @@ const executeSqliteRuntimeInternal = async (
       );
     return plan;
   };
-  const runWorker = (job: Parameters<typeof runSqliteWorkerJob>[0]) =>
-    runSqliteWorkerJob(job, {
-      timeoutMs: config.timeoutSeconds * 1000,
-      ...(getOperationCancellationSignal()
-        ? { signal: getOperationCancellationSignal()! }
-        : {}),
-    });
+  // A verify also proves the tool's own history rows. The one after each migrate
+  // runs once the migrate worker's closure is recorded. The closure check before a
+  // reset or discard skips it, as it skips the schema check, so a sandbox whose
+  // rows were changed can still be reset.
+  const runWorker = async (
+    job: Parameters<typeof runSqliteWorkerJob>[0],
+    checkToolHistory = job.operation === "verify",
+  ) => {
+    const result = await runSqliteWorkerJob(
+      { ...job, ...sqliteWorkerFormat(config.migrationFormat) },
+      {
+        timeoutMs: config.timeoutSeconds * 1000,
+        ...(getOperationCancellationSignal()
+          ? { signal: getOperationCancellationSignal()! }
+          : {}),
+      },
+    );
+    if (checkToolHistory)
+      assertSqliteToolHistory(
+        config.migrationFormat,
+        result,
+        result.history,
+        "runtime",
+      );
+    return result;
+  };
   const markerWitnesses = new WeakMap<
     Marker,
     { identity: SqliteFileIdentity; sha256: string }
@@ -448,13 +471,16 @@ const executeSqliteRuntimeInternal = async (
     await assertClosed(presentPaths(marker));
     if (marker.state !== "dirty") {
       assertMarker(marker);
-      await runWorker({
-        operation: "verify",
-        databasePath,
-        expectedHistory: marker.history,
-        maximumBytes: config.maximumBytes,
-        exclusive: true,
-      });
+      await runWorker(
+        {
+          operation: "verify",
+          databasePath,
+          expectedHistory: marker.history,
+          maximumBytes: config.maximumBytes,
+          exclusive: true,
+        },
+        false,
+      );
       assertMarker(marker);
     }
     assertLeaves(marker);
@@ -842,6 +868,7 @@ export const executeSqliteRuntime = async (
         "SQLITE_BASELINE_MISSING",
         "SQLITE_SANDBOX_MISSING",
         "SQLITE_SANDBOX_STALE",
+        "SQLITE_TOOL_HISTORY_MISMATCH",
       ].includes(error.code)
     )
       throw error;

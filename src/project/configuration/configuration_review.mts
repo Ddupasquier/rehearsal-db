@@ -166,7 +166,7 @@ export const inspectConfigurationMetadata = async (
       "Rehearsal paths resolve from the project root; JavaScript imports resolve from the configuration folder.",
     manualFields:
       loaded.config.runtime.target === "sqlite"
-        ? "SQLite source paths, binding version, migration directory, exhaustive privacy policy, file budget and deadline require manual source review. Container settings and legacy container/baseline pruning are not SQLite editor controls."
+        ? "SQLite source paths, binding version, migration directory and format, exhaustive privacy policy, file budget and deadline require manual source review. Container settings and legacy container/baseline pruning are not SQLite editor controls."
         : "Source, privacy, identity, runtime identifiers, provider declarations, and expression-based values require explicit source review. They are never guessed or silently edited. Dependent-target proposals require the explicit parent topologyConfigPath to validate cross-target application ports.",
   };
 };

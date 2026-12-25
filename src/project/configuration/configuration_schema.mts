@@ -117,6 +117,7 @@ export const validateConfigurationSchema = (
       [
         "sourceDatabase",
         "migrationDirectory",
+        "migrationFormat",
         "runtimeWorkdir",
         "expectedVersion",
         "maximumBytes",

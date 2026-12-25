@@ -61,6 +61,22 @@ export const normalizeMigrationFormat = (
   });
 };
 
+/** The formats a SQLite rehearsal reads so far. */
+export type SqliteMigrationFormat = DbmateMigrationFormat;
+
+export const normalizeSqliteMigrationFormat = (
+  value: unknown,
+): SqliteMigrationFormat | null => {
+  if (value === undefined) return null;
+  const format = assertPlainObject(value, "config.sqlite.migrationFormat");
+  assertKnownKeys(format, ["kind"], "config.sqlite.migrationFormat");
+  if (format.kind !== "dbmate")
+    throw new Error(
+      'config.sqlite.migrationFormat.kind must be "dbmate", the format Rehearsal reads for SQLite so far.',
+    );
+  return Object.freeze({ kind: "dbmate" });
+};
+
 /**
  * The `migrationTool` or `migrationFormat` field of `config.postgresql`. A pinned
  * tool and a format Rehearsal applies itself exclude each other.

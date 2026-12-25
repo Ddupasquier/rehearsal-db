@@ -3,7 +3,8 @@
 This walkthrough is for apps that keep their data in a SQLite file. Rehearsal copies a
 reviewed SQLite file from your project, builds safe sample data from it and restores
 that into its own separate file, so a rehearsal needs no Docker, database server or VM.
-SQLite rehearsals read plain `.sql` migration files only. If you use Prisma or Drizzle
+SQLite rehearsals read plain `.sql` migration files, and from the first Core release
+after 2.16.0 [dbmate](dbmate.md#sqlite-projects) files too. If you use Prisma or Drizzle
 with SQLite, their migration folders aren't used.
 
 SQLite requires **Core 2.3.0 or later** and **Starter 0.1.29 or later** for editor
@@ -247,6 +248,12 @@ through the one you name.
 Rehearsal records its own subsequent migration history transactionally in the
 reserved `_rehearsal_sqlite_history` table. Source databases containing that reserved
 name and migrations accessing it refuse. Changed baseline-prefix files also refuse.
+
+With `sqlite.migrationFormat: { kind: "dbmate" }`, Rehearsal runs only each file's up
+blocks and also writes dbmate's `schema_migrations` rows in the same transaction. That
+table must list exactly the ledger's migrations in the baseline records, and `verify`
+checks it after every rehearsal. See
+[dbmate with SQLite](configuration.md#dbmate-with-sqlite).
 
 ## Run
 

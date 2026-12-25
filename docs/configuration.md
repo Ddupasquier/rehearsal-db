@@ -1358,8 +1358,36 @@ The baseline ledger is Rehearsal's ordinary
 read only the up blocks, with each line at its place in the file.
 
 Not supported yet: other version formats, `--migrations-table` or a
-schema-qualified table, `schema.sql` and SQLite. See the
+schema-qualified table and `schema.sql`. See the
 [dbmate walkthrough](dbmate.md).
+
+#### dbmate with SQLite
+
+From the first Core release after 2.16.0, a SQLite project sets the same field in its
+`sqlite` block. dbmate is the only format SQLite reads so far:
+
+```js
+sqlite: {
+  sourceDatabase: "db/development.sqlite3",
+  migrationDirectory: "db/migrations",
+  migrationFormat: { kind: "dbmate" },
+},
+```
+
+Files are read and refused as above, and only up blocks run. The whole candidate still
+runs in the SQLite sandbox's single transaction, as plain SQLite migrations do, so a
+`transaction:false` block runs inside it, and PRAGMAs and transaction statements stay
+refused. After each file, Rehearsal inserts its version into `schema_migrations`,
+created when missing as `"schema_migrations" (version varchar(128) primary key)`, the
+table dbmate's SQLite driver creates.
+
+A SQLite baseline is a copy of a database file, so dbmate's table is part of the
+records: list it in the privacy policy with `version` set to `KEEP`. `baseline create`
+refuses with `SQLITE_TOOL_HISTORY_MISMATCH` (exit code 4) when its rows don't list exactly
+the migrations in the ledger, because dbmate would then treat a different set as
+applied. `baseline draft` records a version for each migration it applies, and its
+drafted policy keeps them. `verify` checks the table again and refuses a sandbox whose
+rows changed with the same code (exit code 7); `reset` restores it.
 
 ### golang-migrate migrations
 
