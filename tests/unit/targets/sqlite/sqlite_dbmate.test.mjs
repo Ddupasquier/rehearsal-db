@@ -136,7 +136,7 @@ const rows = (path, sql) => {
 };
 
 describe("SQLite dbmate configuration", () => {
-  it("accepts dbmate and names the only SQLite format so far otherwise", async () => {
+  it("accepts dbmate and Flyway and names the SQLite formats otherwise", async () => {
     const root = await mkdtemp(join(tmpdir(), "sqlite-dbmate-config-"));
     roots.push(root);
     const write = (format) =>
@@ -148,13 +148,28 @@ describe("SQLite dbmate configuration", () => {
     const loaded = await loadRehearsalConfig({ projectRoot: root });
     expect(loaded.config.sqlite.migrationFormat).toEqual({ kind: "dbmate" });
     await write("{kind:'flyway'}");
+    expect(
+      (await loadRehearsalConfig({ projectRoot: root })).config.sqlite
+        .migrationFormat,
+    ).toEqual({ kind: "flyway" });
+    await write("{kind:'liquibase'}");
     await expect(loadRehearsalConfig({ projectRoot: root })).rejects.toThrow(
-      'config.sqlite.migrationFormat.kind must be "dbmate", the format Rehearsal reads for SQLite so far.',
+      'config.sqlite.migrationFormat.kind must be "dbmate" or "flyway", the formats Rehearsal reads for SQLite so far.',
     );
-    await write("{kind:'dbmate',transactionalLock:false}");
+    await write("{kind:'golang-migrate'}");
     await expect(loadRehearsalConfig({ projectRoot: root })).rejects.toThrow(
-      /config\.sqlite\.migrationFormat/u,
+      'config.sqlite.migrationFormat.kind "golang-migrate" is for PostgreSQL only: golang-migrate\'s official image has no SQLite driver. SQLite projects can use "dbmate" or "flyway".',
     );
+    // Flyway's transactional lock is a PostgreSQL setting.
+    for (const format of [
+      "{kind:'dbmate',transactionalLock:false}",
+      "{kind:'flyway',transactionalLock:false}",
+    ]) {
+      await write(format);
+      await expect(loadRehearsalConfig({ projectRoot: root })).rejects.toThrow(
+        /config\.sqlite\.migrationFormat/u,
+      );
+    }
   });
 });
 

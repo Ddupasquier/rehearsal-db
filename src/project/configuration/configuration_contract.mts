@@ -95,7 +95,7 @@ export interface RehearsalConfig {
   sqlite?: {
     sourceDatabase: string;
     migrationDirectory: string;
-    /** dbmate SQL files that Rehearsal applies itself, writing dbmate's history rows. */
+    /** dbmate or Flyway SQL files that Rehearsal applies itself, writing the tool's history rows. */
     migrationFormat?: import("./configuration_migration_format.mjs").SqliteMigrationFormat;
     runtimeWorkdir?: string;
     /** Optional; any qualified SQLite runs regardless of this value. */

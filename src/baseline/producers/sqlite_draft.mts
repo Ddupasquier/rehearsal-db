@@ -212,7 +212,7 @@ export const draftSqliteBaseline = async (
     assertSqliteToolHistory(
       loaded.config.sqlite.migrationFormat,
       result,
-      ledger,
+      included,
       "draft",
     );
     const tables = result.draft?.tables ?? [];

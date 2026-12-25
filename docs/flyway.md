@@ -5,9 +5,11 @@ private PostgreSQL database in Docker on your computer, loads safe sample data i
 applies your new versioned migrations and runs your tests. It reads your folder and
 splits each file into statements the way Flyway 13.15.0 does with its default settings,
 and it writes Flyway's own `flyway_schema_history` rows. It never runs Flyway, so you
-don't need Java or the Flyway CLI.
+don't need Java or the Flyway CLI. [SQLite projects](#sqlite-projects) work too, without
+Docker.
 
-Flyway support is new and ships in the first Core release after 2.16.0.
+Flyway support is new and ships in the first Core release after 2.16.0, for PostgreSQL
+and SQLite.
 
 ## A failure an empty database hides
 
@@ -157,10 +159,45 @@ migrationFormat: { kind: "flyway", transactionalLock: false },
 If a statement fails, the result names the file and a line: where PostgreSQL reports the
 error when it can, otherwise the first line of the failed statement.
 
+## SQLite projects
+
+A project whose Flyway URL starts with `jdbc:sqlite:` sets the format in its `sqlite`
+block instead. There is no Docker step: Rehearsal copies your SQLite file into a private
+file of its own.
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase: "db/app.sqlite",
+  migrationDirectory: "db/migration",
+  migrationFormat: { kind: "flyway" },
+},
+```
+
+The [SQLite walkthrough](sqlite.md) covers the rest of the file and the privacy policy.
+Four things differ from PostgreSQL:
+
+- The baseline is a copy of a database file, so `flyway_schema_history` comes with it.
+  Keep every column of the table in your privacy policy with the action `KEEP`. Rehearsal
+  refuses a baseline whose rows don't match the ledger: the same versions and file names
+  in order, each successful, with the checksum of the file as it is now. Otherwise Flyway
+  would treat a different set as applied, or `flyway validate` would refuse a changed
+  file. `flyway info` shows what your file has.
+- `baseline draft` writes a row for each migration it applies, so the sample file looks
+  like one Flyway built, and its drafted policy keeps them.
+- The whole rehearsal runs in one transaction, as plain SQLite migrations do, and SQLite
+  splits each file into statements itself. PRAGMAs and statements such as `BEGIN` are
+  refused. If a statement fails, the result names the line where it starts.
+- `installed_by` is empty, because Flyway's SQLite connection has no user, and
+  `transactionalLock` isn't accepted, because it is a PostgreSQL setting.
+
+Rehearsal creates `flyway_schema_history` and its index when the file has none, with the
+text Flyway 13.15.0 uses on SQLite, and `verify` checks its rows after every rehearsal.
+
 ## Good to know
 
-- Before it starts a database, Rehearsal checks the folder against Flyway's rules. It
-  refuses these files by name:
+- Before any SQL runs, Rehearsal checks the folder against Flyway's rules. It refuses
+  these files by name:
   - repeatable (`R__`), undo (`U`) and baseline (`B`) migrations;
   - callbacks, such as `afterMigrate.sql`;
   - script migrations, such as `V20260101000000__seed.sh`, and `.sql.conf` script
@@ -173,22 +210,24 @@ error when it can, otherwise the first line of the failed statement.
   `COPY ... FROM STDIN` with inline data. Flyway replaces placeholders and sends inline
   data itself; Rehearsal doesn't yet.
 - Each row has the version, a description made from the file name, type `SQL`, the file
-  name, Flyway's checksum of the file, the database user, the time taken and success.
+  name, Flyway's checksum of the file, the database user (empty on SQLite), the time
+  taken and success.
   `verify` checks that the rows match the migrations Rehearsal applied, checksums
   included, as `flyway validate` would.
 - When a migration that runs outside a transaction fails, Flyway records a failed row.
   Rehearsal doesn't write that row; the next rehearsal starts again from your baseline.
-- Leave `flyway_schema_history` out of your [sanitization policy](sanitization.md).
-  Rehearsal writes its rows.
-- `psql` never interprets the SQL: a `:variable` or a backslash command reaches
-  PostgreSQL as written, as it does under Flyway.
+- With PostgreSQL, leave `flyway_schema_history` out of your
+  [sanitization policy](sanitization.md). Rehearsal writes its rows. With SQLite, keep
+  it, as [above](#sqlite-projects).
+- On PostgreSQL, `psql` never interprets the SQL: a `:variable` or a backslash command
+  reaches PostgreSQL as written, as it does under Flyway.
 - [SQL Insights](commands.md#static-migration-insights) and
   [impact review](commands.md#current-sandbox-data-impact) read the migrations as written.
 - A baseline keeps the migrations under their own names. Names in a baseline may use only
   letters, digits, underscores and hyphens.
 - Not included yet: other version styles, the migration types and
-  files listed above, placeholders, a custom `table`, `schemas` or `defaultSchema`,
-  settings such as `mixed`, `group` and `outOfOrder`, and SQLite.
+  files listed above, placeholders, a custom `table`, `schemas` or `defaultSchema`, and
+  settings such as `mixed`, `group` and `outOfOrder`.
 
 ## Official documentation
 
@@ -199,6 +238,7 @@ error when it can, otherwise the first line of the failed statement.
 ## Rehearsal reference
 
 - [Flyway configuration](configuration.md#flyway-migrations)
+- [Flyway with SQLite](configuration.md#flyway-with-sqlite)
 - [Draft the first baseline](baselines.md#draft-the-first-baseline)
 
 ## Where to next?

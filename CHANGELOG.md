@@ -41,6 +41,17 @@ a Changelog, and published versions follow Semantic Versioning.
   unless `transactionalLock: false` matches the project's
   `flyway.postgresql.transactional.lock=false`. See the
   [Flyway walkthrough](https://ddupasquier.github.io/rehearsal-db/flyway/).
+- SQLite projects can rehearse Flyway migrations too, by setting
+  `sqlite.migrationFormat: { kind: "flyway" }`. Rehearsal runs each versioned file inside
+  the SQLite sandbox's single transaction and writes Flyway's own
+  `flyway_schema_history` rows, created with the table and index text Flyway 13.15.0
+  uses on SQLite. The same files Flyway would read differently are refused by name, and
+  so is a placeholder. `baseline create` refuses records whose Flyway rows differ from
+  the migration ledger or its current files' checksums with
+  `SQLITE_TOOL_HISTORY_MISMATCH`, `baseline draft` writes the rows it applies, and
+  `verify` checks them. golang-migrate stays PostgreSQL-only, because its official image
+  has no SQLite driver; a SQLite `golang-migrate` format is refused with that reason. See
+  [Flyway with SQLite](https://ddupasquier.github.io/rehearsal-db/flyway/#sqlite-projects).
 - `setup` and `init`, and so **Set the stage** in the guide, recognize dbmate,
   golang-migrate and Flyway folders from their file names, and dbmate's `-- migrate:up`
   line, and draft `migrationDirectory` and `migrationFormat`. When a rehearsal would

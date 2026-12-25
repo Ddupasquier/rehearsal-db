@@ -19,6 +19,9 @@ import {
   type FlywayParseProblem,
 } from "./flyway_sql_parser.mjs";
 import { psqlOneQuery } from "./psql_one_query.mjs";
+import { flywayChecksum } from "./flyway_checksum.mjs";
+
+export { flywayChecksum };
 
 // Rehearsal's history keeps 14-digit versions; Flyway sorts them by value.
 const VERSIONED = /^V(\d{14})__(.+)\.sql$/u;
@@ -144,28 +147,6 @@ export const FLYWAY_NAMING: MigrationFileNaming = Object.freeze({
   },
 });
 
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-/**
- * Flyway's checksum: CRC-32 over each line's UTF-8 bytes, without line endings and
- * without a leading byte order mark, as a signed 32-bit integer.
- */
-export const flywayChecksum = (text: string): number => {
-  const lines = text.split(/\r\n|\r|\n/u);
-  if (lines.at(-1) === "") lines.pop();
-  if (lines.length > 0 && lines[0]!.startsWith("\ufeff"))
-    lines[0] = lines[0]!.slice(1);
-  let crc = 0xffffffff;
-  for (const line of lines)
-    for (const byte of Buffer.from(line, "utf8"))
-      crc = CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) | 0;
-};
-
 /** Flyway's history table, created in the current schema as Flyway creates it. */
 export const FLYWAY_HISTORY_TABLE_SQL = `do $rehearsal$ begin
 if to_regclass(format('%I.flyway_schema_history', current_schema())) is null then
@@ -246,14 +227,18 @@ export const flywayFormatRefusal = (
     ],
   });
 
-/** Parse a migration as Flyway would, refusing what Rehearsal can't run like it. */
-export const readFlywayMigration = (text: string) => {
+const assertNoPlaceholder = (text: string) => {
   const placeholder = text.indexOf("${");
   if (placeholder >= 0)
     throw new FlywayFormatError(
       "placeholder",
       text.slice(0, placeholder).split("\n").length,
     );
+};
+
+/** Parse a migration as Flyway would, refusing what Rehearsal can't run like it. */
+export const readFlywayMigration = (text: string) => {
+  assertNoPlaceholder(text);
   try {
     return parseFlywayMigration(text);
   } catch (error) {
@@ -270,6 +255,23 @@ export const assertFlywayMigrations = (
   for (const file of files)
     try {
       readFlywayMigration(file.text);
+    } catch (error) {
+      if (error instanceof FlywayFormatError)
+        throw flywayFormatRefusal(file.filename, error);
+      throw error;
+    }
+};
+
+/**
+ * SQLite runs each migration's statements itself, so only Flyway's placeholder
+ * replacement would change what runs; refuse it before any database work.
+ */
+export const assertFlywayPlaceholderFree = (
+  files: readonly { filename: string; text: string }[],
+) => {
+  for (const file of files)
+    try {
+      assertNoPlaceholder(file.text);
     } catch (error) {
       if (error instanceof FlywayFormatError)
         throw flywayFormatRefusal(file.filename, error);

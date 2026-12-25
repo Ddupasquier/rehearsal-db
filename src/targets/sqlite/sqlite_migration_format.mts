@@ -1,15 +1,15 @@
 /**
  * A SQLite project's migration format, on the parent side: the field each worker
  * job carries, and the check that the tool's own history rows list exactly the
- * migrations in Rehearsal's journal. The worker reports versions; only this module
- * compares them, and it never prints them.
+ * migrations in Rehearsal's journal. The worker reports dbmate's versions or a
+ * digest of each Flyway row; only this module compares them, and it never prints
+ * them.
  */
 import type { SqliteMigrationFormat } from "../../project/configuration/configuration_migration_format.mjs";
+import { flywayChecksum } from "../../runtime/migrations/formats/flyway_checksum.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
-import type {
-  SqliteHistoryEntry,
-  SqliteWorkerResult,
-} from "./sqlite_worker_contract.mjs";
+import type { SqliteWorkerResult } from "./sqlite_worker_contract.mjs";
+import { flywaySqliteHistoryEntry } from "./sqlite_worker_formats.mjs";
 
 /** The worker job field for a configured format; nothing when there is none. */
 export const sqliteWorkerFormat = (
@@ -17,58 +17,126 @@ export const sqliteWorkerFormat = (
 ): { readonly migrationFormat?: SqliteMigrationFormat["kind"] } =>
   format ? { migrationFormat: format.kind } : {};
 
-const versions = (history: readonly SqliteHistoryEntry[]) =>
-  history.map(({ filename }) => /^([0-9]+)_/u.exec(filename)?.[1] ?? "");
+/** A migration Rehearsal applied, with the text the tool's row was made from. */
+export interface AppliedSqliteMigration {
+  readonly filename: string;
+  readonly sql: string;
+}
+
+/** The entry the worker reports for each applied file's history row. */
+const expectedEntry = (
+  format: SqliteMigrationFormat,
+  { filename, sql }: AppliedSqliteMigration,
+) => {
+  if (format.kind === "dbmate") return /^([0-9]+)_/u.exec(filename)?.[1] ?? "";
+  const version = /^V([0-9]{14})__/u.exec(filename)?.[1];
+  return version === undefined
+    ? ""
+    : flywaySqliteHistoryEntry({
+        version,
+        script: filename,
+        checksum: flywayChecksum(sql),
+        success: 1,
+      });
+};
+
+const TOOL = {
+  dbmate: {
+    name: "dbmate",
+    table: "schema_migrations",
+    status: "`dbmate status`",
+    kept: "the version column of schema_migrations",
+  },
+  flyway: {
+    name: "Flyway",
+    table: "flyway_schema_history",
+    status: "`flyway info`",
+    kept: "every column of flyway_schema_history",
+  },
+} as const;
 
 /** Where the rows were read: each has its own remedy. */
 export type SqliteToolHistoryStage = "baseline" | "draft" | "runtime";
 
-const mismatch = (stage: SqliteToolHistoryStage, expected: number) =>
-  stage === "baseline"
-    ? new RehearsalError({
-        category: "baseline_invalid",
-        code: "SQLITE_TOOL_HISTORY_MISMATCH",
-        message: `The dbmate schema_migrations table in the baseline records does not match the migration ledger, which lists ${expected === 0 ? "no migrations" : expected === 1 ? "1 migration" : `${expected} migrations`}, so dbmate would treat a different set as applied.`,
-        refused:
-          "No baseline was created and the active baseline is unchanged.",
-        suggestions: [
-          "List in the ledger exactly the migrations dbmate has applied to the source database, in order; `dbmate status` shows them.",
-          "Keep the version column of schema_migrations in the privacy policy with the action KEEP.",
-        ],
-      })
-    : new RehearsalError({
-        category: "migration_verification_failure",
-        code: "SQLITE_TOOL_HISTORY_MISMATCH",
-        message:
-          stage === "draft"
-            ? "The drafted database's dbmate schema_migrations table does not list exactly the migrations it was built from."
-            : "dbmate's schema_migrations table differs from the migrations Rehearsal applied.",
-        refused:
-          stage === "draft"
-            ? "Rehearsal did not write a draft file."
-            : "The sandbox was kept for review; reset or discard it before rehearsing again.",
-        suggestions: [
-          "Check whether a migration changes the schema_migrations table itself; dbmate owns that table.",
-        ],
-      });
+const count = (n: number) =>
+  n === 0 ? "no migrations" : n === 1 ? "1 migration" : `${n} migrations`;
+
+const mismatch = (
+  format: SqliteMigrationFormat,
+  stage: SqliteToolHistoryStage,
+  expected: number,
+) => {
+  const tool = TOOL[format.kind];
+  if (stage === "baseline")
+    return new RehearsalError({
+      category: "baseline_invalid",
+      code: "SQLITE_TOOL_HISTORY_MISMATCH",
+      message: `The ${tool.name} ${tool.table} table in the baseline records does not match the migration ledger, which lists ${count(expected)}, so ${tool.name} would treat a different set as applied${format.kind === "flyway" ? " or refuse a changed file" : ""}.`,
+      refused: "No baseline was created and the active baseline is unchanged.",
+      suggestions: [
+        `List in the ledger exactly the migrations ${tool.name} has applied to the source database, in order; ${tool.status} shows them.`,
+        `Keep ${tool.kept} in the privacy policy with the action KEEP.`,
+        ...(format.kind === "flyway"
+          ? [
+              "Keep each applied migration file exactly as Flyway applied it; Flyway checks its checksum.",
+            ]
+          : []),
+      ],
+    });
+  return new RehearsalError({
+    category: "migration_verification_failure",
+    code: "SQLITE_TOOL_HISTORY_MISMATCH",
+    message:
+      stage === "draft"
+        ? `The drafted database's ${tool.name} ${tool.table} table does not list exactly the migrations it was built from.`
+        : `${tool.name}'s ${tool.table} table differs from the migrations Rehearsal applied.`,
+    refused:
+      stage === "draft"
+        ? "Rehearsal did not write a draft file."
+        : "The sandbox was kept for review; reset or discard it before rehearsing again.",
+    suggestions: [
+      `Check whether a migration changes the ${tool.table} table itself; ${tool.name} owns that table.`,
+    ],
+  });
+};
 
 /**
  * Refuse when the tool's history differs from the migrations Rehearsal recorded.
- * `applied` is the journal the result describes; a draft has none, so its caller
- * passes the migrations it was built from.
+ * `applied` holds the files of the journal the result describes, in order; a
+ * draft has no journal, so its caller passes the files it was built from.
  */
 export const assertSqliteToolHistory = (
   format: SqliteMigrationFormat | null | undefined,
   result: Pick<SqliteWorkerResult, "toolHistory">,
-  applied: readonly SqliteHistoryEntry[],
+  applied: readonly AppliedSqliteMigration[],
   stage: SqliteToolHistoryStage,
 ) => {
   if (!format) return;
-  const expected = versions(applied);
+  const expected = applied.map((file) => expectedEntry(format, file));
   const actual = result.toolHistory ?? [];
   if (
     actual.length !== expected.length ||
-    actual.some((version, index) => version !== expected[index])
+    actual.some((entry, index) => entry === "" || entry !== expected[index])
   )
-    throw mismatch(stage, expected.length);
+    throw mismatch(format, stage, expected.length);
 };
+
+/**
+ * The files behind a journal, in its order. A journal entry with no matching
+ * current file stays in as an empty text, so the comparison fails.
+ */
+export const appliedSqliteMigrations = (
+  history: readonly { readonly filename: string; readonly sha256: string }[],
+  files: readonly {
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sql: string;
+  }[],
+): AppliedSqliteMigration[] =>
+  history.map(({ filename, sha256 }) => {
+    const file = files.find(
+      (candidate) =>
+        candidate.filename === filename && candidate.sha256 === sha256,
+    );
+    return { filename: file ? filename : "", sql: file?.sql ?? "" };
+  });

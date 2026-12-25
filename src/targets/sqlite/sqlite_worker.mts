@@ -796,12 +796,18 @@ const draft = (
       db.setAuthorizer(authorize);
       createToolHistory(db, job.migrationFormat);
       for (const migration of job.migrations) {
+        const started = performance.now();
         runMigrationStatements(
           db,
           formatMigration(migration, job.migrationFormat),
           fail,
         );
-        recordToolHistory(db, migration, job.migrationFormat);
+        recordToolHistory(
+          db,
+          migration,
+          job.migrationFormat,
+          performance.now() - started,
+        );
       }
       db.setAuthorizer(null);
       schema(db);
@@ -904,12 +910,18 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
         createToolHistory(db, job.migrationFormat);
         for (const migration of job.migrations) {
           assertJournal();
+          const started = performance.now();
           runMigrationStatements(
             db,
             formatMigration(migration, job.migrationFormat),
             fail,
           );
-          recordToolHistory(db, migration, job.migrationFormat);
+          recordToolHistory(
+            db,
+            migration,
+            job.migrationFormat,
+            performance.now() - started,
+          );
           assertJournal();
         }
         db.setAuthorizer(null);

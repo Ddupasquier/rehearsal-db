@@ -19,6 +19,7 @@ import { runOwnedProcess } from "../../shared/owned_process.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
 import { sqliteOpenHandleInspector } from "./sqlite_open_handles.mjs";
 import {
+  appliedSqliteMigrations,
   assertSqliteToolHistory,
   sqliteWorkerFormat,
 } from "./sqlite_migration_format.mjs";
@@ -219,7 +220,7 @@ const executeSqliteRuntimeInternal = async (
       assertSqliteToolHistory(
         config.migrationFormat,
         result,
-        result.history,
+        appliedSqliteMigrations(result.history, initialPlan.files),
         "runtime",
       );
     return result;
