@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { MigrationFormat } from "../configuration/configuration_migration_format.mjs";
 import { readMigrationFileInventory } from "../../runtime/migrations/migration_history.mjs";
 import { migrationFileNaming } from "../../runtime/migrations/formats/migration_file_naming.mjs";
+import { sqliteMigrationNames } from "../../targets/sqlite/sqlite_migration_names.mjs";
 import { metadataKind } from "./project_discovery_metadata.mjs";
 
 export interface DetectedMigrationFormat {
@@ -27,7 +28,18 @@ export interface DetectedMigrationFormat {
    * null when they read cleanly. File contents are checked by doctor and each run.
    */
   readonly problem: string | null;
+  /**
+   * The same for a SQLite project, whose baseline keeps stricter names; absent for
+   * golang-migrate, which Rehearsal reads for PostgreSQL only.
+   */
+  readonly sqliteProblem?: string | null;
 }
+
+/** The formats a SQLite rehearsal reads; golang-migrate has no SQLite driver. */
+export const isSqliteMigrationFormat = (
+  format: DetectedMigrationFormat,
+): format is DetectedMigrationFormat & { kind: "dbmate" | "flyway" } =>
+  format.kind === "dbmate" || format.kind === "flyway";
 
 // Where each tool keeps migrations by default, and where projects usually move them:
 // dbmate `db/migrations`; golang-migrate has no default; Flyway `db/migration`, the
@@ -127,6 +139,29 @@ const namingProblem = async (
   }
 };
 
+/** The refusal a SQLite rehearsal would give for these file names, without reading them. */
+const sqliteNamingProblem = async (
+  kind: "dbmate" | "flyway",
+  directory: string,
+  folder: string,
+): Promise<string | null> => {
+  const entries: { name: string; directory: boolean }[] = [];
+  let visited = 0;
+  try {
+    for await (const entry of await opendir(directory)) {
+      if (++visited > MAXIMUM_FOLDER_ENTRIES) return null;
+      entries.push({ name: entry.name, directory: entry.isDirectory() });
+    }
+    sqliteMigrationNames(directory, entries, { kind });
+    return null;
+  } catch (error) {
+    // The config this lands in is committed: name the folder within the project.
+    return (error instanceof Error ? error.message : String(error))
+      .replaceAll(`${directory}/`, `${folder}/`)
+      .replaceAll(directory, folder);
+  }
+};
+
 const formatsIn = async (
   root: string,
   folder: string,
@@ -158,6 +193,11 @@ const formatsIn = async (
       migrationDirectory: folder,
       evidence: evidence.slice(0, 3).map((name) => `${folder}/${name}`),
       problem: await namingProblem(kind, directory, folder),
+      ...(kind === "golang-migrate"
+        ? {}
+        : {
+            sqliteProblem: await sqliteNamingProblem(kind, directory, folder),
+          }),
     });
   return formats;
 };

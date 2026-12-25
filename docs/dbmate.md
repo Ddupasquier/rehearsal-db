@@ -142,7 +142,8 @@ a `transaction:false` block it names the block's `-- migrate:up` line instead.
 
 A project whose dbmate URL starts with `sqlite:` sets the format in its `sqlite` block
 instead. There is no Docker step: Rehearsal copies your SQLite file into a private file of
-its own.
+its own. When [`setup`](configuration.md#migration-format-detection) finds a SQLite file
+in your project and nothing that points at PostgreSQL, it writes these lines for you.
 
 ```js
 runtime: { target: "sqlite" },

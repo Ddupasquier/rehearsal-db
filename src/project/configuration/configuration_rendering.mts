@@ -2,7 +2,10 @@
 
 import type { DetectedProject } from "../discovery/project_detection.mjs";
 import type { DetectedMigrationTool } from "../discovery/project_migration_tool_detection.mjs";
-import type { DetectedMigrationFormat } from "../discovery/project_migration_format_detection.mjs";
+import {
+  isSqliteMigrationFormat,
+  type DetectedMigrationFormat,
+} from "../discovery/project_migration_format_detection.mjs";
 import { createRuntimeProjectId } from "../runtime_project_identity.mjs";
 
 export const renderDetectedConfig = (
@@ -400,15 +403,84 @@ export interface SqliteStarterChoices {
   readonly migrationDirectory: string | null;
 }
 
-/** Pick the SQLite source and plain-SQL migration folder from detection; never guess silently. */
+/** The one dbmate or Flyway format a SQLite config can take, when nothing competes. */
+const sqliteFormat = (detected: DetectedProject) => {
+  const formats = detected.migrationFormats ?? [];
+  return formats.length === 1 &&
+    !detected.migrationTools?.length &&
+    isSqliteMigrationFormat(formats[0]!)
+    ? formats[0]!
+    : null;
+};
+
+/** Pick the SQLite source and migration folder from detection; never guess silently. */
 export const sqliteStarterChoices = (
   detected: DetectedProject,
 ): SqliteStarterChoices => ({
   sourceDatabase: detected.sqliteDatabases[0] ?? null,
-  migrationDirectory: detected.hasPostgresqlMigrations
-    ? detected.postgresqlMigrationDirectory
-    : null,
+  migrationDirectory:
+    sqliteFormat(detected)?.migrationDirectory ??
+    (detected.hasPostgresqlMigrations
+      ? detected.postgresqlMigrationDirectory
+      : null),
 });
+
+/**
+ * The migration lines of the SQLite block, tab-indented. One dbmate or Flyway
+ * format is written as it is, with a CHECK when a SQLite rehearsal would refuse
+ * its file names; anything else found is named and plain SQL files are assumed.
+ */
+const sqliteMigrationLines = (
+  detected: DetectedProject,
+  choices: SqliteStarterChoices,
+): string => {
+  const format = sqliteFormat(detected);
+  if (format) {
+    const problem = format.sqliteProblem ?? null;
+    return [
+      ...(problem === null
+        ? [
+            `\t\t// Detected ${format.name} migrations. Rehearsal applies their SQL itself and writes ${format.name}'s own history rows.`,
+            `\t\t// Keep that history table in the privacy policy with KEEP. Guide: ${DOCS}/${FORMAT_GUIDES[format.kind]}#sqlite-projects`,
+          ]
+        : [
+            `\t\t// CHECK: this project appears to keep ${format.name} migrations, but a rehearsal refuses them as they are:`,
+            ...problem
+              .split(/(?<=\.)\s+/u)
+              .map((sentence) => `\t\t// ${sentence}`),
+            `\t\t// Guide: ${DOCS}/${FORMAT_GUIDES[format.kind]}#sqlite-projects`,
+          ]),
+      `\t\tmigrationDirectory: ${JSON.stringify(format.migrationDirectory)},`,
+      `\t\tmigrationFormat: { kind: ${JSON.stringify(format.kind)} },`,
+    ].join("\n");
+  }
+  const found = [
+    ...(detected.migrationTools ?? []),
+    ...(detected.migrationFormats ?? []),
+  ];
+  const ormMigrations = [
+    detected.prismaMigrationDirectory,
+    detected.drizzleMigrationDirectory,
+  ].filter((path): path is string => path !== null);
+  return [
+    ...(found.length > 1
+      ? [
+          `\t\t// CHECK: found more than one migration tool: ${found.map(({ name, migrationDirectory }) => `${name} (${migrationDirectory})`).join(", ")}.`,
+          `\t\t// Keep the one this database uses. SQLite reads plain SQL, dbmate and Flyway files. Guide: ${DOCS}/capabilities.md`,
+        ]
+      : found.length === 1
+        ? [
+            `\t\t// CHECK: found ${found[0]!.name} migrations in ${found[0]!.migrationDirectory}. ${found[0]!.name} runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate and Flyway files.`,
+          ]
+        : []),
+    `\t\t// CHECK: ordered YYYYMMDDHHMMSS_name.sql files.${
+      ormMigrations.length
+        ? ` ${ormMigrations.join(" and ")} use a Prisma or Drizzle layout, which SQLite rehearsals do not read.`
+        : ""
+    }${choices.migrationDirectory ? "" : " No plain SQL migration folder was found."}`,
+    `\t\tmigrationDirectory: ${JSON.stringify(choices.migrationDirectory ?? "migrations")},`,
+  ].join("\n");
+};
 
 export const renderDetectedSqliteConfig = (
   detected: DetectedProject,
@@ -416,10 +488,6 @@ export const renderDetectedSqliteConfig = (
 ): string => {
   const choices = sqliteStarterChoices(detected);
   const otherDatabases = detected.sqliteDatabases.slice(1);
-  const ormMigrations = [
-    detected.prismaMigrationDirectory,
-    detected.drizzleMigrationDirectory,
-  ].filter((path): path is string => path !== null);
   return `// @ts-check
 /**
  * Rehearsal configuration for ${detected.projectName}.
@@ -443,12 +511,7 @@ export default defineRehearsalConfig({
         : "no SQLite file was found. Set the local development file Rehearsal should snapshot."
     }
 		sourceDatabase: ${JSON.stringify(choices.sourceDatabase ?? "data/development.sqlite")},
-		// CHECK: ordered YYYYMMDDHHMMSS_name.sql files.${
-      ormMigrations.length
-        ? ` ${ormMigrations.join(" and ")} use a Prisma or Drizzle layout, which SQLite rehearsals do not read.`
-        : ""
-    }${choices.migrationDirectory ? "" : " No plain SQL migration folder was found."}
-		migrationDirectory: ${JSON.stringify(choices.migrationDirectory ?? "migrations")},
+${sqliteMigrationLines(detected, choices)}
 		maximumBytes: 64 * 1024 * 1024, // Source and sandbox file budget; 64 MiB is the maximum.
 		timeoutSeconds: 10,
 	},

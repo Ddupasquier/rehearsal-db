@@ -105,16 +105,9 @@ export const readSqliteMigrations = (
     directory.closeSync();
   }
   const format = loaded.config.sqlite?.migrationFormat;
-  const versions = new Set<string>();
   let totalBytes = 0;
   const entries = sqliteMigrationNames(path, names, format).map(
     ({ filename, version, name }) => {
-      if (versions.has(version))
-        throw sqliteError(
-          "SQLITE_INPUT_INVALID",
-          "SQLite migration versions must be unique.",
-        );
-      versions.add(version);
       const source = sqliteProjectPath(
         loaded.projectRoot,
         join(path, filename),

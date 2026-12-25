@@ -10,6 +10,7 @@ import {
   loadRehearsalConfig,
   renderDetectedConfig,
   renderDetectedPostgresqlConfig,
+  renderDetectedSqliteConfig,
 } from "../../../../dist/src/project/configuration.mjs";
 import { discoverProjectProfile } from "../../../../dist/src/project/project_discovery.mjs";
 import { detectMigrationFormats } from "../../../../dist/src/project/discovery/project_migration_format_detection.mjs";
@@ -101,6 +102,7 @@ describe("migration format detection", () => {
         migrationDirectory: "db/migrations",
         evidence: ["db/migrations/20260101000000_create_a.sql"],
         problem: null,
+        sqliteProblem: null,
       },
     ]);
     expect(await detectMigrationFormats(await golangProject())).toEqual([
@@ -122,13 +124,14 @@ describe("migration format detection", () => {
     ])
       expect(
         (await detectMigrationFormats(await flywayProject(folder))).map(
-          ({ kind, migrationDirectory, problem }) => [
+          ({ kind, migrationDirectory, problem, sqliteProblem }) => [
             kind,
             migrationDirectory,
             problem,
+            sqliteProblem,
           ],
         ),
-      ).toEqual([["flyway", folder, null]]);
+      ).toEqual([["flyway", folder, null, null]]);
   });
 
   it("finds nothing in plain SQL, JavaScript migrations or a dbmate marker past the first bytes", async () => {
@@ -357,4 +360,127 @@ describe("migration format discovery", () => {
       "postgresql.migrationFormat",
     );
   });
+});
+
+const SQLITE_FILE = "SQLite format 3\0";
+const sqliteBlock = (source) =>
+  source.slice(source.indexOf("sqlite: {"), source.indexOf("maximumBytes"));
+const setupPreview = async (root, ...flags) =>
+  (
+    await executePublicCli(
+      process.execPath,
+      [
+        join(process.cwd(), "dist/src/cli/rehearsal.mjs"),
+        "setup",
+        "--plain",
+        ...flags,
+      ],
+      { cwd: root },
+    )
+  ).stdout.replace(/\s+/gu, " ");
+
+describe("SQLite migration format setup", () => {
+  it("targets SQLite and writes a dbmate or Flyway format beside a SQLite file", async () => {
+    for (const [root, kind, name, folder] of [
+      [await dbmateProject(), "dbmate", "dbmate", "db/migrations"],
+      [await flywayProject(), "flyway", "Flyway", "db/migration"],
+    ]) {
+      await file(root, "db/app.sqlite3", SQLITE_FILE);
+      const detected = await inspectDetectedProject({ projectRoot: root });
+      expect(detectedRuntimeTarget(detected)).toBe("sqlite");
+      const source = renderDetectedSqliteConfig(detected);
+      const block = sqliteBlock(source);
+      expect(block).toContain(
+        `// Detected ${name} migrations. Rehearsal applies their SQL itself and writes ${name}'s own history rows.`,
+      );
+      expect(block).toContain(`docs/${kind}.md#sqlite-projects`);
+      expect(block).toContain(`migrationDirectory: "${folder}",`);
+      expect(block).toContain(`migrationFormat: { kind: "${kind}" },`);
+      // Only the source file's own CHECK: nothing about the migrations.
+      expect(block.match(/CHECK/gu)).toHaveLength(1);
+      expect(block).toContain(
+        "// CHECK: the local SQLite file Rehearsal snapshots.",
+      );
+      expect(block).not.toContain("transactionalLock");
+      const loaded = await loads(root, source);
+      expect(loaded.config.sqlite.migrationFormat).toEqual({ kind });
+      expect(loaded.paths.migrationDirectory).toBe(join(root, folder));
+    }
+  });
+
+  it("checks the names a SQLite baseline keeps, and keeps the settings with a CHECK", async () => {
+    const root = await flywayProject(
+      "db/migration",
+      "V20260101000000__add.a.sql",
+    );
+    await file(root, "db/app.sqlite3", SQLITE_FILE);
+    const [flyway] = await detectMigrationFormats(root);
+    // PostgreSQL reads the name; a SQLite baseline keeps letters, digits, _ and -.
+    expect(flyway.problem).toBeNull();
+    expect(flyway.sqliteProblem).toBe(
+      'The migration folder db/migration contains "V20260101000000__add.a.sql": a Flyway migration for SQLite is named VYYYYMMDDHHMMSS__description.sql, with only letters, digits, underscores and hyphens in the description.',
+    );
+    const block = sqliteBlock(
+      renderDetectedSqliteConfig(
+        await inspectDetectedProject({ projectRoot: root }),
+      ),
+    );
+    expect(block).toContain(
+      "// CHECK: this project appears to keep Flyway migrations, but a rehearsal refuses them as they are:",
+    );
+    expect(block).toContain('migrationFormat: { kind: "flyway" },');
+    const subfolder = await flywayProject();
+    await mkdir(join(subfolder, "db/migration/old"));
+    const [nested] = await detectMigrationFormats(subfolder);
+    expect(nested.sqliteProblem).toMatch(
+      /^The Flyway folder db\/migration\/ has "old", which is a subfolder/u,
+    );
+    expect(nested.sqliteProblem).not.toContain(tmpdir());
+  });
+
+  it("keeps golang-migrate on PostgreSQL and guesses nothing between formats", async () => {
+    const golang = await golangProject();
+    await file(golang, "db/app.sqlite3", SQLITE_FILE);
+    const detected = await inspectDetectedProject({ projectRoot: golang });
+    expect(detected.migrationFormats[0]).not.toHaveProperty("sqliteProblem");
+    expect(detectedRuntimeTarget(detected)).toBe("postgresql");
+    // Asked for SQLite anyway, setup names the tool and assumes plain SQL files.
+    const forced = renderDetectedSqliteConfig(detected);
+    expect(sqliteBlock(forced)).toContain(
+      '// CHECK: found golang-migrate migrations in migrations. golang-migrate runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate and Flyway files.',
+    );
+    expect(forced).not.toContain("migrationFormat:");
+    await loads(golang, forced);
+    const both = await dbmateProject();
+    await file(both, "db/migration/V20260101000000__a.sql", "select 1;\n");
+    await file(both, "db/app.sqlite3", SQLITE_FILE);
+    const bothDetected = await inspectDetectedProject({ projectRoot: both });
+    expect(detectedRuntimeTarget(bothDetected)).toBe("sqlite");
+    const block = sqliteBlock(renderDetectedSqliteConfig(bothDetected));
+    expect(block).toContain(
+      "// CHECK: found more than one migration tool: dbmate (db/migrations), Flyway (db/migration).",
+    );
+    expect(block).not.toContain("migrationFormat:");
+  });
+
+  it("tells people in the setup preview what it did with a SQLite format", async () => {
+    const dbmate = await dbmateProject();
+    await file(dbmate, "db/app.sqlite3", SQLITE_FILE);
+    expect(await setupPreview(dbmate)).toContain(
+      "Migration format: dbmate; settings added",
+    );
+    const flyway = await flywayProject(
+      "db/migration",
+      "V20260101000000__add.a.sql",
+    );
+    await file(flyway, "db/app.sqlite3", SQLITE_FILE);
+    expect(await setupPreview(flyway)).toContain(
+      'Migration format: Flyway; settings added, but a rehearsal refuses these files as they are: The migration folder db/migration contains "V20260101000000__add.a.sql"',
+    );
+    const golang = await golangProject();
+    await file(golang, "db/app.sqlite3", SQLITE_FILE);
+    expect(await setupPreview(golang, "--target=sqlite")).toContain(
+      "Migration tool: golang-migrate found; it runs only with the PostgreSQL database choice",
+    );
+  }, 20_000);
 });

@@ -11,6 +11,7 @@ import {
   assertFlywayPlaceholderFree,
 } from "../../runtime/migrations/formats/flyway_format.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
+import { sqliteError } from "./sqlite_files.mjs";
 
 // Hyphens and capitals are common in hand-written names; the name stays one path
 // segment, with no dots, separators, spaces or control characters.
@@ -57,6 +58,24 @@ export interface SqliteMigrationName {
  * and script migrations, callbacks, per-script settings) are refused by name.
  */
 export const sqliteMigrationNames = (
+  folder: string,
+  entries: readonly { readonly name: string; readonly directory: boolean }[],
+  format: SqliteMigrationFormat | undefined,
+): readonly SqliteMigrationName[] => {
+  const names = namesInFolder(folder, entries, format);
+  const versions = new Set<string>();
+  for (const { version } of names) {
+    if (versions.has(version))
+      throw sqliteError(
+        "SQLITE_INPUT_INVALID",
+        "SQLite migration versions must be unique.",
+      );
+    versions.add(version);
+  }
+  return names;
+};
+
+const namesInFolder = (
   folder: string,
   entries: readonly { readonly name: string; readonly directory: boolean }[],
   format: SqliteMigrationFormat | undefined,
