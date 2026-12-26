@@ -63,6 +63,9 @@ Installed-consumer checks must use the exact packed artifact and preserve unrela
 configuration, data, baselines and runtime identities. Test-only timing allowances do
 not change product deadlines. A client exit or cancellation is not proof of backend
 termination, rollback or resource cleanup: verify those outcomes independently.
+For a throwaway PostgreSQL in development or a spike, use `npm run dev:postgres`, whose
+data lives in memory so it can't leave a Docker volume, rather than an ad-hoc `docker run`;
+never pair `docker run --rm` with a separate `docker rm -f`, which keeps the volume.
 Keep provider output, SQL and row values out of failure reports. Preserve the original
 failure when cleanup also fails, and record unavailable or unclassified evidence honestly.
 

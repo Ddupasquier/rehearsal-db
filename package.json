@@ -85,6 +85,7 @@
     "build": "node scripts/build/clean.mjs && tsc --project tsconfig.build.json",
     "docs:build": "node scripts/docs/build.mjs",
     "docs:preview": "node scripts/docs/serve.mjs",
+    "dev:postgres": "node scripts/verification/throwaway_postgres.mjs",
     "test": "npm run build && vitest run",
     "test:unit": "npm run build && vitest run tests/unit",
     "test:integration": "npm run build && vitest run tests/integration tests/contracts",
