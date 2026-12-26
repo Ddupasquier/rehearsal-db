@@ -1395,9 +1395,9 @@ last migration. See [baseline format 8](baselines.md#native-typeorm-format).
 TypeORM 0.3.31 declares npm's `buffer` package, which shares a Node built-in's name.
 Rehearsal copies it as part of the dependency closure, as Node would resolve `buffer/`.
 Not included: `migration:revert`, custom history tables or schemas, other transaction
-modes, drafting a first baseline, setup detection, the VS Code dashboard and the GitHub
-Action. Independent real SDK, database, cancellation and adversarial isolation
-acceptance remain required before support is advertised.
+modes, setup detection, the VS Code dashboard and the GitHub Action. Independent real
+SDK, database, cancellation and adversarial isolation acceptance remain required before
+support is advertised.
 
 ### dbmate migrations
 

@@ -76,10 +76,12 @@ Add `--assets=<manifest.json>` to `baseline create` only for approved local Supa
 Storage files. `baseline create` and `baseline prepare` are local-only.
 
 `baseline draft` supports SQLite, Supabase and PostgreSQL projects with plain SQL,
-Prisma Migrate 7, Prisma 8, Drizzle or Knex migrations; drafts for Prisma, Drizzle and
-Knex need Core 2.11.0 or later. It never opens your database: it
+Prisma Migrate 7, Prisma 8, Drizzle, Knex or TypeORM migrations; drafts for Prisma,
+Drizzle and Knex need Core 2.11.0 or later, and TypeORM drafts the first release after
+2.17.0. It never opens your database: it
 builds a new one from your migrations through `--through` (a file name, Prisma folder or
 14-digit version; for Drizzle, the journal's last tag; for Knex, a migration file; for
+TypeORM, a built migration file; for
 Prisma 8, the graph's newest migration folder) and adds three synthetic rows per table. Tables your migrations already fill keep their rows. With
 `--write` it creates the ledger, the records and, only when none exists, the configured
 privacy policy with every column `KEEP`; it never overwrites a file. Then run the
@@ -91,7 +93,7 @@ privacy policy with every column `KEEP`; it never overwrites a file. Then run th
   `rehearsal/synthetic-data.ndjson`. It builds the database in a throwaway container
   from the configured image, with no published port, and removes it afterwards; see
   [Baselines](baselines.md#draft-the-first-baseline). Prisma Migrate 7 and Drizzle
-  projects get their tool's own ledger rows. Knex and Prisma 8 projects get the ledger
+  projects get their tool's own ledger rows. Knex, TypeORM and Prisma 8 projects get the ledger
   their own tool records when the draft runs it in a rehearsal's isolated runner, on a
   port bound to `127.0.0.1` only.
 - Supabase writes the same two files. It builds the database in a throwaway local stack
@@ -681,8 +683,9 @@ lockfiles, the first in that order wins. pnpm, Yarn and Bun pass when their comm
 `PATH`. Otherwise the check fails, names the lockfile and the missing command, and
 suggests installing it: `corepack enable` for pnpm and Yarn, or Bun's own installer.
 
-From Core 2.13.0, when the configuration names Prisma 7, Prisma 8, Drizzle or Knex,
-`doctor` adds a **Migration tool install** check. It runs the same read-only checks as
+From Core 2.13.0, when the configuration names Prisma 7, Prisma 8, Drizzle or Knex
+(or TypeORM, from the first release after 2.17.0), `doctor` adds a **Migration tool
+install** check. It runs the same read-only checks as
 `baseline create` and `run`, so `doctor` isn't READY for an install a run would refuse:
 Yarn Plug'n'Play, a link Rehearsal doesn't follow, a missing required package or an
 unsupported version. The check names the problem and the fix, such as the `yarn add`
