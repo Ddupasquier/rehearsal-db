@@ -29,6 +29,34 @@ it("requires exact explicit isolated Knex pins without a host/config/image overr
       normalizeMigrationTool({ ...knexSelection(), ...changed }),
     ).toThrow();
 });
+it("accepts TypeORM 1.1.4 or 0.3.31 with the pinned pg, and nothing looser", () => {
+  const typeorm = (version) => ({
+    ...knexSelection(),
+    kind: "typeorm",
+    version,
+    packageDirectory: "node_modules/typeorm",
+  });
+  for (const version of ["1.1.4", "0.3.31"])
+    expect(normalizeMigrationTool(typeorm(version))).toEqual(typeorm(version));
+  for (const changed of [
+    { version: "1.1.3" },
+    { version: "^0.3.31" },
+    { version: "0.3.30" },
+    { driver: "postgres" },
+    { driverVersion: "8.23.0" },
+    { dataSource: "src/data-source.ts" },
+    { packageDirectory: "notes/private" },
+    { packageDirectory: "../foreign" },
+  ])
+    expect(() =>
+      normalizeMigrationTool({ ...typeorm("1.1.4"), ...changed }),
+    ).toThrow();
+  expect(() =>
+    normalizeMigrationTool({ ...typeorm("1.1.4"), version: "0.2.45" }),
+  ).toThrow(
+    "Isolated TypeORM requires exact TypeORM 1.1.4 or 0.3.31 and pg 8.23.1 / PostgreSQL.",
+  );
+});
 it("leaves native tool support disabled when omitted and requires explicit pinned selection", () => {
   expect(normalizeMigrationTool(undefined)).toBeNull();
   const input = selected();

@@ -461,7 +461,11 @@ export const evaluateWorkloadCapacity = ({
     if (config.runtime.target === "postgresql") {
       requiredMemoryBytes += reviewed.targetMemoryBytes.postgresql;
       requiredContainers += 1;
-      if (config.postgresql?.migrationTool?.kind === "knex") {
+      // The isolated Knex or TypeORM worker beside the database.
+      if (
+        config.postgresql?.migrationTool?.kind === "knex" ||
+        config.postgresql?.migrationTool?.kind === "typeorm"
+      ) {
         requiredMemoryBytes += 268435456;
         requiredContainers += 1;
       }

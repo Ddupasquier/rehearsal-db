@@ -123,3 +123,19 @@ it("the exact serialized worker parser handles burst PG-response chunks without 
   }
   expect(consumed).toBe(64);
 });
+it("checks the application name of the tool the worker runs", () => {
+  const typeorm = { ...expected, applicationName: "rehearsal-typeorm-worker" };
+  expect(() =>
+    validateKnexPgStartup(
+      startup({ ...expected, application_name: "rehearsal-typeorm-worker" }),
+      typeorm,
+    ),
+  ).not.toThrow();
+  expect(() => validateKnexPgStartup(startup(), typeorm)).toThrow(/refused/);
+  expect(() =>
+    validateKnexPgStartup(
+      startup({ ...expected, application_name: "rehearsal-typeorm-worker" }),
+      expected,
+    ),
+  ).toThrow(/refused/);
+});

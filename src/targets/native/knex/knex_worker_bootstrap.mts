@@ -20,7 +20,20 @@ try{
  try{stage=3;await knex.migrate.latest();}catch(error){report(3,error);throw error;}finally{stage=4;await knex.destroy();}
 }catch(error){report(stage,error);process.exitCode=1;}
 `;
-export const KNEX_WORKER_BOOTSTRAP_SOURCE = String.raw`
+/**
+ * The trusted bootstrap for one tool: the initialization frame names exactly the
+ * tool's package folders under /sdk, besides the restricted role and database.
+ */
+export const isolatedWorkerBootstrapSource = (
+  directoryKeys: readonly string[],
+) => {
+  const keys = ["database", "password", "user", ...directoryKeys]
+    .sort()
+    .join(",");
+  const directories = directoryKeys
+    .map((key) => String.raw`!/^[/]sdk[/][A-Za-z0-9_@./-]+$/.test(c.${key})`)
+    .join("||");
+  return String.raw`
 import {createServer} from 'node:net';
 import {mkdir,chmod} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
@@ -43,7 +56,7 @@ const server=createServer(socket=>{
 const accept=async(kind,bytes)=>{
  if(kind==='J'){
   if(initialized||bytes.length>8192)throw Error();const c=JSON.parse(bytes.toString('utf8'));
-  if(Object.keys(c).sort().join(',')!=='database,knexDirectory,password,user'||!/^rehearsal_knex_[a-f0-9]{16}$/.test(c.user)||!/^[/]sdk[/][A-Za-z0-9_@./-]+$/.test(c.knexDirectory)||typeof c.password!=='string'||c.password.length>128||typeof c.database!=='string')throw Error();
+  if(Object.keys(c).sort().join(',')!=='${keys}'||!/^rehearsal_knex_[a-f0-9]{16}$/.test(c.user)||${directories}||typeof c.password!=='string'||c.password.length>128||typeof c.database!=='string')throw Error();
   initialized=true;await mkdir('/tmp/rehearsal-pg',{mode:448});await new Promise((ok,no)=>{server.once('error',no);server.listen('/tmp/rehearsal-pg/.s.PGSQL.5432',ok);});await chmod('/tmp/rehearsal-pg/.s.PGSQL.5432',384);
   child=spawn(process.execPath,['/runner/child.mjs'],{cwd:'/inputs',env:{PATH:'/usr/local/bin:/usr/bin:/bin',HOME:'/tmp',TMPDIR:'/tmp',NODE_ENV:'production'},stdio:['pipe','pipe','pipe','pipe']});
   child.stdio[3].on('data',b=>{if(!hints.accept(b))child.stdio[3].destroy();});child.stdio[3].on('error',()=>{});
@@ -60,3 +73,7 @@ const accept=async(kind,bytes)=>{
 void(async()=>{try{for await(const {kind,bytes}of decodeKnexFrames(process.stdin,'JPE'))await accept(kind,bytes);if(!completed)shutdown();}catch{if(!completed)shutdown();}})();
 process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);setTimeout(shutdown,120000).unref();
 `;
+};
+export const KNEX_WORKER_BOOTSTRAP_SOURCE = isolatedWorkerBootstrapSource([
+  "knexDirectory",
+]);

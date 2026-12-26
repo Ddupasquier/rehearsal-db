@@ -1309,6 +1309,16 @@ or statement attribution. Read the
 [Knex configuration boundary](configuration.md#native-knex-migrations)
 for required versions, isolation limits and exact-release qualification scope.
 
+### Reviewed TypeORM source inputs
+
+From the first Core release after 2.17.0, Core advertises `typeormMigrations: 1`.
+TypeORM rows follow the Knex shape with `{kind:"typeorm",name:"FILE.js"}` identities and
+IDs such as `primary:typeorm:FILE.js`, the same `historicalFileChecksums:"unavailable"`
+binding fields and `baselinePrefixVerification:"exact-reviewed-code-prefix"`.
+`inspect source` accepts that identity with the same refusals. Read the
+[TypeORM configuration boundary](configuration.md#native-typeorm-migrations) for
+versions, loading rules and limits.
+
 ## Participating local workloads
 
 Core 1.3.0 and later builds advertising `rehearsalContracts.workloadQueue: 1` support

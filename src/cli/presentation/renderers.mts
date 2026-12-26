@@ -2,6 +2,7 @@ import type { RenderMode } from "../command_contract.mjs";
 export { formatBytes, renderCleanup } from "./cleanup_rendering.mjs";
 import {
   describeMigrationCutoff,
+  isolatedCutoffLabel,
   type MigrationCutoff,
 } from "../../runtime/migrations/migration_identity.mjs";
 /**
@@ -268,7 +269,7 @@ export const renderBaseline = (baseline: {
     `Format: ${baseline.formatVersion}`,
     ...(baseline.historicalFileChecksums === "unavailable"
       ? [
-          "Knex historical file checksums: unavailable. Current reviewed code is locked; originally applied bytes are not attested.",
+          `${isolatedCutoffLabel(baseline.migrationCutoff)} historical file checksums: unavailable. Current reviewed code is locked; originally applied bytes are not attested.`,
         ]
       : []),
     `Tables: ${baseline.tableCount}`,

@@ -9,6 +9,7 @@
 import type { NativeMigrationTool } from "../../project/configuration/configuration_migration_tool.mjs";
 import { inspectDrizzleToolchain } from "../migrations/native/drizzle/drizzle_toolchain.mjs";
 import { inspectKnexToolchain } from "../migrations/native/knex/knex_toolchain.mjs";
+import { inspectTypeormToolchain } from "../migrations/native/typeorm/typeorm_toolchain.mjs";
 import { inspectPrismaToolchain } from "../migrations/native/prisma/prisma_toolchain.mjs";
 import { inspectPrisma8Toolchain } from "../migrations/native/prisma8/prisma8_toolchain.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
@@ -25,6 +26,8 @@ const describe = (tool: NativeMigrationTool): string => {
       return `Drizzle Kit ${tool.kitVersion}, Drizzle ORM ${tool.ormVersion} and pg ${tool.driverVersion}`;
     case "knex":
       return `Knex ${tool.version} and pg ${tool.driverVersion}`;
+    case "typeorm":
+      return `TypeORM ${tool.version} and pg ${tool.driverVersion}`;
   }
 };
 
@@ -41,6 +44,8 @@ const verify = async (projectRoot: string, tool: NativeMigrationTool) => {
       return inspectDrizzleToolchain({ projectRoot, tool });
     case "knex":
       return inspectKnexToolchain({ projectRoot, tool });
+    case "typeorm":
+      return inspectTypeormToolchain({ projectRoot, tool });
   }
 };
 

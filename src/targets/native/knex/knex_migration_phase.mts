@@ -1,4 +1,5 @@
-/** Name a failed Knex migration by its phase, as the other native tools are named. */
+/** Name a failed Knex or TypeORM migration by its phase, as the other native tools are named. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import {
   preserveKnexFailure,
   readKnexFailure,
@@ -25,7 +26,15 @@ export const knexMigrationFailure = (
     diagnostic.cleanup === null
     ? preserveKnexFailure(
         error,
-        new Error(nativeMigrationFailureMessage(phase, "Knex migrate", 1)),
+        new Error(
+          nativeMigrationFailureMessage(
+            phase,
+            isolatedWorkerLabel() === "TypeORM"
+              ? "TypeORM migration:run"
+              : "Knex migrate",
+            1,
+          ),
+        ),
       )
     : error;
 };

@@ -1,9 +1,10 @@
 import {
   isDrizzleMigrationFile,
   isPrisma8MigrationFile,
-  isKnexMigrationFile,
+  isIsolatedMigrationFile,
   type AnyMigrationFileEntry,
 } from "../migrations/migration_identity.mjs";
+import { isolatedToolForFormat } from "../migrations/native/isolated_migration_tools.mjs";
 /**
  * Purpose: Build the bounded PostgreSQL restore program for a verified sanitized
  * Rehearsal baseline. Do not run directly; this module is reusable script infrastructure.
@@ -426,37 +427,44 @@ export const assertBaselineMigrationHistory = ({
     }
     return;
   }
-  if (baselineManifest.formatVersion === 5) {
+  // Format 5 (Knex) and 8 (TypeORM): project code run only in the isolated worker.
+  const isolated = isolatedToolForFormat(baselineManifest.formatVersion);
+  if (isolated) {
+    const label = isolated.label;
     const bound = parseNativeMigrationBinding(
       baselineManifest.nativeMigrations,
     );
     if (
-      bound.kind !== "knex" ||
-      nativeMigrations?.kind !== "knex" ||
+      (bound.kind !== "knex" && bound.kind !== "typeorm") ||
+      bound.kind !== isolated.kind ||
+      nativeMigrations?.kind !== bound.kind ||
       bound.version !== nativeMigrations.version ||
       bound.driverVersion !== nativeMigrations.driverVersion ||
       bound.isolationPolicySha256 !== nativeMigrations.isolationPolicySha256
     )
       throw new Error(
-        "Knex tool, provider or isolation policy differs from baseline.",
+        `${label} tool, provider or isolation policy differs from baseline.`,
       );
-    const expected = baselineManifest.knexHistory;
+    const expected = baselineManifest[isolated.historyKey];
     if (
       !expected?.entries.length ||
       expected.entries.length > currentFiles.length
     )
-      throw new Error("Knex baseline history is absent from current source.");
+      throw new Error(
+        `${label} baseline history is absent from current source.`,
+      );
     for (let i = 0; i < expected.entries.length; i++) {
       const current = currentFiles[i]!,
         old = expected.entries[i]!;
       if (
-        !isKnexMigrationFile(current) ||
+        !isIsolatedMigrationFile(current) ||
+        current.nativeIdentity.kind !== bound.kind ||
         current.filename !== old.filename ||
         current.fileSha256 !== old.fileSha256 ||
         current.nativeIdentity.name !== old.nativeIdentity.name
       )
         throw new Error(
-          "Knex migration code diverges from the reviewed baseline prefix; native historical checksums remain unavailable.",
+          `${label} migration code diverges from the reviewed baseline prefix; native historical checksums remain unavailable.`,
         );
     }
     const files = new Map(
@@ -470,7 +478,7 @@ export const assertBaselineMigrationHistory = ({
         current.bytes !== old.bytes
       )
         throw new Error(
-          "Knex historical support code changed; create a new reviewed baseline.",
+          `${label} historical support code changed; create a new reviewed baseline.`,
         );
     }
     return;

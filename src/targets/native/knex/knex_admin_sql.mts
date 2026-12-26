@@ -1,4 +1,5 @@
 /** Bounded administrative metadata/credential queries; no raw SQL or provider errors escape. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import { spawnSync } from "node:child_process";
 import {
   runtimeDockerEnvironment,
@@ -28,7 +29,10 @@ export const runKnexDockerCommand = ({
   timeoutMs?: number;
 }): string => {
   const docker = scopedKnexDocker();
-  if (!docker) throw new Error("The bound Knex Docker engine is unavailable.");
+  if (!docker)
+    throw new Error(
+      `The bound ${isolatedWorkerLabel()} Docker engine is unavailable.`,
+    );
   const result = spawnSync("docker", args, {
     cwd,
     env: docker.env,
@@ -40,7 +44,7 @@ export const runKnexDockerCommand = ({
   });
   if (result.error || result.signal || result.status !== 0)
     throw new Error(
-      "Owned Knex Docker command failed or timed out; provider output is withheld.",
+      `Owned ${isolatedWorkerLabel()} Docker command failed or timed out; provider output is withheld.`,
     );
   return result.stdout;
 };
@@ -74,7 +78,7 @@ export const confirmKnexContainer = ({
   }
   if (output.trim() !== `${JSON.stringify(containerId)} true`)
     throw new Error(
-      "The verified Knex PostgreSQL container is no longer running; no SQL was dispatched.",
+      `The verified ${isolatedWorkerLabel()} PostgreSQL container is no longer running; no SQL was dispatched.`,
     );
 };
 export const runKnexAdminSql = ({
@@ -92,7 +96,7 @@ export const runKnexAdminSql = ({
 }) => {
   const failure = () =>
     new Error(
-      "Bounded owned Knex administrative query failed or timed out; SQL, credentials and provider output are withheld.",
+      `Bounded owned ${isolatedWorkerLabel()} administrative query failed or timed out; SQL, credentials and provider output are withheld.`,
     );
   const docker = scopedKnexDocker();
   if (

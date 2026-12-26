@@ -6,6 +6,11 @@ import {
   type KnexMigrationIdentity,
   type KnexMigrationEntry,
 } from "./native/knex/knex_history.mjs";
+import {
+  parseTypeormMigrationIdentity,
+  type TypeormMigrationIdentity,
+  type TypeormMigrationEntry,
+} from "./native/typeorm/typeorm_history.mjs";
 export interface DrizzleMigrationIdentity {
   readonly kind: "drizzle";
   readonly idx: number;
@@ -21,7 +26,8 @@ export type MigrationCutoff =
   | string
   | DrizzleMigrationIdentity
   | Prisma8MigrationIdentity
-  | KnexMigrationIdentity;
+  | KnexMigrationIdentity
+  | TypeormMigrationIdentity;
 export interface Prisma8MigrationFileEntry {
   readonly nativeIdentity: Prisma8MigrationIdentity;
   readonly name: string;
@@ -45,7 +51,8 @@ export type AnyMigrationFileEntry =
   | MigrationFileEntry
   | DrizzleMigrationFileEntry
   | Prisma8MigrationFileEntry
-  | KnexMigrationEntry;
+  | KnexMigrationEntry
+  | TypeormMigrationEntry;
 export const parseDrizzleMigrationIdentity = (
   value: unknown,
 ): DrizzleMigrationIdentity => {
@@ -105,6 +112,7 @@ export const parseMigrationCutoff = (value: unknown): MigrationCutoff => {
   if (value && typeof value === "object" && "kind" in value) {
     if (value.kind === "prisma8") return parsePrisma8MigrationIdentity(value);
     if (value.kind === "knex") return parseKnexMigrationIdentity(value);
+    if (value.kind === "typeorm") return parseTypeormMigrationIdentity(value);
   }
   return parseDrizzleMigrationIdentity(value);
 };
@@ -113,6 +121,8 @@ export const sameMigrationCutoff = (a: MigrationCutoff, b: MigrationCutoff) => {
   if (a.kind === "prisma8" && b.kind === "prisma8")
     return a.migrationHash === b.migrationHash && a.to === b.to;
   if (a.kind === "knex" && b.kind === "knex") return a.name === b.name;
+  if (a.kind === "typeorm" || b.kind === "typeorm")
+    return a.kind === "typeorm" && b.kind === "typeorm" && a.name === b.name;
   return (
     a.kind === "drizzle" &&
     b.kind === "drizzle" &&
@@ -128,12 +138,23 @@ export const describeMigrationCutoff = (value: MigrationCutoff) =>
       ? `Prisma 8 ${value.migrationHash} → ${value.to}`
       : value.kind === "knex"
         ? `Knex ${value.name}`
-        : `Drizzle #${value.idx} (${value.when}, ${value.tag})`;
+        : value.kind === "typeorm"
+          ? `TypeORM ${value.name}`
+          : `Drizzle #${value.idx} (${value.when}, ${value.tag})`;
+/** The isolated tool a baseline's cutoff names, for its code-checksum notice. */
+export const isolatedCutoffLabel = (
+  value: MigrationCutoff | null | undefined,
+): "Knex" | "TypeORM" =>
+  value && typeof value === "object" && value.kind === "typeorm"
+    ? "TypeORM"
+    : "Knex";
 export const isNativeMigrationFile = (
   entry: AnyMigrationFileEntry,
 ): entry is
-  DrizzleMigrationFileEntry | Prisma8MigrationFileEntry | KnexMigrationEntry =>
-  "nativeIdentity" in entry;
+  | DrizzleMigrationFileEntry
+  | Prisma8MigrationFileEntry
+  | KnexMigrationEntry
+  | TypeormMigrationEntry => "nativeIdentity" in entry;
 export const isDrizzleMigrationFile = (
   entry: AnyMigrationFileEntry,
 ): entry is DrizzleMigrationFileEntry =>
@@ -146,6 +167,15 @@ export const isKnexMigrationFile = (
   entry: AnyMigrationFileEntry,
 ): entry is KnexMigrationEntry =>
   isNativeMigrationFile(entry) && entry.nativeIdentity.kind === "knex";
+export const isTypeormMigrationFile = (
+  entry: AnyMigrationFileEntry,
+): entry is TypeormMigrationEntry =>
+  isNativeMigrationFile(entry) && entry.nativeIdentity.kind === "typeorm";
+/** Knex and TypeORM migrations: project code that runs only in the isolated worker. */
+export const isIsolatedMigrationFile = (
+  entry: AnyMigrationFileEntry,
+): entry is KnexMigrationEntry | TypeormMigrationEntry =>
+  isKnexMigrationFile(entry) || isTypeormMigrationFile(entry);
 export const drizzleMigrationFiles = (
   entries: readonly DrizzleMigrationEntry[],
 ): DrizzleMigrationFileEntry[] =>

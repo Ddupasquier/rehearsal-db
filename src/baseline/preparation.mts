@@ -5,9 +5,9 @@ import {
   readPrisma8LedgerFile,
 } from "./producers/prisma8_ledger.mjs";
 import {
-  readKnexMigrationInventory,
-  verifyKnexMigrationLedger,
-} from "../runtime/migrations/native/knex/knex_history.mjs";
+  isIsolatedMigrationTool,
+  isolatedToolProfile,
+} from "../runtime/migrations/native/isolated_migration_tools.mjs";
 import {
   readDrizzleMigrationInventory,
   verifyDrizzleMigrationLedger,
@@ -332,11 +332,14 @@ export const inspectBaselineInputFiles = async ({
       source.entries.length,
     );
     migrationHistory = source.entries;
-  } else if (loaded.config.postgresql?.migrationTool?.kind === "knex") {
-    const inventory = await readKnexMigrationInventory(
+  } else if (isIsolatedMigrationTool(loaded.config.postgresql?.migrationTool)) {
+    const profile = isolatedToolProfile(
+      loaded.config.postgresql.migrationTool.kind,
+    );
+    const inventory = await profile.readInventory(
       pathToFileURL(`${loaded.paths.migrationDirectory}/`),
     );
-    const history = verifyKnexMigrationLedger({
+    const history = profile.verifyLedger({
       rows: ledgerRows,
       entries: inventory.entries,
     });

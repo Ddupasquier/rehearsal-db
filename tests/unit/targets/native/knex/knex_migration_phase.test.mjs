@@ -9,6 +9,7 @@ import {
   readKnexFailure,
   renderKnexFailureFrame,
 } from "../../../../../dist/src/runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
+import { withIsolatedWorkerLabel } from "../../../../../dist/src/runtime/migrations/native/isolated_worker_label.mjs";
 
 const workerFailure = (stage) =>
   markKnexFailure(
@@ -93,4 +94,15 @@ it("returns the deploy's result, and refuses a call without its phase before run
       "Native migration execution requires its baseline or candidate phase; no native migration command was started.",
     );
   expect(task).not.toHaveBeenCalled();
+});
+
+it("names TypeORM's command when the worker ran TypeORM migrations", async () => {
+  const error = await withIsolatedWorkerLabel("TypeORM", () =>
+    withKnexMigrationPhase("candidate", async () => {
+      throw workerFailure("worker-result-nonzero");
+    }),
+  ).catch((failure) => failure);
+  expect(error.message).toBe(
+    "The confirmed candidate native migration failed (TypeORM migration:run, exit 1). SQL, credentials and provider output are withheld.",
+  );
 });

@@ -23,7 +23,7 @@ import {
 } from "../../runtime/migrations/native/prisma8/prisma8_inventory.mjs";
 import { readConfiguredPrisma8Source } from "../../runtime/migrations/native/prisma8_source.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
-import { deployKnexMigrations } from "../../targets/native/knex/knex_migration_process.mjs";
+import { deployIsolatedMigrations } from "../../targets/native/knex/knex_migration_process.mjs";
 import { withKnexMigrationPhase } from "../../targets/native/knex/knex_migration_phase.mjs";
 import { withKnexRestrictedRole } from "../../targets/native/knex/knex_restricted_role.mjs";
 import { deployPrisma8Migrations } from "../../targets/native/prisma8_migration_process.mjs";
@@ -156,7 +156,7 @@ const withDraftWorkdir = async <T,>(
     // As in a rehearsal, an engine that cannot see the project is named; no migration ran.
     const unshared = knexUnsharedFolderFailure(
       { nativeFailure: readKnexFailure(error) },
-      loaded.projectRoot,
+      loaded,
     );
     if (unshared)
       throw new RehearsalError({
@@ -303,7 +303,7 @@ const knexHistory = async (
               verifyTarget: async () => target.assertOwnedTarget(),
               work: async () => {
                 await prepare();
-                await deployKnexMigrations({
+                await deployIsolatedMigrations({
                   projectRoot: loaded.projectRoot,
                   tool,
                   directory,

@@ -4,11 +4,13 @@ import {
   type Prisma8BaselineHistory,
 } from "./producers/prisma8_baseline_contract.mjs";
 import { readPrisma8CompiledFiles } from "../runtime/migrations/native/prisma8/prisma8_inventory.mjs";
-import { readKnexMigrationInventory } from "../runtime/migrations/native/knex/knex_history.mjs";
+import type { KnexBaselineHistory } from "../runtime/migrations/native/knex/knex_baseline_contract.mjs";
+import type { TypeormBaselineHistory } from "../runtime/migrations/native/typeorm/typeorm_baseline_contract.mjs";
 import {
-  verifyKnexBaselineHistory,
-  type KnexBaselineHistory,
-} from "../runtime/migrations/native/knex/knex_baseline_contract.mjs";
+  isIsolatedToolKind,
+  isolatedToolProfile,
+  type IsolatedMigrationBinding,
+} from "../runtime/migrations/native/isolated_migration_tools.mjs";
 import { verifyDrizzleBaselineHistory } from "../runtime/migrations/native/drizzle/drizzle_baseline_contract.mjs";
 /**
  * Purpose: Write, verify, and atomically activate immutable sanitized Rehearsal
@@ -94,6 +96,7 @@ export interface BaselineMetadata extends Record<string, unknown> {
   readonly sourceMigrationHistory?: readonly MigrationLedgerEntry[];
   readonly prisma8History?: Prisma8BaselineHistory;
   readonly knexHistory?: KnexBaselineHistory;
+  readonly typeormHistory?: TypeormBaselineHistory;
   readonly drizzleHistory?: Readonly<{
     schemaVersion: 1;
     entries: readonly DrizzleMigrationEntry[];
@@ -118,7 +121,7 @@ interface StorageAssetReceipt extends ContentReceipt {
 }
 
 export interface BaselineManifest extends BaselineMetadata {
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8;
   readonly generationId: string;
   readonly rowCount: number;
   readonly tableCounts: Readonly<Record<string, number>>;
@@ -148,7 +151,7 @@ export interface BaselineGenerationSummary {
   readonly generationId: string;
   readonly createdAt: string | null;
   readonly active: boolean;
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8;
   readonly rowCount: number;
   readonly tableCount: number;
   readonly migrationCount: number;
@@ -424,10 +427,16 @@ export const createAndActivateBaseline = async ({
       "Prisma 8 compiled files require an explicit Prisma 8 binding.",
     );
   let preparedNativeFiles: readonly BaselineMigrationFile[] | undefined;
-  if (metadata.nativeMigrations?.kind === "knex") {
+  const isolatedKind = metadata.nativeMigrations?.kind;
+  if (isIsolatedToolKind(isolatedKind)) {
+    // Knex and TypeORM keep their project code: the migration modules, which get
+    // receipts, and the files beside them. A TypeORM module's top-level source maps
+    // and declarations travel as support files.
+    const profile = isolatedToolProfile(isolatedKind),
+      label = profile.label;
     if (migrationLock !== undefined || migrationJournal !== undefined)
       throw new Error(
-        "Knex baseline cannot contain another native producer's metadata.",
+        `${label} baseline cannot contain another native producer's metadata.`,
       );
     const files =
       typeof migrationFiles === "function"
@@ -439,7 +448,7 @@ export const createAndActivateBaseline = async ({
       files.length > 10000 ||
       migrationSupportFiles.length > 16000
     )
-      throw new Error("Knex baseline bundle exceeds its boundary.");
+      throw new Error(`${label} baseline bundle exceeds its boundary.`);
     const receipts: Record<string, { sha256: string }> = {};
     const all = new Map<string, { sha256: string; bytes: number }>();
     let codeBytes = 0;
@@ -458,19 +467,23 @@ export const createAndActivateBaseline = async ({
         all.has(file.filename) ||
         (typeof content !== "string" && !Buffer.isBuffer(content))
       )
-        throw new Error("Knex baseline code path or bytes are invalid.");
+        throw new Error(`${label} baseline code path or bytes are invalid.`);
       const bytes = Buffer.byteLength(content);
       if (bytes > 8 * 1024 * 1024 || (codeBytes += bytes) > 64 * 1024 * 1024)
-        throw new Error("Knex baseline code byte boundary exceeded.");
+        throw new Error(`${label} baseline code byte boundary exceeded.`);
       const sha256 = createHash("sha256").update(content).digest("hex");
       if (file.fileSha256 !== sha256)
-        throw new Error("Knex baseline code checksum is invalid.");
+        throw new Error(`${label} baseline code checksum is invalid.`);
       all.set(file.filename, { sha256, bytes });
-      if (!file.filename.includes("/")) receipts[file.filename] = { sha256 };
+      if (
+        !file.filename.includes("/") &&
+        (profile.kind === "knex" || profile.migrationFile.test(file.filename))
+      )
+        receipts[file.filename] = { sha256 };
     }
-    const history = verifyKnexBaselineHistory({
+    const history = profile.verifyBaselineHistory({
       binding: metadata.nativeMigrations,
-      history: metadata.knexHistory,
+      history: metadata[profile.historyKey],
       cutoff: metadata.migrationCutoff,
       migrations: receipts,
       historySha256: metadata.migrationHistorySha256,
@@ -482,10 +495,19 @@ export const createAndActivateBaseline = async ({
           all.get(f.filename)?.sha256 !== f.fileSha256 ||
           all.get(f.filename)?.bytes !== f.bytes,
       ) ||
-      files.some((f) => f.filename.includes("/")) ||
-      migrationSupportFiles.some((f) => !f.filename.includes("/"))
+      files.some(
+        (f) =>
+          f.filename.includes("/") ||
+          (profile.kind === "typeorm" &&
+            !profile.migrationFile.test(f.filename)),
+      ) ||
+      migrationSupportFiles.some(
+        (f) =>
+          !f.filename.includes("/") &&
+          (profile.kind === "knex" || profile.migrationFile.test(f.filename)),
+      )
     )
-      throw new Error("Knex baseline code bundle is not exact.");
+      throw new Error(`${label} baseline code bundle is not exact.`);
     preparedNativeFiles = files;
   } else if (migrationSupportFiles.length)
     throw new Error(
@@ -710,8 +732,9 @@ export const createAndActivateBaseline = async ({
         !(
           nativeBinding?.kind === "prisma"
             ? /^\d{14}_[A-Za-z0-9][A-Za-z0-9_-]{0,190}\/migration\.sql$/u
-            : nativeBinding?.kind === "knex"
-              ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,185}\.cjs$/u
+            : nativeBinding?.kind === "knex" ||
+                nativeBinding?.kind === "typeorm"
+              ? isolatedToolProfile(nativeBinding.kind).migrationFile
               : nativeBinding?.kind === "drizzle"
                 ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u
                 : sqlMigrationNamePattern(metadata.migrationFormat)
@@ -739,18 +762,19 @@ export const createAndActivateBaseline = async ({
       );
       migrationManifest[migration.filename] = { sha256: contentHash };
     }
-    if (nativeBinding?.kind === "knex") {
+    if (nativeBinding?.kind === "knex" || nativeBinding?.kind === "typeorm") {
+      const profile = isolatedToolProfile(nativeBinding.kind);
       for (const file of migrationSupportFiles) {
         const target = join(migrationDirectory, file.filename);
         await mkdir(dirname(target), { recursive: true, mode: 0o700 });
         await writeImmutableFile(target, file.content);
       }
-      const inventory = await readKnexMigrationInventory(
+      const inventory = await profile.readInventory(
         pathToFileURL(`${migrationDirectory}/`),
       );
-      verifyKnexBaselineHistory({
+      profile.verifyBaselineHistory({
         binding: nativeBinding,
-        history: metadata.knexHistory,
+        history: metadata[profile.historyKey],
         cutoff: metadata.migrationCutoff,
         migrations: migrationManifest,
         historySha256: metadata.migrationHistorySha256,
@@ -758,9 +782,9 @@ export const createAndActivateBaseline = async ({
       if (
         inventory.bundleSha256 !== nativeBinding.bundleSha256 ||
         JSON.stringify(inventory.entries) !==
-          JSON.stringify(metadata.knexHistory?.entries)
+          JSON.stringify(metadata[profile.historyKey]?.entries)
       )
-        throw new Error("Knex baseline code differs from receipt.");
+        throw new Error(`${profile.label} baseline code differs from receipt.`);
     }
     if (nativeBinding?.kind === "prisma") {
       const inventory = await readPrismaMigrationInventory(
@@ -883,13 +907,15 @@ export const createAndActivateBaseline = async ({
           ? 7
           : nativeBinding?.kind === "knex"
             ? 5
-            : nativeBinding?.kind === "drizzle"
-              ? 4
-              : nativeBinding
-                ? 3
-                : schemaReceipt
-                  ? 2
-                  : 1,
+            : nativeBinding?.kind === "typeorm"
+              ? 8
+              : nativeBinding?.kind === "drizzle"
+                ? 4
+                : nativeBinding
+                  ? 3
+                  : schemaReceipt
+                    ? 2
+                    : 1,
       generationId,
       rowCount,
       tableCounts: Object.fromEntries([...tableCounts].sort()),
@@ -1093,11 +1119,13 @@ export const inspectBaselineGenerations = async ({
     );
     if (
       manifest.generationId !== entry.name ||
-      ![1, 2, 3, 4, 5, 7].includes(manifest.formatVersion) ||
-      [3, 4, 5, 7].includes(manifest.formatVersion) !==
+      ![1, 2, 3, 4, 5, 7, 8].includes(manifest.formatVersion) ||
+      [3, 4, 5, 7, 8].includes(manifest.formatVersion) !==
         (manifest.nativeMigrations !== undefined) ||
       (manifest.formatVersion === 5) !==
         (manifest.nativeMigrations?.kind === "knex") ||
+      (manifest.formatVersion === 8) !==
+        (manifest.nativeMigrations?.kind === "typeorm") ||
       (manifest.formatVersion === 4) !==
         (manifest.nativeMigrations?.kind === "drizzle") ||
       (manifest.formatVersion === 7) !==
@@ -1108,7 +1136,7 @@ export const inspectBaselineGenerations = async ({
       !isObject(manifest.migrations) ||
       !isObject(manifest.storageAssets) ||
       (typeof manifest.migrationCutoff !== "string" &&
-        ![4, 5, 7].includes(manifest.formatVersion))
+        ![4, 5, 7, 8].includes(manifest.formatVersion))
     ) {
       throw new Error(
         `Rehearsal baseline generation ${entry.name} has an invalid manifest.`,
@@ -1148,11 +1176,13 @@ export const verifyActiveBaseline = async ({
   const { generationDirectory } = paths;
   const manifest = parseManifest(await readFile(paths.manifestPath, "utf8"));
   if (
-    ![1, 2, 3, 4, 5, 7].includes(manifest.formatVersion) ||
-    [3, 4, 5, 7].includes(manifest.formatVersion) !==
+    ![1, 2, 3, 4, 5, 7, 8].includes(manifest.formatVersion) ||
+    [3, 4, 5, 7, 8].includes(manifest.formatVersion) !==
       (manifest.nativeMigrations !== undefined) ||
     (manifest.formatVersion === 5) !==
       (manifest.nativeMigrations?.kind === "knex") ||
+    (manifest.formatVersion === 8) !==
+      (manifest.nativeMigrations?.kind === "typeorm") ||
     (manifest.formatVersion === 4) !==
       (manifest.nativeMigrations?.kind === "drizzle") ||
     (manifest.formatVersion === 7) !==
@@ -1229,29 +1259,30 @@ export const verifyActiveBaseline = async ({
     nativeInventory?.binding.lockSha256 !== nativeBinding.lockSha256
   )
     throw new Error("Native baseline migration lock changed.");
-  const knexInventory =
-    nativeBinding?.kind === "knex"
-      ? await readKnexMigrationInventory(
-          pathToFileURL(`${migrationDirectory}/`),
-        )
+  const isolatedProfile =
+    nativeBinding?.kind === "knex" || nativeBinding?.kind === "typeorm"
+      ? isolatedToolProfile(nativeBinding.kind)
       : null;
-  if (knexInventory) {
-    verifyKnexBaselineHistory({
+  const isolatedInventory = isolatedProfile
+    ? await isolatedProfile.readInventory(
+        pathToFileURL(`${migrationDirectory}/`),
+      )
+    : null;
+  if (isolatedProfile && isolatedInventory) {
+    isolatedProfile.verifyBaselineHistory({
       binding: nativeBinding,
-      history: manifest.knexHistory,
+      history: manifest[isolatedProfile.historyKey],
       cutoff: manifest.migrationCutoff,
       migrations: manifest.migrations,
       historySha256: manifest.migrationHistorySha256,
     });
     if (
-      knexInventory.bundleSha256 !==
-        (
-          nativeBinding as import("../runtime/migrations/native/native_migration_contract.mjs").KnexMigrationBinding
-        ).bundleSha256 ||
-      JSON.stringify(knexInventory.files) !==
-        JSON.stringify(manifest.knexHistory?.files)
+      isolatedInventory.bundleSha256 !==
+        (nativeBinding as IsolatedMigrationBinding).bundleSha256 ||
+      JSON.stringify(isolatedInventory.files) !==
+        JSON.stringify(manifest[isolatedProfile.historyKey]?.files)
     )
-      throw new Error("Knex baseline code bundle changed.");
+      throw new Error(`${isolatedProfile.label} baseline code bundle changed.`);
   }
   let drizzleJournal: Buffer | undefined;
   const drizzleInventory =
@@ -1297,8 +1328,8 @@ export const verifyActiveBaseline = async ({
       : null;
   const actualMigrationNames = prisma8Inventory
     ? prisma8Inventory.entries.map((e) => e.filename).sort()
-    : knexInventory
-      ? knexInventory.entries.map((e) => e.filename).sort()
+    : isolatedInventory
+      ? isolatedInventory.entries.map((e) => e.filename).sort()
       : drizzleInventory
         ? drizzleInventory.entries.map((entry) => entry.filename).sort()
         : nativeInventory
@@ -1306,8 +1337,10 @@ export const verifyActiveBaseline = async ({
           : (await readdir(migrationDirectory)).sort();
   const nativeChecksums = prisma8Inventory
     ? new Map(prisma8Inventory.entries.map((e) => [e.filename, e.fileSha256]))
-    : knexInventory
-      ? new Map(knexInventory.entries.map((e) => [e.filename, e.fileSha256]))
+    : isolatedInventory
+      ? new Map(
+          isolatedInventory.entries.map((e) => [e.filename, e.fileSha256]),
+        )
       : drizzleInventory
         ? new Map(
             drizzleInventory.entries.map((entry) => [
@@ -1333,8 +1366,9 @@ export const verifyActiveBaseline = async ({
           ? /^app\/[A-Za-z0-9][A-Za-z0-9_-]{0,190}$/u
           : nativeBinding?.kind === "prisma"
             ? /^\d{14}_[A-Za-z0-9][A-Za-z0-9_-]{0,190}\/migration\.sql$/u
-            : nativeBinding?.kind === "knex"
-              ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,185}\.cjs$/u
+            : nativeBinding?.kind === "knex" ||
+                nativeBinding?.kind === "typeorm"
+              ? isolatedToolProfile(nativeBinding.kind).migrationFile
               : nativeBinding?.kind === "drizzle"
                 ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u
                 : sqlMigrationNamePattern(manifest.migrationFormat)

@@ -1,12 +1,16 @@
 /**
- * Reviewed source navigation for Drizzle SQL and Knex JavaScript inputs. Prisma 8
- * compiled edges are never interpreted as source paths.
+ * Reviewed source navigation for Drizzle SQL and Knex or TypeORM JavaScript inputs.
+ * Prisma 8 compiled edges are never interpreted as source paths.
  */
 import {
   parseKnexMigrationIdentity,
-  readKnexMigrationInventory,
   type KnexMigrationIdentity,
 } from "../native/knex/knex_history.mjs";
+import {
+  parseTypeormMigrationIdentity,
+  type TypeormMigrationIdentity,
+} from "../native/typeorm/typeorm_history.mjs";
+import { isolatedToolProfile } from "../native/isolated_migration_tools.mjs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { RehearsalConfigPathOptions } from "../../../project/configuration.mjs";
@@ -25,7 +29,8 @@ export interface ReviewedNativeSourceReference {
   readonly evidence: "reviewed_source_input";
   readonly target: string;
   readonly candidateSha256: string;
-  readonly nativeIdentity: DrizzleMigrationIdentity | KnexMigrationIdentity;
+  readonly nativeIdentity:
+    DrizzleMigrationIdentity | KnexMigrationIdentity | TypeormMigrationIdentity;
   readonly filename: string;
   readonly sha256: string;
   readonly workspaceRelativePath: string;
@@ -64,13 +69,16 @@ export const inspectMigrationSource = async (
     !/^[a-f0-9]{64}$/u.test(request.candidateSha256)
   )
     throw invalid();
-  let identity: DrizzleMigrationIdentity | KnexMigrationIdentity;
+  let identity:
+    DrizzleMigrationIdentity | KnexMigrationIdentity | TypeormMigrationIdentity;
   try {
     const value = JSON.parse(request.nativeIdentity);
     identity =
       value?.kind === "knex"
         ? parseKnexMigrationIdentity(value)
-        : parseDrizzleMigrationIdentity(value);
+        : value?.kind === "typeorm"
+          ? parseTypeormMigrationIdentity(value)
+          : parseDrizzleMigrationIdentity(value);
   } catch {
     throw invalid();
   }
@@ -106,18 +114,19 @@ export const inspectMigrationSource = async (
   // The full closure observation can outlast the initial file inventory. Re-read
   // its bounded native source after that observation; never return a stale path
   // solely because the first inventory once contained the requested checksum.
-  if (inspection.migrationTool?.kind === "knex") {
-    const fresh = await readKnexMigrationInventory(
+  const reviewedTool = inspection.migrationTool;
+  if (reviewedTool?.kind === "knex" || reviewedTool?.kind === "typeorm") {
+    const fresh = await isolatedToolProfile(reviewedTool.kind).readInventory(
       pathToFileURL(`${target.paths.migrationDirectory}/`),
     );
     if (
-      fresh.bundleSha256 !== inspection.migrationTool.bundleSha256 ||
+      fresh.bundleSha256 !== reviewedTool.bundleSha256 ||
       fresh.entries.length !== inspection.migrations.length ||
       fresh.entries.some((file, index) => {
         const old = inspection.migrations[index]!;
         return (
           !("nativeIdentity" in old) ||
-          old.nativeIdentity.kind !== "knex" ||
+          old.nativeIdentity.kind !== reviewedTool.kind ||
           old.nativeIdentity.name !== file.nativeIdentity.name ||
           old.filename !== file.filename ||
           old.sha256 !== file.fileSha256
@@ -154,7 +163,7 @@ export const inspectMigrationSource = async (
     .split(sep)
     .join("/");
   if (
-    !(identity.kind === "knex"
+    !(identity.kind === "knex" || identity.kind === "typeorm"
       ? path.length <= 3072 &&
         path
           .split("/")

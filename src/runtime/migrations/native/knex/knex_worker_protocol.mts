@@ -1,4 +1,5 @@
 /** Bounded destinationless worker framing and PostgreSQL startup gate. No SQL inspection. */
+import { isolatedWorkerLabel } from "../isolated_worker_label.mjs";
 export const KNEX_WORKER_LIMITS = Object.freeze({
   maximumFrameBytes: 65536,
   maximumWireBytes: 64 * 1024 * 1024,
@@ -8,7 +9,7 @@ export const KNEX_WORKER_LIMITS = Object.freeze({
 });
 const invalid = () =>
   new Error(
-    "Isolated Knex worker protocol was refused; private output is withheld.",
+    `Isolated ${isolatedWorkerLabel()} worker protocol was refused; private output is withheld.`,
   );
 export type KnexFrameKind = "O" | "D" | "C" | "L" | "X" | "H" | "P" | "E";
 export const encodeKnexFrame = (
@@ -85,7 +86,12 @@ export const KNEX_WORKER_PROTOCOL_SOURCE = `const KNEX_WORKER_LIMITS=${JSON.stri
 /** Initial packet only: worker cannot select an alternate role, DB, endpoint or negotiation. */
 export const validateKnexPgStartup = (
   bytes: Buffer,
-  expected: { user: string; database: string },
+  expected: {
+    user: string;
+    database: string;
+    /** The worker's fixed name: one per tool, so a worker cannot pose as another. */
+    applicationName?: string;
+  },
 ) => {
   if (
     bytes.length < 9 ||
@@ -125,7 +131,8 @@ export const validateKnexPgStartup = (
     (values.has("client_encoding") &&
       !/^(?:UTF8|UTF-8)$/u.test(values.get("client_encoding")!)) ||
     (values.has("application_name") &&
-      values.get("application_name") !== "rehearsal-knex-worker")
+      values.get("application_name") !==
+        (expected.applicationName ?? "rehearsal-knex-worker"))
   )
     throw invalid();
 };

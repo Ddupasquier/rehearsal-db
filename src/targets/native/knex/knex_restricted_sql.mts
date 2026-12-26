@@ -1,3 +1,4 @@
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import {
   atKnexFailureBoundary,
   markKnexFailure,
@@ -24,7 +25,7 @@ export interface KnexSqlCredentials {
 const refused = () =>
   markKnexFailure(
     new Error(
-      "Restricted Knex SQL authentication, target or execution could not be verified; private SQL and provider output are withheld.",
+      `Restricted ${isolatedWorkerLabel()} SQL authentication, target or execution could not be verified; private SQL and provider output are withheld.`,
     ),
     {
       phase: currentKnexFailurePhase(),

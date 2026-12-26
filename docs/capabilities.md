@@ -8,7 +8,7 @@ migration tool below to find the right walkthrough.
 | Area                            | What Rehearsal offers                                                                                                                                                                        |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Databases                       | PostgreSQL, Supabase and SQLite files                                                                                                                                                        |
-| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex, dbmate, golang-migrate and Flyway; SQLite also supports dbmate and Flyway.                |
+| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex, TypeORM, dbmate, golang-migrate and Flyway; SQLite also supports dbmate and Flyway.       |
 | Terminal and VS Code            | Review pending migrations and run them locally. Core rejects hosted targets. Check your [app and test settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env) too. |
 | Optional [GitHub Action](ci.md) | Runs automatically on a GitHub-hosted runner with synthetic or reviewed, sanitized inputs you commit.                                                                                        |
 | Data                            | Start with fictional rows. [Preparing data from a real source](production-source.md) requires separate approval.                                                                             |
@@ -23,6 +23,7 @@ writes yours:
 - **[Prisma 8 release candidate](prisma-8.md)** — Compiled migrations in `migrations/app`. PostgreSQL.
 - **[Drizzle Kit](drizzle.md)** — SQL files plus a `meta/_journal.json`. PostgreSQL.
 - **[Knex](knex.md)** — JavaScript migration files. PostgreSQL.
+- **[TypeORM](typeorm.md)** — Migration classes your build compiles to JavaScript. PostgreSQL.
 - **[dbmate](dbmate.md)** — SQL files with `-- migrate:up` and `-- migrate:down` blocks. PostgreSQL and SQLite.
 - **[golang-migrate](golang-migrate.md)** — Pairs of `.up.sql` and `.down.sql` files. PostgreSQL.
 - **[Flyway](flyway.md)** — Versioned SQL files named like `V20260101000000__name.sql`. PostgreSQL and SQLite.
@@ -38,6 +39,7 @@ Look for these in your project:
 | `migrations/app/` and `migrations/snapshots/`                 | Prisma 8                |
 | A migrations folder with `meta/_journal.json`                 | Drizzle Kit             |
 | A `knexfile` and a Knex migrations folder                     | Knex                    |
+| Files named like `1714000000000-RequireEmail.ts`              | TypeORM                 |
 | `.sql` files with `-- migrate:up` and `-- migrate:down` lines | dbmate                  |
 | Files named like `20260101000000_name.up.sql` and `.down.sql` | golang-migrate          |
 | Files named like `V20260101000000__name.sql`                  | Flyway                  |
@@ -53,7 +55,7 @@ Look for these in your project:
 
 ### Every combination
 
-Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase uses plain SQL files, and SQLite plain SQL, dbmate or Flyway files.
+Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase uses plain SQL files, and SQLite plain SQL, dbmate or Flyway files.
 
 | Migrations written with     | PostgreSQL                       | Supabase                   | SQLite                                   |
 | --------------------------- | -------------------------------- | -------------------------- | ---------------------------------------- |
@@ -62,6 +64,7 @@ Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway work with PostgreSQL. S
 | Prisma 8.0.0-rc.25          | [Walkthrough](prisma-8.md)       | Not supported              | Not supported                            |
 | Drizzle Kit 0.31.11         | [Walkthrough](drizzle.md)        | Not supported              | Not supported                            |
 | Knex 3.3.0                  | [Walkthrough](knex.md)           | Not supported              | Not supported                            |
+| TypeORM 1.1.4 and 0.3.31    | [Walkthrough](typeorm.md)        | Not supported              | Not supported                            |
 | dbmate 2.39.0 files         | [Walkthrough](dbmate.md)         | Not supported              | [Walkthrough](dbmate.md#sqlite-projects) |
 | golang-migrate 4.20.1 files | [Walkthrough](golang-migrate.md) | Not supported              | Not supported                            |
 | Flyway 13.15.0 files        | [Walkthrough](flyway.md)         | Not supported              | [Walkthrough](flyway.md#sqlite-projects) |
@@ -119,7 +122,7 @@ The tables below list every released feature, with a link to the guide for each.
 
 | Capability                  | What is included                                                                                                                                                                                                                                                   |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Migration workflows         | Exact SQL histories, native Prisma 7/8, Drizzle and Knex PostgreSQL profiles, and dbmate, golang-migrate and Flyway files; see [toolchains](#supported-environments-and-toolchains)                                                                                |
+| Migration workflows         | Exact SQL histories, native Prisma 7/8, Drizzle, Knex and TypeORM PostgreSQL profiles, and dbmate, golang-migrate and Flyway files; see [toolchains](#supported-environments-and-toolchains)                                                                       |
 | File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed plain SQL, dbmate and Flyway migrations [without Docker](sqlite.md)                                                                                                                                       |
 | Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)                                                                                                                                          |
 | First sample rehearsal      | [`rehearsal try`](commands.md#try-a-sample-rehearsal) runs a complete rehearsal on bundled synthetic SQLite data                                                                                                                                                   |
@@ -183,6 +186,7 @@ inspection is read-only, updates never force a reload and Starter has no telemet
 | Prisma 8 RC · 8.0.0-rc.25              | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
 | Drizzle PostgreSQL                     | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
 | Knex PostgreSQL · 3.3.0                | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
+| TypeORM PostgreSQL · 1.1.4 and 0.3.31  | [TypeORM walkthrough](typeorm.md) · [compiled JavaScript, exact pins and limits](configuration.md#native-typeorm-migrations)                                               |
 | dbmate PostgreSQL and SQLite · 2.39.0  | [dbmate walkthrough](dbmate.md) · [file rules, transactions and history table](configuration.md#dbmate-migrations) · [SQLite](configuration.md#dbmate-with-sqlite)         |
 | golang-migrate PostgreSQL · 4.20.1     | [golang-migrate walkthrough](golang-migrate.md) · [file rules and history row](configuration.md#golang-migrate-migrations)                                                 |
 | Flyway PostgreSQL and SQLite · 13.15.0 | [Flyway walkthrough](flyway.md) · [file rules, transactions and history table](configuration.md#flyway-migrations) · [SQLite](configuration.md#flyway-with-sqlite)         |

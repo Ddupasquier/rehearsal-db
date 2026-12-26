@@ -1,3 +1,4 @@
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import {
   markKnexFailure,
   preserveKnexFailure,
@@ -35,7 +36,8 @@ export const currentKnexSqlSignal = (): AbortSignal | undefined =>
   phases.getStore()?.signal;
 export const currentKnexSqlRemainingMs = (stage?: KnexFailureStage): number => {
   const scope = phases.getStore();
-  if (!scope) throw new Error("Restricted Knex phase required.");
+  if (!scope)
+    throw new Error(`Restricted ${isolatedWorkerLabel()} phase required.`);
   const checkpoint = stage ?? scope.checkpoint;
   throwIfOperationCancelled();
   try {
@@ -54,7 +56,9 @@ export const currentKnexSqlRemainingMs = (stage?: KnexFailureStage): number => {
   const remaining = scope.deadline - performance.now();
   if (remaining <= 0)
     throw markKnexFailure(
-      new Error("Restricted Knex phase deadline expired; dispatch is refused."),
+      new Error(
+        `Restricted ${isolatedWorkerLabel()} phase deadline expired; dispatch is refused.`,
+      ),
       { phase: scope.phase, stage: checkpoint, reason: "deadline" },
     );
   return Math.ceil(remaining);
@@ -63,7 +67,7 @@ export const currentKnexSqlCredentials = (): KnexSqlCredentials => {
   const current = phases.getStore();
   if (!current)
     throw new Error(
-      "Restricted Knex phase authentication is required; administrator fallback is refused.",
+      `Restricted ${isolatedWorkerLabel()} phase authentication is required; administrator fallback is refused.`,
     );
   throwIfOperationCancelled();
   currentKnexSqlRemainingMs(
@@ -96,7 +100,7 @@ type ProofStage =
 const refusal = (phase: KnexSqlPhase | "unknown", stage: ProofStage) =>
   markKnexFailure(
     new Error(
-      `Knex worker database privilege isolation is unavailable or unsafe; the owned target is retained. [knex-proof phase=${phase} stage=${stage}]`,
+      `${isolatedWorkerLabel()} worker database privilege isolation is unavailable or unsafe; the owned target is retained. [knex-proof phase=${phase} stage=${stage}]`,
     ),
     { phase, stage, reason: "guard-refused" },
   );
@@ -195,7 +199,7 @@ export const withKnexRestrictedRole = async <T,>({
         if (performance.now() >= deadline)
           throw markKnexFailure(
             new Error(
-              "Restricted Knex phase deadline expired; dispatch is refused.",
+              `Restricted ${isolatedWorkerLabel()} phase deadline expired; dispatch is refused.`,
             ),
             { phase, stage, reason: "deadline" },
           );
@@ -489,7 +493,7 @@ export const withKnexRestrictedRole = async <T,>({
             throw markKnexFailure(
               new AggregateError(
                 failed ? [failed] : [],
-                "Knex restricted-role cleanup is unconfirmed; the data volume and recovery state are retained.",
+                `${isolatedWorkerLabel()} restricted-role cleanup is unconfirmed; the data volume and recovery state are retained.`,
               ),
               { phase, stage: "cleanup", reason: "cleanup-unconfirmed" },
             );

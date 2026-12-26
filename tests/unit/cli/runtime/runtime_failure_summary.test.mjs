@@ -255,11 +255,16 @@ describe("a Knex project folder the Docker engine cannot see", () => {
       cleanup: null,
     },
   });
+  // A loaded project: its folder and the configured migration tool.
+  const project = (kind = "knex") => ({
+    projectRoot: "/Volumes/External/app",
+    config: { postgresql: { migrationTool: { kind } } },
+  });
 
   it("names the project folder and how to share it", () => {
     const named = knexUnsharedFolderFailure(
       failure("engine-folder-unshared"),
-      "/Volumes/External/app",
+      project(),
     );
     expect(named.message).toBe(
       "The Docker engine cannot see /Volumes/External/app, so the isolated Knex worker could not mount this project's migrations. No worker was created.",
@@ -267,6 +272,17 @@ describe("a Knex project folder the Docker engine cannot see", () => {
     expect(named.suggestions).toEqual([
       "Share /Volumes/External/app with the Docker engine, then run the command again. On Colima, add it to the mounts list in your profile's colima.yaml and restart Colima; on Docker Desktop, add it under Settings > Resources > File sharing. Read-only sharing is enough.",
     ]);
+  });
+
+  it("names TypeORM when the worker runs its migrations", () => {
+    expect(
+      knexUnsharedFolderFailure(
+        failure("engine-folder-unshared"),
+        project("typeorm"),
+      ).message,
+    ).toBe(
+      "The Docker engine cannot see /Volumes/External/app, so the isolated TypeORM worker could not mount this project's migrations. No worker was created.",
+    );
   });
 
   it("adds nothing for other Knex failures or when there is none", () => {
@@ -277,10 +293,16 @@ describe("a Knex project folder the Docker engine cannot see", () => {
       "cleanup-unconfirmed",
     ])
       expect(
-        knexUnsharedFolderFailure(failure(reason), "/Volumes/External/app"),
+        knexUnsharedFolderFailure(failure(reason), project()),
       ).toBeUndefined();
     expect(
-      knexUnsharedFolderFailure({}, "/Volumes/External/app"),
+      knexUnsharedFolderFailure(
+        {},
+        {
+          projectRoot: "/Volumes/External/app",
+          config: { postgresql: null },
+        },
+      ),
     ).toBeUndefined();
   });
 });

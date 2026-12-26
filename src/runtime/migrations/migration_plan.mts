@@ -4,6 +4,7 @@ import type {
   Prisma8MigrationIdentity,
 } from "./migration_identity.mjs";
 import type { KnexMigrationIdentity } from "./native/knex/knex_history.mjs";
+import type { TypeormMigrationIdentity } from "./native/typeorm/typeorm_history.mjs";
 import { inspectRehearsalMigrations } from "../lifecycle/plan.mjs";
 import { inspectRuntimeTopologyCandidates } from "../lifecycle/topology.mjs";
 import type { RehearsalConfigPathOptions } from "../../project/configuration.mjs";
@@ -20,14 +21,16 @@ export const migrationReviewEntries = (
       | DrizzleMigrationIdentity
       | Prisma8MigrationIdentity
       | KnexMigrationIdentity
+      | TypeormMigrationIdentity
       | undefined;
     readonly version?: string | undefined;
   }) =>
     migration.nativeIdentity
       ? migration.nativeIdentity.kind === "prisma8"
         ? `prisma8:${migration.nativeIdentity.migrationHash}:${migration.nativeIdentity.to}`
-        : migration.nativeIdentity.kind === "knex"
-          ? `knex:${migration.nativeIdentity.name}`
+        : migration.nativeIdentity.kind === "knex" ||
+            migration.nativeIdentity.kind === "typeorm"
+          ? `${migration.nativeIdentity.kind}:${migration.nativeIdentity.name}`
           : `drizzle:${migration.nativeIdentity.idx}:${migration.nativeIdentity.when}:${migration.nativeIdentity.tag}`
       : migration.version;
   return migrations.map((migration, index) => ({
@@ -39,7 +42,9 @@ export const migrationReviewEntries = (
     required: migration.status === "candidate",
     dependsOn: index ? [`${target}:${identity(migrations[index - 1]!)}`] : [],
     warnings:
-      "nativeIdentity" in migration && migration.nativeIdentity.kind === "knex"
+      "nativeIdentity" in migration &&
+      (migration.nativeIdentity.kind === "knex" ||
+        migration.nativeIdentity.kind === "typeorm")
         ? [
             "historical_file_checksums_unavailable",
             "native_javascript_isolated_execution_required",
@@ -74,7 +79,8 @@ export const inspectMigrationReviewPlan = async (
       candidateSha256: inspection.candidateSha256,
       ...(inspection.migrationTool?.kind === "drizzle" ||
       inspection.migrationTool?.kind === "prisma8" ||
-      inspection.migrationTool?.kind === "knex"
+      inspection.migrationTool?.kind === "knex" ||
+      inspection.migrationTool?.kind === "typeorm"
         ? {
             baselineHistorySha256: inspection.baselineHistorySha256,
             baselinePrefixVerification: inspection.baselinePrefixVerification,

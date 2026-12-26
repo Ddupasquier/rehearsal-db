@@ -18,6 +18,8 @@ import { runKnexDockerCommand } from "./native/knex/knex_admin_sql.mjs";
 import { createKnexFailureRecovery } from "./native/knex/knex_failure_recovery.mjs";
 import type { KnexSqlPhase } from "./native/knex/knex_role_receipt.mjs";
 import { describeMigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
+import { isIsolatedMigrationTool } from "../runtime/migrations/native/isolated_migration_tools.mjs";
+import { withIsolatedToolLabel } from "../runtime/migrations/native/isolated_worker_label.mjs";
 import {
   assertActiveBaselineUnchanged,
   assertNativeBaselineManifestUnchanged,
@@ -51,8 +53,10 @@ import {
   runPostgresqlCommand,
   runPostgresqlAdapterSql,
   postgresqlPsqlArguments,
+  postgresqlDatabaseEnvironment,
   withPostgresqlDeadline,
   type PostgresqlCommandPurpose,
+  type PostgresqlDatabaseEnvironment as DatabaseEnvironment,
 } from "./postgresql/postgresql_process.mjs";
 import { parseRuntimeInvocation } from "./target.mjs";
 import { guardRuntimeManagerAction } from "../runtime/lifecycle/runtime_manager_guards.mjs";
@@ -118,15 +122,6 @@ interface RunCommandOptions {
   readonly input?: string;
   readonly allowFailure?: boolean;
   readonly purpose?: PostgresqlCommandPurpose;
-}
-
-interface DatabaseEnvironment {
-  readonly databaseUrl: string;
-  readonly host: string;
-  readonly port: number;
-  readonly database: string;
-  readonly user: string;
-  readonly password: string;
 }
 
 interface ProjectRuntimeResult {
@@ -257,8 +252,8 @@ const psqlArguments = postgresqlPsqlArguments({
   database,
   databaseUser,
 });
-const usesKnex = postgresqlConfig.migrationTool?.kind === "knex";
-// Knex SQL runs only as the phase's separately authenticated restricted role.
+// Knex or TypeORM SQL runs only as the phase's separately authenticated restricted role.
+const usesWorker = isIsolatedMigrationTool(postgresqlConfig.migrationTool);
 const runRestrictedKnexSql = (sql: string): string =>
   runKnexRestrictedSql({
     cwd: repositoryRoot,
@@ -267,7 +262,7 @@ const runRestrictedKnexSql = (sql: string): string =>
     sql,
   });
 const runPsql = async (sql: string): Promise<string> =>
-  usesKnex
+  usesWorker
     ? runRestrictedKnexSql(sql)
     : (
         await runCommand("docker", psqlArguments, {
@@ -280,31 +275,20 @@ const runAdapterPsql = (
   sql: string,
   _options: { capture?: boolean } = {},
 ): string =>
-  usesKnex
+  usesWorker
     ? runRestrictedKnexSql(sql)
     : runPostgresqlAdapterSql(psqlArguments, sql, repositoryRoot);
 
-const databaseEnvironment = (password: string): DatabaseEnvironment => ({
-  databaseUrl: [
-    "postgresql://",
-    databaseUser,
-    ":",
-    encodeURIComponent(password),
-    "@127.0.0.1:",
-    databasePort,
-    "/",
+const databaseEnvironment = (password: string) =>
+  postgresqlDatabaseEnvironment({
     database,
-    "?sslmode=disable",
-  ].join(""),
-  host: "127.0.0.1",
-  port: databasePort,
-  database,
-  user: databaseUser,
-  password,
-});
+    databaseUser,
+    databasePort,
+    password,
+  });
 
 const knexEnvironment = (environment: DatabaseEnvironment) =>
-  usesKnex
+  usesWorker
     ? restrictedKnexEnvironment(environment, currentKnexSqlCredentials())
     : environment;
 
@@ -380,7 +364,7 @@ const restoreBaselineRows = (input: ActiveRuntimeInput): Promise<void> =>
       ...(config.resources.restoreCache
         ? { restoreCache: config.resources.restoreCache }
         : {}),
-      restricted: usesKnex
+      restricted: usesWorker
         ? {
             invocation: knexRestrictedSqlInvocation({
               containerId: migrationRuntime.knexOwnedTarget(),
@@ -466,7 +450,7 @@ const configureProjectRuntime = ({
       !environmentKeyPattern.test(key) ||
       typeof value !== "string" ||
       config.safety.blockedEnvironmentVariables.includes(key) ||
-      (usesKnex && KNEX_RESERVED_ENVIRONMENT_KEYS.includes(key))
+      (usesWorker && KNEX_RESERVED_ENVIRONMENT_KEYS.includes(key))
     ) {
       throw new Error(
         "The project runtime adapter returned an unsafe environment variable.",
@@ -528,7 +512,7 @@ const configureApplicationRuntime = async ({
     if (announce) console.log(projectRuntime.message);
   };
   return configureKnexApplication({
-    freezeEnvironment: usesKnex,
+    freezeEnvironment: usesWorker,
     captureEnvironment: () => knexEnvironment(environment),
     withQueryPhase: (work) => withRestrictedPhase("application_query", work),
     configure: (captured) =>
@@ -649,12 +633,12 @@ const resetRuntime = async (expectedBaseline?: BaselineManifest) => {
         await migrationRuntime.initialize();
       };
       // Knex runs prerequisites inside its restricted worker phase instead.
-      if (!usesKnex) await prepareReplay();
+      if (!usesWorker) await prepareReplay();
       await migrationRuntime.restore(
         active.baseline,
         active.paths.migrationsDirectory,
         environment.databaseUrl,
-        usesKnex ? prepareReplay : undefined,
+        usesWorker ? prepareReplay : undefined,
       );
       if (runtimeAdapter?.prepareSchema || runtimePolicy?.triggers.length)
         await withRestrictedPhase("worker", async () => {
@@ -690,7 +674,7 @@ const resetRuntime = async (expectedBaseline?: BaselineManifest) => {
       );
       return applicationEnvironment;
     },
-    rollback: usesKnex
+    rollback: usesWorker
       ? () => knexRecovery.retain(active.baseline)
       : removeRuntime,
   });
@@ -706,7 +690,7 @@ const startRuntime = async (expectedBaseline?: BaselineManifest) => {
       "The native migration failed or was interrupted. Its volume and failure receipt are preserved. Review the failure, then explicitly reset the disposable target from its immutable baseline; automatic retry is refused.",
     );
   if (!(await pathExists(runtimeMarkerPath))) {
-    if (usesKnex) knexRecovery.assertFirstStartAbsent();
+    if (usesWorker) knexRecovery.assertFirstStartAbsent();
     return resetRuntime(baseline);
   }
   const mismatchMessage =
@@ -826,7 +810,7 @@ const migrateRuntime = async () => {
           "Applied PostgreSQL migration history does not match the confirmed candidate suffix.",
         );
       }
-      if (usesKnex) await startRuntime(baseline);
+      if (usesWorker) await startRuntime(baseline);
       await writeCandidateMigrationReceipt({
         path: runtimeCandidateReceiptPath,
         target: "postgresql",
@@ -852,48 +836,52 @@ const migrateRuntime = async () => {
   });
 };
 
-await runRuntimeLifecycle({
-  action,
-  protected: config.runtime.protected,
-  operations: {
-    reset: resetRuntime,
-    start: async () => {
-      const environment = await startRuntime();
-      console.log(
-        `Local Rehearsal PostgreSQL: ${environment.host}:${environment.port}/${environment.database}`,
-      );
+await withIsolatedToolLabel(postgresqlConfig.migrationTool, () =>
+  runRuntimeLifecycle({
+    action,
+    protected: config.runtime.protected,
+    operations: {
+      reset: resetRuntime,
+      start: async () => {
+        const environment = await startRuntime();
+        console.log(
+          `Local Rehearsal PostgreSQL: ${environment.host}:${environment.port}/${environment.database}`,
+        );
+      },
+      status: async () => {
+        const baseline = await verifyActiveBaseline({ artifactRoot });
+        const receipt = await readCandidateReceipt(baseline);
+        emitRuntimeStatusSnapshot({
+          structured: invocation.structuredResult,
+          status: await inspectPostgresqlRuntimeStatus({
+            runCommand,
+            containerName,
+            databaseUser,
+            database,
+            databasePort,
+            projectId,
+            runtimeMarkerPath,
+            baselineDataSha256: baseline.files["sanitized-data.ndjson"]!.sha256,
+            image,
+            baselineGenerationId: baseline.generationId,
+            candidateSha256: receipt.candidateSha256,
+            candidates: receipt.candidates.map(
+              (candidate) => candidate.filename,
+            ),
+          }),
+        });
+      },
+      candidates: async () => {
+        const baseline = await verifyActiveBaseline({ artifactRoot });
+        const receipt = await readCandidateReceipt(baseline);
+        console.log(
+          `Candidate migrations (${receipt.candidateSha256}): ${receipt.candidates.map((candidate) => candidate.filename).join(", ") || "none"}`,
+        );
+      },
+      migrate: migrateRuntime,
+      verify: verifyRuntime,
+      stop: retainedContainerLifecycle.retireStopped,
+      discard: removeRuntime,
     },
-    status: async () => {
-      const baseline = await verifyActiveBaseline({ artifactRoot });
-      const receipt = await readCandidateReceipt(baseline);
-      emitRuntimeStatusSnapshot({
-        structured: invocation.structuredResult,
-        status: await inspectPostgresqlRuntimeStatus({
-          runCommand,
-          containerName,
-          databaseUser,
-          database,
-          databasePort,
-          projectId,
-          runtimeMarkerPath,
-          baselineDataSha256: baseline.files["sanitized-data.ndjson"]!.sha256,
-          image,
-          baselineGenerationId: baseline.generationId,
-          candidateSha256: receipt.candidateSha256,
-          candidates: receipt.candidates.map((candidate) => candidate.filename),
-        }),
-      });
-    },
-    candidates: async () => {
-      const baseline = await verifyActiveBaseline({ artifactRoot });
-      const receipt = await readCandidateReceipt(baseline);
-      console.log(
-        `Candidate migrations (${receipt.candidateSha256}): ${receipt.candidates.map((candidate) => candidate.filename).join(", ") || "none"}`,
-      );
-    },
-    migrate: migrateRuntime,
-    verify: verifyRuntime,
-    stop: retainedContainerLifecycle.retireStopped,
-    discard: removeRuntime,
-  },
-});
+  }),
+);

@@ -30,6 +30,7 @@ export const groups = Object.freeze([
       "prisma-8",
       "drizzle",
       "knex",
+      "typeorm",
       "dbmate",
       "golang-migrate",
       "flyway",
@@ -168,6 +169,14 @@ const pageList = [
     shortTitle: "Knex",
     description:
       "Run Knex migrations in an isolated worker against realistic rows in a local PostgreSQL database before they reach production.",
+  },
+  {
+    slug: "typeorm",
+    source: "typeorm.md",
+    title: "Test TypeORM migrations before you deploy",
+    shortTitle: "TypeORM",
+    description:
+      "Run compiled TypeORM migrations in an isolated worker against realistic rows in a local PostgreSQL database before they reach production.",
   },
   {
     slug: "dbmate",

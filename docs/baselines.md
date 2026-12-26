@@ -268,3 +268,18 @@ data-dependent migration behavior may differ from its original production run. E
 1/2, Prisma format 3 and Drizzle format 4 are unchanged; older consumers must refuse
 format 5 instead of treating JavaScript as SQL. A source version does not establish
 execution qualification; review the exact published release for its verified scope.
+
+## Native TypeORM format
+
+The isolated [TypeORM integration](configuration.md#native-typeorm-migrations), which
+ships in the first Core release after 2.17.0, uses format 8 and a native
+`{kind:"typeorm",name:"FILE.js"}` cutoff that names the built file. `typeormHistory`
+keeps the ordered migration entries, every reviewed code receipt and the source ledger's
+`id`, `timestamp` and `name`. The baseline's migration receipts name the migration
+modules only; their source maps, declarations and support files are kept byte for byte
+in the code bundle. A migration the ledger hasn't recorded stays out of the baseline,
+together with its source maps and declarations, and remains a candidate. As with Knex,
+the ledger provides **no historical applied-file checksums**: the bundle hashes protect
+the reviewed bytes from later drift but can't attest the bytes originally applied.
+Replaying the baseline records new ledger ids. Core 2.17.0 and older refuse format 8
+instead of treating JavaScript as SQL.
