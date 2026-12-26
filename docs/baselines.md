@@ -80,7 +80,8 @@ must remain inside the project.
 ## Draft the first baseline
 
 For a Supabase project, or a PostgreSQL project with plain SQL, Prisma Migrate 7,
-Prisma 8, Drizzle or Knex migrations (Prisma, Drizzle and Knex from Core 2.11.0),
+Prisma 8, Drizzle, Knex or TypeORM migrations (Prisma, Drizzle and Knex from Core
+2.11.0, TypeORM from the first release after 2.17.0),
 `baseline draft` writes all three inputs from your migrations, so a first baseline needs
 no hand-written files:
 
@@ -109,22 +110,24 @@ Drizzle, it takes a journal entry's tag or SQL file name. Later migrations stay 
 as candidates. Prisma tables and columns need lowercase storage names (`@@map` and
 `@map`), as for any baseline.
 
-Knex migrations are code and Prisma 8 migrations are compiled operations, so only their
-own tool can apply them. For these, the draft runs that tool in the same isolated runner
-a rehearsal uses, against the throwaway container, which it then publishes on a random
-port bound to `127.0.0.1` only. Your project's runtime prerequisites run where a
-rehearsal runs them. Knex gets a private copy holding just the migrations through
-`--through` and your support files; `--through` takes a migration file name, with or
-without `.cjs`, and later files stay candidates. A Prisma 8 baseline holds the whole
-compiled graph, so `--through` must name its newest migration folder. Knex's and
-Prisma 8's own tables never become records.
+Knex and TypeORM migrations are code and Prisma 8 migrations are compiled operations,
+so only their own tool can apply them. For these, the draft runs that tool in the same
+isolated runner a rehearsal uses, against the throwaway container, which it then
+publishes on a random port bound to `127.0.0.1` only. Your project's runtime
+prerequisites run where a rehearsal runs them. Knex and TypeORM get a private copy
+holding just the migrations through `--through` and your support files, and for TypeORM
+the source maps and declarations beside those migrations. `--through` takes a migration
+file name, with or without `.cjs` for Knex or `.js` for TypeORM's built files, and later
+files stay candidates. A Prisma 8 baseline holds the whole compiled graph, so
+`--through` must name its newest migration folder. Knex's, TypeORM's and Prisma 8's own
+tables never become records.
 
 `--write` creates `rehearsal/migration-ledger.json` (for plain SQL, each migration's
 SQL exactly as applied; for Prisma and Drizzle, the rows the tool keeps in its own
-ledger table for those migrations; for Knex and Prisma 8, the ledger the tool recorded
+ledger table for those migrations; for Knex, TypeORM and Prisma 8, the ledger the tool recorded
 when the draft ran it; for Supabase, the statements the Supabase CLI recorded),
 `rehearsal/synthetic-data.ndjson` and, only when none exists, the configured policy with
-every column `KEEP`, with the native cutoff for Prisma, Drizzle, Knex and Prisma 8. A
+every column `KEEP`, with the native cutoff for Prisma, Drizzle, Knex, TypeORM and Prisma 8. A
 native ledger records the throwaway database the draft built, not yours.
 That policy covers the synthetic records only; review it before you use real data. An
 existing policy is never changed: the preview lists the columns it is missing. Then
