@@ -7,8 +7,7 @@ files the way dbmate 2.39.0 does and records each version in dbmate's own
 `schema_migrations` table. It never runs dbmate and never runs a down block.
 [SQLite projects](#sqlite-projects) work too, without Docker.
 
-dbmate support is new and ships in the first Core release after 2.16.0, for PostgreSQL
-and SQLite.
+dbmate support needs Core 2.17.0 or later, for PostgreSQL and SQLite.
 
 ## A failure an empty database hides
 

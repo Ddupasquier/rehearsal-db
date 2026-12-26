@@ -3,8 +3,8 @@
 This walkthrough is for apps that keep their data in a SQLite file. Rehearsal copies a
 reviewed SQLite file from your project, builds safe sample data from it and restores
 that into its own separate file, so a rehearsal needs no Docker, database server or VM.
-SQLite rehearsals read plain `.sql` migration files, and from the first Core release
-after 2.16.0 [dbmate](dbmate.md#sqlite-projects) and [Flyway](flyway.md#sqlite-projects)
+SQLite rehearsals read plain `.sql` migration files, and from Core 2.17.0
+[dbmate](dbmate.md#sqlite-projects) and [Flyway](flyway.md#sqlite-projects)
 files too. If you use Prisma or Drizzle
 with SQLite, their migration folders aren't used.
 
@@ -97,7 +97,7 @@ project root or in `data/`, `db/`, `database/`, `prisma/`, `storage/` or `var/`,
 when Prisma or Drizzle is configured for SQLite, and no Supabase or PostgreSQL
 configuration is present. The draft has CHECK comments for the source file, the SQL
 migration folder and the variable your application reads for its database path.
-From the first Core release after 2.16.0, a
+From Core 2.17.0, a
 [dbmate or Flyway folder](configuration.md#migration-format-detection) becomes
 `migrationDirectory` and `migrationFormat`, with a CHECK when a rehearsal would refuse
 its file names. golang-migrate files, a PostgreSQL package or a migration tool keep

@@ -8,8 +8,7 @@ and it writes Flyway's own `flyway_schema_history` rows. It never runs Flyway, s
 don't need Java or the Flyway CLI. [SQLite projects](#sqlite-projects) work too, without
 Docker.
 
-Flyway support is new and ships in the first Core release after 2.16.0, for PostgreSQL
-and SQLite.
+Flyway support needs Core 2.17.0 or later, for PostgreSQL and SQLite.
 
 ## A failure an empty database hides
 
