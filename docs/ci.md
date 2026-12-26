@@ -69,7 +69,7 @@ database keeps no record of which migration stopped them.
 ## SQLite example
 
 SQLite needs no Docker. Pin a Node.js release whose bundled SQLite Rehearsal has
-[qualified](sqlite.md#requirements) on Ubuntu, such as Node.js 24.22.3 with Core 2.16.0.
+[qualified](sqlite.md#requirements) on Ubuntu, such as Node.js 24.22.3 with Core 2.17.0.
 
 ```yaml
 name: Rehearse migrations
@@ -90,11 +90,11 @@ jobs:
         with:
           node-version: 24.22.3
       - run: npm ci
-      - uses: Ddupasquier/rehearsal-db/github-action@803060e0b908ec02463a446e89ec2c2c974acef2 # v2.16.0
+      - uses: Ddupasquier/rehearsal-db/github-action@47059b78f658000c3ea664a1196db044c6801406 # v2.17.0
         with:
           records: rehearsal/synthetic.sqlite
           ledger: rehearsal/sqlite-ledger.json
-          core-version: 2.16.0
+          core-version: 2.17.0
 ```
 
 ## PostgreSQL example
@@ -124,11 +124,11 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: docker pull postgres:17-alpine
-      - uses: Ddupasquier/rehearsal-db/github-action@803060e0b908ec02463a446e89ec2c2c974acef2 # v2.16.0
+      - uses: Ddupasquier/rehearsal-db/github-action@47059b78f658000c3ea664a1196db044c6801406 # v2.17.0
         with:
           records: rehearsal/synthetic-records.ndjson
           ledger: rehearsal/migration-ledger.json
-          core-version: 2.16.0
+          core-version: 2.17.0
 ```
 
 ## Inputs and outputs

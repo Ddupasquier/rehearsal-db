@@ -867,7 +867,7 @@ project code or tool configuration and never reads `.env` files.
 
 ### Migration format detection
 
-From the first Core release after 2.16.0, `setup` and `init` also recognize dbmate,
+From Core 2.17.0, `setup` and `init` also recognize dbmate,
 golang-migrate and Flyway folders and draft `migrationDirectory` and
 [`migrationFormat`](#dbmate-migrations). Rehearsal applies these formats' SQL itself, so
 no tool or package needs to be installed. Setup looks in `db/migrations`,
@@ -1371,7 +1371,7 @@ schema-qualified table and `schema.sql`. See the
 
 #### dbmate with SQLite
 
-From the first Core release after 2.16.0, a SQLite project sets the same field in its
+From Core 2.17.0, a SQLite project sets the same field in its
 `sqlite` block. SQLite reads dbmate and [Flyway](#flyway-with-sqlite) files:
 
 ```js
@@ -1506,7 +1506,7 @@ as `mixed`, `group`, `outOfOrder` and `executeInTransaction`. See the
 
 #### Flyway with SQLite
 
-From the first Core release after 2.16.0, a SQLite project sets the same field in its
+From Core 2.17.0, a SQLite project sets the same field in its
 `sqlite` block:
 
 ```js

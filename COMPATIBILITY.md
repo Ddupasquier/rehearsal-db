@@ -87,6 +87,9 @@ browser observations are separate evidence. A configured workflow alone proves n
 | Drizzle                           | Core **2.2+**, Starter **0.1.27+** with format **4** support. Kit **0.31.11**, ORM **0.45.4**, pg **8.23.1**; PostgreSQL 17 / Ubuntu 24.04 x64 / Node 24.                                                                                                             |
 | Knex **3.3.0** with pg **8.23.1** | Core **2.10.0+**, Starter **1.3.0+**; distinct `knexMigrations: 1` and format **5**, PostgreSQL only. Qualified on PostgreSQL 17 / Ubuntu 24.04 x64, with VS Code 1.143.0 for installed Starter review.                                                               |
 | SQLite                            | Core **2.3.0+**, Starter **0.1.29+**; format **6**, status schema **2**, `sqliteTarget: 1` and `databaseCapabilities: 1`. Qualified on macOS arm64 / Node 24.21.0 / SQLite 3.53.4. SQLite 3.54.1 (Node 24.22.3+, VS Code 1.149) needs Core 2.7.0+ and Starter 1.1.1+. |
+| dbmate **2.39.0** files           | Core **2.17.0+**; `migrationFormat` kind `dbmate`, PostgreSQL and SQLite. Rehearsal applies the up blocks and writes dbmate's `schema_migrations` rows; dbmate never runs. Checked with the real tool on PostgreSQL 17 and SQLite 3.53.4 / Ubuntu 24.04 x64.          |
+| golang-migrate **4.20.1** files   | Core **2.17.0+**; kind `golang-migrate`, PostgreSQL only. Rehearsal applies the `.up.sql` files and keeps golang-migrate's `schema_migrations` row; golang-migrate never runs. Checked with the real tool on PostgreSQL 17 / Ubuntu 24.04 x64.                        |
+| Flyway **13.15.0** files          | Core **2.17.0+**; kind `flyway`, PostgreSQL and SQLite. Rehearsal applies versioned `V` files and writes `flyway_schema_history` rows; Flyway and Java never run. Checked with the real tool on PostgreSQL 17 and SQLite 3.53.4 / Ubuntu 24.04 x64.                   |
 
 Prisma 7 remains supported alongside Prisma 8; existing projects need no adapter or
 history conversion. Prisma 8 uses compiled graph/hash identities rather than Prisma 7's
@@ -116,6 +119,13 @@ fixed Node 24.21.0 Linux Docker worker with no network, read-only files and a
 restricted database role. It needs POSIX mount paths (macOS, Linux or WSL); native
 Windows refuses before reset. Older consumers refuse format 5 instead of treating
 JavaScript as SQL.
+
+The [dbmate](docs/dbmate.md), [golang-migrate](docs/golang-migrate.md) and
+[Flyway](docs/flyway.md) walkthroughs and their
+[configuration sections](docs/configuration.md#dbmate-migrations) own the file rules,
+transactions, history tables and refused files. No tool binary or package is pinned or
+run, so `migrationFormat` and `migrationTool` can't be combined. Core 2.16.0 and older
+refuse `migrationFormat` as an unknown configuration property.
 
 Flat dependent PostgreSQL/Supabase targets require their own complete config, immutable
 baseline, project ID, ports, environment file and artifact directory. Nested graphs and

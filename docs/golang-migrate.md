@@ -6,9 +6,9 @@ into it, applies your new `.up.sql` files and runs your tests. It reads your fol
 way golang-migrate 4.20.1 does and keeps golang-migrate's own `schema_migrations` row up
 to date. It never runs golang-migrate and never runs a `.down.sql` file.
 
-golang-migrate support is new and ships in the first Core release after 2.16.0. It is for
-PostgreSQL only: golang-migrate's official image has no SQLite driver, so the real tool
-could never check the rows Rehearsal writes on SQLite.
+golang-migrate support needs Core 2.17.0 or later. It is for PostgreSQL only:
+golang-migrate's official image has no SQLite driver, so the real tool could never check
+the rows Rehearsal writes on SQLite.
 
 ## A failure an empty database hides
 

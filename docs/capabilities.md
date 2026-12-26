@@ -8,7 +8,7 @@ migration tool below to find the right walkthrough.
 | Area                            | What Rehearsal offers                                                                                                                                                                        |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Databases                       | PostgreSQL, Supabase and SQLite files                                                                                                                                                        |
-| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex, dbmate, golang-migrate and Flyway.                                                        |
+| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex, dbmate, golang-migrate and Flyway; SQLite also supports dbmate and Flyway.                |
 | Terminal and VS Code            | Review pending migrations and run them locally. Core rejects hosted targets. Check your [app and test settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env) too. |
 | Optional [GitHub Action](ci.md) | Runs automatically on a GitHub-hosted runner with synthetic or reviewed, sanitized inputs you commit.                                                                                        |
 | Data                            | Start with fictional rows. [Preparing data from a real source](production-source.md) requires separate approval.                                                                             |
@@ -92,7 +92,7 @@ Core and Starter have independent versions and distribution channels. Each entry
 
 | Component            | Version    | Official distribution and notes                                                                                                                                                   |
 | -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.16.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.16.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.16.0)                             |
+| Core CLI             | **2.17.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.17.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.17.0)                             |
 | Free VS Code Starter | **1.4.5**  | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.4.5) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
@@ -120,7 +120,7 @@ The tables below list every released feature, with a link to the guide for each.
 | Capability                  | What is included                                                                                                                                                                                                                                                   |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Migration workflows         | Exact SQL histories, native Prisma 7/8, Drizzle and Knex PostgreSQL profiles, and dbmate, golang-migrate and Flyway files; see [toolchains](#supported-environments-and-toolchains)                                                                                |
-| File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed SQL migrations [without Docker](sqlite.md)                                                                                                                                                                |
+| File-based rehearsals       | Owned SQLite snapshots, sanitized baselines and reviewed plain SQL, dbmate and Flyway migrations [without Docker](sqlite.md)                                                                                                                                       |
 | Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)                                                                                                                                          |
 | First sample rehearsal      | [`rehearsal try`](commands.md#try-a-sample-rehearsal) runs a complete rehearsal on bundled synthetic SQLite data                                                                                                                                                   |
 | Full rehearsal              | Restore the baseline, apply approved candidates, verify and run the application proof; try the [tutorial](tutorial.md)                                                                                                                                             |
@@ -173,21 +173,21 @@ inspection is read-only, updates never force a reload and Starter has no telemet
 
 ## Supported environments and toolchains
 
-| Area                               | Walkthrough and exact limits                                                                                                                                               |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node and local platforms           | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
-| PostgreSQL                         | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
-| Supabase                           | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
-| SQLite                             | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
-| Prisma Migrate 7.10.1              | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
-| Prisma 8 RC · 8.0.0-rc.25          | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
-| Drizzle PostgreSQL                 | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
-| Knex PostgreSQL · 3.3.0            | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
-| dbmate PostgreSQL · 2.39.0         | [dbmate walkthrough](dbmate.md) · [file rules, transactions and history table](configuration.md#dbmate-migrations)                                                         |
-| golang-migrate PostgreSQL · 4.20.1 | [golang-migrate walkthrough](golang-migrate.md) · [file rules and history row](configuration.md#golang-migrate-migrations)                                                 |
-| Flyway PostgreSQL · 13.15.0        | [Flyway walkthrough](flyway.md) · [file rules, transactions and history table](configuration.md#flyway-migrations)                                                         |
-| Package managers                   | npm, pnpm, Bun and Yarn, except Yarn Plug'n'Play: [package managers](configuration.md#package-managers)                                                                    |
-| Desktop editor and VM controls     | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
+| Area                                   | Walkthrough and exact limits                                                                                                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node and local platforms               | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
+| PostgreSQL                             | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
+| Supabase                               | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
+| SQLite                                 | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
+| Prisma Migrate 7.10.1                  | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
+| Prisma 8 RC · 8.0.0-rc.25              | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
+| Drizzle PostgreSQL                     | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
+| Knex PostgreSQL · 3.3.0                | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
+| dbmate PostgreSQL and SQLite · 2.39.0  | [dbmate walkthrough](dbmate.md) · [file rules, transactions and history table](configuration.md#dbmate-migrations) · [SQLite](configuration.md#dbmate-with-sqlite)         |
+| golang-migrate PostgreSQL · 4.20.1     | [golang-migrate walkthrough](golang-migrate.md) · [file rules and history row](configuration.md#golang-migrate-migrations)                                                 |
+| Flyway PostgreSQL and SQLite · 13.15.0 | [Flyway walkthrough](flyway.md) · [file rules, transactions and history table](configuration.md#flyway-migrations) · [SQLite](configuration.md#flyway-with-sqlite)         |
+| Package managers                       | npm, pnpm, Bun and Yarn, except Yarn Plug'n'Play: [package managers](configuration.md#package-managers)                                                                    |
+| Desktop editor and VM controls         | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
 
 General platform support does not qualify every native SDK or binding. Use an older
 release's bundled documentation when its behavior differs.
