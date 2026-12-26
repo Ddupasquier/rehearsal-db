@@ -92,9 +92,15 @@ npx @rehearsal-db/core
 ```
 
 Choose **Set the stage**, review the proposed `rehearsal.config.mjs` and confirm to
-create it. Set `runtime.target` to `"postgresql"` and add the TypeORM settings to its
-`postgresql` block. Set `migrationDirectory` to the folder holding your built
-migrations, and `version` to the TypeORM release you have installed.
+create it. When TypeORM 1.1.4 or 0.3.31 and pg 8.23.1 are installed and your build has
+written the migrations, setup finds the built folder and adds the settings below for you
+through [automatic detection](configuration.md#migration-tool-detection). If it finds
+only `.ts` migrations, or another TypeORM or pg version, it leaves `migrationTool`
+commented out with a `CHECK` note that says what to change.
+
+To add them yourself, set `runtime.target` to `"postgresql"` and add the TypeORM
+settings to its `postgresql` block. Set `migrationDirectory` to the folder holding your
+built migrations, and `version` to the TypeORM release you have installed.
 
 ```js
 postgresql: {
@@ -114,48 +120,40 @@ postgresql: {
 },
 ```
 
-Rehearsal doesn't load your data source file, `ormconfig`, your entities or your `.env`
-files. It builds its own connection to the private database. Review every line marked
+Verify the paths and versions before running. Rehearsal doesn't load your data source
+file, `ormconfig`, your entities or your `.env` files, while it reviews your project or
+later: it builds its own connection to the private database. Review every line marked
 `CHECK`, especially the test command.
 
 Check that your tests use local settings. Your framework may
 [load its own `.env` files](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
-## 4. Create your baseline
+## 4. Draft your sample data
 
 A **baseline** is the starting point every rehearsal begins from: safe sample rows, plus
 a record of which migrations they already include.
 
-You need three files:
+In the guide, choose **Draft a first baseline**. It asks which migration the baseline
+already includes. Answer with the built file's name, with or without `.js`, such as
+`1714000000000-RequireEmail`. Pick the newest migration your real database already has;
+every later one becomes a migration you'll rehearse.
 
-- **Records**: the sample rows, one JSON object per line. See [records](baselines.md#records).
-- **The ledger**: TypeORM's own history, as a JSON array of the `public.migrations`
-  rows. From a database that already has your migrations:
+The draft runs TypeORM in the same isolated worker a rehearsal uses, against a throwaway
+PostgreSQL container that only your computer can reach. It adds made-up rows to your
+tables and removes everything it started. TypeORM's `migrations` table never becomes
+sample rows. Review the sample rows and the privacy policy it shows, then choose
+**Create the baseline**.
 
-  ```bash
-  psql "$DATABASE_URL" -At -c "select json_agg(m order by id) from (select id, timestamp::text as timestamp, name from public.migrations) m"
-  ```
-
-  It may stop before your newest migrations. Those become the ones you rehearse.
-
-- **A privacy policy** whose `migrationCutoff` names the last migration the ledger
-  records, by its built file name:
-
-  ```json
-  "migrationCutoff": { "kind": "typeorm", "name": "1714000000000-RequireEmail.js" }
-  ```
-
-  See [sanitization](sanitization.md) for the rest of the policy.
-
-Then create the baseline:
+As commands:
 
 ```bash
-npx @rehearsal-db/core baseline create \
-  --records=rehearsal/sanitized-data.ndjson \
-  --ledger=rehearsal/migration-ledger.json
+npx @rehearsal-db/core baseline draft --through=<built-migration-file-name>
+npx @rehearsal-db/core baseline draft --through=<built-migration-file-name> --write
 ```
 
-Drafting a first baseline isn't available for TypeORM yet.
+Then run the `baseline create` command it prints. To start from your own sanitized rows
+and TypeORM's real `public.migrations` history instead, see
+[create a baseline](baselines.md#create-a-baseline).
 
 ## 5. Check your setup
 

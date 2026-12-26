@@ -576,3 +576,233 @@ describe("migration tool discovery", () => {
     ).toBe(false);
   });
 });
+
+describe("TypeORM detection", () => {
+  const TYPEORM_SETTINGS = {
+    kind: "typeorm",
+    driver: "pg",
+    driverVersion: "8.23.1",
+    packageDirectory: "node_modules/typeorm",
+    driverPackageDirectory: "node_modules/pg",
+  };
+
+  it("writes ready settings for the installed release and its built folder", async () => {
+    for (const [version, folder] of [
+      ["1.1.4", "dist/migrations"],
+      ["0.3.31", "dist/src/migrations"],
+    ]) {
+      const root = await project({
+        dependencies: { typeorm: version, pg: "8.23.1" },
+      });
+      await file(root, "src/migrations/1714000000000-CreateUsers.ts", "");
+      await file(root, `${folder}/1714000000000-CreateUsers.js`, "");
+      await file(root, `${folder}/1714000000000-CreateUsers.d.ts`, "");
+      await install(root, { typeorm: version, pg: "8.23.1" });
+      const detected = await inspectDetectedProject({ projectRoot: root });
+      expect(detected.migrationTools).toEqual([
+        expect.objectContaining({
+          kind: "typeorm",
+          migrationDirectory: folder,
+          problem: null,
+        }),
+      ]);
+      const source = renderDetectedPostgresqlConfig(detected);
+      expect(postgresqlBlock(source)).toContain(
+        "Detected TypeORM with the supported versions installed.",
+      );
+      expect(postgresqlBlock(source)).toContain("docs/typeorm.md");
+      const loaded = await loads(root, source);
+      expect(loaded.config.postgresql.migrationTool).toEqual({
+        ...TYPEORM_SETTINGS,
+        version,
+      });
+      expect(loaded.paths.migrationDirectory).toBe(join(root, folder));
+    }
+  });
+
+  it("accepts plain JavaScript migrations and refuses a folder with TypeScript in it", async () => {
+    const plain = await project({
+      dependencies: { typeorm: "1.1.4", pg: "8.23.1" },
+    });
+    await file(plain, "migrations/1714000000000-CreateUsers.js", "");
+    await file(plain, "migrations/index.js", "");
+    await install(plain, { typeorm: "1.1.4", pg: "8.23.1" });
+    const [tool] = await detectMigrationTools(plain, {
+      typeorm: "1.1.4",
+      pg: "8.23.1",
+    });
+    expect(tool).toMatchObject({
+      migrationDirectory: "migrations",
+      problem: null,
+    });
+
+    const mixed = await project({
+      dependencies: { typeorm: "1.1.4", pg: "8.23.1" },
+    });
+    await file(mixed, "src/migrations/1714000000000-CreateUsers.ts", "");
+    await file(mixed, "src/migrations/1714000000000-CreateUsers.js", "");
+    await install(mixed, { typeorm: "1.1.4", pg: "8.23.1" });
+    const [inPlace] = await detectMigrationTools(mixed, {
+      typeorm: "1.1.4",
+      pg: "8.23.1",
+    });
+    expect(inPlace.migrationDirectory).toBe("dist/migrations");
+    expect(inPlace.problem).toBe(
+      "The TypeORM migrations in src/migrations are TypeScript, and no folder of compiled ones was found, such as dist/migrations. Rehearsal runs the compiled JavaScript from a folder with no .ts files: build your project, then run setup again.",
+    );
+  });
+
+  it("asks for a build when only TypeScript or nothing is found, and leaves the settings commented out", async () => {
+    const root = await project({
+      dependencies: { typeorm: "1.1.4", pg: "8.23.1" },
+    });
+    await file(root, "src/migrations/1714000000000-CreateUsers.ts", "");
+    await install(root, { typeorm: "1.1.4", pg: "8.23.1" });
+    const detected = await inspectDetectedProject({ projectRoot: root });
+    expect(detected.migrationTools[0].problem).toContain(
+      "The TypeORM migrations in src/migrations are TypeScript",
+    );
+    const source = renderDetectedPostgresqlConfig(detected);
+    expect(postgresqlBlock(source)).toContain(
+      "// CHECK: this project appears to use TypeORM.",
+    );
+    expect(postgresqlBlock(source)).toContain(
+      'migrationDirectory: "dist/migrations"',
+    );
+    expect(postgresqlBlock(source)).toContain("// migrationTool: {");
+    expect(
+      (await loads(root, source)).config.postgresql.migrationTool,
+    ).toBeUndefined();
+
+    const empty = await project({
+      dependencies: { typeorm: "1.1.4", pg: "8.23.1" },
+    });
+    await install(empty, { typeorm: "1.1.4", pg: "8.23.1" });
+    const [nothing] = await detectMigrationTools(empty, {
+      typeorm: "1.1.4",
+      pg: "8.23.1",
+    });
+    expect(nothing.evidence).toEqual(["package.json#typeorm"]);
+    expect(nothing.problem).toBe(
+      "No compiled TypeORM migrations named <timestamp>-<Name>.js were found in dist/migrations, build/migrations or the other folders setup checks. Build your project, then set migrationDirectory to the folder your build writes them to.",
+    );
+  });
+
+  it("names the supported release in the same line as the installed or declared one", async () => {
+    const cases = [
+      [
+        { typeorm: "0.3.20" },
+        "^0.3.17",
+        "0.3.31",
+        "This project has typeorm 0.3.20; Rehearsal supports exactly typeorm 0.3.31.",
+      ],
+      [
+        { typeorm: "1.0.2" },
+        "^1.0.0",
+        "1.1.4",
+        "This project has typeorm 1.0.2; Rehearsal supports exactly typeorm 1.1.4.",
+      ],
+      [
+        {},
+        "^0.3.17",
+        "0.3.31",
+        "Not installed: typeorm. Install your dependencies.",
+      ],
+      [
+        {},
+        "latest",
+        "1.1.4",
+        "Not installed: typeorm. Install your dependencies.",
+      ],
+    ];
+    for (const [installed, declared, version, problem] of cases) {
+      const root = await project();
+      await file(root, "dist/migrations/1714000000000-CreateUsers.js", "");
+      await install(root, { pg: "8.23.1", ...installed });
+      const [tool] = await detectMigrationTools(root, {
+        typeorm: declared,
+        pg: "^8",
+      });
+      expect(tool.settings.version).toBe(version);
+      expect(tool.problem).toBe(problem);
+    }
+  });
+
+  it("leaves TypeORM with another database's driver to its own setup", async () => {
+    for (const driver of ["mysql2", "better-sqlite3", "mssql", "mongodb"]) {
+      const root = await project();
+      await file(root, "dist/migrations/1714000000000-CreateUsers.js", "");
+      expect(
+        await detectMigrationTools(root, {
+          typeorm: "1.1.4",
+          [driver]: "1.0.0",
+        }),
+      ).toEqual([]);
+      expect(
+        (
+          await detectMigrationTools(root, {
+            typeorm: "1.1.4",
+            [driver]: "1.0.0",
+            pg: "8.23.1",
+          })
+        ).map(({ kind }) => kind),
+      ).toEqual(["typeorm"]);
+    }
+  });
+
+  it("suggests ready settings in discovery and keeps the decision otherwise", async () => {
+    const root = await project({
+      dependencies: { typeorm: "0.3.31", pg: "8.23.1" },
+    });
+    await file(root, "migrations/1714000000000-CreateUsers.ts", "");
+    await file(root, "dist/migrations/1714000000000-CreateUsers.js", "");
+    await install(root, { typeorm: "0.3.31", pg: "8.23.1" });
+    const ready = await profile(root);
+    expect(ready.detected).toContainEqual(
+      expect.objectContaining({
+        id: "database.typeorm.packages",
+        value: ["typeorm 0.3.31 (supported)", "pg 8.23.1 (supported)"],
+      }),
+    );
+    expect(ready.detected).toContainEqual(
+      expect.objectContaining({ id: "database.typeorm", value: "TypeORM" }),
+    );
+    expect(ready.suggested).toContainEqual(
+      expect.objectContaining({
+        id: "database.migrationTool.settings",
+        value: "TypeORM (typeorm 0.3.31, pg 8.23.1)",
+      }),
+    );
+    expect(ready.suggested).toContainEqual(
+      expect.objectContaining({
+        id: "database.migrationDirectory",
+        value: "dist/migrations",
+      }),
+    );
+    expect(
+      ready.decisions.some(
+        ({ configPath }) => configPath === "postgresql.migrationTool",
+      ),
+    ).toBe(false);
+
+    await install(root, { typeorm: "0.3.28" });
+    const mismatch = await profile(root);
+    expect(mismatch.detected).toContainEqual(
+      expect.objectContaining({
+        id: "database.typeorm.packages",
+        value: [
+          "typeorm 0.3.28 (Rehearsal needs 0.3.31)",
+          "pg 8.23.1 (supported)",
+        ],
+      }),
+    );
+    expect(mismatch.decisions).toContainEqual(
+      expect.objectContaining({ value: "TypeORM requires isolated execution" }),
+    );
+    expect(
+      mismatch.suggested.some(
+        ({ configPath }) => configPath === "postgresql.migrationTool",
+      ),
+    ).toBe(false);
+  });
+});

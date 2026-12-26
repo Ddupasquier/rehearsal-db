@@ -37,7 +37,7 @@ export default defineRehearsalConfig({
 	supabase: {
 		workdir: ".",${
       detected.migrationTools?.length || detected.migrationFormats?.length
-        ? `\n\t\t// CHECK: found ${[...(detected.migrationTools ?? []), ...(detected.migrationFormats ?? [])].map(({ name, migrationDirectory }) => `${name} migrations in ${migrationDirectory}`).join(" and ")}.\n\t\t// Supabase rehearsals read supabase/migrations. Prisma, Drizzle, Knex, dbmate, golang-migrate and Flyway run with runtime.target "postgresql".`
+        ? `\n\t\t// CHECK: found ${[...(detected.migrationTools ?? []), ...(detected.migrationFormats ?? [])].map(({ name, migrationDirectory }) => `${name} migrations in ${migrationDirectory}`).join(" and ")}.\n\t\t// Supabase rehearsals read supabase/migrations. Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway run with runtime.target "postgresql".`
         : ""
     }
 		migrationDirectory: "supabase/migrations",

@@ -851,6 +851,18 @@ files below.
 | Prisma 8 | a Prisma 8 version in `package.json`, a contract file, or `migrations/app` with `migrations/snapshots`                | `migrations`                                                                        |
 | Drizzle  | `meta/_journal.json` in the `out` folder of `drizzle.config.*` (or `drizzle`), unless its `dialect` is not PostgreSQL | that folder                                                                         |
 | Knex     | `knex` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                       | the first of `migrations`, `database/migrations`, `db/migrations` with `.cjs` files |
+| TypeORM  | `typeorm` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                    | the first folder of compiled migrations, as described below                         |
+
+TypeORM detection comes in the first release after 2.17.0. Setup proposes the first
+folder holding a compiled `<13-digit timestamp>-<Name>.js`, `.cjs` or `.mjs` migration
+and no `.ts` file. It checks the build folders `dist/migrations`, `dist/src/migrations`,
+`dist/db/migrations`, `dist/database/migrations`, `build/migrations` and
+`build/src/migrations` first, then `src/migrations`, `src/db/migrations`,
+`src/database/migrations`, `migrations`, `db/migrations` and `database/migrations` for
+projects written in JavaScript. When it finds only TypeScript migrations, its CHECK note
+asks you to build first. The proposed `version` is the installed TypeORM when that is
+1.1.4 or 0.3.31; otherwise it's the supported release in the same line, 0.3.31 for 0.x
+and 1.1.4 for anything else, and the note names the mismatch.
 
 The settings are active only when exactly one tool is found and each of its packages
 is installed at the exact version Rehearsal supports, in a layout a run accepts (see
@@ -1395,9 +1407,10 @@ last migration. See [baseline format 8](baselines.md#native-typeorm-format).
 TypeORM 0.3.31 declares npm's `buffer` package, which shares a Node built-in's name.
 Rehearsal copies it as part of the dependency closure, as Node would resolve `buffer/`.
 Not included: `migration:revert`, custom history tables or schemas, other transaction
-modes, drafting a first baseline, setup detection, the VS Code dashboard and the GitHub
-Action. Independent real SDK, database, cancellation and adversarial isolation
-acceptance remain required before support is advertised.
+modes, the VS Code dashboard and the GitHub Action. Setup can draft these settings; see
+[migration tool detection](#migration-tool-detection). Independent real
+SDK, database, cancellation and adversarial isolation acceptance remain required before
+support is advertised.
 
 ### dbmate migrations
 

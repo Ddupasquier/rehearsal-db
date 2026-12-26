@@ -6,44 +6,17 @@
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
-import type { KnexCodeFile } from "../../runtime/migrations/native/knex/knex_history.mjs";
-import { KNEX_WORKER_POLICY_SHA256 } from "../../runtime/migrations/native/knex/knex_isolation_contract.mjs";
 import {
   isIsolatedMigrationTool,
+  isolatedBaselineFiles,
   isolatedToolProfile,
 } from "../../runtime/migrations/native/isolated_migration_tools.mjs";
-import { parseNativeMigrationBinding } from "../../runtime/migrations/native/native_migration_contract.mjs";
 import {
   createAndActivateBaseline,
   createBaselineGenerationId,
   type BaselineStorageAsset,
 } from "../artifact.mjs";
 import type { MigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
-
-/** The reviewed Knex binding for one exact code bundle and installed toolchain. */
-export const knexNativeBinding = ({
-  codeFiles,
-  toolchainSha256,
-}: {
-  codeFiles: readonly KnexCodeFile[];
-  toolchainSha256: string;
-}) =>
-  parseNativeMigrationBinding({
-    schemaVersion: 1,
-    kind: "knex",
-    version: "3.3.0",
-    driver: "pg",
-    driverVersion: "8.23.1",
-    provider: "postgresql",
-    bundleSha256: createHash("sha256")
-      .update(JSON.stringify(codeFiles))
-      .digest("hex"),
-    codeFiles,
-    toolchainSha256,
-    isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
-    historicalFileChecksums: "unavailable",
-    ledger: { schema: "public", table: "knex_migrations" },
-  });
 
 export const createIsolatedBaseline = async ({
   loaded,
@@ -101,19 +74,7 @@ export const createIsolatedBaseline = async ({
   // The code bundle as it reads without the pending migrations: the same receipts
   // and digest a directory holding only these files gives.
   const appliedNames = new Set(applied.map((x) => x.filename));
-  // A TypeORM companion starts with its module's 13-digit timestamp.
-  const appliedStamps = new Set(applied.map((x) => x.filename.slice(0, 13)));
-  const companion = (name: string) =>
-    tool.kind === "typeorm" &&
-    !name.includes("/") &&
-    !profile.migrationFile.test(name) &&
-    appliedStamps.has(name.slice(0, 13));
-  const files = inventory.files.filter(
-    (x) =>
-      x.filename.includes("/") ||
-      appliedNames.has(x.filename) ||
-      companion(x.filename),
-  );
+  const files = isolatedBaselineFiles(profile, inventory.files, appliedNames);
   const toolchain = await profile.inspectToolchain({
     projectRoot: loaded.projectRoot,
     tool,

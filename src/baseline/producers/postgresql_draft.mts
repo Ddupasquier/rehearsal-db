@@ -2,9 +2,9 @@
  * `baseline draft` for PostgreSQL and Supabase: the migration ledger through a named
  * migration, synthetic NDJSON records from a throwaway database built from those
  * migrations, and, when the project has none, a privacy policy for those records.
- * Plain SQL, Prisma Migrate 7, Drizzle, Knex and Prisma 8 projects use one container,
+ * Plain SQL, Prisma Migrate 7, Drizzle, Knex, TypeORM and Prisma 8 projects use one container,
  * and each native tool gets its own ledger: Prisma Migrate 7 and Drizzle SQL runs
- * through psql, while Knex and Prisma 8 run with the project's own tool. Supabase uses
+ * through psql, while Knex, TypeORM and Prisma 8 run with the project's own tool. Supabase uses
  * a throwaway local stack whose CLI records the ledger's statements. It never connects
  * to an existing database.
  */
@@ -63,7 +63,7 @@ export interface PostgresqlDraftLedgerEntry {
 export interface PostgresqlDraftResult {
   readonly mode: "preview" | "written";
   readonly target: "postgresql" | "supabase";
-  /** Set when the ledger is a Prisma Migrate 7, Drizzle, Knex or Prisma 8 native ledger. */
+  /** Set when the ledger is a Prisma Migrate 7, Drizzle, Knex, TypeORM or Prisma 8 native ledger. */
   readonly migrationTool?: NativeDraftTool | ExecutedDraftTool;
   readonly through: string;
   /**
@@ -201,7 +201,8 @@ export const draftPostgresqlBaseline = async (
       ? tool
       : undefined;
   const executedTool: ExecutedDraftTool | undefined =
-    target === "postgresql" && (tool === "knex" || tool === "prisma8")
+    target === "postgresql" &&
+    (tool === "knex" || tool === "typeorm" || tool === "prisma8")
       ? tool
       : undefined;
   if (!(
@@ -214,7 +215,7 @@ export const draftPostgresqlBaseline = async (
   ))
     throw draftError(
       "BASELINE_DRAFT_TARGET_UNSUPPORTED",
-      "baseline draft supports SQLite, Supabase and PostgreSQL projects with plain SQL, Prisma Migrate 7, Prisma 8, Drizzle or Knex migrations.",
+      "baseline draft supports SQLite, Supabase and PostgreSQL projects with plain SQL, Prisma Migrate 7, Prisma 8, Drizzle, Knex or TypeORM migrations.",
       [
         "Prepare this project's records and ledger as described in https://ddupasquier.github.io/rehearsal-db/baselines/, then run rehearsal baseline create.",
       ],

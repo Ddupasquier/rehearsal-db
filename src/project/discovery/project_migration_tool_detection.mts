@@ -8,8 +8,13 @@
 import { constants } from "node:fs";
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { NativeMigrationTool } from "../configuration/configuration_migration_tool.mjs";
+import {
+  TYPEORM_VERSIONS,
+  type NativeMigrationTool,
+  type TypeormVersion,
+} from "../configuration/configuration_migration_tool.mjs";
 import { missingPackagesAdvice } from "../../runtime/migrations/native/native_install_layout.mjs";
+import { TYPEORM_MIGRATION_FILE } from "../../runtime/migrations/native/typeorm/typeorm_history.mjs";
 import {
   acceptPackageLink,
   canonicalPackageDirectory,
@@ -86,6 +91,35 @@ const NON_POSTGRESQL_KNEX_DRIVERS = [
   "tedious",
   "oracledb",
 ];
+/** Where builds conventionally write compiled TypeORM migrations. */
+const TYPEORM_BUILT_FOLDERS = [
+  "dist/migrations",
+  "dist/src/migrations",
+  "dist/db/migrations",
+  "dist/database/migrations",
+  "build/migrations",
+  "build/src/migrations",
+];
+/** Where TypeORM projects conventionally keep migration sources. */
+const TYPEORM_SOURCE_FOLDERS = [
+  "src/migrations",
+  "src/db/migrations",
+  "src/database/migrations",
+  "migrations",
+  "db/migrations",
+  "database/migrations",
+];
+const NON_POSTGRESQL_TYPEORM_DRIVERS = [
+  ...NON_POSTGRESQL_KNEX_DRIVERS,
+  "mssql",
+  "sql.js",
+  "mongodb",
+  "@google-cloud/spanner",
+  "@sap/hana-client",
+];
+const TYPEORM_SOURCE_FILE = /^\d{13}-[A-Za-z0-9][A-Za-z0-9_-]*\.(?:c|m)?ts$/u;
+/** Any TypeScript source, not a declaration (`.d.ts`) a build writes. */
+const TYPESCRIPT_SOURCE = /(?<!\.d)\.(?:c|m)?ts$/u;
 const UNREADABLE = new Set(["ENOENT", "ENOTDIR", "ELOOP", "EACCES", "EPERM"]);
 
 const unreadable = (error: unknown): boolean =>
@@ -275,9 +309,13 @@ const prismaLockProvider = async (root: string): Promise<string | null> => {
   return text?.match(/^\s*provider\s*=\s*"([a-z]+)"/mu)?.[1] ?? null;
 };
 
-/** First conventional folder holding a top-level `.cjs` migration. */
-const knexMigrationDirectory = async (root: string): Promise<string | null> => {
-  for (const folder of KNEX_FOLDERS) {
+/** First conventional folder whose top-level file names `accept` takes. Names only. */
+const folderWithFiles = async (
+  root: string,
+  folders: readonly string[],
+  accept: (names: readonly string[]) => boolean,
+): Promise<string | null> => {
+  for (const folder of folders) {
     if (!(await conventionalPath(root, folder, "directory"))) continue;
     let entries;
     try {
@@ -287,13 +325,31 @@ const knexMigrationDirectory = async (root: string): Promise<string | null> => {
       throw error;
     }
     if (
-      entries
-        .slice(0, MAXIMUM_FOLDER_ENTRIES)
-        .some((entry) => entry.isFile() && entry.name.endsWith(".cjs"))
+      accept(
+        entries
+          .slice(0, MAXIMUM_FOLDER_ENTRIES)
+          .filter((entry) => entry.isFile())
+          .map(({ name }) => name),
+      )
     )
       return folder;
   }
   return null;
+};
+
+/**
+ * The TypeORM release setup proposes: the installed one when Rehearsal supports
+ * it, otherwise the supported release in the same line, 0.3.31 for 0.x and
+ * 1.1.4 for anything else.
+ */
+const typeormVersion = (
+  installed: string | null,
+  declared: string | undefined,
+): TypeormVersion => {
+  const exact = TYPEORM_VERSIONS.find((version) => version === installed);
+  if (exact) return exact;
+  const stated = installed ?? declared?.trim().replace(/^[\^~=v\s]+/u, "");
+  return stated?.startsWith("0.") ? "0.3.31" : "1.1.4";
 };
 
 const packages = async (
@@ -552,7 +608,9 @@ export const detectMigrationTools = async (
     ("pg" in dependencies ||
       !NON_POSTGRESQL_KNEX_DRIVERS.some((driver) => driver in dependencies))
   ) {
-    const folder = await knexMigrationDirectory(root);
+    const folder = await folderWithFiles(root, KNEX_FOLDERS, (names) =>
+      names.some((name) => name.endsWith(".cjs")),
+    );
     found.push(
       await tool(
         "knex",
@@ -569,6 +627,55 @@ export const detectMigrationTools = async (
           driver: "pg",
           driverVersion: "8.23.1",
           packageDirectory: "node_modules/knex",
+          driverPackageDirectory: "node_modules/pg",
+        },
+        plugNPlay,
+        root,
+      ),
+    );
+  }
+
+  if (
+    "typeorm" in dependencies &&
+    ("pg" in dependencies ||
+      !NON_POSTGRESQL_TYPEORM_DRIVERS.some((driver) => driver in dependencies))
+  ) {
+    // A run refuses a folder with TypeScript in it, so only a folder of
+    // compiled modules alone counts as built.
+    const built = await folderWithFiles(
+      root,
+      [...TYPEORM_BUILT_FOLDERS, ...TYPEORM_SOURCE_FOLDERS],
+      (names) =>
+        names.some((name) => TYPEORM_MIGRATION_FILE.test(name)) &&
+        !names.some((name) => TYPESCRIPT_SOURCE.test(name)),
+    );
+    const source = built
+      ? null
+      : await folderWithFiles(root, TYPEORM_SOURCE_FOLDERS, (names) =>
+          names.some((name) => TYPEORM_SOURCE_FILE.test(name)),
+        );
+    const version = typeormVersion(
+      (await installedPackage(root, "typeorm")).version,
+      dependencies.typeorm,
+    );
+    found.push(
+      await tool(
+        "typeorm",
+        "TypeORM",
+        built ?? "dist/migrations",
+        ["package.json#typeorm", ...[built ?? source ?? []].flat()],
+        await packages(root, [{ name: "typeorm", version }, PG]),
+        built
+          ? null
+          : source
+            ? `The TypeORM migrations in ${source} are TypeScript, and no folder of compiled ones was found, such as dist/migrations. Rehearsal runs the compiled JavaScript from a folder with no .ts files: build your project, then run setup again.`
+            : "No compiled TypeORM migrations named <timestamp>-<Name>.js were found in dist/migrations, build/migrations or the other folders setup checks. Build your project, then set migrationDirectory to the folder your build writes them to.",
+        {
+          kind: "typeorm",
+          version,
+          driver: "pg",
+          driverVersion: "8.23.1",
+          packageDirectory: "node_modules/typeorm",
           driverPackageDirectory: "node_modules/pg",
         },
         plugNPlay,
