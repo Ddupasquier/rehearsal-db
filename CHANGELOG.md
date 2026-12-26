@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-25
+
 ### Added
 
 - PostgreSQL projects can rehearse dbmate migrations by setting
