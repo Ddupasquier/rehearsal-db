@@ -80,8 +80,8 @@ first-run files.
 `infrastructure/rehearsal/sanitization-policy.json`, is missing. Doctor reports it once,
 in the sanitization policy check, and its suggestion names the step that creates the
 policy: usually `rehearsal baseline draft --through=<migration>`, or
-`rehearsal baseline prepare --records=<path> --ledger=<path>` for Knex and Prisma 8
-projects. If the policy already exists somewhere else, point `rehearsal.config.mjs` at it.
+`rehearsal baseline prepare --records=<path> --ledger=<path>` for a project
+`baseline draft` doesn't support. If the policy already exists somewhere else, point `rehearsal.config.mjs` at it.
 
 `No baseline has been created yet` means `.rehearsal/current` is missing. Doctor says so
 once and leaves out the baseline permission and migration history checks until a

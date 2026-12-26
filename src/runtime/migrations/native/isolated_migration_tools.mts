@@ -209,3 +209,24 @@ export const isolatedToolForFormat = (
   formatVersion: unknown,
 ): IsolatedToolProfile | null =>
   formatVersion === 5 ? KNEX : formatVersion === 8 ? TYPEORM : null;
+
+/**
+ * The code files a baseline through the included migrations keeps: those modules,
+ * every support file in a subfolder and, for TypeORM, the source maps and
+ * declarations beside an included module, which start with its 13-digit timestamp.
+ */
+export const isolatedBaselineFiles = <F extends { readonly filename: string }>(
+  profile: IsolatedToolProfile,
+  files: readonly F[],
+  included: ReadonlySet<string>,
+): F[] => {
+  const stamps = new Set([...included].map((name) => name.slice(0, 13)));
+  return files.filter(
+    ({ filename }) =>
+      filename.includes("/") ||
+      included.has(filename) ||
+      (profile.kind === "typeorm" &&
+        !profile.migrationFile.test(filename) &&
+        stamps.has(filename.slice(0, 13))),
+  );
+};

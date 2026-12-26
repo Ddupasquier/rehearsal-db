@@ -1,5 +1,5 @@
 /**
- * `baseline draft` for Knex and Prisma 8, whose migrations only their own tool can
+ * `baseline draft` for Knex, TypeORM and Prisma 8, whose migrations only their own tool can
  * apply. The draft database runs that tool through the isolated runner a rehearsal
  * uses, and the drafted ledger is what the tool recorded there, never the history of
  * the project's own database.
@@ -10,12 +10,13 @@ import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import type { MigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
 import {
-  KNEX_LEDGER_SQL,
-  readKnexMigrationInventory,
-  verifyKnexMigrationLedger,
-} from "../../runtime/migrations/native/knex/knex_history.mjs";
+  isIsolatedMigrationTool,
+  isolatedBaselineFiles,
+  isolatedToolProfile,
+  type IsolatedInventory,
+} from "../../runtime/migrations/native/isolated_migration_tools.mjs";
+import { withIsolatedToolLabel } from "../../runtime/migrations/native/isolated_worker_label.mjs";
 import { readKnexFailure } from "../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
-import { inspectKnexToolchain } from "../../runtime/migrations/native/knex/knex_toolchain.mjs";
 import { knexUnsharedFolderFailure } from "../../runtime/migrations/native/knex/knex_unshared_folder.mjs";
 import {
   parsePrisma8CompiledBundle,
@@ -38,7 +39,6 @@ import {
   passesCheck,
   resolveDraftThrough,
 } from "./draft_common.mjs";
-import { knexNativeBinding } from "./knex_builder.mjs";
 import {
   assertCompletePrisma8Ledger,
   verifyPrisma8Ledger,
@@ -46,11 +46,11 @@ import {
 
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
-export type ExecutedDraftTool = "knex" | "prisma8";
+export type ExecutedDraftTool = "knex" | "typeorm" | "prisma8";
 
 export interface ExecutedDraftHistory {
   readonly tool: ExecutedDraftTool;
-  /** What each migration is called: its Knex file or Prisma 8 migration folder. */
+  /** What each migration is called: its Knex or TypeORM file, or Prisma 8 migration folder. */
   readonly names: readonly string[];
   /** The index of the last migration the baseline includes. */
   readonly through: number;
@@ -61,19 +61,31 @@ export interface ExecutedDraftHistory {
   readonly records: (ledger: unknown) => boolean;
 }
 
-const TOOL_LABEL = { knex: "Knex", prisma8: "Prisma 8" } as const;
+const TOOL_LABEL = {
+  knex: "Knex",
+  typeorm: "TypeORM",
+  prisma8: "Prisma 8",
+} as const;
 
+const UNREADABLE = {
+  knex: [
+    "the Knex migrations",
+    "Keep one <name>.cjs file per migration at the top of the folder and support files in subfolders, with no links or hidden files.",
+  ],
+  typeorm: [
+    "the compiled TypeORM migrations",
+    "Build your project first: Rehearsal reads the built .js files, not .ts. Keep one <13-digit timestamp>-<Name>.js file per migration at the top of the folder and support files in subfolders, with no links or hidden files.",
+  ],
+  prisma8: [
+    "the compiled Prisma 8 migrations",
+    "Install the project's dependencies and keep the compiled contract and migration folders as Prisma 8 writes them.",
+  ],
+} as const;
 const unreadable = (tool: ExecutedDraftTool, migrationDirectory: string) =>
   draftError(
     "BASELINE_DRAFT_HISTORY_UNREADABLE",
-    tool === "knex"
-      ? `Rehearsal could not read the Knex migrations in ${migrationDirectory}.`
-      : `Rehearsal could not read the compiled Prisma 8 migrations in ${migrationDirectory} with the project's installed Prisma 8.`,
-    [
-      tool === "knex"
-        ? "Keep one <name>.cjs file per migration at the top of the folder and support files in subfolders, with no links or hidden files."
-        : "Install the project's dependencies and keep the compiled contract and migration folders as Prisma 8 writes them.",
-    ],
+    `Rehearsal could not read ${UNREADABLE[tool][0]} in ${migrationDirectory}${tool === "prisma8" ? " with the project's installed Prisma 8" : ""}.`,
+    [UNREADABLE[tool][1]],
     "Rehearsal did not run a migration or write a file.",
   );
 const changed = () =>
@@ -193,47 +205,60 @@ const withDraftWorkdir = async <T,>(
   }
 };
 
-const knexHistory = async (
+/** The tables each isolated tool keeps its own history in, left out of drafted rows. */
+const LEDGER_TABLES = {
+  knex: ["public.knex_migrations", "public.knex_migrations_lock"],
+  typeorm: ["public.migrations"],
+} as const;
+
+const isolatedHistory = async (
   loaded: Loaded,
   migrationDirectory: string,
   through: string,
 ): Promise<ExecutedDraftHistory> => {
   const tool = loaded.config.postgresql?.migrationTool;
-  if (tool?.kind !== "knex") throw unreadable("knex", migrationDirectory);
+  if (!isIsolatedMigrationTool(tool))
+    throw unreadable("knex", migrationDirectory);
+  const profile = isolatedToolProfile(tool.kind);
   const source = pathToFileURL(`${loaded.paths.migrationDirectory}/`);
   const contents = new Map<string, Buffer>();
-  let inventory: Awaited<ReturnType<typeof readKnexMigrationInventory>>;
+  let inventory: IsolatedInventory;
   try {
-    inventory = await readKnexMigrationInventory(source, {
+    inventory = await profile.readInventory(source, {
       onBytes: (name, bytes) => {
         contents.set(name, Buffer.from(bytes));
       },
     });
   } catch {
-    throw unreadable("knex", migrationDirectory);
+    throw unreadable(tool.kind, migrationDirectory);
   }
   const names = inventory.entries.map((entry) => entry.filename);
   const index = resolveDraftThrough(
     inventory.entries.map((entry) => ({
       filename: entry.filename,
-      version: entry.filename.replace(/\.cjs$/u, ""),
+      version: entry.filename.replace(/\.(?:c|m)?js$/u, ""),
     })),
     through,
     migrationDirectory,
-    { names, accepts: "its file name, with or without .cjs" },
+    {
+      names,
+      accepts:
+        tool.kind === "knex"
+          ? "its file name, with or without .cjs"
+          : "its built file name, with or without .js",
+    },
   );
   const included = inventory.entries.slice(0, index + 1);
   const includedNames = new Set(included.map((entry) => entry.filename));
-  // What a baseline through this migration keeps: these migrations and every support file.
-  const kept = (files: typeof inventory.files) =>
-    files.filter(
-      (file) => file.filename.includes("/") || includedNames.has(file.filename),
-    );
+  // What a baseline through this migration keeps: these migrations, their TypeORM
+  // source maps and declarations, and every support file.
+  const kept = (files: IsolatedInventory["files"]) =>
+    isolatedBaselineFiles(profile, files, includedNames);
   const files = kept(inventory.files);
   const assertUnchanged = async () => {
-    let now: typeof inventory;
+    let now: IsolatedInventory;
     try {
-      now = await readKnexMigrationInventory(source);
+      now = await profile.readInventory(source);
     } catch {
       throw changed();
     }
@@ -243,94 +268,94 @@ const knexHistory = async (
   const projectId = loaded.config.runtime.projectId;
   const database = loaded.config.postgresql!.database;
   return {
-    tool: "knex",
+    tool: tool.kind,
     names,
     through: index,
-    cutoff: { kind: "knex", name: included.at(-1)!.filename },
+    cutoff: { kind: tool.kind, name: included.at(-1)!.filename },
     records: (ledger) =>
       passesCheck(() => {
         if (
-          verifyKnexMigrationLedger({
-            rows: ledger,
-            entries: inventory.entries,
-          }).length !== included.length
+          profile.verifyLedger({ rows: ledger, entries: inventory.entries })
+            .length !== included.length
         )
           throw new Error("A different number of migrations.");
       }),
     execution: {
-      schemaSql: postgresqlDraftSchemaSql(
-        [],
-        ["public.knex_migrations", "public.knex_migrations_lock"],
-      ),
+      schemaSql: postgresqlDraftSchemaSql([], LEDGER_TABLES[tool.kind]),
       apply: (target: PostgresqlDraftTarget, prepare) =>
-        withDraftWorkdir(loaded, "knex", async (workdir) => {
-          // Knex applies every migration in its folder, so it gets a copy holding
-          // exactly the included ones and every support file.
-          const directory = join(workdir, "migrations");
-          for (const file of files) {
-            const path = join(directory, ...file.filename.split("/"));
-            await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-            await writeFile(path, contents.get(file.filename)!, {
-              flag: "wx",
-              mode: 0o600,
-            });
-          }
-          contents.clear();
-          const copy = await readKnexMigrationInventory(
-            pathToFileURL(`${directory}/`),
-          );
-          if (JSON.stringify(copy.files) !== JSON.stringify(files))
-            throw changed();
-          const binding = knexNativeBinding({
-            codeFiles: copy.files,
-            toolchainSha256: (
-              await inspectKnexToolchain({
-                projectRoot: loaded.projectRoot,
-                tool,
-              })
-            ).sha256,
-          });
-          // As in a rehearsal, prerequisites run inside the restricted worker phase,
-          // which the deploy then joins. Like a rehearsal's replay, it is the baseline
-          // phase, named once the role is cleaned up.
-          await withKnexMigrationPhase("baseline", () =>
-            withKnexRestrictedRole({
-              projectId,
-              database,
-              runtimeWorkdir: workdir,
-              runSql: target.runSql,
-              assertOwnedTarget: target.assertOwnedTarget,
-              verifyTarget: async () => target.assertOwnedTarget(),
-              work: async () => {
-                await prepare();
-                await deployIsolatedMigrations({
+        // The worker's messages name the tool, as in a rehearsal.
+        withIsolatedToolLabel(tool, () =>
+          withDraftWorkdir(loaded, tool.kind, async (workdir) => {
+            // The tool applies every migration in its folder, so it gets a copy holding
+            // exactly the included ones and every file a baseline keeps.
+            const directory = join(workdir, "migrations");
+            for (const file of files) {
+              const path = join(directory, ...file.filename.split("/"));
+              await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+              await writeFile(path, contents.get(file.filename)!, {
+                flag: "wx",
+                mode: 0o600,
+              });
+            }
+            contents.clear();
+            const copy = await profile.readInventory(
+              pathToFileURL(`${directory}/`),
+            );
+            if (JSON.stringify(copy.files) !== JSON.stringify(files))
+              throw changed();
+            const binding = profile.binding({
+              tool,
+              codeFiles: copy.files,
+              toolchainSha256: (
+                await profile.inspectToolchain({
                   projectRoot: loaded.projectRoot,
                   tool,
-                  directory,
-                  runtimeWorkdir: workdir,
-                  projectId,
-                  entries: copy.entries,
-                  binding,
-                  databaseUrl: target.databaseUrl,
-                  runSql: target.runSql,
-                  assertOwnedTarget: target.assertOwnedTarget,
-                  assertExpectedBaseline: assertUnchanged,
-                });
-              },
-            }),
-          );
-          let rows: ReturnType<typeof verifyKnexMigrationLedger>;
-          try {
-            rows = verifyKnexMigrationLedger({
-              rows: JSON.parse(target.runSql(KNEX_LEDGER_SQL)),
-              entries: copy.entries,
+                })
+              ).sha256,
             });
-          } catch {
-            throw ledgerMismatch("knex");
-          }
-          if (rows.length !== included.length) throw ledgerMismatch("knex");
-          return rows;
-        }),
+            // As in a rehearsal, prerequisites run inside the restricted worker phase,
+            // which the deploy then joins. Like a rehearsal's replay, it is the baseline
+            // phase, named once the role is cleaned up.
+            await withKnexMigrationPhase("baseline", () =>
+              withKnexRestrictedRole({
+                projectId,
+                database,
+                runtimeWorkdir: workdir,
+                runSql: target.runSql,
+                assertOwnedTarget: target.assertOwnedTarget,
+                verifyTarget: async () => target.assertOwnedTarget(),
+                work: async () => {
+                  await prepare();
+                  await deployIsolatedMigrations({
+                    projectRoot: loaded.projectRoot,
+                    tool,
+                    directory,
+                    runtimeWorkdir: workdir,
+                    projectId,
+                    entries: copy.entries,
+                    binding,
+                    databaseUrl: target.databaseUrl,
+                    runSql: target.runSql,
+                    assertOwnedTarget: target.assertOwnedTarget,
+                    assertExpectedBaseline: assertUnchanged,
+                  });
+                },
+              }),
+            );
+            let rows: readonly unknown[];
+            try {
+              rows = profile.verifyLedger({
+                rows: JSON.parse(target.runSql(profile.ledgerSql)),
+                entries: copy.entries,
+              });
+            } catch {
+              throw ledgerMismatch(tool.kind);
+            }
+            if (rows.length !== included.length)
+              throw ledgerMismatch(tool.kind);
+            return rows;
+          }),
+        ),
     },
   };
 };
@@ -430,18 +455,18 @@ const prisma8History = async (
 };
 
 /**
- * The migrations `--through` can name: every Knex migration file, or a Prisma 8
- * graph's newest migration, since its baseline holds the whole graph.
+ * The migrations `--through` can name: every Knex or TypeORM migration file, or a
+ * Prisma 8 graph's newest migration, since its baseline holds the whole graph.
  */
 export const executedDraftChoices = async (
   tool: ExecutedDraftTool,
   loaded: Loaded,
 ): Promise<readonly string[]> => {
   const directory = pathToFileURL(`${loaded.paths.migrationDirectory}/`);
-  if (tool === "knex")
-    return (await readKnexMigrationInventory(directory)).entries.map(
-      (entry) => entry.filename,
-    );
+  if (tool !== "prisma8")
+    return (
+      await isolatedToolProfile(tool).readInventory(directory)
+    ).entries.map((entry) => entry.filename);
   const migrationTool = loaded.config.postgresql?.migrationTool;
   if (migrationTool?.kind !== "prisma8") return [];
   const newest = parsePrisma8CompiledBundle(
@@ -463,7 +488,7 @@ export const readExecutedDraftHistory = (
     through,
   }: { loaded: Loaded; migrationDirectory: string; through: string },
 ): Promise<ExecutedDraftHistory> =>
-  (tool === "knex" ? knexHistory : prisma8History)(
+  (tool === "prisma8" ? prisma8History : isolatedHistory)(
     loaded,
     migrationDirectory,
     through,

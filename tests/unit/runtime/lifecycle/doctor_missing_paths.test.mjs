@@ -266,9 +266,9 @@ it("names baseline create for a project baseline draft cannot draft", async () =
   );
 });
 
-it("names the draft command for Knex and Prisma 8 projects too", async () => {
+it("names the draft command for Knex, TypeORM and Prisma 8 projects too", async () => {
   const loaded = await boundary.load();
-  for (const kind of ["knex", "prisma8"]) {
+  for (const kind of ["knex", "typeorm", "prisma8"]) {
     boundary.load.mockResolvedValue({
       ...loaded,
       config: {

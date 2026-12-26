@@ -16,8 +16,8 @@ a Changelog, and published versions follow Semantic Versioning.
   `node:` built-ins and files in its own folder. All waiting migrations run in one
   transaction, and TypeORM's `public.migrations` table is checked against the files by
   timestamp. `baseline create` records that history in baseline format 8, which older
-  Core releases refuse. Drafting a first baseline, setup detection and the VS Code
-  dashboard don't support TypeORM yet. See the
+  Core releases refuse. `baseline draft` runs TypeORM the same way to draft a first
+  baseline. Setup detection and the VS Code dashboard don't support TypeORM yet. See the
   [TypeORM walkthrough](https://ddupasquier.github.io/rehearsal-db/typeorm/).
 
 ## [2.17.0] - 2026-12-25

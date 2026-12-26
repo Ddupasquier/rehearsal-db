@@ -3,7 +3,7 @@
  * volume. It applies the project's migrations through the chosen one, adds synthetic
  * rows, reads them back as NDJSON records and is always removed. It never connects to
  * any other database. SQL migrations run through `psql` inside it, with no published
- * port. Knex and Prisma 8 migrations run with the project's own tool, through the
+ * port. Knex, TypeORM and Prisma 8 migrations run with the project's own tool, through the
  * same isolated runner a rehearsal uses, which reaches the database on a random
  * loopback-only port.
  */
@@ -63,7 +63,7 @@ export interface PostgresqlDraftTarget {
   /** The container id, once it is confirmed to be still running. */
   readonly assertOwnedTarget: () => string;
 }
-/** Migrations only their own tool can apply: Knex and Prisma 8. */
+/** Migrations only their own tool can apply: Knex, TypeORM and Prisma 8. */
 export interface PostgresqlDraftExecution<Ledger> {
   /**
    * Apply the included migrations with the tool, then read back its ledger.

@@ -28,7 +28,7 @@ const database = vi.hoisted(() => ({
   runSql: null,
   events: [],
 }));
-// Knex and Prisma 8 run their own tool against the draft database; these stand in for
+// Knex, TypeORM and Prisma 8 run their own tool against the draft database; these stand in for
 // that tool, the restricted role it runs under and the compiled Prisma 8 source.
 const tools = vi.hoisted(() => ({
   knex: [],
@@ -159,6 +159,12 @@ const {
   verifyKnexMigrationLedger,
 } =
   await import("../../../../dist/src/runtime/migrations/native/knex/knex_history.mjs");
+const {
+  TYPEORM_LEDGER_SQL,
+  readTypeormMigrationInventory,
+  verifyTypeormMigrationLedger,
+} =
+  await import("../../../../dist/src/runtime/migrations/native/typeorm/typeorm_history.mjs");
 const { PRISMA8_LEDGER_SQL } =
   await import("../../../../dist/src/targets/postgresql/postgresql_prisma8_migrations.mjs");
 
@@ -735,10 +741,11 @@ describe("PostgreSQL baseline draft", () => {
         postgresql: { ...loaded.config.postgresql, migrationTool: { kind } },
       },
     });
-    // Plain SQL files are not a Prisma, Knex or compiled Prisma 8 history.
+    // Plain SQL files are not a Prisma, Knex, TypeORM or compiled Prisma 8 history.
     for (const [kind, hint] of [
       ["prisma", "migration_lock.toml"],
       ["knex", "<name>.cjs"],
+      ["typeorm", "<13-digit timestamp>-<Name>.js"],
       ["prisma8", "as Prisma 8 writes them"],
     ]) {
       expect(isDraftable(withTool(kind))).toBe(true);
@@ -759,7 +766,7 @@ describe("PostgreSQL baseline draft", () => {
     );
     expect(unsupported.code).toBe("BASELINE_DRAFT_TARGET_UNSUPPORTED");
     expect(unsupported.message).toContain(
-      "plain SQL, Prisma Migrate 7, Prisma 8, Drizzle or Knex",
+      "plain SQL, Prisma Migrate 7, Prisma 8, Drizzle, Knex or TypeORM",
     );
     expect(database.calls).toBe(0);
   });
@@ -1465,6 +1472,222 @@ describe("Knex baseline draft", () => {
       "docker ps --all --filter label=com.rehearsal-db.project=pg-draft-rehearsal",
     );
     expect(existsSync(join(root, "rehearsal"))).toBe(false);
+  });
+});
+
+const TYPEORM_TOOL = {
+  kind: "typeorm",
+  version: "1.1.4",
+  driver: "pg",
+  driverVersion: "8.23.1",
+  packageDirectory: "node_modules/typeorm",
+  driverPackageDirectory: "node_modules/pg",
+};
+const typeormModule = (name) =>
+  `"use strict";Object.defineProperty(exports,"__esModule",{value:true});exports.${name}=void 0;class ${name}{async up(){}async down(){}}exports.${name}=${name};\n`;
+// What tsc writes: a module per migration, with its source map and declaration beside it.
+const TYPEORM_FILES = {
+  "1700000000000-CreateCustomers.js": typeormModule(
+    "CreateCustomers1700000000000",
+  ),
+  "1700000000000-CreateCustomers.js.map": "{}\n",
+  "1700000000000-CreateCustomers.d.ts": "export {};\n",
+  "1700000001000-CreateInvoices.js": typeormModule(
+    "CreateInvoices1700000001000",
+  ),
+  "1700000001000-CreateInvoices.js.map": "{}\n",
+  "1700000002000-AddNotes.js": typeormModule("AddNotes1700000002000"),
+  "1700000002000-AddNotes.js.map": "{}\n",
+  "support/columns.js": "module.exports={};\n",
+};
+// The installed toolchain Rehearsal inspects and binds; the draft never runs it here.
+const TYPEORM_PACKAGES = {
+  "node_modules/typeorm/package.json": JSON.stringify({
+    name: "typeorm",
+    version: "1.1.4",
+    main: "index.js",
+  }),
+  "node_modules/typeorm/index.js": "throw Error('MUST_NOT_EXECUTE_SDK')",
+  "node_modules/pg/package.json": JSON.stringify({
+    name: "pg",
+    version: "8.23.1",
+    main: "index.js",
+  }),
+  "node_modules/pg/index.js": "throw Error('MUST_NOT_EXECUTE_PG')",
+};
+const typeormRows = (count) =>
+  [
+    ["1700000000000", "CreateCustomers1700000000000"],
+    ["1700000001000", "CreateInvoices1700000001000"],
+    ["1700000002000", "AddNotes1700000002000"],
+  ]
+    .slice(0, count)
+    .map(([timestamp, name], index) => ({ id: index + 1, timestamp, name }));
+
+describe("TypeORM baseline draft", () => {
+  const typeorm = (files = TYPEORM_FILES) =>
+    project({
+      migrationTool: TYPEORM_TOOL,
+      migrationDirectory: "dist/migrations",
+      files,
+      rootFiles: TYPEORM_PACKAGES,
+    });
+
+  it("runs TypeORM on exactly the included compiled migrations and drafts the ledger it recorded", async () => {
+    const { root, loaded } = await typeorm();
+    expect(isDraftable(loaded)).toBe(true);
+    expect(await draftableMigrations(loaded)).toEqual([
+      "1700000000000-CreateCustomers.js",
+      "1700000001000-CreateInvoices.js",
+      "1700000002000-AddNotes.js",
+    ]);
+    database.runSql = (sql) => {
+      expect(sql).toBe(TYPEORM_LEDGER_SQL);
+      return `${JSON.stringify(typeormRows(2))}\n`;
+    };
+    const preview = await draftPostgresqlBaseline(loaded, {
+      through: "1700000001000-CreateInvoices",
+      write: false,
+    });
+    expect(preview).toMatchObject({
+      mode: "preview",
+      target: "postgresql",
+      migrationTool: "typeorm",
+      through: "1700000001000-CreateInvoices.js",
+      ledger: [
+        { filename: "1700000000000-CreateCustomers.js" },
+        { filename: "1700000001000-CreateInvoices.js" },
+      ],
+      laterMigrations: ["1700000002000-AddNotes.js"],
+      ledgerFile: { path: "rehearsal/migration-ledger.json", action: "create" },
+      policy: { action: "create" },
+    });
+    expect(database.events).toEqual(["role", "prepare", "deploy"]);
+    const [deploy] = tools.knex;
+    expect(deploy).toMatchObject({
+      projectRoot: root,
+      tool: TYPEORM_TOOL,
+      projectId: "pg-draft-rehearsal",
+    });
+    // TypeORM runs every migration in its folder, so its copy holds the included
+    // modules with their source maps and declarations, and every support file.
+    expect(deploy.copied).toEqual({
+      "1700000000000-CreateCustomers.js":
+        TYPEORM_FILES["1700000000000-CreateCustomers.js"],
+      "1700000000000-CreateCustomers.js.map": "{}\n",
+      "1700000000000-CreateCustomers.d.ts": "export {};\n",
+      "1700000001000-CreateInvoices.js":
+        TYPEORM_FILES["1700000001000-CreateInvoices.js"],
+      "1700000001000-CreateInvoices.js.map": "{}\n",
+      "support/columns.js": TYPEORM_FILES["support/columns.js"],
+    });
+    expect(deploy.entries.map((entry) => entry.filename)).toEqual([
+      "1700000000000-CreateCustomers.js",
+      "1700000001000-CreateInvoices.js",
+    ]);
+    expect(deploy.binding).toMatchObject({
+      kind: "typeorm",
+      version: "1.1.4",
+      ledger: { schema: "public", table: "migrations" },
+    });
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
+    // TypeORM's own history table is not drafted as records.
+    expect(database.schemaSql).toContain("not in ('public.migrations')");
+    expect(renderBaselineDraft(preview)).toContain(
+      "TypeORM PostgreSQL baseline draft through 1700000001000-CreateInvoices.js (preview)",
+    );
+
+    await draftPostgresqlBaseline(loaded, {
+      through: "dist/migrations/1700000001000-CreateInvoices.js",
+      write: true,
+    });
+    const ledger = JSON.parse(
+      await readFile(join(root, "rehearsal/migration-ledger.json"), "utf8"),
+    );
+    expect(ledger).toEqual(typeormRows(2));
+    // baseline create's own checks: the ledger records the first files by
+    // timestamp, and the policy cutoff is the last built file it records.
+    const { entries } = await readTypeormMigrationInventory(
+      pathToFileURL(`${join(root, "dist/migrations")}/`),
+    );
+    expect(
+      verifyTypeormMigrationLedger({ rows: ledger, entries }),
+    ).toHaveLength(2);
+    const policy = JSON.parse(
+      await readFile(join(root, "rehearsal/sanitization-policy.json"), "utf8"),
+    );
+    expect(policy.migrationCutoff).toEqual({
+      kind: "typeorm",
+      name: "1700000001000-CreateInvoices.js",
+    });
+    expect(() => validateRuntimeSanitizationPolicy(policy)).not.toThrow();
+    const again = await draftPostgresqlBaseline(loaded, {
+      through: "1700000001000-CreateInvoices.js",
+      write: false,
+    });
+    expect(again.ledgerFile.action).toBe("unchanged");
+  });
+
+  it("names TypeORM when a migration fails or the folder holds TypeScript, and writes nothing", async () => {
+    const { root, loaded } = await typeorm();
+    database.runSql = () => JSON.stringify(typeormRows(1));
+    const draft = (through) =>
+      refusal(draftPostgresqlBaseline(loaded, { through, write: true }));
+
+    tools.failure = markKnexFailure(
+      new Error(
+        "Isolated TypeORM worker execution or cleanup could not be verified; private output is withheld and the data volume is retained.",
+      ),
+      {
+        phase: "worker",
+        stage: "worker-result-nonzero",
+        reason: "execution-unconfirmed",
+      },
+    );
+    const failed = await draft("1700000000000-CreateCustomers.js");
+    expect(failed.code).toBe("BASELINE_DRAFT_MIGRATION_FAILED");
+    expect(failed.message).toContain("TypeORM could not apply your migrations");
+    expect(failed.actual).toBe(
+      "The baseline native migration failed (TypeORM migration:run, exit 1). SQL, credentials and provider output are withheld.",
+    );
+    tools.failure = markKnexFailure(
+      new Error("The Docker engine cannot see the project folder."),
+      {
+        phase: "worker",
+        stage: "worker-create",
+        reason: "engine-folder-unshared",
+      },
+    );
+    expect((await draft("1700000000000-CreateCustomers.js")).message).toBe(
+      `The Docker engine cannot see ${loaded.projectRoot}, so the isolated TypeORM worker could not mount this project's migrations. No worker was created.`,
+    );
+    tools.failure = null;
+    // One recorded row for two applied migrations is not the draft's history.
+    expect((await draft("1700000001000-CreateInvoices.js")).code).toBe(
+      "BASELINE_DRAFT_LEDGER_MISMATCH",
+    );
+    expect(existsSync(join(root, ".rehearsal"))).toBe(false);
+    expect(existsSync(join(root, "rehearsal"))).toBe(false);
+
+    // Source files instead of the build: nothing starts.
+    const source = await typeorm({
+      "1700000000000-CreateCustomers.ts":
+        "export class CreateCustomers1700000000000 {}\n",
+    });
+    const calls = database.calls;
+    const unbuilt = await refusal(
+      draftPostgresqlBaseline(source.loaded, {
+        through: "1700000000000-CreateCustomers",
+        write: false,
+      }),
+    );
+    expect(unbuilt).toMatchObject({
+      code: "BASELINE_DRAFT_HISTORY_UNREADABLE",
+      message:
+        "Rehearsal could not read the compiled TypeORM migrations in dist/migrations.",
+    });
+    expect(unbuilt.suggestions[0]).toMatch(/^Build your project first/u);
+    expect(database.calls).toBe(calls);
   });
 });
 

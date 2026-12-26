@@ -21,6 +21,7 @@ const nativeTool = (loaded: Loaded) => {
     (tool === "prisma" ||
       tool === "drizzle" ||
       tool === "knex" ||
+      tool === "typeorm" ||
       tool === "prisma8")
     ? tool
     : undefined;
@@ -28,7 +29,7 @@ const nativeTool = (loaded: Loaded) => {
 
 /**
  * `baseline draft` supports SQLite, Supabase and PostgreSQL with plain SQL, Prisma
- * Migrate 7, Prisma 8, Drizzle or Knex migrations.
+ * Migrate 7, Prisma 8, Drizzle, Knex or TypeORM migrations.
  */
 export const isDraftable = (loaded: Loaded) =>
   loaded.config.runtime.target === "sqlite" ||
@@ -40,7 +41,7 @@ export const isDraftable = (loaded: Loaded) =>
 
 /**
  * The migrations a draft can run through, in order: file names, Prisma folders,
- * Drizzle journal entries or Knex files, or a Prisma 8 graph's newest migration.
+ * Drizzle journal entries or Knex or TypeORM files, or a Prisma 8 graph's newest migration.
  * None when the history is missing or unreadable.
  */
 export const draftableMigrations = async (
@@ -50,7 +51,7 @@ export const draftableMigrations = async (
     if (loaded.config.runtime.target === "sqlite")
       return readSqliteMigrations(loaded).map((file) => file.filename);
     const tool = nativeTool(loaded);
-    if (tool === "knex" || tool === "prisma8")
+    if (tool === "knex" || tool === "typeorm" || tool === "prisma8")
       return await executedDraftChoices(tool, loaded);
     if (tool)
       return await nativeDraftChoices(tool, loaded.paths.migrationDirectory);
