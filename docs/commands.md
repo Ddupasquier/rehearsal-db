@@ -173,11 +173,11 @@ summary or of any `--json` output, and stays on your machine unless you confirm 
 [`result explain`](#explaining-a-failed-migration) request that shows it. Delete the
 file if you do not want it kept.
 
-Prisma Migrate, Prisma 8, Drizzle Kit and Knex apply migrations with their own tools,
-and Rehearsal withholds their output, also with `--debug`, so their failures name no
-file. Drizzle Kit and Knex also apply all pending migrations in one transaction and
-roll every one back when one fails, so the database keeps no record of which migration
-stopped them.
+Prisma Migrate, Prisma 8, Drizzle Kit, Knex and TypeORM apply migrations with their own
+tools, and Rehearsal withholds their output, also with `--debug`, so their failures name
+no file. Drizzle Kit, Knex and TypeORM also apply all pending migrations in one
+transaction and roll every one back when one fails, so the database keeps no record of
+which migration stopped them.
 
 Once a command passes its candidate confirmation, Rehearsal saves a summary in the
 primary target's `.rehearsal/results/`: one file per result plus a copy named
