@@ -684,7 +684,7 @@ lockfiles, the first in that order wins. pnpm, Yarn and Bun pass when their comm
 suggests installing it: `corepack enable` for pnpm and Yarn, or Bun's own installer.
 
 From Core 2.13.0, when the configuration names Prisma 7, Prisma 8, Drizzle or Knex
-(or TypeORM, from the first release after 2.17.0), `doctor` adds a **Migration tool
+(or TypeORM, from Core 2.18.0), `doctor` adds a **Migration tool
 install** check. It runs the same read-only checks as
 `baseline create` and `run`, so `doctor` isn't READY for an install a run would refuse:
 Yarn Plug'n'Play, a link Rehearsal doesn't follow, a missing required package or an
@@ -1314,7 +1314,7 @@ for required versions, isolation limits and exact-release qualification scope.
 
 ### Reviewed TypeORM source inputs
 
-From the first Core release after 2.17.0, Core advertises `typeormMigrations: 1`.
+From Core 2.18.0, Core advertises `typeormMigrations: 1`.
 TypeORM rows follow the Knex shape with `{kind:"typeorm",name:"FILE.js"}` identities and
 IDs such as `primary:typeorm:FILE.js`, the same `historicalFileChecksums:"unavailable"`
 binding fields and `baselinePrefixVerification:"exact-reviewed-code-prefix"`.
