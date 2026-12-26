@@ -5,6 +5,7 @@
  * digest of each Flyway row; only this module compares them, and it never prints
  * them.
  */
+import { createHash } from "node:crypto";
 import type { SqliteMigrationFormat } from "../../project/configuration/configuration_migration_format.mjs";
 import { flywayChecksum } from "../../runtime/migrations/formats/flyway_checksum.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
@@ -21,15 +22,21 @@ export const sqliteWorkerFormat = (
 export interface AppliedSqliteMigration {
   readonly filename: string;
   readonly sql: string;
+  /** Rehearsal's 14-digit version; Drizzle's row records it as `created_at`. */
+  readonly version?: string;
 }
 
 /** The entry the worker reports for each applied file's history row. */
 const expectedEntry = (
   format: SqliteMigrationFormat,
-  { filename, sql }: AppliedSqliteMigration,
+  { filename, sql, version: journalVersion }: AppliedSqliteMigration,
 ) => {
   if (format.kind === "dbmate") return /^([0-9]+)_/u.exec(filename)?.[1] ?? "";
   if (format.kind === "d1") return filename;
+  if (format.kind === "drizzle")
+    return filename === "" || !/^[0-9]{14}$/u.test(journalVersion ?? "")
+      ? ""
+      : `${createHash("sha256").update(sql).digest("hex")}:${Number(journalVersion)}`;
   const version = /^V([0-9]{14})__/u.exec(filename)?.[1];
   return version === undefined
     ? ""
@@ -59,6 +66,13 @@ const TOOL = {
     table: "d1_migrations",
     status: "`wrangler d1 migrations list --local`",
     kept: "the name column of d1_migrations",
+  },
+  drizzle: {
+    name: "Drizzle",
+    table: "__drizzle_migrations",
+    status:
+      "`SELECT hash, created_at FROM __drizzle_migrations ORDER BY created_at`",
+    kept: "the hash and created_at columns of __drizzle_migrations",
   },
 } as const;
 
@@ -138,6 +152,7 @@ export const appliedSqliteMigrations = (
     readonly filename: string;
     readonly sha256: string;
     readonly sql: string;
+    readonly version?: string;
   }[],
 ): AppliedSqliteMigration[] =>
   history.map(({ filename, sha256 }) => {
@@ -145,5 +160,9 @@ export const appliedSqliteMigrations = (
       (candidate) =>
         candidate.filename === filename && candidate.sha256 === sha256,
     );
-    return { filename: file ? filename : "", sql: file?.sql ?? "" };
+    return {
+      filename: file ? filename : "",
+      sql: file?.sql ?? "",
+      ...(file?.version === undefined ? {} : { version: file.version }),
+    };
   });

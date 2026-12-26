@@ -447,7 +447,7 @@ describe("SQLite migration format setup", () => {
     // Asked for SQLite anyway, setup names the tool and assumes plain SQL files.
     const forced = renderDetectedSqliteConfig(detected);
     expect(sqliteBlock(forced)).toContain(
-      '// CHECK: found golang-migrate migrations in migrations. golang-migrate runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate, Flyway and D1 files.',
+      '// CHECK: found golang-migrate migrations in migrations. golang-migrate runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate, Flyway, D1 and Drizzle files.',
     );
     expect(forced).not.toContain("migrationFormat:");
     await loads(golang, forced);

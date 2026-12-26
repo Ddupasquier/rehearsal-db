@@ -3,8 +3,9 @@
  * 2.39.0 that is each file's up blocks and dbmate's own `schema_migrations` table;
  * for Flyway 13.15.0 each versioned file as it is and Flyway's own
  * `flyway_schema_history` table; for wrangler 4.177.0's D1 each numbered file as it
- * is and wrangler's own `d1_migrations` table. Each table is created and filled the way the
- * tool's SQLite support does it. The whole candidate still runs in the worker's
+ * is and wrangler's own `d1_migrations` table; for drizzle-orm 0.45.4 each journal
+ * file in sections and Drizzle's own `__drizzle_migrations` table. Each table is
+ * created and filled the way the tool's SQLite support does it. The whole candidate still runs in the worker's
  * one transaction under its authorizer.
  */
 import { createHash } from "node:crypto";
@@ -13,6 +14,7 @@ import {
   D1_HISTORY_TABLE_SQL,
 } from "../../runtime/migrations/formats/d1_format.mjs";
 import { dbmateUpSql } from "../../runtime/migrations/formats/dbmate_format.mjs";
+import { DRIZZLE_SQLITE_HISTORY_TABLE_SQL } from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
 import { flywayChecksum } from "../../runtime/migrations/formats/flyway_checksum.mjs";
 import type { SqliteWorkerMigrationFormat } from "./sqlite_worker_contract.mjs";
 
@@ -30,6 +32,7 @@ interface Migration {
   readonly filename: string;
   readonly sql: string;
   readonly sha256: string;
+  readonly version?: string;
 }
 
 /** dbmate's SQLite history table, exactly as dbmate creates it. */
@@ -97,6 +100,7 @@ export const createToolHistory = (
   if (format === "flyway" && !tableExists(db, "flyway_schema_history"))
     db.exec(FLYWAY_SQLITE_HISTORY_TABLE_SQL);
   if (format === "d1") db.exec(D1_HISTORY_TABLE_SQL);
+  if (format === "drizzle") db.exec(DRIZZLE_SQLITE_HISTORY_TABLE_SQL);
 };
 
 /**
@@ -125,6 +129,19 @@ export const recordToolHistory = (
     db.prepare('INSERT INTO "d1_migrations" (name) values (?)').run(
       migration.filename,
     );
+  }
+  // Drizzle records the SHA-256 of the file's text and the journal's `when`.
+  if (format === "drizzle") {
+    const createdAt = Number(migration.version);
+    if (
+      !/^[0-9]{14}$/u.test(migration.version ?? "") ||
+      !Number.isSafeInteger(createdAt) ||
+      createdAt <= 0
+    )
+      throw new Error("SQLite job refused.");
+    db.prepare(
+      'INSERT INTO "__drizzle_migrations" ("hash", "created_at") VALUES(?, ?)',
+    ).run(migration.sha256, createdAt);
   }
   if (format === "flyway") {
     const match = FLYWAY_FILE.exec(migration.filename);
@@ -173,7 +190,9 @@ export const readToolHistory = (
       ? "schema_migrations"
       : format === "d1"
         ? "d1_migrations"
-        : "flyway_schema_history";
+        : format === "drizzle"
+          ? "__drizzle_migrations"
+          : "flyway_schema_history";
   if (!tableExists(db, table)) return [];
   try {
     if (format === "dbmate")
@@ -191,6 +210,21 @@ export const readToolHistory = (
         )
         .all()
         .map(({ name }) => text(name ?? null));
+    // Drizzle reads its newest row by created_at; each row is its hash and time.
+    if (format === "drizzle")
+      return db
+        .prepare(
+          `SELECT hash, created_at FROM "__drizzle_migrations" ORDER BY created_at, rowid LIMIT ${HISTORY_LIMIT + 1}`,
+        )
+        .all()
+        .map(({ hash, created_at }) =>
+          typeof hash === "string" &&
+          /^[a-f0-9]{64}$/u.test(hash) &&
+          (typeof created_at === "number" || typeof created_at === "bigint") &&
+          Number.isSafeInteger(Number(created_at))
+            ? `${hash}:${Number(created_at)}`
+            : "",
+        );
     return db
       .prepare(
         `SELECT "version", "script", "checksum", "success" FROM "flyway_schema_history" ORDER BY "installed_rank" LIMIT ${HISTORY_LIMIT + 1}`,

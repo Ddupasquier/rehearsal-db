@@ -22,6 +22,10 @@ import {
   unlinkSqliteFile,
   type SqliteFileIdentity,
 } from "../../targets/sqlite/sqlite_files.mjs";
+import {
+  DRIZZLE_JOURNAL,
+  DRIZZLE_JOURNAL_MAXIMUM_BYTES,
+} from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
 import { isQualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
 import type { QualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
 import {
@@ -105,8 +109,22 @@ export const readSqliteMigrations = (
     directory.closeSync();
   }
   const format = loaded.config.sqlite?.migrationFormat;
+  // Drizzle lists its migrations in meta/_journal.json, read without following links.
+  let drizzleJournal: Buffer | null = null;
+  if (format?.kind === "drizzle") {
+    const journal = sqliteProjectPath(
+      loaded.projectRoot,
+      join(path, DRIZZLE_JOURNAL),
+      true,
+    );
+    if (sqlitePathExists(journal)) {
+      const identity = sqliteFileIdentity(journal);
+      drizzleJournal = readSqliteBytes(journal, DRIZZLE_JOURNAL_MAXIMUM_BYTES);
+      assertSqliteFile(journal, identity);
+    }
+  }
   let totalBytes = 0;
-  const entries = sqliteMigrationNames(path, names, format).map(
+  const entries = sqliteMigrationNames(path, names, format, drizzleJournal).map(
     ({ filename, version, name }) => {
       const source = sqliteProjectPath(
         loaded.projectRoot,

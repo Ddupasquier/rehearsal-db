@@ -36,6 +36,26 @@ a Changelog, and published versions follow Semantic Versioning.
   target, the binding's `migrations_dir`, the D1 format and the local D1 file, with a
   CHECK note when a rehearsal would refuse the settings. See the
   [D1 walkthrough](https://ddupasquier.github.io/rehearsal-db/d1/).
+- SQLite projects can rehearse Drizzle Kit migrations by setting
+  `sqlite.migrationFormat: { kind: "drizzle" }`. Rehearsal reads `meta/_journal.json`
+  and the SQL files as drizzle-orm 0.45.4's migrator does, runs each
+  `--> statement-breakpoint` section as one statement in the SQLite sandbox's single
+  transaction and records each file's SHA-256 and journal `when` in Drizzle's own
+  `__drizzle_migrations` table, created with drizzle-orm's text when the file has none.
+  A missing journal or file, an unlisted `.sql` file, a repeated tag and a `when` no
+  later than the entry before are refused by name with `DRIZZLE_MIGRATION_UNREADABLE`,
+  and a section with more than one statement, or none, with reason `section-statements`:
+  drizzle-orm's libsql driver would run only its first statement. Foreign keys are off
+  while the migrations run, as with drizzle-orm's libsql migrator, so drizzle-kit's
+  table rebuilds and their `PRAGMA foreign_keys=OFF;` and `ON;` sections work; once each
+  file has run, a row that refers to a missing row is refused with reason
+  `foreign-key-check`. `baseline create`
+  refuses records whose rows differ from the ledger's files, and `verify` checks them
+  after every rehearsal. A local libSQL or Turso file works as a SQLite file; a remote
+  `libsql://` database is never read. `setup` and `init` recognize a `drizzle.config.*`
+  with the `sqlite` or `turso` dialect, read as text, and write the SQLite target, the
+  `out` folder, the Drizzle format and the local `dbCredentials.url` file. See
+  [SQLite projects](https://ddupasquier.github.io/rehearsal-db/drizzle/#sqlite-projects).
 
 ## [2.17.0] - 2026-12-25
 

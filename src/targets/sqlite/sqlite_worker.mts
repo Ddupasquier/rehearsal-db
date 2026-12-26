@@ -25,8 +25,10 @@ import {
   ReportedRefusal,
   constraintRefusal,
   foreignKeyRefusal,
+  runDrizzleSections,
   runMigrationStatements,
 } from "./sqlite_worker_refusals.mjs";
+import { DRIZZLE_BREAKPOINT } from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
 import {
   SQLITE_WORKER_MAXIMUM_INPUT_BYTES,
   SQLITE_WORKER_MAXIMUM_ROWS,
@@ -35,6 +37,7 @@ import {
 import type {
   SQLitePrivacyPolicy,
   SqliteWorkerJob,
+  SqliteWorkerMigration,
   SqliteWorkerResult,
   SqliteHistoryEntry,
 } from "./sqlite_worker_contract.mjs";
@@ -728,6 +731,52 @@ type MigrationInput = Extract<
   SqliteWorkerJob,
   { operation: "migrate" }
 >["migrations"][number];
+/** Run one file's SQL the way its format's tool sends it to SQLite. */
+const applyMigration = (
+  db: NativeDatabase,
+  migration: SqliteWorkerMigration,
+  format: Parameters<typeof formatMigration>[1],
+) => {
+  if (format !== "drizzle")
+    return void runMigrationStatements(
+      db,
+      formatMigration(migration, format),
+      fail,
+    );
+  const last = runDrizzleSections(db, migration, fail, DRIZZLE_BREAKPOINT);
+  // Foreign keys are off, as drizzle-orm's libsql migrator leaves them; unlike it,
+  // check them once each file has run.
+  db.setAuthorizer(null);
+  let broken: boolean;
+  try {
+    broken = db.prepare("PRAGMA foreign_key_check").all().length > 0;
+  } finally {
+    db.setAuthorizer(authorize);
+  }
+  if (broken)
+    throw new ReportedRefusal({
+      sqliteWorkerFailure: "migration",
+      filename: migration.filename,
+      sha256: migration.sha256,
+      statement: Math.max(1, last.statement),
+      line: last.line,
+      // SQLITE_CONSTRAINT_FOREIGNKEY
+      errorCode: 787,
+      reason: "foreign-key-check",
+    });
+};
+/**
+ * drizzle-orm's libsql migrator, which `drizzle-kit migrate` uses first, turns
+ * foreign keys off before its transaction and on after it.
+ */
+const foreignKeysForFormat = (
+  db: NativeDatabase,
+  format: Parameters<typeof formatMigration>[1],
+  enabled: boolean,
+) => {
+  if (format === "drizzle")
+    db.exec(`PRAGMA foreign_keys=${enabled ? "ON" : "OFF"};`);
+};
 const validateMigrations = (
   migrations: readonly MigrationInput[],
   applied = 0,
@@ -790,6 +839,7 @@ const draft = (
   try {
     db = openDatabase(work.path);
     limitDatabase(db, job.maximumBytes);
+    foreignKeysForFormat(db, job.migrationFormat, false);
     db.exec("BEGIN IMMEDIATE;");
     let tables;
     try {
@@ -797,11 +847,7 @@ const draft = (
       createToolHistory(db, job.migrationFormat);
       for (const migration of job.migrations) {
         const started = performance.now();
-        runMigrationStatements(
-          db,
-          formatMigration(migration, job.migrationFormat),
-          fail,
-        );
+        applyMigration(db, migration, job.migrationFormat);
         recordToolHistory(
           db,
           migration,
@@ -821,6 +867,8 @@ const draft = (
       db.setAuthorizer(null);
       db.exec("ROLLBACK;");
       throw error;
+    } finally {
+      foreignKeysForFormat(db, job.migrationFormat, true);
     }
     const toolHistory = readToolHistory(db, job.migrationFormat);
     const result = {
@@ -904,6 +952,7 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
         fail();
       limitDatabase(db, job.maximumBytes);
       assertJournal();
+      foreignKeysForFormat(db, job.migrationFormat, false);
       db.exec("BEGIN IMMEDIATE;");
       db.setAuthorizer(authorize);
       try {
@@ -911,11 +960,7 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
         for (const migration of job.migrations) {
           assertJournal();
           const started = performance.now();
-          runMigrationStatements(
-            db,
-            formatMigration(migration, job.migrationFormat),
-            fail,
-          );
+          applyMigration(db, migration, job.migrationFormat);
           recordToolHistory(
             db,
             migration,
@@ -934,6 +979,8 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
         db.setAuthorizer(null);
         db.exec("ROLLBACK;");
         throw error;
+      } finally {
+        foreignKeysForFormat(db, job.migrationFormat, true);
       }
     }
     const toolHistory = readToolHistory(db, job.migrationFormat);

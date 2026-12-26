@@ -18,6 +18,10 @@ import {
   detectD1MigrationFormat,
   findLocalD1Databases,
 } from "./project_d1_detection.mjs";
+import {
+  detectDrizzleSqliteMigrationFormat,
+  drizzleSqliteDatabase,
+} from "./project_drizzle_sqlite_detection.mjs";
 
 /**
  * The lockfiles that make setup and doctor choose a package manager, in order: the
@@ -61,15 +65,22 @@ export interface DetectedProject {
    */
   migrationTools?: readonly DetectedMigrationTool[];
   /**
-   * dbmate, golang-migrate, Flyway or Cloudflare D1 folders, whose SQL Rehearsal
-   * applies itself. Setup writes `migrationFormat` only for one format and no tool.
+   * dbmate, golang-migrate, Flyway, Cloudflare D1 or Drizzle-on-SQLite folders, whose
+   * SQL Rehearsal applies itself. Setup writes `migrationFormat` only for one format
+   * and no tool.
    */
   migrationFormats?: readonly DetectedMigrationFormat[];
+  /**
+   * The Drizzle configuration whose `dbCredentials.url` names a remote libSQL or
+   * Turso database, which Rehearsal never reads; absent otherwise.
+   */
+  remoteSqliteConfig?: string;
 }
 
 /**
  * The database a project without Rehearsal configuration most likely uses. Cloudflare
- * D1 means SQLite, as does a SQLite file with plain SQL, dbmate or Flyway files, unless
+ * D1 or Drizzle with a SQLite dialect means SQLite, as does a SQLite file with plain
+ * SQL, dbmate or Flyway files, unless
  * something points at PostgreSQL: a PostgreSQL package, a migration tool, or
  * golang-migrate files, which Rehearsal reads for PostgreSQL only.
  */
@@ -224,14 +235,25 @@ const inspectOrmTools = async (
     postgresqlTools.push("prisma");
   let drizzleMigrationDirectory: string | null = null;
   let drizzleDialect: string | null = null;
+  let drizzleSqlite: {
+    readonly config: string;
+    readonly d1: boolean;
+    readonly database: ReturnType<typeof drizzleSqliteDatabase>;
+  } | null = null;
   for (const name of DRIZZLE_CONFIGS) {
     const config = await readToolConfig(join(root, name));
     if (config === null) continue;
     const dialect = config.match(/\bdialect\s*:\s*["'`]([a-z]+)["'`]/u)?.[1];
     drizzleDialect = dialect ?? null;
-    if (dialect === "sqlite" || dialect === "turso")
+    if (dialect === "sqlite" || dialect === "turso") {
       sqliteTools.push("drizzle");
-    else if (dialect === "postgresql") postgresqlTools.push("drizzle");
+      drizzleSqlite = {
+        config: name,
+        // Drizzle Kit's D1 driver: wrangler, not drizzle-orm, applies the files.
+        d1: /\bdriver\s*:\s*["'`]d1-http["'`]/u.test(config),
+        database: drizzleSqliteDatabase(config),
+      };
+    } else if (dialect === "postgresql") postgresqlTools.push("drizzle");
     const out = projectRelative(
       ".",
       config.match(/\bout\s*:\s*["'`]([^"'`]+)["'`]/u)?.[1] ?? "drizzle",
@@ -249,6 +271,7 @@ const inspectOrmTools = async (
       ? "prisma/migrations"
       : null,
     drizzleMigrationDirectory,
+    drizzleSqlite,
   };
 };
 
@@ -372,11 +395,22 @@ export const inspectDetectedProject = async ({
     .replace(/[^a-z0-9-]+/gu, "-")
     .replace(/^-|-$/gu, "");
   const tools = await inspectOrmTools(root, hasPath);
+  const dependencies = {
+    ...stringValues(packageJson.dependencies),
+    ...stringValues(packageJson.devDependencies),
+  };
   const d1 = await detectD1MigrationFormat(root);
+  // Drizzle on SQLite, unless wrangler applies the files to D1.
+  const drizzle =
+    tools.drizzleSqlite && !tools.drizzleSqlite.d1 && !d1
+      ? tools.drizzleSqlite
+      : null;
   const sqliteDatabases = [
     ...new Set([
       // The local D1 file comes first: it is the database a D1 project rehearses.
       ...(d1 ? await findLocalD1Databases(root) : []),
+      // Then the file Drizzle's configuration names, even before it exists.
+      ...(drizzle?.database.path ? [drizzle.database.path] : []),
       ...(await findSqliteDatabases(root)),
       // A Prisma SQLite file is named even before its first migration creates it.
       ...tools.prismaSqliteDatabases,
@@ -413,15 +447,23 @@ export const inspectDetectedProject = async ({
     drizzleMigrationDirectory: tools.drizzleMigrationDirectory,
     migrationTools: await detectMigrationTools(
       root,
-      {
-        ...stringValues(packageJson.dependencies),
-        ...stringValues(packageJson.devDependencies),
-      },
+      dependencies,
       toolHints(tools),
     ),
     migrationFormats: [
       ...(d1 ? [d1] : []),
+      ...(drizzle && tools.drizzleMigrationDirectory
+        ? [
+            await detectDrizzleSqliteMigrationFormat(
+              root,
+              drizzle.config,
+              tools.drizzleMigrationDirectory,
+              dependencies,
+            ),
+          ]
+        : []),
       ...(await detectMigrationFormats(root)),
     ],
+    ...(drizzle?.database.remote ? { remoteSqliteConfig: drizzle.config } : {}),
   };
 };

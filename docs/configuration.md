@@ -929,6 +929,19 @@ asks you to run `wrangler d1 migrations apply <binding> --local` once. Setup als
 outside the project and file names a rehearsal refuses all keep the settings with a
 CHECK note that gives the reason. `discover` doesn't report D1 projects yet.
 
+From the first release after 2.18.0, a `drizzle.config.*` that sets `dialect: "sqlite"`
+or `dialect: "turso"` gets the SQLite target and the
+[Drizzle settings](#drizzle-with-sqlite): `migrationDirectory` from `out`, `drizzle` by
+default, and `migrationFormat: { kind: "drizzle" }`, once that folder exists. Setup reads
+the configuration as text without running it and keeps only its dialect, driver, `out`
+and the kind and local path of `dbCredentials.url`. A local file there, with or without
+`file:`, becomes `sourceDatabase`; a path outside the project, a value read from the
+environment and a remote libSQL or Turso URL are not used, and a remote URL adds a CHECK
+note instead, without the URL. A folder a rehearsal would refuse keeps the settings with
+a CHECK note that gives the reason. A configuration with `driver: "d1-http"`, or a
+project wrangler configures for D1, gets the [D1 settings](#cloudflare-d1-migrations)
+instead, because wrangler applies those files.
+
 ### Package managers
 
 Rehearsal runs Prisma, Drizzle and Knex from the packages installed in your project,
@@ -1686,6 +1699,74 @@ columns in the privacy policy with the action `KEEP`. `baseline create` refuses 
 and `verify` refuses a sandbox whose rows changed with the same code (exit code 7);
 `reset` restores it. `baseline draft` writes a row for each migration it applies, and
 its drafted policy keeps them. See the [D1 walkthrough](d1.md).
+
+### Drizzle with SQLite
+
+From the first release after 2.18.0, a SQLite project can rehearse the migrations Drizzle
+Kit generates. Rehearsal reads the folder as drizzle-orm 0.45.4's migrator reads it,
+applies each migration itself and writes Drizzle's own `__drizzle_migrations` rows. It
+never runs Drizzle Kit or drizzle-orm, so no Drizzle package needs to be installed:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase: "data/app.db",
+  migrationDirectory: "drizzle",
+  migrationFormat: { kind: "drizzle" },
+},
+```
+
+Set `migrationDirectory` to the folder `out` names in `drizzle.config.*`, `drizzle` by
+default. `meta/_journal.json` lists the migrations in order. The journal must name the
+`sqlite` or `turso` dialect and list between 1 and 1,000 entries, and it may be at most
+1 MiB. Each entry's tag names a file, `<tag>.sql`, at the top of the folder, and
+the tag may hold only letters, digits, underscores and hyphens. Rehearsal refuses with
+`DRIZZLE_MIGRATION_UNREADABLE` a journal that is missing or unreadable, an entry whose
+file is missing, a tag listed twice, a `when` that isn't a whole number of milliseconds
+or is no later than the entry before it, and a top-level `.sql` file the journal doesn't
+list.
+drizzle-orm decides what to apply by comparing each entry's `when` with the newest
+`created_at` it recorded, so it would skip an entry that isn't later, or never apply an
+unlisted file. Rehearsal's history keeps 14-digit versions, so an entry's `when` is
+padded to 14 digits there. `meta/` snapshots aren't read.
+
+Rehearsal splits each file at every `--> statement-breakpoint`, as drizzle-orm does, and
+runs each section as one statement. A section with more than one statement, or none, is
+refused with reason `section-statements`, naming its line: drizzle-orm's libsql driver
+runs only such a section's first statement and records the migration anyway. Every
+waiting migration runs in the SQLite sandbox's single transaction, as drizzle-orm runs
+them in one.
+
+Foreign keys follow drizzle-orm's libsql migrator, which `drizzle-kit migrate` uses
+whenever `@libsql/client` is installed: they are off while the migrations run, so a
+table rebuild can drop and recreate a table other rows refer to. drizzle-kit wraps such
+a rebuild in `PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;` sections, which
+SQLite ignores inside the transaction; Rehearsal accepts exactly those two and runs
+nothing for them. Every other PRAGMA, and transaction statements, stay refused. Unlike
+the libsql migrator, Rehearsal runs `PRAGMA foreign_key_check` once each file has run
+and refuses with reason `foreign-key-check` when a row refers to a row that doesn't
+exist, naming the file; libsql would record that migration and leave the broken
+reference behind. A project that applies its migrations with drizzle-orm's better-sqlite3
+migrator keeps foreign keys on, so a rebuild of a table other rows refer to can fail
+there even though it passes here; setup adds a CHECK note when the project has
+`better-sqlite3` but not `@libsql/client`.
+
+After each migration, Rehearsal inserts the SHA-256 of the file's text as `hash` and the
+entry's `when` as `created_at` into `__drizzle_migrations`, and leaves `id` empty, as
+drizzle-orm's SQLite migrator does. When the file has no table, Rehearsal creates it
+with drizzle-orm's own text. The baseline is a copy of the database file, so the table
+comes with it: keep its `id`, `hash` and `created_at` columns in the privacy policy with
+the action `KEEP`. `baseline create` refuses with `SQLITE_TOOL_HISTORY_MISMATCH` (exit
+code 4) unless the rows match the ledger's files and journal entries in order, so a file
+edited after it was applied is caught, and `verify` refuses a sandbox whose rows changed
+with the same code (exit code 7); `reset` restores it. `baseline draft` writes a row for
+each migration it applies, and its drafted policy keeps them.
+
+A local libSQL or Turso file is a SQLite file and works the same way. A remote
+`libsql://`, `https://` or `wss://` database is never read. On PostgreSQL, Rehearsal runs
+Drizzle Kit itself through [`migrationTool`](#native-drizzle-migrations), and
+`migrationFormat` is refused in `config.postgresql` with kind `"drizzle"`. See
+[SQLite projects](drizzle.md#sqlite-projects) in the Drizzle walkthrough.
 
 ## Application proof and hands-on sessions
 

@@ -11,6 +11,10 @@ import {
 } from "../../runtime/migrations/formats/d1_format.mjs";
 import { assertDbmateMigrations } from "../../runtime/migrations/formats/dbmate_format.mjs";
 import {
+  DRIZZLE_FILE,
+  drizzleSqliteMigrationNames,
+} from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
+import {
   FLYWAY_NAMING,
   assertFlywayPlaceholderFree,
 } from "../../runtime/migrations/formats/flyway_format.mjs";
@@ -24,7 +28,10 @@ const FLYWAY = /^V([0-9]{14})__([A-Za-z0-9_-]+)\.sql$/u;
 
 /** A name some SQLite migration format allows; a stored baseline's history is checked with it. */
 export const isSqliteMigrationFilename = (filename: string) =>
-  PLAIN.test(filename) || FLYWAY.test(filename) || D1_FILE.test(filename);
+  PLAIN.test(filename) ||
+  FLYWAY.test(filename) ||
+  D1_FILE.test(filename) ||
+  DRIZZLE_FILE.test(filename);
 
 const unsupportedName = (folder: string, filename: string, flyway: boolean) => {
   const expected = flyway
@@ -65,8 +72,18 @@ export const sqliteMigrationNames = (
   folder: string,
   entries: readonly { readonly name: string; readonly directory: boolean }[],
   format: SqliteMigrationFormat | undefined,
+  /** Drizzle's `meta/_journal.json`, or null when the folder has none. */
+  drizzleJournal: Buffer | null = null,
 ): readonly SqliteMigrationName[] => {
-  const names = namesInFolder(folder, entries, format);
+  const names =
+    format?.kind === "drizzle"
+      ? // The journal, not the file names, gives Drizzle's order; meta/ holds it.
+        drizzleSqliteMigrationNames(
+          pathToFileURL(`${folder}/`),
+          entries.filter((entry) => !entry.directory).map(({ name }) => name),
+          drizzleJournal,
+        )
+      : namesInFolder(folder, entries, format);
   const versions = new Set<string>();
   for (const { version } of names) {
     if (versions.has(version))

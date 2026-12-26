@@ -122,7 +122,12 @@ export const runMigrationStatements = (
     readonly sha256: string;
   },
   refuseInput: () => never,
-): void => {
+  /** Where `sql` starts in its file, when it is one section of it. */
+  position: { readonly line: number; readonly statement: number } = {
+    line: 1,
+    statement: 0,
+  },
+): number => {
   const { sql } = migration;
   const refuse = (error: unknown, statement: number, start: number): never => {
     const code = errorCode(error);
@@ -132,8 +137,8 @@ export const runMigrationStatements = (
       sqliteWorkerFailure: "migration",
       filename: migration.filename,
       sha256: migration.sha256,
-      statement,
-      line: statementLine(sql, start),
+      statement: position.statement + statement,
+      line: position.line - 1 + statementLine(sql, start),
       errorCode: code,
       reason: migrationReason(code, errorText(error)),
     });
@@ -168,7 +173,7 @@ export const runMigrationStatements = (
         // Only comments and whitespace remain. SQLite stops reading at NUL, so
         // text after one would be skipped silently; refuse it instead.
         if (sql.includes("\0", offset)) refuseInput();
-        return;
+        return statement;
       }
       // A statement that reaches the window's end may continue past it.
       if (!whole && candidate.consumed >= size) widen();
@@ -189,6 +194,68 @@ export const runMigrationStatements = (
     }
     offset += consumed;
   }
+  return statement;
+};
+
+/**
+ * The foreign-key switch drizzle-kit writes around a table rebuild. Inside the
+ * migration's transaction SQLite ignores it, as it does in drizzle-orm's migrators.
+ */
+const DRIZZLE_FOREIGN_KEYS =
+  /^\s*PRAGMA\s+foreign_keys\s*=\s*(?:OFF|ON)\s*;?\s*$/iu;
+
+/**
+ * Run a Drizzle migration as drizzle-orm 0.45.4 does: split it at every
+ * `--> statement-breakpoint` and send each section as one statement. Rehearsal
+ * refuses a section with more than one statement, or none, which drizzle-orm's
+ * libsql driver would cut short, naming the section's first statement, or the line
+ * an empty section starts on. Returns where the file's last statement is.
+ */
+export const runDrizzleSections = (
+  db: Database,
+  migration: {
+    readonly filename: string;
+    readonly sql: string;
+    readonly sha256: string;
+  },
+  refuseInput: () => never,
+  breakpoint: string,
+): { readonly statement: number; readonly line: number } => {
+  let line = 1;
+  let statement = 0;
+  let last = 1;
+  for (const section of migration.sql.split(breakpoint)) {
+    if (DRIZZLE_FOREIGN_KEYS.test(section)) {
+      statement += 1;
+      last = line - 1 + statementLine(section, 0);
+      for (let at = 0; at < section.length; at += 1)
+        if (section.charCodeAt(at) === 10) line += 1;
+      continue;
+    }
+    const ran = runMigrationStatements(
+      db,
+      { ...migration, sql: section },
+      refuseInput,
+      { line, statement },
+    );
+    if (ran !== 1)
+      throw new ReportedRefusal({
+        sqliteWorkerFailure: "migration",
+        filename: migration.filename,
+        sha256: migration.sha256,
+        statement: statement + 1,
+        // An empty section is named by the line it starts on.
+        line: ran === 0 ? line : line - 1 + statementLine(section, 0),
+        // SQLITE_MISUSE: the statement text breaks the driver's one-statement rule.
+        errorCode: 21,
+        reason: "section-statements",
+      });
+    statement += ran;
+    last = line - 1 + statementLine(section, 0);
+    for (let at = 0; at < section.length; at += 1)
+      if (section.charCodeAt(at) === 10) line += 1;
+  }
+  return { statement, line: last };
 };
 
 /** A constraint broken while copying approved rows, named only by policy-declared names. */

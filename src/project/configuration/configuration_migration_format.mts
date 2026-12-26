@@ -36,6 +36,15 @@ export interface D1MigrationFormat {
   readonly kind: "d1";
 }
 
+/**
+ * Drizzle Kit's SQL files and `meta/_journal.json`, as drizzle-orm 0.45.4's SQLite
+ * migrator applies them, with Drizzle's own `__drizzle_migrations` table. SQLite
+ * only: on PostgreSQL, Drizzle Kit runs as `migrationTool`.
+ */
+export interface DrizzleSqliteMigrationFormat {
+  readonly kind: "drizzle";
+}
+
 const FORMAT_KINDS: readonly MigrationFormat["kind"][] = [
   "dbmate",
   "golang-migrate",
@@ -56,6 +65,10 @@ export const normalizeMigrationFormat = (
   if (format.kind === "d1")
     throw new Error(
       'config.postgresql.migrationFormat.kind "d1" is for SQLite only: Cloudflare D1 runs on SQLite. Set it as config.sqlite.migrationFormat.',
+    );
+  if (format.kind === "drizzle")
+    throw new Error(
+      'config.postgresql.migrationFormat.kind "drizzle" is for SQLite only. On PostgreSQL, Rehearsal runs Drizzle Kit itself: set config.postgresql.migrationTool: { kind: "drizzle", ... }.',
     );
   if (kind === undefined)
     throw new Error(
@@ -78,7 +91,10 @@ export const normalizeMigrationFormat = (
  * PostgreSQL setting, so a SQLite Flyway format has only its kind.
  */
 export type SqliteMigrationFormat =
-  DbmateMigrationFormat | { readonly kind: "flyway" } | D1MigrationFormat;
+  | DbmateMigrationFormat
+  | { readonly kind: "flyway" }
+  | D1MigrationFormat
+  | DrizzleSqliteMigrationFormat;
 
 export const normalizeSqliteMigrationFormat = (
   value: unknown,
@@ -90,15 +106,16 @@ export const normalizeSqliteMigrationFormat = (
   // never check the rows Rehearsal would write.
   if (format.kind === "golang-migrate")
     throw new Error(
-      'config.sqlite.migrationFormat.kind "golang-migrate" is for PostgreSQL only: golang-migrate\'s official image has no SQLite driver. SQLite projects can use "dbmate", "flyway" or "d1".',
+      'config.sqlite.migrationFormat.kind "golang-migrate" is for PostgreSQL only: golang-migrate\'s official image has no SQLite driver. SQLite projects can use "dbmate", "flyway", "d1" or "drizzle".',
     );
   if (
     format.kind !== "dbmate" &&
     format.kind !== "flyway" &&
-    format.kind !== "d1"
+    format.kind !== "d1" &&
+    format.kind !== "drizzle"
   )
     throw new Error(
-      'config.sqlite.migrationFormat.kind must be "dbmate", "flyway" or "d1", the formats Rehearsal reads for SQLite so far.',
+      'config.sqlite.migrationFormat.kind must be "dbmate", "flyway", "d1" or "drizzle", the formats Rehearsal reads for SQLite so far.',
     );
   return Object.freeze({ kind: format.kind });
 };
