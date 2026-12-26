@@ -95,6 +95,7 @@ vi.mock(
   },
 );
 import { KNEX_WORKER_PROGRAMS } from "../../../../../dist/src/targets/native/knex/knex_worker_programs.mjs";
+import { TYPEORM_WORKER_PROGRAMS } from "../../../../../dist/src/targets/native/typeorm/typeorm_worker_programs.mjs";
 import { runKnexWorker } from "../../../../../dist/src/targets/native/knex/knex_worker_process.mjs";
 import { KNEX_WORKER_BOOTSTRAP_SOURCE } from "../../../../../dist/src/targets/native/knex/knex_worker_bootstrap.mjs";
 import {
@@ -132,7 +133,7 @@ afterEach(async () => {
       null;
   state.pendingWrite = false;
 });
-const fixture = async (mode = "complete") => {
+const fixture = async (mode = "complete", programs = KNEX_WORKER_PROGRAMS) => {
   const root = await mkdtemp(join(tmpdir(), "knex-worker-process-"));
   roots.push(root);
   const workspace = join(root, "workspace"),
@@ -141,12 +142,12 @@ const fixture = async (mode = "complete") => {
   await mkdir(bin);
   for (const name of ["inputs", "sdk", "runner"])
     await mkdir(join(workspace, name));
-  for (const [name, text] of KNEX_WORKER_PROGRAMS)
+  for (const [name, text] of programs)
     await writeFile(join(workspace, "runner", name), text, { mode: 0o444 });
   const script = join(bin, "docker");
   await writeFile(
     script,
-    `#!${process.execPath}\nif(process.argv.slice(2).join(' ')!==${JSON.stringify("--host unix:///external/private.sock start --attach --interactive " + "a".repeat(64))})process.exit(98);process.stdin.once('data',()=>{${mode === "complete" ? "process.stdout.write(Buffer.from([88,0,0,0,1,0]),()=>process.exit(0));" : `process.on('SIGTERM',()=>{});import('node:fs').then(({writeFileSync})=>{writeFileSync(${JSON.stringify(join(root, "ready"))},String(process.pid));setInterval(()=>{},1000);});`}});`,
+    `#!${process.execPath}\nif(process.argv.slice(2).join(' ')!==${JSON.stringify("--host unix:///external/private.sock start --attach --interactive " + "a".repeat(64))})process.exit(98);process.stdin.once('data',(d)=>import('node:fs').then(({writeFileSync})=>{writeFileSync(${JSON.stringify(join(bin, "stdin.bin"))},d);${mode === "complete" ? "process.stdout.write(Buffer.from([88,0,0,0,1,0]),()=>process.exit(0));" : `process.on('SIGTERM',()=>{});writeFileSync(${JSON.stringify(join(root, "ready"))},String(process.pid));setInterval(()=>{},1000);`}}));`,
   );
   await chmod(script, 0o700);
   state.env = { PATH: bin };
@@ -269,6 +270,86 @@ it.skipIf(process.platform === "win32")(
     ).not.toContain("PRIVATE_EPHEMERAL_CANARY");
   },
 );
+/** The JSON of the initialization frame the fake attachment received first. */
+const initialization = async (f) => {
+  const bytes = await readFile(join(f.root, "bin", "stdin.bin"));
+  expect(String.fromCharCode(bytes[0])).toBe("J");
+  return JSON.parse(bytes.subarray(5, 5 + bytes.readUInt32BE(1)).toString());
+};
+it.skipIf(process.platform === "win32")(
+  "sends TypeORM's package folders to its own trusted programs in the same worker",
+  async () => {
+    const f = await fixture("complete", TYPEORM_WORKER_PROGRAMS),
+      { knexDirectory: _knex, ...options } = f.options;
+    const result = await runKnexWorker({
+      ...options,
+      directories: {
+        typeormDirectory: "/sdk/node_modules/typeorm",
+        driverDirectory: "/sdk/node_modules/pg",
+      },
+      programs: TYPEORM_WORKER_PROGRAMS,
+      applicationName: "rehearsal-typeorm-worker",
+    });
+    expect(result).toMatchObject({ status: "completed", workerRemoved: true });
+    expect(Object.keys(await initialization(f)).sort()).toEqual([
+      "database",
+      "driverDirectory",
+      "password",
+      "typeormDirectory",
+      "user",
+    ]);
+    expect(await initialization(f)).toMatchObject({
+      typeormDirectory: "/sdk/node_modules/typeorm",
+      driverDirectory: "/sdk/node_modules/pg",
+    });
+  },
+);
+it.skipIf(process.platform === "win32")(
+  "keeps Knex's initialization frame unchanged",
+  async () => {
+    const f = await fixture();
+    await runKnexWorker(f.options);
+    expect(Object.keys(await initialization(f)).sort()).toEqual([
+      "database",
+      "knexDirectory",
+      "password",
+      "user",
+    ]);
+  },
+);
+it("refuses package folders outside the SDK mount, or both forms at once, before creating a worker", async () => {
+  for (const change of [
+    { directories: { typeormDirectory: "/inputs/typeorm" } },
+    { directories: { typeormDirectory: "/sdk/../inputs" } },
+    { directories: {} },
+    { directories: { typeormDirectory: "/sdk/node_modules/typeorm" } },
+  ]) {
+    const f = await fixture("complete", TYPEORM_WORKER_PROGRAMS),
+      { knexDirectory, ...options } = f.options;
+    await expect(
+      runKnexWorker({
+        ...(change.directories.typeormDirectory === "/sdk/node_modules/typeorm"
+          ? { ...options, knexDirectory }
+          : options),
+        ...change,
+        programs: TYPEORM_WORKER_PROGRAMS,
+      }),
+    ).rejects.toThrow();
+    expect(state.operations.some((x) => x[0] === "create")).toBe(false);
+  }
+});
+it("refuses a runner that holds another tool's programs before spawning an attachment", async () => {
+  const f = await fixture();
+  const { knexDirectory: _knex, ...options } = f.options;
+  await expect(
+    runKnexWorker({
+      ...options,
+      directories: { typeormDirectory: "/sdk/node_modules/typeorm" },
+      programs: TYPEORM_WORKER_PROGRAMS,
+    }),
+  ).rejects.toThrow(/withheld/);
+  expect(state.operations.filter((x) => x[0] === "rm")).toHaveLength(1);
+});
 it("an un-reaped attachment remains an uncertainty error even when exact container removal succeeds", async () => {
   const f = await fixture();
   state.fake = true;

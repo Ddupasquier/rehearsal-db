@@ -1,4 +1,5 @@
 /** One authority for immutable trusted worker programs and their exact private copies. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import { constants } from "node:fs";
 import { lstat, open, opendir } from "node:fs/promises";
 import { join } from "node:path";
@@ -13,11 +14,16 @@ export const KNEX_WORKER_PROGRAMS = Object.freeze([
   ["child.mjs", KNEX_WORKER_CHILD_SOURCE],
   ["protocol.mjs", KNEX_WORKER_PROTOCOL_SOURCE],
 ] as const);
+/** A worker's three trusted programs, by file name. */
+export type IsolatedWorkerPrograms = readonly (readonly [string, string])[];
 const fail = () =>
   new Error(
-    "Private trusted Knex worker programs changed; execution or success was refused.",
+    `Private trusted ${isolatedWorkerLabel()} worker programs changed; execution or success was refused.`,
   );
-export const assertKnexWorkerPrograms = async (workspace: string) => {
+export const assertKnexWorkerPrograms = async (
+  workspace: string,
+  programs: IsolatedWorkerPrograms = KNEX_WORKER_PROGRAMS,
+) => {
   const root = join(workspace, "runner"),
     held = await holdPathAncestry(root);
   try {
@@ -27,13 +33,13 @@ export const assertKnexWorkerPrograms = async (workspace: string) => {
         names.size >= 3 ||
         !entry.isFile() ||
         entry.isSymbolicLink() ||
-        !KNEX_WORKER_PROGRAMS.some((p) => p[0] === entry.name)
+        !programs.some((p) => p[0] === entry.name)
       )
         throw fail();
       names.add(entry.name);
     }
     if (names.size !== 3) throw fail();
-    for (const [name, text] of KNEX_WORKER_PROGRAMS) {
+    for (const [name, text] of programs) {
       const expected = Buffer.from(text),
         path = join(root, name),
         leaf = await lstat(path),

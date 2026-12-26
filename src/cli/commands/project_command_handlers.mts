@@ -1,4 +1,7 @@
-import { describeMigrationCutoff } from "../../runtime/migrations/migration_identity.mjs";
+import {
+  describeMigrationCutoff,
+  isolatedCutoffLabel,
+} from "../../runtime/migrations/migration_identity.mjs";
 /** Project setup, baseline creation, privacy-key, and cleanup command handlers. */
 
 import { relative } from "node:path";
@@ -149,7 +152,7 @@ export const createProjectCommandHandlers = ({
             `Activated synthetic baseline ${baseline.generationId}: ${formatCount(baseline.rowCount, "row")} across ${formatCount(baseline.tableCount, "table")}; ${formatCount(baseline.migrationCount, "migration")} through ${describeMigrationCutoff(baseline.migrationCutoff)}.`,
             ...("historicalFileChecksums" in baseline
               ? [
-                  "Knex historical applied-file checksums are unavailable; this baseline locks the reviewed current code, not proof of the bytes originally applied.",
+                  `${isolatedCutoffLabel(baseline.migrationCutoff)} historical applied-file checksums are unavailable; this baseline locks the reviewed current code, not proof of the bytes originally applied.`,
                 ]
               : []),
             "",

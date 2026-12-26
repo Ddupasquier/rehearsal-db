@@ -1,4 +1,5 @@
 /** Only validated startup bytes reach one fixed, independently proven target. */
+import { isolatedWorkerLabel } from "../isolated_worker_label.mjs";
 import { connect, type Socket } from "node:net";
 import { once } from "node:events";
 import {
@@ -8,7 +9,7 @@ import {
 } from "./knex_worker_protocol.mjs";
 const refused = () =>
   new Error(
-    "Isolated Knex database transport was refused; private protocol output is withheld.",
+    `Isolated ${isolatedWorkerLabel()} database transport was refused; private protocol output is withheld.`,
   );
 const channelBytes = (id: number, body = Buffer.alloc(0)) => {
   const bytes = Buffer.alloc(4 + body.length);
@@ -30,10 +31,12 @@ export const createKnexPgBroker = ({
   assertOwnedTarget,
   send,
   signal,
+  applicationName = "rehearsal-knex-worker",
 }: {
   port: number;
   user: string;
   database: string;
+  applicationName?: string;
   assertOwnedTarget: () => string;
   send: (kind: KnexFrameKind, bytes: Buffer) => Promise<void>;
   signal: AbortSignal;
@@ -194,7 +197,11 @@ export const createKnexPgBroker = ({
         )
           throw refused();
         if (channel.startup.length < n) return;
-        validateKnexPgStartup(channel.startup, { user, database });
+        validateKnexPgStartup(channel.startup, {
+          user,
+          database,
+          applicationName,
+        });
         if (assertOwnedTarget() !== target) throw refused();
         const socket = connect({ host: "127.0.0.1", port });
         channel.socket = socket;
@@ -266,7 +273,7 @@ export const createKnexPgBroker = ({
       }
       if (failed)
         throw new Error(
-          "Isolated Knex backend cleanup is unconfirmed; owned database and recovery state are retained.",
+          `Isolated ${isolatedWorkerLabel()} backend cleanup is unconfirmed; owned database and recovery state are retained.`,
         );
     },
   };

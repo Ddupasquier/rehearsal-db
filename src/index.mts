@@ -51,6 +51,8 @@ export type {
   Prisma8MigrationTool,
   DrizzleMigrationTool,
   KnexMigrationTool,
+  TypeormMigrationTool,
 } from "./project/configuration/configuration_migration_tool.mjs";
 
 export type { KnexMigrationIdentity } from "./runtime/migrations/native/knex/knex_history.mjs";
+export type { TypeormMigrationIdentity } from "./runtime/migrations/native/typeorm/typeorm_history.mjs";

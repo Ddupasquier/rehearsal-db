@@ -1,7 +1,8 @@
 import { readConfiguredPrisma8Source } from "./prisma8_source.mjs";
-import { readKnexMigrationInventory } from "./knex/knex_history.mjs";
-import { inspectKnexToolchain } from "./knex/knex_toolchain.mjs";
-import { KNEX_WORKER_POLICY_SHA256 } from "./knex/knex_isolation_contract.mjs";
+import {
+  isIsolatedMigrationTool,
+  isolatedToolProfile,
+} from "./isolated_migration_tools.mjs";
 import { readDrizzleMigrationInventory } from "./drizzle/drizzle_history.mjs";
 import { inspectDrizzleToolchain } from "./drizzle/drizzle_toolchain.mjs";
 import { drizzleMigrationFiles } from "../migration_identity.mjs";
@@ -115,30 +116,22 @@ export const readConfiguredMigrationSource = async (
     const source = await readConfiguredPrisma8Source(loaded);
     return { entries: source.entries, binding: source.binding };
   }
-  if (tool.kind === "knex") {
+  if (isIsolatedMigrationTool(tool)) {
+    const profile = isolatedToolProfile(tool.kind);
     if (inventoryReader !== readMigrationFileInventory)
       throw unsupportedSqlAnalysis(
-        "SQL Insights/impact does not execute or analyze native Knex JavaScript.",
+        `SQL Insights/impact does not execute or analyze native ${profile.label} JavaScript.`,
       );
     const [inventory, toolchain] = await Promise.all([
-      readKnexMigrationInventory(directory),
-      inspectKnexToolchain({ projectRoot: loaded.projectRoot, tool }),
+      profile.readInventory(directory),
+      profile.inspectToolchain({ projectRoot: loaded.projectRoot, tool }),
     ]);
     return {
       entries: inventory.entries,
-      binding: parseNativeMigrationBinding({
-        schemaVersion: 1,
-        kind: "knex",
-        version: "3.3.0",
-        driver: "pg",
-        driverVersion: "8.23.1",
-        provider: "postgresql",
-        bundleSha256: inventory.bundleSha256,
+      binding: profile.binding({
+        tool,
         codeFiles: inventory.files,
         toolchainSha256: toolchain.sha256,
-        isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
-        historicalFileChecksums: "unavailable",
-        ledger: { schema: "public", table: "knex_migrations" },
       }),
     };
   }

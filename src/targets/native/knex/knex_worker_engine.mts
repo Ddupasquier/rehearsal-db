@@ -1,4 +1,5 @@
 /** Read-only selected-engine/image preflight, reusable before destructive runtime reset. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import { spawnSync } from "node:child_process";
 import {
   assertLocalDockerContext,
@@ -13,7 +14,7 @@ import {
 } from "../../../runtime/migrations/native/knex/knex_isolation_contract.mjs";
 const refused = () =>
   new Error(
-    "The reviewed local Knex worker image or engine is unavailable or changed; no image was pulled and no runtime data was changed.",
+    `The reviewed local ${isolatedWorkerLabel()} worker image or engine is unavailable or changed; no image was pulled and no runtime data was changed.`,
   );
 /** Docker's refusal when the engine does not share a bind mount's source folder. */
 const UNSHARED_SOURCE =
@@ -29,12 +30,12 @@ export const inspectKnexWorkerEngine = ({
 }) => {
   if (process.platform === "win32")
     throw new Error(
-      "Isolated Knex execution requires a supported POSIX host path and Linux Docker daemon; native Windows execution is unqualified. Use the reviewed WSL route instead.",
+      `Isolated ${isolatedWorkerLabel()} execution requires a supported POSIX host path and Linux Docker daemon; native Windows execution is unqualified. Use the reviewed WSL route instead.`,
     );
   for (const path of [cwd, ...(runtimeWorkdir ? [runtimeWorkdir] : [])])
     if (!path.startsWith("/") || /[,:\r\n\0]/u.test(path))
       throw new Error(
-        "Knex worker mount paths are unsupported; no runtime data was changed.",
+        `${isolatedWorkerLabel()} worker mount paths are unsupported; no runtime data was changed.`,
       );
   const runtimeBinding = runtimeDockerEnvironment(),
     inherited = { ...process.env, ...runtimeBinding },
@@ -113,7 +114,7 @@ export const inspectKnexWorkerEngine = ({
     ]);
     if (ids !== "")
       throw new Error(
-        "A prior project Knex worker requires verified cleanup; existing runtime data and worker evidence were preserved.",
+        `A prior project ${isolatedWorkerLabel()} worker requires verified cleanup; existing runtime data and worker evidence were preserved.`,
       );
   }
   let image;

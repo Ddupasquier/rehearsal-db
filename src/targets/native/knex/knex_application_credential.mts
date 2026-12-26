@@ -1,4 +1,5 @@
 /** Private stable application credential; never overwrite or silently rotate it. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ export interface KnexApplicationCredential {
 }
 const invalid = () =>
   new Error(
-    "Private Knex application credential is unverified; automatic rotation is refused.",
+    `Private ${isolatedWorkerLabel()} application credential is unverified; automatic rotation is refused.`,
   );
 const parse = (source: string): KnexApplicationCredential => {
   let record;

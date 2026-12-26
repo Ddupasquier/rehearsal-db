@@ -182,6 +182,7 @@ const TOOL_GUIDES: Readonly<Record<DetectedMigrationTool["kind"], string>> = {
   prisma8: "prisma-8.md",
   drizzle: "drizzle.md",
   knex: "knex.md",
+  typeorm: "typeorm.md",
 };
 
 const FORMAT_GUIDES: Readonly<Record<DetectedMigrationFormat["kind"], string>> =

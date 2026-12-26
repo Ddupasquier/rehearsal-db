@@ -428,7 +428,7 @@ export const createRuntimeCommands = ({
       });
       const unshared = knexUnsharedFolderFailure(
         nativeDiagnostic.context,
-        loaded.projectRoot,
+        loaded,
       );
       const portGuidance = runtimePortFailureGuidance(conciseOutput);
       const engineGuidance = runtimeEngineFailureGuidance(conciseOutput);

@@ -10,6 +10,7 @@ import { runtimeDockerEnvironment } from "../../runtime/engines/local_docker_con
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
 import { createCleanProcessEnvironment } from "../../shared/process_environment.mjs";
 import type { knexRestrictedSqlInvocation } from "../native/knex/knex_restricted_sql.mjs";
+import { isolatedWorkerLabel } from "../../runtime/migrations/native/isolated_worker_label.mjs";
 import { postgresqlPsqlArguments } from "./postgresql_process.mjs";
 
 /** A Knex restore phase's own role, deadline and remaining-budget check. */
@@ -94,7 +95,7 @@ export const restorePostgresqlRows = ({
   return restricted
     ? restore.catch(() => {
         throw new Error(
-          "Restricted Knex restore failed, timed out or was cancelled; private SQL and provider output are withheld.",
+          `Restricted ${isolatedWorkerLabel()} restore failed, timed out or was cancelled; private SQL and provider output are withheld.`,
         );
       })
     : restore;

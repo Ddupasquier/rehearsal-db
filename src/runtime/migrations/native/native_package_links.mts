@@ -26,7 +26,7 @@
  */
 import type { Stats } from "node:fs";
 import { lstat, readlink, realpath } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createRequire, isBuiltin } from "node:module";
 import {
   basename,
   dirname,
@@ -169,7 +169,12 @@ export const selectPackageDirectory = async (
   name: string,
   invalid: () => Error,
 ): Promise<{ directory: string; link: ObservedPackageLink | null } | null> => {
-  const search = createRequire(join(from, "package.json")).resolve.paths(name);
+  const resolver = createRequire(join(from, "package.json")).resolve;
+  // A package named like a Node built-in, such as npm's `buffer`: a bare request
+  // loads the built-in, `name/` loads the package, so look it up as `name/` does.
+  const search =
+    resolver.paths(name) ??
+    (isBuiltin(name) ? resolver.paths(`${name}/`) : null);
   if (!search || search.length > MAXIMUM_LOOKUP_PATHS) throw invalid();
   for (const parent of search) {
     const candidate = join(parent, name);

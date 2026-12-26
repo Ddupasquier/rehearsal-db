@@ -168,6 +168,45 @@ export const runPostgresqlCommand = async (
   );
 };
 
+/** How the local application and tests reach the disposable database. */
+export interface PostgresqlDatabaseEnvironment {
+  readonly databaseUrl: string;
+  readonly host: string;
+  readonly port: number;
+  readonly database: string;
+  readonly user: string;
+  readonly password: string;
+}
+
+export const postgresqlDatabaseEnvironment = ({
+  database,
+  databaseUser,
+  databasePort,
+  password,
+}: {
+  database: string;
+  databaseUser: string;
+  databasePort: number;
+  password: string;
+}): PostgresqlDatabaseEnvironment => ({
+  databaseUrl: [
+    "postgresql://",
+    databaseUser,
+    ":",
+    encodeURIComponent(password),
+    "@127.0.0.1:",
+    databasePort,
+    "/",
+    database,
+    "?sslmode=disable",
+  ].join(""),
+  host: "127.0.0.1",
+  port: databasePort,
+  database,
+  user: databaseUser,
+  password,
+});
+
 export const postgresqlPsqlArguments = ({
   containerName,
   database,

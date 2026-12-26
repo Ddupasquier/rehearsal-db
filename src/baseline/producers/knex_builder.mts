@@ -1,15 +1,17 @@
-/** A Knex baseline keeps the migrations its ledger records as applied, plus every support file. */
+/**
+ * A Knex or TypeORM baseline keeps the migrations its ledger records as applied,
+ * plus every support file. A TypeORM module's top-level source maps and declarations
+ * go with it: a pending module's stay out with the module.
+ */
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
-import {
-  readKnexMigrationInventory,
-  verifyKnexMigrationLedger,
-  parseKnexMigrationIdentity,
-  type KnexCodeFile,
-} from "../../runtime/migrations/native/knex/knex_history.mjs";
-import { inspectKnexToolchain } from "../../runtime/migrations/native/knex/knex_toolchain.mjs";
+import type { KnexCodeFile } from "../../runtime/migrations/native/knex/knex_history.mjs";
 import { KNEX_WORKER_POLICY_SHA256 } from "../../runtime/migrations/native/knex/knex_isolation_contract.mjs";
+import {
+  isIsolatedMigrationTool,
+  isolatedToolProfile,
+} from "../../runtime/migrations/native/isolated_migration_tools.mjs";
 import { parseNativeMigrationBinding } from "../../runtime/migrations/native/native_migration_contract.mjs";
 import {
   createAndActivateBaseline,
@@ -43,7 +45,7 @@ export const knexNativeBinding = ({
     ledger: { schema: "public", table: "knex_migrations" },
   });
 
-export const createKnexBaseline = async ({
+export const createIsolatedBaseline = async ({
   loaded,
   records,
   ledger,
@@ -61,12 +63,18 @@ export const createKnexBaseline = async ({
   assets: BaselineStorageAsset[];
 }) => {
   const tool = loaded.config.postgresql?.migrationTool;
-  if (tool?.kind !== "knex" || assets.length || loaded.config.preparation)
+  const label = tool?.kind === "typeorm" ? "TypeORM" : "Knex";
+  if (
+    !isIsolatedMigrationTool(tool) ||
+    assets.length ||
+    loaded.config.preparation
+  )
     throw new Error(
-      "Knex baseline requires reviewed PostgreSQL records and native ledger; hosted preparation/Storage are unsupported.",
+      `${label} baseline requires reviewed PostgreSQL records and native ledger; hosted preparation/Storage are unsupported.`,
     );
+  const profile = isolatedToolProfile(tool.kind);
   const contents = new Map<string, Buffer>();
-  const inventory = await readKnexMigrationInventory(
+  const inventory = await profile.readInventory(
     pathToFileURL(`${loaded.paths.migrationDirectory}/`),
     {
       onBytes: (name, bytes) => {
@@ -74,7 +82,7 @@ export const createKnexBaseline = async ({
       },
     },
   );
-  const history = verifyKnexMigrationLedger({
+  const history = profile.verifyLedger({
     rows: ledger,
     entries: inventory.entries,
   });
@@ -84,23 +92,34 @@ export const createKnexBaseline = async ({
   const applied = inventory.entries.slice(0, history.length);
   if (!applied.length)
     throw new Error(
-      "Knex baseline requires a ledger that records at least one applied migration.",
+      `${label} baseline requires a ledger that records at least one applied migration.`,
     );
-  if (parseKnexMigrationIdentity(cutoff).name !== applied.at(-1)!.filename)
+  if (profile.parseIdentity(cutoff).name !== applied.at(-1)!.filename)
     throw new Error(
-      `Knex baseline cutoff must be ${applied.at(-1)!.filename}, the last migration the ledger records as applied; historical checksums remain unavailable.`,
+      `${label} baseline cutoff must be ${applied.at(-1)!.filename}, the last migration the ledger records as applied; historical checksums remain unavailable.`,
     );
   // The code bundle as it reads without the pending migrations: the same receipts
   // and digest a directory holding only these files gives.
   const appliedNames = new Set(applied.map((x) => x.filename));
+  // A TypeORM companion starts with its module's 13-digit timestamp.
+  const appliedStamps = new Set(applied.map((x) => x.filename.slice(0, 13)));
+  const companion = (name: string) =>
+    tool.kind === "typeorm" &&
+    !name.includes("/") &&
+    !profile.migrationFile.test(name) &&
+    appliedStamps.has(name.slice(0, 13));
   const files = inventory.files.filter(
-    (x) => x.filename.includes("/") || appliedNames.has(x.filename),
+    (x) =>
+      x.filename.includes("/") ||
+      appliedNames.has(x.filename) ||
+      companion(x.filename),
   );
-  const toolchain = await inspectKnexToolchain({
+  const toolchain = await profile.inspectToolchain({
     projectRoot: loaded.projectRoot,
     tool,
   });
-  const binding = knexNativeBinding({
+  const binding = profile.binding({
+    tool,
     codeFiles: files,
     toolchainSha256: toolchain.sha256,
   });
@@ -118,8 +137,8 @@ export const createKnexBaseline = async ({
         ignoreBOM: true,
       }).decode(contents.get(x.filename)!),
     })),
-    migrationSupportFiles: inventory.files
-      .filter((x) => x.filename.includes("/"))
+    migrationSupportFiles: files
+      .filter((x) => !appliedNames.has(x.filename))
       .map((x) => ({
         filename: x.filename,
         fileSha256: x.fileSha256,
@@ -134,7 +153,7 @@ export const createKnexBaseline = async ({
         .update(policyBytes)
         .digest("hex"),
       nativeMigrations: binding,
-      knexHistory: {
+      [profile.historyKey]: {
         schemaVersion: 1,
         entries: applied,
         files,
@@ -152,3 +171,6 @@ export const createKnexBaseline = async ({
     tableCount: Object.keys(baseline.tableCounts).length,
   };
 };
+
+/** Knex's name for the shared isolated builder. */
+export const createKnexBaseline = createIsolatedBaseline;

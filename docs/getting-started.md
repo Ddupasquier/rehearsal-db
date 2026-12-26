@@ -12,8 +12,8 @@ Rehearsal loads sample data, applies the migrations you approve and runs your te
 - **On Windows?** Set up [WSL 2](#windows-use-a-wsl-2-linux-workspace) first.
 
 For PostgreSQL projects using [Prisma Migrate 7](prisma-7.md),
-[Prisma 8 RC](prisma-8.md), [Drizzle](drizzle.md) or [Knex](knex.md), follow the
-guide for your tool. For plain SQL, continue below.
+[Prisma 8 RC](prisma-8.md), [Drizzle](drizzle.md), [Knex](knex.md) or
+[TypeORM](typeorm.md), follow the guide for your tool. For plain SQL, continue below.
 
 ## 1. Check the required tools
 

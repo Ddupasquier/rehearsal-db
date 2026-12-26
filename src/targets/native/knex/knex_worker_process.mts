@@ -1,3 +1,4 @@
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import {
   markKnexFailure,
   markKnexFailureBoundary,
@@ -6,7 +7,11 @@ import {
   type KnexFailureStage,
 } from "../../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import { withOperationCancellationShield } from "../../../shared/cancellation.mjs";
-import { assertKnexWorkerPrograms } from "./knex_worker_programs.mjs";
+import {
+  assertKnexWorkerPrograms,
+  KNEX_WORKER_PROGRAMS,
+  type IsolatedWorkerPrograms,
+} from "./knex_worker_programs.mjs";
 import { inspectKnexWorkerEngine } from "./knex_worker_engine.mjs";
 import { assertKnexWorkerIsolation } from "./knex_worker_resources.mjs";
 import {
@@ -32,7 +37,7 @@ import { bindOwnedProcessCancellation } from "../../../shared/owned_process.mjs"
 const failure = (stage: KnexFailureStage) =>
   markKnexFailure(
     new Error(
-      "Isolated Knex worker execution or cleanup could not be verified; private output is withheld and the data volume is retained.",
+      `Isolated ${isolatedWorkerLabel()} worker execution or cleanup could not be verified; private output is withheld and the data volume is retained.`,
     ),
     { phase: "worker", stage, reason: "execution-unconfirmed" },
   );
@@ -41,6 +46,9 @@ export const runKnexWorker = async ({
   workspace,
   projectId,
   knexDirectory,
+  directories: toolDirectories,
+  programs = KNEX_WORKER_PROGRAMS,
+  applicationName = "rehearsal-knex-worker",
   credentials,
   port,
   signal,
@@ -52,7 +60,12 @@ export const runKnexWorker = async ({
   projectRoot: string;
   workspace: string;
   projectId: string;
-  knexDirectory: string;
+  /** Knex's package folder under /sdk; other tools name theirs in `directories`. */
+  knexDirectory?: string;
+  /** The tool's package folders under /sdk, keyed as its initialization frame names them. */
+  directories?: Readonly<Record<string, string>>;
+  programs?: IsolatedWorkerPrograms;
+  applicationName?: string;
   credentials: { user: string; password: string; database: string };
   port: number;
   signal: AbortSignal;
@@ -75,11 +88,19 @@ export const runKnexWorker = async ({
       };
       signal = AbortSignal.any([signal, interruption.signal]);
       if (signal.aborted) throw failure(failureStage);
+      const directories =
+        toolDirectories ?? (knexDirectory ? { knexDirectory } : {});
       if (
         !workspace.startsWith("/") ||
         /[,:\r\n\0]/u.test(workspace) ||
-        !knexDirectory.startsWith("/sdk/") ||
-        /\.\./u.test(knexDirectory)
+        (knexDirectory !== undefined) === (toolDirectories !== undefined) ||
+        !Object.keys(directories).length ||
+        Object.values(directories).some(
+          (directory) =>
+            typeof directory !== "string" ||
+            !directory.startsWith("/sdk/") ||
+            /\.\./u.test(directory),
+        )
       )
         throw failure(failureStage);
       const { selection, env, daemon, imageId, docker, revalidate } =
@@ -130,7 +151,7 @@ export const runKnexWorker = async ({
         observation.host.cleanup.worker = "confirmed";
         throw markKnexFailure(
           new Error(
-            "The Docker engine cannot see the project folder, so the isolated Knex worker's inputs could not be mounted; no worker was created.",
+            `The Docker engine cannot see the project folder, so the isolated ${isolatedWorkerLabel()} worker's inputs could not be mounted; no worker was created.`,
           ),
           {
             phase: "worker",
@@ -221,7 +242,7 @@ export const runKnexWorker = async ({
         if (!/^[a-f0-9]{64}$/u.test(created))
           throw new AggregateError(
             [],
-            "Knex worker creation outcome is unconfirmed; private intent was retained.",
+            `${isolatedWorkerLabel()} worker creation outcome is unconfirmed; private intent was retained.`,
           );
         id = created;
         observation.workerId = id;
@@ -242,7 +263,7 @@ export const runKnexWorker = async ({
         assertWorker();
         if (signal.aborted) throw failure(failureStage);
         assertOwnedTarget();
-        await assertKnexWorkerPrograms(workspace);
+        await assertKnexWorkerPrograms(workspace, programs);
         failureStage = "worker-attach";
         observation.host.cleanup.attachment = "unconfirmed";
         const child = spawn(
@@ -297,6 +318,7 @@ export const runKnexWorker = async ({
           database: credentials.database,
           assertOwnedTarget,
           signal,
+          applicationName,
           send: (kind, bytes) => write(encodeKnexFrame(kind, bytes)),
         });
         let logBytes = 0,
@@ -403,7 +425,7 @@ export const runKnexWorker = async ({
         let innerFailure: unknown;
         try {
           const init = Buffer.from(
-            JSON.stringify({ ...credentials, knexDirectory }),
+            JSON.stringify({ ...credentials, ...directories }),
           );
           // J is trusted initialization only; it is never accepted from the worker.
           const frame = Buffer.alloc(init.length + 5);
@@ -494,7 +516,7 @@ export const runKnexWorker = async ({
               markKnexFailure(
                 new AggregateError(
                   [],
-                  "Owned Knex attachment or backend cleanup is unconfirmed; worker recovery evidence is retained.",
+                  `Owned ${isolatedWorkerLabel()} attachment or backend cleanup is unconfirmed; worker recovery evidence is retained.`,
                 ),
                 {
                   phase: "worker",
@@ -517,7 +539,7 @@ export const runKnexWorker = async ({
             markKnexFailure(
               new AggregateError(
                 [original],
-                "Isolated Knex cleanup is unconfirmed; private worker evidence is retained.",
+                `Isolated ${isolatedWorkerLabel()} cleanup is unconfirmed; private worker evidence is retained.`,
               ),
               {
                 phase: "worker",
@@ -571,7 +593,7 @@ export const runKnexWorker = async ({
             throw markKnexFailure(
               new AggregateError(
                 original ? [original] : [],
-                "Isolated Knex worker cleanup is unconfirmed; the private worker receipt and owned data are retained.",
+                `Isolated ${isolatedWorkerLabel()} worker cleanup is unconfirmed; the private worker receipt and owned data are retained.`,
               ),
               {
                 phase: "worker",

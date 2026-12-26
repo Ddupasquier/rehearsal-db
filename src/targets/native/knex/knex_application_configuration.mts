@@ -1,4 +1,5 @@
 /** Keep the stable user environment separate from ephemeral Core SQL callbacks. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 export const configureKnexApplication = async <
   Environment extends object,
   Result,
@@ -52,7 +53,9 @@ export const restrictedKnexEnvironment = <
   credentials: { user: string; password: string; database: string },
 ): Environment => {
   if (credentials.database !== environment.database)
-    throw new Error("Restricted Knex environment database changed.");
+    throw new Error(
+      `Restricted ${isolatedWorkerLabel()} environment database changed.`,
+    );
   const url = new URL(environment.databaseUrl);
   url.username = credentials.user;
   url.password = credentials.password;

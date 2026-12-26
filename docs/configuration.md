@@ -1331,6 +1331,74 @@ container. JavaScript receives no static SQL Insights or statement-failure attri
 Independent real SDK, database, cancellation and adversarial isolation acceptance
 remain required before support is advertised.
 
+### Native TypeORM migrations
+
+`rehearsalContracts.typeormMigrations: 1` identifies the versioned TypeORM integration,
+which ships in the first Core release after 2.17.0. Select an exact local TypeORM
+release, 1.1.4 or 0.3.31, and the pg 8.23.1 installation it actually resolves:
+
+```ts
+postgresql: {
+  migrationDirectory: "dist/migrations",
+  migrationTool: {
+    kind: "typeorm",
+    version: "1.1.4",
+    driver: "pg",
+    driverVersion: "8.23.1",
+    packageDirectory: "node_modules/typeorm",
+    driverPackageDirectory: "node_modules/pg",
+  },
+},
+```
+
+TypeORM runs in the same isolated worker as Knex. Everything
+[Native Knex migrations](#native-knex-migrations) says about the worker image and its
+enforced controls, the private PostgreSQL relay, the restricted roles, the 120-second
+deadlines, cancellation, recovery and capacity admission applies unchanged. The worker
+shares Knex's container, role and receipt names, so cleanup and recovery work the same
+way; its connection names itself `rehearsal-typeorm-worker`, and the relay refuses any
+other name.
+
+Rehearsal runs compiled JavaScript only. `migrationDirectory` names the folder your
+build writes, such as `dist/migrations`; a `.ts` file there is refused with a message to
+build first, and no TypeScript loader, type stripping or bundler is involved. Each
+migration module is a top-level `.js`, `.cjs` or `.mjs` file named
+`<13-digit timestamp>-<Name>`, exporting exactly one class whose name ends with the same
+timestamp, as `typeorm migration:create` and `migration:generate` write them. Two
+modules can't share a timestamp. Top-level source maps and declarations that `tsc`
+writes beside a module (`.js.map`, `.d.ts` and their `.cjs`/`.mjs` forms) and support
+files in subfolders are part of the reviewed code bundle. Dotfiles, `notes`,
+`node_modules`, package manifests, symlinks, escaping paths and any other top-level file
+are refused, with the same inventory limits as Knex.
+
+Rehearsal builds its own data source in the worker. It never reads your data source
+file, `ormconfig`, entities, subscribers or `.env` files: there are no entities,
+`synchronize` and `dropSchema` are off, and the history table is TypeORM's default
+`public.migrations`. A migration may import `typeorm` itself, `node:` built-ins and
+files inside the migration folder. Any other import is refused before the database is
+contacted, including entities and packages elsewhere in your project.
+
+All waiting migrations run in one transaction, TypeORM's `transaction: "all"`, and a
+failure rolls all of them back. A migration that sets its own `transaction` property is
+refused. TypeORM identifies an applied migration by its class name, so a renamed class
+whose timestamp is already recorded under another name is refused instead of running
+again.
+
+TypeORM's ledger stores timestamps and class names, **not historical file checksums**,
+and reports `historicalFileChecksums: "unavailable"` as Knex does. Each ledger row's
+timestamp must match the class name it records, and the rows must be the first
+migrations in timestamp order. TypeORM itself would run a migration whose timestamp is
+older than one already applied; Rehearsal refuses that order in the ledger and in later
+candidates. The policy's `{kind:"typeorm",name:"FILE.js"}` cutoff must be the ledger's
+last migration. See [baseline format 8](baselines.md#native-typeorm-format).
+
+TypeORM 0.3.31 declares npm's `buffer` package, which shares a Node built-in's name.
+Rehearsal copies it as part of the dependency closure, as Node would resolve `buffer/`.
+Not included: `migration:revert`, custom history tables or schemas, other transaction
+modes, drafting a first baseline, setup detection, the VS Code dashboard and the GitHub
+Action. Independent real SDK, database, cancellation and adversarial isolation
+acceptance remain required before support is advertised.
+
 ### dbmate migrations
 
 `postgresql.migrationFormat` names SQL files written for a migration tool that

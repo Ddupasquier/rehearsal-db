@@ -1,4 +1,5 @@
 /** Attempt both recovery recording and exact owned stop; never delete retained data. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { NativeMigrationBinding } from "../../../runtime/migrations/native/native_migration_contract.mjs";
@@ -86,7 +87,7 @@ export const assertKnexFirstStartResourcesAbsent = ({
 }) => {
   const refused = () =>
     new Error(
-      "Knex runtime metadata is missing and retained resources are present or unknown. Data was preserved; review recovery before explicitly resetting this disposable target.",
+      `${isolatedWorkerLabel()} runtime metadata is missing and retained resources are present or unknown. Data was preserved; review recovery before explicitly resetting this disposable target.`,
     );
   try {
     if (typeof endpoint !== "string" || !endpoint) throw refused();
@@ -153,7 +154,7 @@ export const retainKnexResetFailure = async ({
     } catch {
       failures.push(
         new Error(
-          "Native Knex failure receipt could not be written; retained data must not be automatically resumed.",
+          `Native ${isolatedWorkerLabel()} failure receipt could not be written; retained data must not be automatically resumed.`,
         ),
       );
     }
@@ -169,7 +170,7 @@ export const retainKnexResetFailure = async ({
     if (failures.length)
       throw new AggregateError(
         failures,
-        "Knex failure recovery recording or owned shutdown is unconfirmed; no volume or worker evidence was removed.",
+        `${isolatedWorkerLabel()} failure recovery recording or owned shutdown is unconfirmed; no volume or worker evidence was removed.`,
       );
   });
 

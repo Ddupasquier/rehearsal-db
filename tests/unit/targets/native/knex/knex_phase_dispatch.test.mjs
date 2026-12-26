@@ -76,7 +76,7 @@ vi.mock(
 vi.mock(
   "../../../../../dist/src/targets/native/knex/knex_migration_process.mjs",
   () => ({
-    deployKnexMigrations: async () => {
+    deployIsolatedMigrations: async () => {
       const { withKnexRestrictedRole } =
         await import("../../../../../dist/src/targets/native/knex/knex_restricted_role.mjs");
       await withKnexRestrictedRole({

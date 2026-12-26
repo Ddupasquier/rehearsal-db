@@ -64,7 +64,7 @@ vi.mock(
 vi.mock(
   "../../../../dist/src/targets/native/knex/knex_migration_process.mjs",
   () => ({
-    deployKnexMigrations: async (options) => {
+    deployIsolatedMigrations: async (options) => {
       database.events.push("deploy");
       const { readdirSync, readFileSync } = await import("node:fs");
       const copied = Object.fromEntries(

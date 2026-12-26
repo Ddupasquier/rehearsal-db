@@ -27,8 +27,10 @@ const run = async () => {
       ? {}
       : { configPath: invocation.configPath }),
   });
+  // Knex and TypeORM share the isolated worker and its failure frames.
   nativeFailureEnabled =
-    loaded.config.postgresql?.migrationTool?.kind === "knex";
+    loaded.config.postgresql?.migrationTool?.kind === "knex" ||
+    loaded.config.postgresql?.migrationTool?.kind === "typeorm";
   await guardRuntimeManagerAction(loaded, invocation.action);
   await withRuntimeStartupCleanup({
     projectRoot: loaded.projectRoot,

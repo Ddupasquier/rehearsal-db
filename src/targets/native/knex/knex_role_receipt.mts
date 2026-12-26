@@ -1,4 +1,5 @@
 /** Private ownership, independent of container-shell replacement; no passwords. */
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,7 +23,7 @@ export interface KnexRoleReceipt {
 }
 const invalid = () =>
   new Error(
-    "Private Knex role ownership is unverified; no existing role was adopted.",
+    `Private ${isolatedWorkerLabel()} role ownership is unverified; no existing role was adopted.`,
   );
 export const readKnexRoleReceipt = async (
   directory: string,

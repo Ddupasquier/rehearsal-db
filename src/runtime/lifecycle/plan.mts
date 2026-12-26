@@ -1,4 +1,5 @@
 import { inspectKnexWorkerEngine } from "../../targets/native/knex/knex_worker_engine.mjs";
+import { withIsolatedWorkerLabel } from "../migrations/native/isolated_worker_label.mjs";
 import {
   isNativeMigrationFile,
   describeMigrationCutoff,
@@ -430,7 +431,8 @@ const buildPlanFromInputs = async (
     baseline: {
       rehearsalVersion: REHEARSAL_VERSION,
       formatVersion: baseline.formatVersion,
-      ...(baseline.nativeMigrations?.kind === "knex"
+      ...(baseline.nativeMigrations?.kind === "knex" ||
+      baseline.nativeMigrations?.kind === "typeorm"
         ? { historicalFileChecksums: "unavailable" as const }
         : {}),
       ...(baseline.nativeMigrations
@@ -602,11 +604,13 @@ export const inspectRehearsalMigrations = async (
     migrations: inputs.migrations,
     ...(inputs.migrationTool?.kind === "drizzle" ||
     inputs.migrationTool?.kind === "prisma8" ||
-    inputs.migrationTool?.kind === "knex"
+    inputs.migrationTool?.kind === "knex" ||
+    inputs.migrationTool?.kind === "typeorm"
       ? {
           baselineHistorySha256: inputs.baseline.migrationHistorySha256,
           baselinePrefixVerification:
-            inputs.migrationTool.kind === "knex"
+            inputs.migrationTool.kind === "knex" ||
+            inputs.migrationTool.kind === "typeorm"
               ? ("exact-reviewed-code-prefix" as const)
               : ("exact-native-semantic-prefix" as const),
         }
@@ -828,6 +832,22 @@ export const runRehearsalDoctor = async (
             label: "Isolated Knex worker image and local engine",
             run: async () => {
               inspectKnexWorkerEngine({ cwd: projectRoot });
+              return "Reviewed Node 24.21.0 Linux worker image is local and required isolation controls are available; no image was pulled.";
+            },
+            remediation:
+              "Review the pinned worker image and a local Linux Docker engine with enforced memory, PID, CPU and seccomp controls. There is no host execution fallback.",
+          },
+        ]
+      : []),
+    ...(config.postgresql?.migrationTool?.kind === "typeorm"
+      ? [
+          {
+            id: "typeorm-worker-isolation",
+            label: "Isolated TypeORM worker image and local engine",
+            run: async () => {
+              withIsolatedWorkerLabel("TypeORM", () =>
+                inspectKnexWorkerEngine({ cwd: projectRoot }),
+              );
               return "Reviewed Node 24.21.0 Linux worker image is local and required isolation controls are available; no image was pulled.";
             },
             remediation:

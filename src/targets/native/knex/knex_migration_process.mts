@@ -1,3 +1,4 @@
+import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import {
   markKnexFailure,
   withKnexFailureBoundary,
@@ -5,29 +6,28 @@ import {
 } from "../../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import { performance } from "node:perf_hooks";
 import { inspectKnexWorkerEngine } from "./knex_worker_engine.mjs";
-/** Copy exact reviewed inputs/SDK; execute only in the strictly inspected worker. */
+/**
+ * Copy exact reviewed inputs/SDK; execute only in the strictly inspected worker.
+ * Knex and TypeORM share this path; the tool profile and worker spec say what differs.
+ */
 import { mkdir, mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  readKnexMigrationInventory,
-  type KnexMigrationEntry,
-} from "../../../runtime/migrations/native/knex/knex_history.mjs";
-import { inspectKnexToolchain } from "../../../runtime/migrations/native/knex/knex_toolchain.mjs";
-import { KNEX_WORKER_POLICY_SHA256 } from "../../../runtime/migrations/native/knex/knex_isolation_contract.mjs";
+  isolatedToolProfile,
+  type IsolatedMigrationEntry,
+} from "../../../runtime/migrations/native/isolated_migration_tools.mjs";
 import {
   parseNativeMigrationBinding,
   type NativeMigrationBinding,
 } from "../../../runtime/migrations/native/native_migration_contract.mjs";
-import type { KnexMigrationTool } from "../../../project/configuration/configuration_migration_tool.mjs";
+import type { IsolatedMigrationTool } from "../../../project/configuration/configuration_migration_tool.mjs";
+import { isolatedWorkerSpec } from "../isolated_worker_tools.mjs";
 import {
   getOperationCancellationSignal,
   throwIfOperationCancelled,
 } from "../../../shared/cancellation.mjs";
-import {
-  KNEX_WORKER_PROGRAMS,
-  assertKnexWorkerPrograms,
-} from "./knex_worker_programs.mjs";
+import { assertKnexWorkerPrograms } from "./knex_worker_programs.mjs";
 import { runKnexWorker } from "./knex_worker_process.mjs";
 import { renderKnexWorkerFailureObservation } from "./knex_worker_observation.mjs";
 import {
@@ -38,11 +38,11 @@ import {
 const fail = (stage: KnexFailureStage) =>
   markKnexFailure(
     new Error(
-      "Reviewed Knex source, toolchain, baseline, target or isolation binding changed; native code was refused or success could not be established.",
+      `Reviewed ${isolatedWorkerLabel()} source, toolchain, baseline, target or isolation binding changed; native code was refused or success could not be established.`,
     ),
     { phase: "preparation", stage, reason: "guard-refused" },
   );
-export const deployKnexMigrations = async ({
+export const deployIsolatedMigrations = async ({
   projectRoot,
   tool,
   directory,
@@ -56,11 +56,11 @@ export const deployKnexMigrations = async ({
   assertExpectedBaseline,
 }: {
   projectRoot: string;
-  tool: KnexMigrationTool;
+  tool: IsolatedMigrationTool;
   directory: string;
   runtimeWorkdir: string;
   projectId: string;
-  entries: readonly KnexMigrationEntry[];
+  entries: readonly IsolatedMigrationEntry[];
   binding: NativeMigrationBinding;
   databaseUrl: string;
   runSql: (sql: string) => string;
@@ -68,6 +68,8 @@ export const deployKnexMigrations = async ({
   assertExpectedBaseline: () => Promise<void>;
 }) => {
   let failureStage: KnexFailureStage = "admission";
+  const profile = isolatedToolProfile(tool.kind),
+    worker = isolatedWorkerSpec(tool);
   return withKnexFailureBoundary(
     () => ({
       phase: "preparation",
@@ -79,8 +81,8 @@ export const deployKnexMigrations = async ({
       failureStage = "input-binding";
       const bound = parseNativeMigrationBinding(binding);
       if (
-        bound.kind !== "knex" ||
-        bound.isolationPolicySha256 !== KNEX_WORKER_POLICY_SHA256
+        bound.kind !== tool.kind ||
+        bound.isolationPolicySha256 !== profile.isolationPolicySha256
       )
         throw fail(failureStage);
       let url: URL;
@@ -99,7 +101,9 @@ export const deployKnexMigrations = async ({
         throw fail(failureStage);
       failureStage = "admission";
       inspectKnexWorkerEngine({ cwd: projectRoot, projectId, runtimeWorkdir });
-      const workspace = await mkdtemp(join(runtimeWorkdir, ".knex-worker-")),
+      const workspace = await mkdtemp(
+          join(runtimeWorkdir, worker.workspacePrefix),
+        ),
         executionDeadline = performance.now() + 120000,
         deadline = new AbortController(),
         timer = setTimeout(() => deadline.abort(), 120000);
@@ -118,7 +122,7 @@ export const deployKnexMigrations = async ({
         );
         for (const root of roots) await mkdir(root, { mode: 0o755 });
         const assertSource = async (root: string) => {
-          const observed = await readKnexMigrationInventory(
+          const observed = await profile.readInventory(
             pathToFileURL(`${root}/`),
           );
           if (
@@ -138,7 +142,7 @@ export const deployKnexMigrations = async ({
           await writeFile(target, bytes, { flag: "wx", mode: 0o444 });
         };
         failureStage = "input-copy";
-        const source = await readKnexMigrationInventory(
+        const source = await profile.readInventory(
           pathToFileURL(`${directory}/`),
           {
             onBytes: (name, bytes) => {
@@ -155,7 +159,7 @@ export const deployKnexMigrations = async ({
           await write(roots[0]!, name, bytes);
         contents.clear();
         failureStage = "toolchain";
-        const toolchain = await inspectKnexToolchain({
+        const toolchain = await profile.inspectToolchain({
           projectRoot,
           tool,
           onBytes: async (path, bytes) => {
@@ -178,9 +182,9 @@ export const deployKnexMigrations = async ({
           await mkdir(dirname(target), { recursive: true, mode: 0o755 });
           await symlink(link.text, target);
         }
-        for (const [name, text] of KNEX_WORKER_PROGRAMS)
+        for (const [name, text] of worker.programs)
           await write(roots[2]!, name, text);
-        const copyTool = await inspectKnexToolchain({
+        const copyTool = await profile.inspectToolchain({
           projectRoot: roots[1]!,
           tool,
         });
@@ -188,7 +192,7 @@ export const deployKnexMigrations = async ({
         failureStage = "input-binding";
         await assertSource(directory);
         await assertSource(roots[0]!);
-        await assertKnexWorkerPrograms(workspace);
+        await assertKnexWorkerPrograms(workspace, worker.programs);
         await assertExpectedBaseline();
         const target = assertOwnedTarget();
         if (signal.aborted) throw fail(failureStage);
@@ -214,7 +218,9 @@ export const deployKnexMigrations = async ({
                 projectRoot,
                 workspace,
                 projectId,
-                knexDirectory: `/sdk/${tool.packageDirectory.split(sep).join("/")}`,
+                directories: worker.directories,
+                programs: worker.programs,
+                applicationName: worker.applicationName,
                 credentials,
                 port: Number(url.port),
                 signal,
@@ -251,20 +257,20 @@ export const deployKnexMigrations = async ({
         });
         await assertSource(directory);
         await assertSource(roots[0]!);
-        await assertKnexWorkerPrograms(workspace);
+        await assertKnexWorkerPrograms(workspace, worker.programs);
         await assertExpectedBaseline();
         if (
           assertOwnedTarget() !== target ||
-          (await inspectKnexToolchain({ projectRoot, tool })).sha256 !==
+          (await profile.inspectToolchain({ projectRoot, tool })).sha256 !==
             bound.toolchainSha256 ||
-          (await inspectKnexToolchain({ projectRoot: roots[1]!, tool }))
+          (await profile.inspectToolchain({ projectRoot: roots[1]!, tool }))
             .sha256 !== bound.toolchainSha256 ||
           signal.aborted ||
           performance.now() >= executionDeadline
         )
           throw fail(failureStage);
         console.log(
-          `Knex isolated worker completion: ${JSON.stringify({ ...workerReceipt, inputBundleSha256: bound.bundleSha256, toolchainSha256: bound.toolchainSha256, isolationPolicySha256: bound.isolationPolicySha256, backendSessionCleanup: "confirmed" })}`,
+          `${isolatedWorkerLabel()} isolated worker completion: ${JSON.stringify({ ...workerReceipt, inputBundleSha256: bound.bundleSha256, toolchainSha256: bound.toolchainSha256, isolationPolicySha256: bound.isolationPolicySha256, backendSessionCleanup: "confirmed" })}`,
         );
       } catch (error) {
         if (error instanceof AggregateError) preserve = true;

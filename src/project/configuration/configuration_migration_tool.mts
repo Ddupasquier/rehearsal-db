@@ -37,15 +37,45 @@ export interface KnexMigrationTool {
   readonly packageDirectory: string;
   readonly driverPackageDirectory: string;
 }
+/** The TypeORM releases the isolated worker is qualified for. */
+export const TYPEORM_VERSIONS = Object.freeze(["1.1.4", "0.3.31"] as const);
+export type TypeormVersion = (typeof TYPEORM_VERSIONS)[number];
+export interface TypeormMigrationTool {
+  readonly kind: "typeorm";
+  readonly version: TypeormVersion;
+  readonly driver: "pg";
+  readonly driverVersion: "8.23.1";
+  readonly packageDirectory: string;
+  readonly driverPackageDirectory: string;
+}
+/** Native tools whose migrations are project code, run only in the isolated worker. */
+export type IsolatedMigrationTool = KnexMigrationTool | TypeormMigrationTool;
 export type NativeMigrationTool =
   | PrismaMigrationTool
   | Prisma8MigrationTool
   | DrizzleMigrationTool
-  | KnexMigrationTool;
+  | KnexMigrationTool
+  | TypeormMigrationTool;
 const packagePath = (value: unknown, label: string) => {
   const path = assertRelativePath(value, label);
   if (path.length > 512 || /[\u0000-\u001f\u007f]/u.test(path))
     throw new Error("Native migration package path is unsafe.");
+  return path;
+};
+/** A package folder the isolated worker copies: plain segments, never personal notes. */
+const confinedPackagePath = (value: unknown, label: string, tool: string) => {
+  const path = packagePath(value, label);
+  if (
+    path
+      .split("/")
+      .some(
+        (p) =>
+          !/^[A-Za-z0-9_@][A-Za-z0-9_@.-]{0,190}$/u.test(p) || p === "notes",
+      )
+  )
+    throw new Error(
+      `${tool} requires a confined explicit package path outside personal notes.`,
+    );
   return path;
 };
 export const normalizeMigrationTool = (
@@ -112,34 +142,55 @@ export const normalizeMigrationTool = (
       throw new Error(
         "Isolated Knex requires exact Knex 3.3.0 and pg 8.23.1 / PostgreSQL.",
       );
-    const selectedPath = (value: unknown, label: string) => {
-      const path = packagePath(value, label);
-      if (
-        path
-          .split("/")
-          .some(
-            (p) =>
-              !/^[A-Za-z0-9_@][A-Za-z0-9_@.-]{0,190}$/u.test(p) ||
-              p === "notes",
-          )
-      )
-        throw new Error(
-          "Knex requires a confined explicit package path outside personal notes.",
-        );
-      return path;
-    };
     return Object.freeze({
       kind: "knex",
       version: "3.3.0",
       driver: "pg",
       driverVersion: "8.23.1",
-      packageDirectory: selectedPath(
+      packageDirectory: confinedPackagePath(
         tool.packageDirectory,
         "migrationTool.packageDirectory",
+        "Knex",
       ),
-      driverPackageDirectory: selectedPath(
+      driverPackageDirectory: confinedPackagePath(
         tool.driverPackageDirectory,
         "migrationTool.driverPackageDirectory",
+        "Knex",
+      ),
+    });
+  }
+  if (tool.kind === "typeorm") {
+    assertKnownKeys(
+      tool,
+      [
+        "kind",
+        "version",
+        "driver",
+        "driverVersion",
+        "packageDirectory",
+        "driverPackageDirectory",
+      ],
+      "config.postgresql.migrationTool",
+    );
+    const version = TYPEORM_VERSIONS.find((v) => v === tool.version);
+    if (!version || tool.driver !== "pg" || tool.driverVersion !== "8.23.1")
+      throw new Error(
+        "Isolated TypeORM requires exact TypeORM 1.1.4 or 0.3.31 and pg 8.23.1 / PostgreSQL.",
+      );
+    return Object.freeze({
+      kind: "typeorm",
+      version,
+      driver: "pg",
+      driverVersion: "8.23.1",
+      packageDirectory: confinedPackagePath(
+        tool.packageDirectory,
+        "migrationTool.packageDirectory",
+        "TypeORM",
+      ),
+      driverPackageDirectory: confinedPackagePath(
+        tool.driverPackageDirectory,
+        "migrationTool.driverPackageDirectory",
+        "TypeORM",
       ),
     });
   }

@@ -5,6 +5,21 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- PostgreSQL projects can rehearse TypeORM migrations by setting
+  `postgresql.migrationTool: { kind: "typeorm", ... }` with exact TypeORM 1.1.4 or
+  0.3.31 and pg 8.23.1. Rehearsal runs the project's compiled JavaScript migrations, not
+  `.ts` files, with TypeORM's own `runMigrations()` in the same isolated Docker worker
+  Knex uses, through a data source Rehearsal builds itself: no data source file,
+  `ormconfig`, entities or `.env` is read. A migration may import only `typeorm`,
+  `node:` built-ins and files in its own folder. All waiting migrations run in one
+  transaction, and TypeORM's `public.migrations` table is checked against the files by
+  timestamp. `baseline create` records that history in baseline format 8, which older
+  Core releases refuse. Drafting a first baseline, setup detection and the VS Code
+  dashboard don't support TypeORM yet. See the
+  [TypeORM walkthrough](https://ddupasquier.github.io/rehearsal-db/typeorm/).
+
 ## [2.17.0] - 2026-12-25
 
 ### Added

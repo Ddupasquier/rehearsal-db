@@ -1,0 +1,211 @@
+/**
+ * Knex and TypeORM migrations are project JavaScript, so both run only in the
+ * isolated worker and share one baseline, restore and plan shape. This is the one
+ * place that says which history, toolchain and binding each of them uses.
+ */
+import type {
+  IsolatedMigrationTool,
+  NativeMigrationTool,
+} from "../../../project/configuration/configuration_migration_tool.mjs";
+import { createHash } from "node:crypto";
+import {
+  KNEX_LEDGER_SQL,
+  normalizeKnexMigrationLedger,
+  parseKnexMigrationIdentity,
+  readKnexMigrationInventory,
+  verifyKnexMigrationLedger,
+  type KnexMigrationEntry,
+} from "./knex/knex_history.mjs";
+import {
+  verifyKnexBaselineHistory,
+  type KnexBaselineHistory,
+} from "./knex/knex_baseline_contract.mjs";
+import { inspectKnexToolchain } from "./knex/knex_toolchain.mjs";
+import { KNEX_WORKER_POLICY_SHA256 } from "./knex/knex_isolation_contract.mjs";
+import {
+  TYPEORM_LEDGER_SQL,
+  TYPEORM_MIGRATION_FILE,
+  normalizeTypeormMigrationLedger,
+  parseTypeormMigrationIdentity,
+  readTypeormMigrationInventory,
+  verifyTypeormMigrationLedger,
+  type TypeormMigrationEntry,
+} from "./typeorm/typeorm_history.mjs";
+import {
+  typeormNativeBinding,
+  verifyTypeormBaselineHistory,
+  type TypeormBaselineHistory,
+} from "./typeorm/typeorm_baseline_contract.mjs";
+import { inspectTypeormToolchain } from "./typeorm/typeorm_toolchain.mjs";
+import { TYPEORM_WORKER_POLICY_SHA256 } from "./typeorm/typeorm_isolation_contract.mjs";
+import {
+  parseNativeMigrationBinding,
+  type KnexMigrationBinding,
+  type TypeormMigrationBinding,
+} from "./native_migration_contract.mjs";
+
+export type IsolatedToolKind = IsolatedMigrationTool["kind"];
+export type IsolatedMigrationEntry = KnexMigrationEntry | TypeormMigrationEntry;
+export type IsolatedMigrationBinding =
+  KnexMigrationBinding | TypeormMigrationBinding;
+export type IsolatedBaselineHistory =
+  KnexBaselineHistory | TypeormBaselineHistory;
+export interface IsolatedCodeFile {
+  readonly filename: string;
+  readonly fileSha256: string;
+  readonly bytes: number;
+}
+export interface IsolatedInventory {
+  readonly entries: readonly IsolatedMigrationEntry[];
+  readonly files: readonly IsolatedCodeFile[];
+  readonly bundleSha256: string;
+  readonly historicalFileChecksums: "unavailable";
+}
+export interface IsolatedToolchain {
+  readonly sha256: string;
+  readonly links: readonly Readonly<{ path: string; text: string }>[];
+}
+
+export interface IsolatedToolProfile {
+  readonly kind: IsolatedToolKind;
+  /** The tool's name in messages. */
+  readonly label: "Knex" | "TypeORM";
+  readonly formatVersion: 5 | 8;
+  readonly historyKey: "knexHistory" | "typeormHistory";
+  readonly ledgerSql: string;
+  readonly ledgerTable: string;
+  readonly isolationPolicySha256: string;
+  /** A top-level migration module in the baseline bundle. */
+  readonly migrationFile: RegExp;
+  readInventory(
+    directory: URL,
+    options?: { onBytes?: (name: string, bytes: Buffer) => void },
+  ): Promise<IsolatedInventory>;
+  normalizeLedger(rows: unknown): readonly unknown[];
+  verifyLedger(options: {
+    rows: unknown;
+    entries: readonly IsolatedMigrationEntry[];
+  }): readonly unknown[];
+  parseIdentity(value: unknown): { kind: IsolatedToolKind; name: string };
+  verifyBaselineHistory(options: {
+    binding: unknown;
+    history: unknown;
+    cutoff: unknown;
+    migrations: Readonly<Record<string, { sha256: string }>>;
+    historySha256: string;
+  }): IsolatedBaselineHistory;
+  inspectToolchain(options: {
+    projectRoot: string;
+    tool: IsolatedMigrationTool;
+    onBytes?: (path: string, bytes: Buffer) => Promise<void> | void;
+  }): Promise<IsolatedToolchain>;
+  binding(options: {
+    tool: IsolatedMigrationTool;
+    codeFiles: readonly IsolatedCodeFile[];
+    toolchainSha256: string;
+  }): IsolatedMigrationBinding;
+}
+
+const KNEX: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
+  kind: "knex",
+  label: "Knex",
+  formatVersion: 5,
+  historyKey: "knexHistory",
+  ledgerSql: KNEX_LEDGER_SQL,
+  ledgerTable: "public.knex_migrations",
+  isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
+  migrationFile: /^[A-Za-z0-9][A-Za-z0-9_-]{0,185}\.cjs$/u,
+  readInventory: readKnexMigrationInventory,
+  normalizeLedger: normalizeKnexMigrationLedger,
+  verifyLedger: ({ rows, entries }) =>
+    verifyKnexMigrationLedger({
+      rows,
+      entries: entries as readonly KnexMigrationEntry[],
+    }),
+  parseIdentity: parseKnexMigrationIdentity,
+  verifyBaselineHistory: verifyKnexBaselineHistory,
+  inspectToolchain: ({ projectRoot, tool, onBytes }) => {
+    if (tool.kind !== "knex") throw mismatch();
+    return inspectKnexToolchain({
+      projectRoot,
+      tool,
+      ...(onBytes ? { onBytes } : {}),
+    });
+  },
+  binding: ({ tool, codeFiles, toolchainSha256 }) => {
+    if (tool.kind !== "knex") throw mismatch();
+    return parseNativeMigrationBinding({
+      schemaVersion: 1,
+      kind: "knex",
+      version: "3.3.0",
+      driver: "pg",
+      driverVersion: "8.23.1",
+      provider: "postgresql",
+      bundleSha256: createHash("sha256")
+        .update(JSON.stringify(codeFiles))
+        .digest("hex"),
+      codeFiles,
+      toolchainSha256,
+      isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
+      historicalFileChecksums: "unavailable",
+      ledger: { schema: "public", table: "knex_migrations" },
+    }) as KnexMigrationBinding;
+  },
+});
+
+const TYPEORM: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
+  kind: "typeorm",
+  label: "TypeORM",
+  formatVersion: 8,
+  historyKey: "typeormHistory",
+  ledgerSql: TYPEORM_LEDGER_SQL,
+  ledgerTable: "public.migrations",
+  isolationPolicySha256: TYPEORM_WORKER_POLICY_SHA256,
+  migrationFile: TYPEORM_MIGRATION_FILE,
+  readInventory: readTypeormMigrationInventory,
+  normalizeLedger: normalizeTypeormMigrationLedger,
+  verifyLedger: ({ rows, entries }) =>
+    verifyTypeormMigrationLedger({
+      rows,
+      entries: entries as readonly TypeormMigrationEntry[],
+    }),
+  parseIdentity: parseTypeormMigrationIdentity,
+  verifyBaselineHistory: verifyTypeormBaselineHistory,
+  inspectToolchain: ({ projectRoot, tool, onBytes }) => {
+    if (tool.kind !== "typeorm") throw mismatch();
+    return inspectTypeormToolchain({
+      projectRoot,
+      tool,
+      ...(onBytes ? { onBytes } : {}),
+    });
+  },
+  binding: ({ tool, codeFiles, toolchainSha256 }) => {
+    if (tool.kind !== "typeorm") throw mismatch();
+    return typeormNativeBinding({
+      version: tool.version,
+      codeFiles,
+      toolchainSha256,
+    });
+  },
+});
+
+const mismatch = () =>
+  new Error("The isolated migration tool and its profile disagree.");
+
+export const isIsolatedMigrationTool = (
+  tool: NativeMigrationTool | null | undefined,
+): tool is IsolatedMigrationTool =>
+  tool?.kind === "knex" || tool?.kind === "typeorm";
+
+export const isIsolatedToolKind = (kind: unknown): kind is IsolatedToolKind =>
+  kind === "knex" || kind === "typeorm";
+
+export const isolatedToolProfile = (
+  kind: IsolatedToolKind,
+): IsolatedToolProfile => (kind === "knex" ? KNEX : TYPEORM);
+
+/** The isolated tool a baseline format version belongs to, if any. */
+export const isolatedToolForFormat = (
+  formatVersion: unknown,
+): IsolatedToolProfile | null =>
+  formatVersion === 5 ? KNEX : formatVersion === 8 ? TYPEORM : null;
