@@ -176,6 +176,7 @@ export const addMigrationToolDiscovery = async ({
   );
   const nativePrisma8 = prisma8Evidence.length > 0;
   const hasKnex = "knex" in dependencies;
+  const hasTypeorm = "typeorm" in dependencies;
   const tools = await detectMigrationTools(
     root,
     dependencies,
@@ -185,6 +186,7 @@ export const addMigrationToolDiscovery = async ({
   // Tools the metadata layout points at; a ready tool must account for all of them.
   const signals = [
     ...(hasKnex ? ["knex"] : []),
+    ...(hasTypeorm ? ["typeorm"] : []),
     ...(nativeDrizzle ? ["drizzle"] : []),
     ...(nativePrisma8 ? ["prisma8"] : nativePrisma ? ["prisma"] : []),
   ];
@@ -199,6 +201,7 @@ export const addMigrationToolDiscovery = async ({
       : null;
   const toolDecisions: DecisionDiscoveryItem[] = [];
   if (hasKnex) addKnexMigrationDiscovery(facts, toolDecisions);
+  if (hasTypeorm) addTypeormMigrationDiscovery(facts, toolDecisions);
   if (nativeDrizzle) addDrizzleMigrationDiscovery(facts, toolDecisions);
   if (nativePrisma8)
     addPrisma8MigrationDiscovery(facts, toolDecisions, prisma8Evidence);
@@ -383,6 +386,33 @@ export const addKnexMigrationDiscovery = (
       "Knex requires isolated execution",
       "Review explicitly pinned Knex 3.3.0 / pg 8.23.1 PostgreSQL and its disposable restricted worker before configuring native JavaScript.",
       "Package metadata is not isolation or native execution conformance evidence; historical file checksums are unavailable.",
+      [],
+      "postgresql.migrationTool",
+    ),
+  );
+};
+
+export const addTypeormMigrationDiscovery = (
+  facts: DetectedDiscoveryItem[],
+  decisions: DecisionDiscoveryItem[],
+) => {
+  facts.push(
+    detected("database.typeorm", "TypeORM migration metadata", "TypeORM", [
+      {
+        kind: "manifest",
+        source: "package.json",
+        detail:
+          "A TypeORM declaration is present; data sources, entities, migrations and environment code were not evaluated.",
+      },
+    ]),
+  );
+  decisions.push(
+    decision(
+      "database.migrationTool",
+      "Native migration tool",
+      "TypeORM requires isolated execution",
+      "Review explicitly pinned TypeORM 1.1.4 or 0.3.31 / pg 8.23.1 PostgreSQL and its disposable restricted worker before configuring compiled migrations.",
+      "Package metadata is not isolation or native execution conformance evidence; Rehearsal runs only compiled JavaScript migrations, and historical file checksums are unavailable.",
       [],
       "postgresql.migrationTool",
     ),

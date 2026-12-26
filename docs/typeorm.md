@@ -92,9 +92,15 @@ npx @rehearsal-db/core
 ```
 
 Choose **Set the stage**, review the proposed `rehearsal.config.mjs` and confirm to
-create it. Set `runtime.target` to `"postgresql"` and add the TypeORM settings to its
-`postgresql` block. Set `migrationDirectory` to the folder holding your built
-migrations, and `version` to the TypeORM release you have installed.
+create it. When TypeORM 1.1.4 or 0.3.31 and pg 8.23.1 are installed and your build has
+written the migrations, setup finds the built folder and adds the settings below for you
+through [automatic detection](configuration.md#migration-tool-detection). If it finds
+only `.ts` migrations, or another TypeORM or pg version, it leaves `migrationTool`
+commented out with a `CHECK` note that says what to change.
+
+To add them yourself, set `runtime.target` to `"postgresql"` and add the TypeORM
+settings to its `postgresql` block. Set `migrationDirectory` to the folder holding your
+built migrations, and `version` to the TypeORM release you have installed.
 
 ```js
 postgresql: {
@@ -114,8 +120,9 @@ postgresql: {
 },
 ```
 
-Rehearsal doesn't load your data source file, `ormconfig`, your entities or your `.env`
-files. It builds its own connection to the private database. Review every line marked
+Verify the paths and versions before running. Rehearsal doesn't load your data source
+file, `ormconfig`, your entities or your `.env` files, while it reviews your project or
+later: it builds its own connection to the private database. Review every line marked
 `CHECK`, especially the test command.
 
 Check that your tests use local settings. Your framework may
