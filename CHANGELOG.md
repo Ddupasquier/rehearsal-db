@@ -21,6 +21,21 @@ a Changelog, and published versions follow Semantic Versioning.
   the settings for the installed release. The VS Code dashboard doesn't support TypeORM
   yet. See the
   [TypeORM walkthrough](https://ddupasquier.github.io/rehearsal-db/typeorm/).
+- SQLite projects can rehearse Cloudflare D1 migrations by setting
+  `sqlite.migrationFormat: { kind: "d1" }` and pointing `sqlite.sourceDatabase` at the
+  local D1 file wrangler keeps under `.wrangler/state/v3/d1/`. Rehearsal reads the
+  folder as wrangler 4.177.0 does with its default settings, runs each numbered file in
+  the SQLite sandbox's single transaction and inserts its name into wrangler's own
+  `d1_migrations` table, created with wrangler's text when the file has none. A `.sql`
+  file without a leading number, two files with one number, numbers of different widths
+  and a number over 14 digits are refused by name with `D1_MIGRATION_UNREADABLE`.
+  `baseline create` refuses records whose `d1_migrations` names differ from the ledger,
+  and `verify` checks the rows after every rehearsal. Rehearsal never runs wrangler or
+  contacts Cloudflare. `setup` and `init` recognize a `wrangler.json`, `wrangler.jsonc`
+  or `wrangler.toml` that declares `d1_databases`, read as text, and write the SQLite
+  target, the binding's `migrations_dir`, the D1 format and the local D1 file, with a
+  CHECK note when a rehearsal would refuse the settings. See the
+  [D1 walkthrough](https://ddupasquier.github.io/rehearsal-db/d1/).
 
 ## [2.17.0] - 2026-12-25
 

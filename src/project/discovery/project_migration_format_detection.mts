@@ -17,9 +17,10 @@ import { sqliteMigrationNames } from "../../targets/sqlite/sqlite_migration_name
 import { metadataKind } from "./project_discovery_metadata.mjs";
 
 export interface DetectedMigrationFormat {
-  readonly kind: MigrationFormat["kind"];
+  /** A PostgreSQL format, or `d1`, which setup finds from a wrangler configuration. */
+  readonly kind: MigrationFormat["kind"] | "d1";
   /** Plain name for people. */
-  readonly name: "dbmate" | "golang-migrate" | "Flyway";
+  readonly name: "dbmate" | "golang-migrate" | "Flyway" | "Cloudflare D1";
   readonly migrationDirectory: string;
   /** Project-relative files that pointed at this format, at most three. */
   readonly evidence: readonly string[];
@@ -38,8 +39,8 @@ export interface DetectedMigrationFormat {
 /** The formats a SQLite rehearsal reads; golang-migrate has no SQLite driver. */
 export const isSqliteMigrationFormat = (
   format: DetectedMigrationFormat,
-): format is DetectedMigrationFormat & { kind: "dbmate" | "flyway" } =>
-  format.kind === "dbmate" || format.kind === "flyway";
+): format is DetectedMigrationFormat & { kind: "dbmate" | "flyway" | "d1" } =>
+  format.kind === "dbmate" || format.kind === "flyway" || format.kind === "d1";
 
 // Where each tool keeps migrations by default, and where projects usually move them:
 // dbmate `db/migrations`; golang-migrate has no default; Flyway `db/migration`, the

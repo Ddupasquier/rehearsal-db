@@ -5,6 +5,10 @@
  */
 import { pathToFileURL } from "node:url";
 import type { SqliteMigrationFormat } from "../../project/configuration/configuration_migration_format.mjs";
+import {
+  D1_FILE,
+  D1_NAMING,
+} from "../../runtime/migrations/formats/d1_format.mjs";
 import { assertDbmateMigrations } from "../../runtime/migrations/formats/dbmate_format.mjs";
 import {
   FLYWAY_NAMING,
@@ -20,7 +24,7 @@ const FLYWAY = /^V([0-9]{14})__([A-Za-z0-9_-]+)\.sql$/u;
 
 /** A name some SQLite migration format allows; a stored baseline's history is checked with it. */
 export const isSqliteMigrationFilename = (filename: string) =>
-  PLAIN.test(filename) || FLYWAY.test(filename);
+  PLAIN.test(filename) || FLYWAY.test(filename) || D1_FILE.test(filename);
 
 const unsupportedName = (folder: string, filename: string, flyway: boolean) => {
   const expected = flyway
@@ -99,6 +103,20 @@ const namesInFolder = (
       if (!match) throw unsupportedName(folder, filename, true);
       return [{ filename, version: match[1]!, name: match[2]! }];
     });
+  }
+  if (format?.kind === "d1") {
+    // wrangler's default pattern reads only the top of the folder: subfolders are
+    // not migrations, as wrangler skips them.
+    const url = pathToFileURL(`${folder}/`);
+    const listed = entries
+      .filter((entry) => !entry.directory && D1_NAMING.lists(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+    D1_NAMING.check!(listed, url);
+    return listed.map((filename) => ({
+      filename,
+      ...D1_NAMING.parse(filename, url)!,
+    }));
   }
   // Only .sql files are migrations, as for PostgreSQL: a Finder .DS_Store or a
   // README beside them is not part of the history.

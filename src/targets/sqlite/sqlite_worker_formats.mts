@@ -2,11 +2,16 @@
  * Inside the SQLite worker: a migration format's SQL and history rows. For dbmate
  * 2.39.0 that is each file's up blocks and dbmate's own `schema_migrations` table;
  * for Flyway 13.15.0 each versioned file as it is and Flyway's own
- * `flyway_schema_history` table. Each table is created and filled the way the
+ * `flyway_schema_history` table; for wrangler 4.177.0's D1 each numbered file as it
+ * is and wrangler's own `d1_migrations` table. Each table is created and filled the way the
  * tool's SQLite support does it. The whole candidate still runs in the worker's
  * one transaction under its authorizer.
  */
 import { createHash } from "node:crypto";
+import {
+  D1_FILE,
+  D1_HISTORY_TABLE_SQL,
+} from "../../runtime/migrations/formats/d1_format.mjs";
 import { dbmateUpSql } from "../../runtime/migrations/formats/dbmate_format.mjs";
 import { flywayChecksum } from "../../runtime/migrations/formats/flyway_checksum.mjs";
 import type { SqliteWorkerMigrationFormat } from "./sqlite_worker_contract.mjs";
@@ -91,13 +96,15 @@ export const createToolHistory = (
   // Flyway creates the table and its index only when the table is missing.
   if (format === "flyway" && !tableExists(db, "flyway_schema_history"))
     db.exec(FLYWAY_SQLITE_HISTORY_TABLE_SQL);
+  if (format === "d1") db.exec(D1_HISTORY_TABLE_SQL);
 };
 
 /**
  * Each tool records a file after its SQL, in the same transaction: dbmate its
  * version, Flyway its success row with the next rank and the elapsed milliseconds.
  * Flyway's SQLite connection has no user, so `installed_by` is empty, as Flyway
- * writes it.
+ * writes it. D1 inserts only the file name; SQLite fills in the id and
+ * `applied_at`, as on a wrangler-built file.
  */
 export const recordToolHistory = (
   db: Database,
@@ -110,6 +117,13 @@ export const recordToolHistory = (
     if (version === undefined) throw new Error("SQLite job refused.");
     db.prepare('insert into "schema_migrations" (version) values (?)').run(
       version,
+    );
+  }
+  if (format === "d1") {
+    if (!D1_FILE.test(migration.filename))
+      throw new Error("SQLite job refused.");
+    db.prepare('INSERT INTO "d1_migrations" (name) values (?)').run(
+      migration.filename,
     );
   }
   if (format === "flyway") {
@@ -155,7 +169,11 @@ export const readToolHistory = (
 ): readonly string[] | undefined => {
   if (format === undefined) return undefined;
   const table =
-    format === "dbmate" ? "schema_migrations" : "flyway_schema_history";
+    format === "dbmate"
+      ? "schema_migrations"
+      : format === "d1"
+        ? "d1_migrations"
+        : "flyway_schema_history";
   if (!tableExists(db, table)) return [];
   try {
     if (format === "dbmate")
@@ -165,6 +183,14 @@ export const readToolHistory = (
         )
         .all()
         .map(({ version }) => text(version ?? null));
+    // wrangler lists applied migrations by id, the order they were applied.
+    if (format === "d1")
+      return db
+        .prepare(
+          `SELECT name FROM "d1_migrations" ORDER BY id LIMIT ${HISTORY_LIMIT + 1}`,
+        )
+        .all()
+        .map(({ name }) => text(name ?? null));
     return db
       .prepare(
         `SELECT "version", "script", "checksum", "success" FROM "flyway_schema_history" ORDER BY "installed_rank" LIMIT ${HISTORY_LIMIT + 1}`,

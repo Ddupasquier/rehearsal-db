@@ -29,6 +29,7 @@ const expectedEntry = (
   { filename, sql }: AppliedSqliteMigration,
 ) => {
   if (format.kind === "dbmate") return /^([0-9]+)_/u.exec(filename)?.[1] ?? "";
+  if (format.kind === "d1") return filename;
   const version = /^V([0-9]{14})__/u.exec(filename)?.[1];
   return version === undefined
     ? ""
@@ -52,6 +53,12 @@ const TOOL = {
     table: "flyway_schema_history",
     status: "`flyway info`",
     kept: "every column of flyway_schema_history",
+  },
+  d1: {
+    name: "D1",
+    table: "d1_migrations",
+    status: "`wrangler d1 migrations list --local`",
+    kept: "the name column of d1_migrations",
   },
 } as const;
 

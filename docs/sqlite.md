@@ -5,7 +5,7 @@ reviewed SQLite file from your project, builds safe sample data from it and rest
 that into its own separate file, so a rehearsal needs no Docker, database server or VM.
 SQLite rehearsals read plain `.sql` migration files, and from Core 2.17.0
 [dbmate](dbmate.md#sqlite-projects) and [Flyway](flyway.md#sqlite-projects)
-files too. If you use Prisma or Drizzle
+files too, and from the first release after 2.18.0 [Cloudflare D1](d1.md) folders. If you use Prisma or Drizzle
 with SQLite, their migration folders aren't used.
 
 SQLite requires **Core 2.3.0 or later** and **Starter 0.1.29 or later** for editor
@@ -100,9 +100,11 @@ migration folder and the variable your application reads for its database path.
 From Core 2.17.0, a
 [dbmate or Flyway folder](configuration.md#migration-format-detection) becomes
 `migrationDirectory` and `migrationFormat`, with a CHECK when a rehearsal would refuse
-its file names. golang-migrate files, a PostgreSQL package or a migration tool keep
+its file names. From the first release after 2.18.0, a wrangler configuration with
+`d1_databases` does the same for [Cloudflare D1](d1.md), with the local D1 file as the
+source. golang-migrate files, a PostgreSQL package or a migration tool keep
 setup on PostgreSQL. Prisma and Drizzle migration folders are named but not used,
-because SQLite rehearsals read plain SQL, dbmate and Flyway files only. `setup` does not write privacy decisions or the migration ledger;
+because SQLite rehearsals read plain SQL, dbmate, Flyway and D1 files only. `setup` does not write privacy decisions or the migration ledger;
 [`baseline draft`](#draft-the-first-baseline) drafts both.
 
 ```js
@@ -265,6 +267,12 @@ it is and writes Flyway's `flyway_schema_history` rows in the same transaction, 
 included. The rows in the baseline records must match the ledger's migrations and their
 current files, and `verify` checks them after every rehearsal. See
 [Flyway with SQLite](configuration.md#flyway-with-sqlite).
+
+With `sqlite.migrationFormat: { kind: "d1" }`, Rehearsal runs each numbered file as
+wrangler does and inserts its name into D1's `d1_migrations` table in the same
+transaction. The names in the baseline records must match the ledger's migrations in
+order, and `verify` checks them after every rehearsal. See the
+[D1 walkthrough](d1.md) and [Cloudflare D1 migrations](configuration.md#cloudflare-d1-migrations).
 
 ## Run
 

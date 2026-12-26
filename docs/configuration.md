@@ -913,6 +913,22 @@ never reads dbmate, golang-migrate or Flyway configuration, so a folder set only
 isn't found. Folders reached through a link and folders with more than 500 entries are
 skipped. [`discover`](commands.md#smart-project-discovery) reports the same result.
 
+From the first release after 2.18.0, `setup` and `init` also recognize a Cloudflare D1
+project: a `wrangler.json`, `wrangler.jsonc` or `wrangler.toml` that declares
+`d1_databases`. Setup reads only the first of these files, as wrangler does, as text and
+without running it, and looks only for `d1_databases`, `migrations_dir`,
+`migrations_table` and `migrations_pattern`; no other value is kept. A D1 project always
+gets the SQLite target and the [D1 settings](#cloudflare-d1-migrations):
+`migrationDirectory` from `migrations_dir`, `migrations` by default, and
+`migrationFormat: { kind: "d1" }`. `sourceDatabase` is the local D1 file under
+`.wrangler/state/v3/d1/miniflare-D1DatabaseObject/`; when there is none yet, a CHECK note
+asks you to run `wrangler d1 migrations apply <binding> --local` once. Setup also maps
+`DATABASE_PATH` to the sandbox and adds a CHECK note on the proof command, because
+`wrangler dev` opens its own copy of the database. A binding that sets
+`migrations_table` or `migrations_pattern`, more than one `migrations_dir`, a folder
+outside the project and file names a rehearsal refuses all keep the settings with a
+CHECK note that gives the reason. `discover` doesn't report D1 projects yet.
+
 ### Package managers
 
 Rehearsal runs Prisma, Drizzle and Knex from the packages installed in your project,
@@ -1620,6 +1636,56 @@ it is now. Otherwise Flyway would treat a different set as applied, or `flyway v
 would refuse a changed file. `baseline draft` writes a row for each migration it applies,
 and its drafted policy keeps them. `verify` checks the rows again and refuses a sandbox
 whose rows changed with the same code (exit code 7); `reset` restores it.
+
+### Cloudflare D1 migrations
+
+A Cloudflare D1 project rehearses its migrations against its local D1 database, the
+SQLite file `wrangler d1 migrations apply --local` and `wrangler dev` keep under
+`.wrangler/state/v3/d1/miniflare-D1DatabaseObject/`. Rehearsal reads the folder as
+wrangler 4.177.0 does with its default settings, applies each file itself and writes
+wrangler's own `d1_migrations` rows, so `wrangler d1 migrations list --local` treats the
+result as its own. It never runs wrangler and never contacts Cloudflare, so your remote
+D1 database is never read or changed. D1 is a SQLite format:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase:
+    ".wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite",
+  migrationDirectory: "migrations",
+  migrationFormat: { kind: "d1" },
+},
+```
+
+Set `migrationDirectory` to your binding's `migrations_dir`, `migrations` by default.
+Each `.sql` file at the top of the folder is a migration, named the way
+`wrangler d1 migrations create` names it: a number, an underscore, a name of letters,
+digits, underscores and hyphens, and `.sql`, such as `0001_create_books.sql`. Files run
+in the order of their numbers. Subfolders are skipped, as wrangler's default
+`migrations_pattern` skips them. Rehearsal refuses with `D1_MIGRATION_UNREADABLE` a
+`.sql` file without a leading number, which wrangler would apply after every numbered
+file; two files with the same number; numbers written with different widths, such as
+`12_` beside `0001_`; and a number longer than 14 digits. Rehearsal's history keeps
+14-digit versions, so `0001_create_books.sql` is version `00000000000001` there; the
+file name is what D1's table records. `migrations_pattern` and `migrations_table` aren't
+read: a binding that sets either isn't supported yet. `migrationFormat` is refused in
+`config.postgresql` with kind `"d1"`.
+
+Wrangler applies each file together with its history row in one atomic batch. Rehearsal
+runs the whole candidate in the SQLite sandbox's single transaction instead, as for
+plain SQLite migrations, and SQLite splits each file into statements itself. PRAGMAs,
+including `PRAGMA defer_foreign_keys`, and transaction statements stay refused. Foreign
+keys are enforced on every statement, as D1 enforces them.
+
+After each file, Rehearsal inserts its name into `d1_migrations`, and SQLite fills in the
+next `id` and `applied_at` in UTC, as on a wrangler-built file. When the file has no
+table, Rehearsal creates it with wrangler's own text. The baseline is a copy of the
+database file, so `d1_migrations` comes with it: keep its `id`, `name` and `applied_at`
+columns in the privacy policy with the action `KEEP`. `baseline create` refuses with
+`SQLITE_TOOL_HISTORY_MISMATCH` (exit code 4) unless the names match the ledger in order,
+and `verify` refuses a sandbox whose rows changed with the same code (exit code 7);
+`reset` restores it. `baseline draft` writes a row for each migration it applies, and
+its drafted policy keeps them. See the [D1 walkthrough](d1.md).
 
 ## Application proof and hands-on sessions
 

@@ -14,6 +14,10 @@ import {
   isSqliteMigrationFormat,
 } from "./project_migration_format_detection.mjs";
 import type { DetectedMigrationFormat } from "./project_migration_format_detection.mjs";
+import {
+  detectD1MigrationFormat,
+  findLocalD1Databases,
+} from "./project_d1_detection.mjs";
 
 /**
  * The lockfiles that make setup and doctor choose a package manager, in order: the
@@ -57,17 +61,17 @@ export interface DetectedProject {
    */
   migrationTools?: readonly DetectedMigrationTool[];
   /**
-   * dbmate, golang-migrate or Flyway folders, whose SQL Rehearsal applies itself.
-   * Setup writes `postgresql.migrationFormat` only for one format and no tool.
+   * dbmate, golang-migrate, Flyway or Cloudflare D1 folders, whose SQL Rehearsal
+   * applies itself. Setup writes `migrationFormat` only for one format and no tool.
    */
   migrationFormats?: readonly DetectedMigrationFormat[];
 }
 
 /**
- * The database a project without Rehearsal configuration most likely uses. A SQLite
- * file with plain SQL, dbmate or Flyway files means SQLite, unless something points
- * at PostgreSQL: a PostgreSQL package, a migration tool, or golang-migrate files,
- * which Rehearsal reads for PostgreSQL only.
+ * The database a project without Rehearsal configuration most likely uses. Cloudflare
+ * D1 means SQLite, as does a SQLite file with plain SQL, dbmate or Flyway files, unless
+ * something points at PostgreSQL: a PostgreSQL package, a migration tool, or
+ * golang-migrate files, which Rehearsal reads for PostgreSQL only.
  */
 export const detectedRuntimeTarget = (
   detected: DetectedProject,
@@ -75,6 +79,7 @@ export const detectedRuntimeTarget = (
   detected.hasSupabaseConfig
     ? "supabase"
     : detected.sqliteTools.length > 0 ||
+        Boolean(detected.migrationFormats?.some(({ kind }) => kind === "d1")) ||
         (detected.sqliteDatabases.length > 0 &&
           detected.postgresqlTools.length === 0 &&
           !detected.migrationTools?.length &&
@@ -367,8 +372,11 @@ export const inspectDetectedProject = async ({
     .replace(/[^a-z0-9-]+/gu, "-")
     .replace(/^-|-$/gu, "");
   const tools = await inspectOrmTools(root, hasPath);
+  const d1 = await detectD1MigrationFormat(root);
   const sqliteDatabases = [
     ...new Set([
+      // The local D1 file comes first: it is the database a D1 project rehearses.
+      ...(d1 ? await findLocalD1Databases(root) : []),
       ...(await findSqliteDatabases(root)),
       // A Prisma SQLite file is named even before its first migration creates it.
       ...tools.prismaSqliteDatabases,
@@ -411,6 +419,9 @@ export const inspectDetectedProject = async ({
       },
       toolHints(tools),
     ),
-    migrationFormats: await detectMigrationFormats(root),
+    migrationFormats: [
+      ...(d1 ? [d1] : []),
+      ...(await detectMigrationFormats(root)),
+    ],
   };
 };
