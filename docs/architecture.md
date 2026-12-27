@@ -456,6 +456,70 @@ Repository contracts keep each target driver at 900 lines or fewer and the share
 lifecycle engine at 300 lines or fewer. A new database target must use this lifecycle
 boundary rather than copying an existing driver's orchestration.
 
+### MySQL target (planned)
+
+MySQL is not supported yet; this section is the design the work follows, and nothing
+here is a support claim until the [capability catalog](capabilities.md) lists it. The
+first engine is MySQL Community Server 8.4 LTS from the official `mysql:8.4` Docker
+image, pinned by its multi-platform digest. MariaDB is a separate target with its own
+tests, baselines and receipts; a MySQL baseline, ledger or receipt is never read as a
+MariaDB one.
+
+**Server.** `targets/mysql/` runs one disposable container per project, labelled like
+the PostgreSQL one and published on a loopback port, through the shared lifecycle
+engine. The server starts with settings that make the sandbox inert and bounded:
+`--event-scheduler=OFF` so no scheduled event runs, `--local-infile=0` and
+`--secure-file-priv=NULL` so SQL can't read or write files, `--disable-log-bin`,
+`--performance-schema=OFF`, a small InnoDB buffer pool, `--skip-name-resolve`, UTC as
+the default time zone, and an explicit character set (`utf8mb4`), collation
+(`utf8mb4_0900_ai_ci`) and `sql_mode`. The `sql_mode` defaults to 8.4's own and is a
+setting, because it changes what a migration accepts; a baseline records the values it
+was made with, and a rehearsal refuses a server that differs. The root password is
+generated per runtime, passed through an owner-only file and never printed; the
+application gets its own user with rights on the one database.
+
+**Migrations and partial failure.** Plain SQL files come first, `YYYYMMDDHHMMSS_name.sql`
+as on SQLite, run by the `mysql` client inside the container, which stops at the first
+error and names its line. MySQL commits every DDL statement implicitly, so unlike
+PostgreSQL and SQLite a failed file can't be rolled back: the statements before the
+error stay applied. Rehearsal therefore writes a private dirty receipt before each file
+and records the file in its own `_rehearsal_mysql_history` table only after it
+succeeds. A failure, crash or cancellation leaves the receipt, the sandbox refuses
+further migrations, and only `reset`, which recreates the database from the baseline,
+clears it. Nothing is retried in place. Migration tools (Prisma, Drizzle, Knex,
+TypeORM) follow plain SQL, each with its own history table, as on PostgreSQL.
+
+**Baselines and restore.** Records are the same NDJSON as PostgreSQL's. Rehearsal
+replays the ledger's migrations on an empty database, then loads the rows with
+`FOREIGN_KEY_CHECKS=0` and `UNIQUE_CHECKS=0`, and checks every foreign key afterwards
+with a query built from `information_schema`, because MySQL has no foreign-key check
+command. MySQL can't switch triggers off, so triggers are read with
+`SHOW CREATE TRIGGER`, dropped before the load and recreated after it, and their
+definitions are compared afterwards. `AUTO_INCREMENT` counters are restored from the
+baseline. Values round-trip by column type: integers, including `BIGINT UNSIGNED`, and
+`DECIMAL` as exact strings; `FLOAT` and `DOUBLE` as numbers; `DATE`, `TIME`, `DATETIME`
+and `TIMESTAMP` as strings in a UTC session; `BINARY`, `VARBINARY`, `BLOB` and `BIT` as
+base64; `JSON` as JSON text; `ENUM` and `SET` as their strings. Generated columns are
+left to the server. Spatial types are refused at first.
+
+**Privacy.** The sanitization policy is the same KEEP or REPLACE decision for every
+table and column. REPLACE produces a value of the column's MySQL type and length, and a
+policy that misses a table or column the replayed schema has is refused, as on
+PostgreSQL.
+
+**Proof and Lab.** The application gets `DATABASE_URL` as `mysql://` plus host, port,
+user, password and database variables. Before MySQL is listed as supported, the Test
+Lab covers a passing migration, a failed one that leaves DDL applied and needs `reset`,
+a restore failure, cancellation and timeout, drift, stop and restart, two projects at
+once, and that other containers and volumes survive.
+
+**Status.** `targets/mysql/mysql_server.mts` holds the pinned image, the server settings
+and the Docker and client arguments, and `targets/mysql/mysql_plain_sql.mts` the
+plain SQL apply loop with its dirty receipts and history rows. No command uses them
+yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
+when `REHEARSAL_MYSQL_CONTAINER_TEST=1` is set and the pinned image is present; it
+never pulls.
+
 ## Native migration producers
 
 Explicit configuration selects native producers; metadata discovery never imports
