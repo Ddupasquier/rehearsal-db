@@ -5,8 +5,9 @@ reviewed SQLite file from your project, builds safe sample data from it and rest
 that into its own separate file, so a rehearsal needs no Docker, database server or VM.
 SQLite rehearsals read plain `.sql` migration files, and from Core 2.17.0
 [dbmate](dbmate.md#sqlite-projects) and [Flyway](flyway.md#sqlite-projects)
-files too, and from the first release after 2.18.0 [Cloudflare D1](d1.md) folders. If you use Prisma or Drizzle
-with SQLite, their migration folders aren't used.
+files too, and from the first release after 2.18.0 [Cloudflare D1](d1.md),
+[Drizzle Kit](drizzle.md#sqlite-projects) and
+[Prisma Migrate](prisma-7.md#sqlite-projects) folders.
 
 SQLite requires **Core 2.3.0 or later** and **Starter 0.1.29 or later** for editor
 review. The [released capability catalog](capabilities.md) records current downloads;
@@ -102,9 +103,10 @@ From Core 2.17.0, a
 `migrationDirectory` and `migrationFormat`, with a CHECK when a rehearsal would refuse
 its file names. From the first release after 2.18.0, a wrangler configuration with
 `d1_databases` does the same for [Cloudflare D1](d1.md), with the local D1 file as the
-source. golang-migrate files, a PostgreSQL package or a migration tool keep
-setup on PostgreSQL. Prisma and Drizzle migration folders are named but not used,
-because SQLite rehearsals read plain SQL, dbmate, Flyway and D1 files only. `setup` does not write privacy decisions or the migration ledger;
+source, and a SQLite Drizzle or Prisma configuration does it for
+[Drizzle Kit and Prisma Migrate](configuration.md#migration-format-detection), with the
+local file the configuration names. golang-migrate files, a PostgreSQL package or a
+migration tool keep setup on PostgreSQL. `setup` does not write privacy decisions or the migration ledger;
 [`baseline draft`](#draft-the-first-baseline) drafts both.
 
 ```js
@@ -273,6 +275,22 @@ wrangler does and inserts its name into D1's `d1_migrations` table in the same
 transaction. The names in the baseline records must match the ledger's migrations in
 order, and `verify` checks them after every rehearsal. See the
 [D1 walkthrough](d1.md) and [Cloudflare D1 migrations](configuration.md#cloudflare-d1-migrations).
+
+With `sqlite.migrationFormat: { kind: "drizzle" }`, Rehearsal reads Drizzle Kit's
+`meta/_journal.json`, runs each section of each file as drizzle-orm does and records the
+file's SHA-256 and journal time in Drizzle's `__drizzle_migrations` table in the same
+transaction. The rows in the baseline records must match the ledger's migrations and
+their current files, and `verify` checks them after every rehearsal. See
+[SQLite projects](drizzle.md#sqlite-projects) and
+[Drizzle with SQLite](configuration.md#drizzle-with-sqlite).
+
+With `sqlite.migrationFormat: { kind: "prisma" }`, Rehearsal reads each folder's
+`migration.sql` in name order, runs it as Prisma's `migrate deploy` would, and records a
+finished row with the folder name and the file's SHA-256 in Prisma's `_prisma_migrations`
+table in the same transaction. The rows in the baseline records must match the ledger's
+migrations and their current files, and `verify` checks them after every rehearsal. See
+[SQLite projects](prisma-7.md#sqlite-projects) and
+[Prisma Migrate with SQLite](configuration.md#prisma-migrate-with-sqlite).
 
 ## Run
 

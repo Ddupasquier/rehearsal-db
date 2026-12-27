@@ -3,7 +3,8 @@
 This walkthrough is for projects that use Drizzle Kit migrations with PostgreSQL and the
 `pg` driver. Rehearsal starts a private PostgreSQL database in Docker on your computer,
 loads safe sample data into it, applies your new migrations with Drizzle Kit's own
-`migrate` and runs your tests.
+`migrate` and runs your tests. Using Drizzle with SQLite or a local libSQL file? See
+[SQLite projects](#sqlite-projects).
 
 ## A failure an empty database hides
 
@@ -162,6 +163,63 @@ again.
   for the Drizzle part.
 - The [GitHub Action](ci.md) rehearses Drizzle pull requests from Core 2.11.0.
 
+## SQLite projects
+
+From the first release after 2.18.0, Rehearsal also rehearses Drizzle Kit migrations on
+SQLite, with no Docker and no Drizzle package to install. It reads `meta/_journal.json`
+and the SQL files the way drizzle-orm 0.45.4's migrator does, applies them itself in a
+SQLite sandbox and writes Drizzle's own `__drizzle_migrations` rows, so drizzle-orm
+treats the result as its own. Follow the [SQLite walkthrough](sqlite.md) with these
+settings:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase: "data/app.db",
+  migrationDirectory: "drizzle",
+  migrationFormat: { kind: "drizzle" },
+},
+```
+
+`rehearsal setup` writes them for you when `drizzle.config.*` sets `dialect: "sqlite"`
+or `dialect: "turso"`. It takes `migrationDirectory` from `out` and `sourceDatabase` from
+a local `dbCredentials.url`.
+
+What a SQLite rehearsal checks:
+
+- **The journal.** Each entry is one migration, `<tag>.sql` at the top of the folder,
+  applied in the journal's order. A missing file, a `.sql` file the journal doesn't list,
+  a tag listed twice and a `when` no later than the entry before it are refused by name
+  with `DRIZZLE_MIGRATION_UNREADABLE`.
+- **One statement per section.** drizzle-orm sends the text between
+  `--> statement-breakpoint` lines to SQLite as one statement. With the libsql driver,
+  drizzle-orm 0.45.4 runs only the first statement of a section that holds two and still
+  records the migration as applied. Rehearsal refuses such a section, and an empty one,
+  naming its line, so a hand-edited file can't lose a statement quietly.
+- **Foreign keys.** As with `drizzle-kit migrate` and the libsql driver, foreign keys are
+  off while migrations run, so the table rebuilds drizzle-kit writes, between
+  `PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;`, work on tables other rows
+  refer to. Once each file has run, Rehearsal checks every foreign key and refuses the
+  file if a row refers to one that no longer exists; libsql would keep that broken
+  reference. If you apply migrations with the better-sqlite3 driver instead, foreign keys
+  stay on there, so a rebuild can fail there that passes here.
+- **Drizzle's history.** After each migration, Rehearsal records the file's SHA-256 and
+  its journal `when` in `__drizzle_migrations`, as drizzle-orm does. Keep the table's
+  `id`, `hash` and `created_at` columns in your privacy policy with `KEEP`.
+  `baseline create` refuses records whose rows don't match the ledger, and `verify`
+  checks them after every rehearsal.
+
+**Turso and libSQL.** A local libSQL file is a SQLite file: set it as `sourceDatabase`.
+Rehearsal never reads a remote `libsql://` database, and when `dbCredentials.url` names
+one, `setup` leaves `sourceDatabase` for you to set.
+
+**Cloudflare D1.** When wrangler applies the files Drizzle Kit generates, follow the
+[D1 walkthrough](d1.md) instead.
+
+Tested with files from drizzle-kit 0.31.11 and the libsql migrator of drizzle-orm 0.45.4
+with `@libsql/client` 0.18.0, on macOS and Node.js 24. See
+[Drizzle with SQLite](configuration.md#drizzle-with-sqlite) for the exact rules.
+
 ## Official documentation
 
 - [Drizzle migrations](https://orm.drizzle.team/docs/migrations)
@@ -170,6 +228,7 @@ again.
 ## Rehearsal reference
 
 - [Drizzle configuration and limits](configuration.md#native-drizzle-migrations)
+- [Drizzle with SQLite](configuration.md#drizzle-with-sqlite)
 - [Drizzle baseline format](baselines.md#native-drizzle-baseline-format)
 - [Draft the first baseline](baselines.md#draft-the-first-baseline)
 

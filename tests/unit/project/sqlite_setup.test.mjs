@@ -159,7 +159,7 @@ describe("SQLite project detection", () => {
 });
 
 describe("SQLite starter configuration", () => {
-  it("renders a loadable config that names its choices and the unsupported ORM layout", async () => {
+  it("renders the Prisma file and folder a SQLite schema names", async () => {
     const root = await makeProject({
       "data/development.sqlite": SQLITE_FILE,
       "data/backup.sqlite": SQLITE_FILE,
@@ -171,11 +171,35 @@ describe("SQLite starter configuration", () => {
     const source = renderDetectedSqliteConfig(
       await inspectDetectedProject({ projectRoot: root }),
     );
+    expect(source).toContain("Other SQLite files found: data/backup.sqlite.");
+    expect(source).toContain(
+      "// Detected Prisma migrations from prisma/schema.prisma. Rehearsal applies each folder's migration.sql itself, as prisma migrate deploy does, and writes Prisma's own _prisma_migrations rows.",
+    );
+    await writeFile(join(root, "rehearsal.config.mjs"), source);
+    expect((await loadWrittenConfig(root)).config.sqlite).toMatchObject({
+      sourceDatabase: "data/development.sqlite",
+      migrationDirectory: "prisma/migrations",
+      migrationFormat: { kind: "prisma" },
+    });
+  });
+
+  it("renders a loadable config that names its choices and the unsupported ORM layout", async () => {
+    const root = await makeProject({
+      "data/development.sqlite": SQLITE_FILE,
+      "data/backup.sqlite": SQLITE_FILE,
+      "migrations/20260101000000_create.sql": "CREATE TABLE a (id INTEGER);",
+      // A Prisma folder whose schema names no database.
+      "prisma/schema.prisma": "model A {\n  id Int @id\n}\n",
+      "prisma/migrations": null,
+    });
+    const source = renderDetectedSqliteConfig(
+      await inspectDetectedProject({ projectRoot: root }),
+    );
     expect(source).toContain(
       "Other SQLite files found: data/development.sqlite.",
     );
     expect(source).toContain(
-      "prisma/migrations use a Prisma or Drizzle layout, which SQLite rehearsals do not read.",
+      "prisma/migrations use a Prisma or Drizzle layout whose configuration doesn't name SQLite, so SQLite rehearsals do not read it.",
     );
     expect(source).toContain(
       '// environmentVariables: { DATABASE_PATH: "primary:SQLITE_DATABASE_PATH" },',

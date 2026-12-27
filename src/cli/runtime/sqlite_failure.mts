@@ -25,6 +25,7 @@ const PRIMARY_CODES: Readonly<Record<number, string>> = {
   18: "SQLITE_TOOBIG",
   19: "SQLITE_CONSTRAINT",
   20: "SQLITE_MISMATCH",
+  21: "SQLITE_MISUSE",
   23: "SQLITE_AUTH",
   25: "SQLITE_RANGE",
 };
@@ -88,6 +89,14 @@ const REASONS: Readonly<
   "type-mismatch": [
     "a value does not match its column's type",
     "Check the values the statement writes against the column types.",
+  ],
+  "section-statements": [
+    "a section between `--> statement-breakpoint` lines holds more than one statement, or none, and Drizzle sends each section to SQLite as one statement",
+    "Put each statement in a section of its own, separated by `--> statement-breakpoint` lines, as drizzle-kit generate writes them.",
+  ],
+  "foreign-key-check": [
+    "once the file had run, a row referred to a row that does not exist, which Drizzle's libsql migrator would not check because it applies migrations with foreign keys off",
+    "Update or delete the rows that refer to missing rows in the same migration, before or after the change that leaves them behind.",
   ],
   other: [
     "SQLite reported an error",

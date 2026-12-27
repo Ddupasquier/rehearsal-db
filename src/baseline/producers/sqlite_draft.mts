@@ -194,10 +194,11 @@ export const draftSqliteBaseline = async (
       {
         operation: "draft",
         destinationDatabase: database,
-        migrations: included.map(({ filename, sql, sha256 }) => ({
+        migrations: included.map(({ filename, sql, sha256, version }) => ({
           filename,
           sql,
           sha256,
+          version,
         })),
         maximumBytes: loaded.config.sqlite.maximumBytes,
         ...sqliteWorkerFormat(loaded.config.sqlite.migrationFormat),

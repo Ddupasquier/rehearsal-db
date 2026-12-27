@@ -17,10 +17,19 @@ import { sqliteMigrationNames } from "../../targets/sqlite/sqlite_migration_name
 import { metadataKind } from "./project_discovery_metadata.mjs";
 
 export interface DetectedMigrationFormat {
-  /** A PostgreSQL format, or `d1`, which setup finds from a wrangler configuration. */
-  readonly kind: MigrationFormat["kind"] | "d1";
+  /**
+   * A PostgreSQL format, or `d1`, `drizzle` or `prisma`, which setup finds from a
+   * wrangler configuration or a SQLite Drizzle or Prisma configuration.
+   */
+  readonly kind: MigrationFormat["kind"] | "d1" | "drizzle" | "prisma";
   /** Plain name for people. */
-  readonly name: "dbmate" | "golang-migrate" | "Flyway" | "Cloudflare D1";
+  readonly name:
+    | "dbmate"
+    | "golang-migrate"
+    | "Flyway"
+    | "Cloudflare D1"
+    | "Drizzle"
+    | "Prisma";
   readonly migrationDirectory: string;
   /** Project-relative files that pointed at this format, at most three. */
   readonly evidence: readonly string[];
@@ -34,13 +43,21 @@ export interface DetectedMigrationFormat {
    * golang-migrate, which Rehearsal reads for PostgreSQL only.
    */
   readonly sqliteProblem?: string | null;
+  /** A difference a SQLite rehearsal can't model for this project, kept as a CHECK note. */
+  readonly sqliteNote?: string;
 }
 
 /** The formats a SQLite rehearsal reads; golang-migrate has no SQLite driver. */
 export const isSqliteMigrationFormat = (
   format: DetectedMigrationFormat,
-): format is DetectedMigrationFormat & { kind: "dbmate" | "flyway" | "d1" } =>
-  format.kind === "dbmate" || format.kind === "flyway" || format.kind === "d1";
+): format is DetectedMigrationFormat & {
+  kind: "dbmate" | "flyway" | "d1" | "drizzle" | "prisma";
+} =>
+  format.kind === "dbmate" ||
+  format.kind === "flyway" ||
+  format.kind === "d1" ||
+  format.kind === "drizzle" ||
+  format.kind === "prisma";
 
 // Where each tool keeps migrations by default, and where projects usually move them:
 // dbmate `db/migrations`; golang-migrate has no default; Flyway `db/migration`, the

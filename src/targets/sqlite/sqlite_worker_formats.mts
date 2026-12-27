@@ -3,17 +3,25 @@
  * 2.39.0 that is each file's up blocks and dbmate's own `schema_migrations` table;
  * for Flyway 13.15.0 each versioned file as it is and Flyway's own
  * `flyway_schema_history` table; for wrangler 4.177.0's D1 each numbered file as it
- * is and wrangler's own `d1_migrations` table. Each table is created and filled the way the
- * tool's SQLite support does it. The whole candidate still runs in the worker's
- * one transaction under its authorizer.
+ * is and wrangler's own `d1_migrations` table; for drizzle-orm 0.45.4 each journal
+ * file in sections and Drizzle's own `__drizzle_migrations` table; for Prisma
+ * Migrate 7.10.1 each folder's migration.sql and Prisma's own `_prisma_migrations`
+ * table. Each table is created and filled the way the tool's SQLite support does
+ * it. The whole candidate still runs in the worker's one transaction under its
+ * authorizer.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   D1_FILE,
   D1_HISTORY_TABLE_SQL,
 } from "../../runtime/migrations/formats/d1_format.mjs";
 import { dbmateUpSql } from "../../runtime/migrations/formats/dbmate_format.mjs";
+import { DRIZZLE_SQLITE_HISTORY_TABLE_SQL } from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
 import { flywayChecksum } from "../../runtime/migrations/formats/flyway_checksum.mjs";
+import {
+  PRISMA_SQLITE_HISTORY_TABLE_SQL,
+  prismaMigrationName,
+} from "../../runtime/migrations/formats/prisma_sqlite_format.mjs";
 import type { SqliteWorkerMigrationFormat } from "./sqlite_worker_contract.mjs";
 
 type Value = null | string | number | bigint | Uint8Array;
@@ -30,6 +38,7 @@ interface Migration {
   readonly filename: string;
   readonly sql: string;
   readonly sha256: string;
+  readonly version?: string;
 }
 
 /** dbmate's SQLite history table, exactly as dbmate creates it. */
@@ -71,6 +80,13 @@ export const flywaySqliteHistoryEntry = (row: {
     )
     .digest("hex");
 
+/**
+ * One finished Prisma row as Rehearsal compares it: the folder name and checksum
+ * `prisma migrate deploy` checks. The parent builds the same text from each file.
+ */
+export const prismaSqliteHistoryEntry = (name: string, checksum: string) =>
+  createHash("sha256").update(`${name}\n${checksum}`).digest("hex");
+
 /** The SQL the worker runs for one file: dbmate's up blocks on the file's own lines, or the file as it is. */
 export const formatMigration = (
   migration: Migration,
@@ -97,6 +113,9 @@ export const createToolHistory = (
   if (format === "flyway" && !tableExists(db, "flyway_schema_history"))
     db.exec(FLYWAY_SQLITE_HISTORY_TABLE_SQL);
   if (format === "d1") db.exec(D1_HISTORY_TABLE_SQL);
+  if (format === "drizzle") db.exec(DRIZZLE_SQLITE_HISTORY_TABLE_SQL);
+  if (format === "prisma" && !tableExists(db, "_prisma_migrations"))
+    db.exec(PRISMA_SQLITE_HISTORY_TABLE_SQL);
 };
 
 /**
@@ -104,7 +123,8 @@ export const createToolHistory = (
  * version, Flyway its success row with the next rank and the elapsed milliseconds.
  * Flyway's SQLite connection has no user, so `installed_by` is empty, as Flyway
  * writes it. D1 inserts only the file name; SQLite fills in the id and
- * `applied_at`, as on a wrangler-built file.
+ * `applied_at`, as on a wrangler-built file. Prisma writes a finished row with a
+ * random id, the file's SHA-256 and its start and finish in Unix milliseconds.
  */
 export const recordToolHistory = (
   db: Database,
@@ -124,6 +144,34 @@ export const recordToolHistory = (
       throw new Error("SQLite job refused.");
     db.prepare('INSERT INTO "d1_migrations" (name) values (?)').run(
       migration.filename,
+    );
+  }
+  // Drizzle records the SHA-256 of the file's text and the journal's `when`.
+  if (format === "drizzle") {
+    const createdAt = Number(migration.version);
+    if (
+      !/^[0-9]{14}$/u.test(migration.version ?? "") ||
+      !Number.isSafeInteger(createdAt) ||
+      createdAt <= 0
+    )
+      throw new Error("SQLite job refused.");
+    db.prepare(
+      'INSERT INTO "__drizzle_migrations" ("hash", "created_at") VALUES(?, ?)',
+    ).run(migration.sha256, createdAt);
+  }
+  if (format === "prisma") {
+    const name = prismaMigrationName(migration.filename);
+    if (name === undefined || !/^[a-f0-9]{64}$/u.test(migration.sha256))
+      throw new Error("SQLite job refused.");
+    const finished = Date.now();
+    db.prepare(
+      'INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "logs", "rolled_back_at", "started_at", "applied_steps_count") VALUES (?, ?, ?, ?, NULL, NULL, ?, 1)',
+    ).run(
+      randomUUID(),
+      migration.sha256,
+      finished,
+      name,
+      finished - Math.max(0, Math.round(elapsedMilliseconds)),
     );
   }
   if (format === "flyway") {
@@ -173,7 +221,11 @@ export const readToolHistory = (
       ? "schema_migrations"
       : format === "d1"
         ? "d1_migrations"
-        : "flyway_schema_history";
+        : format === "drizzle"
+          ? "__drizzle_migrations"
+          : format === "prisma"
+            ? "_prisma_migrations"
+            : "flyway_schema_history";
   if (!tableExists(db, table)) return [];
   try {
     if (format === "dbmate")
@@ -191,6 +243,39 @@ export const readToolHistory = (
         )
         .all()
         .map(({ name }) => text(name ?? null));
+    // Drizzle reads its newest row by created_at; each row is its hash and time.
+    if (format === "drizzle")
+      return db
+        .prepare(
+          `SELECT hash, created_at FROM "__drizzle_migrations" ORDER BY created_at, rowid LIMIT ${HISTORY_LIMIT + 1}`,
+        )
+        .all()
+        .map(({ hash, created_at }) =>
+          typeof hash === "string" &&
+          /^[a-f0-9]{64}$/u.test(hash) &&
+          (typeof created_at === "number" || typeof created_at === "bigint") &&
+          Number.isSafeInteger(Number(created_at))
+            ? `${hash}:${Number(created_at)}`
+            : "",
+        );
+    // Prisma lists rows by started_at and skips those resolved as rolled back; a
+    // row that never finished stops `prisma migrate deploy`.
+    if (format === "prisma")
+      return db
+        .prepare(
+          `SELECT migration_name, checksum, finished_at FROM "_prisma_migrations" WHERE rolled_back_at IS NULL ORDER BY started_at, rowid LIMIT ${HISTORY_LIMIT + 1}`,
+        )
+        .all()
+        .map(({ migration_name, checksum, finished_at }) =>
+          typeof migration_name === "string" &&
+          migration_name.length <= 200 &&
+          typeof checksum === "string" &&
+          /^[a-f0-9]{64}$/u.test(checksum) &&
+          finished_at !== null &&
+          finished_at !== undefined
+            ? prismaSqliteHistoryEntry(migration_name, checksum)
+            : "",
+        );
     return db
       .prepare(
         `SELECT "version", "script", "checksum", "success" FROM "flyway_schema_history" ORDER BY "installed_rank" LIMIT ${HISTORY_LIMIT + 1}`,
