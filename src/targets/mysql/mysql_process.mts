@@ -37,7 +37,8 @@ export class MysqlTransportError extends AggregateError {
 export interface MysqlCommandOptions {
   readonly cwd: string;
   readonly capture?: boolean;
-  readonly input?: string;
+  /** SQL for the client's stdin; a stream keeps a whole restore in one session. */
+  readonly input?: string | AsyncIterable<string>;
   readonly allowFailure?: boolean;
   readonly purpose?: MysqlCommandPurpose;
   readonly timeoutMilliseconds?: number;

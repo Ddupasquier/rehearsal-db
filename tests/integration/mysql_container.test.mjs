@@ -14,7 +14,14 @@ import {
   mysqlResourceNames,
   mysqlRunArguments,
 } from "../../dist/src/targets/mysql/mysql_server.mjs";
-import { applyMysqlPlainSql } from "../../dist/src/targets/mysql/mysql_plain_sql.mjs";
+import {
+  applyMysqlPlainSql,
+  parseMysqlClientError,
+} from "../../dist/src/targets/mysql/mysql_plain_sql.mjs";
+import {
+  mysqlTriggersSql,
+  restoreMysqlBaseline,
+} from "../../dist/src/targets/mysql/mysql_restore.mjs";
 import {
   createMysqlContainer,
   generateMysqlCredentials,
@@ -389,5 +396,158 @@ describe.skipIf(!enabled)("MySQL 8.4 sandbox lifecycle", () => {
         `name=^${lifecycleNames.volume}$`,
       ]),
     ).toBe("");
+  }, 300_000);
+});
+
+const restoreProject = `rehearsal-mysql-restore-${randomBytes(4).toString("hex")}`;
+const restoreNames = mysqlResourceNames(restoreProject);
+const restoreDirectory = { path: "" };
+
+afterAll(() => {
+  spawnSync("docker", ["rm", "--force", "--volumes", restoreNames.container]);
+  spawnSync("docker", ["volume", "rm", restoreNames.volume]);
+  if (restoreDirectory.path)
+    fs.rmSync(restoreDirectory.path, { recursive: true, force: true });
+}, 60_000);
+
+describe.skipIf(!enabled)("MySQL 8.4 baseline restore", () => {
+  it("loads records with triggers off and foreign keys checked afterwards, restores counters and refuses collisions and broken keys", async () => {
+    restoreDirectory.path = fs.mkdtempSync(
+      join(tmpdir(), "rehearsal-mysql-restore-"),
+    );
+    const runCommand = (command, args, options = {}) =>
+      runMysqlCommand(command, args, { cwd: process.cwd(), ...options });
+    const sandbox = createMysqlContainer({
+      runCommand,
+      projectId: restoreProject,
+      runtimeWorkdir: restoreDirectory.path,
+      port: await freePort(),
+    });
+    await sandbox.start(
+      generateMysqlCredentials({ database: "app", user: "rehearsal" }),
+    );
+    const client = (database) => {
+      const args = mysqlClientArguments({
+        container: restoreNames.container,
+        database,
+      });
+      const query = async (sql) => {
+        const result = await runCommand("docker", args, {
+          input: sql,
+          capture: true,
+          allowFailure: true,
+          purpose: "sql",
+        });
+        if (result.status !== 0)
+          throw Object.assign(new Error("query failed"), {
+            client: parseMysqlClientError(result.stderr),
+          });
+        return result.stdout
+          .trimEnd()
+          .split("\n")
+          .filter((line) => line !== "");
+      };
+      const stream = async (sql) => {
+        const result = await runCommand("docker", args, {
+          input: sql,
+          capture: true,
+          allowFailure: true,
+          purpose: "restore",
+        });
+        if (result.status !== 0)
+          throw Object.assign(new Error("restore stream failed"), {
+            client: parseMysqlClientError(result.stderr),
+          });
+      };
+      return { query, stream };
+    };
+    const root = client("app");
+    const schemaSql = [
+      "CREATE TABLE users (id BIGINT PRIMARY KEY AUTO_INCREMENT, email VARCHAR(255) NOT NULL UNIQUE);",
+      "CREATE TABLE orders (id INT PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES users (id));",
+      "CREATE TABLE audit (id INT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT);",
+      "SET SESSION sql_mode = 'STRICT_ALL_TABLES';",
+      "DELIMITER //",
+      "CREATE TRIGGER users_audit AFTER INSERT ON users FOR EACH ROW BEGIN INSERT INTO audit (user_id) VALUES (NEW.id); SET @last_user = NEW.id; END//",
+      "DELIMITER ;",
+    ].join("\n");
+    const fresh = async (database) => {
+      await root.query(`CREATE DATABASE ${database};`);
+      const db = client(database);
+      await db.query(schemaSql);
+      return db;
+    };
+    const plan = (rows) => ({
+      ownTables: [],
+      tables: [
+        {
+          name: "users",
+          columns: ["id", "email"],
+          rows: rows.users,
+          autoIncrement: "50",
+        },
+        { name: "orders", columns: ["id", "user_id"], rows: rows.orders },
+        { name: "audit", columns: ["id", "user_id"], rows: 0 },
+      ],
+    });
+    const records = (...list) =>
+      (async function* () {
+        for (const record of list) yield JSON.stringify(record);
+      })();
+
+    const good = await fresh("restored");
+    const beforeTriggers = await good.query(`${mysqlTriggersSql("restored")};`);
+    await expect(
+      restoreMysqlBaseline({
+        database: "restored",
+        plan: plan({ users: 2, orders: 1 }),
+        records: records(
+          { table: "orders", row: { id: 1, user_id: "2" } },
+          { table: "users", row: { id: "1", email: "a@example.test" } },
+          { table: "users", row: { id: "2", email: "b@example.test" } },
+        ),
+        ...good,
+        batchRows: 1,
+      }),
+    ).resolves.toEqual({ tables: 3, rows: 3 });
+    expect(await good.query("SELECT COUNT(*) FROM audit;")).toEqual(["0"]);
+    expect(await good.query(`${mysqlTriggersSql("restored")};`)).toEqual(
+      beforeTriggers,
+    );
+    expect(JSON.parse(beforeTriggers[0])[0].sqlMode).toBe("STRICT_ALL_TABLES");
+    await good.query("INSERT INTO users (email) VALUES ('c@example.test');");
+    expect(await good.query("SELECT MAX(id) FROM users;")).toEqual(["50"]);
+    expect(await good.query("SELECT user_id FROM audit;")).toEqual(["50"]);
+
+    const collide = await fresh("collide");
+    const collision = await restoreMysqlBaseline({
+      database: "collide",
+      plan: plan({ users: 2, orders: 0 }),
+      records: records(
+        { table: "users", row: { id: "1", email: "same@example.test" } },
+        { table: "users", row: { id: "2", email: "same@example.test" } },
+      ),
+      ...collide,
+    }).catch((error) => error);
+    expect(collision.client).toMatchObject({
+      errorCode: 1062,
+      sqlState: "23000",
+    });
+
+    const broken = await fresh("broken");
+    await expect(
+      restoreMysqlBaseline({
+        database: "broken",
+        plan: plan({ users: 1, orders: 1 }),
+        records: records(
+          { table: "users", row: { id: "1", email: "a@example.test" } },
+          { table: "orders", row: { id: 1, user_id: "99" } },
+        ),
+        ...broken,
+      }),
+    ).rejects.toThrow("break foreign key");
+
+    await sandbox.remove();
+    await expect(sandbox.inspectState()).resolves.toBe("absent");
   }, 300_000);
 });
