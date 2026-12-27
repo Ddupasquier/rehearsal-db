@@ -2,15 +2,24 @@
 
 import { createHash } from "node:crypto";
 import { RehearsalError } from "../shared/diagnostics.mjs";
+import {
+  mysqlEngine,
+  mysqlMaximumProjectIdLength,
+} from "../targets/mysql/mysql_server.mjs";
+import { isMysqlFamilyTarget } from "../targets/target.mjs";
 import type { RehearsalRuntimeTargetId } from "../targets/target.mjs";
 import {
   assertIdentifier,
   assertNonEmptyString,
 } from "./configuration/configuration_validation.mjs";
 
-// MySQL keeps `<id>-mysql-data` within Docker's 63-character name limit.
+// MySQL and MariaDB keep `<id>-<engine>-data` within Docker's 63-character name limit.
 const maximumProjectIdLength = (target: RehearsalRuntimeTargetId): number =>
-  target === "supabase" ? 40 : target === "mysql" ? 52 : 63;
+  target === "supabase"
+    ? 40
+    : isMysqlFamilyTarget(target)
+      ? mysqlMaximumProjectIdLength(mysqlEngine(target))
+      : 63;
 
 export const assertRuntimeProjectId = (
   value: unknown,
@@ -22,8 +31,8 @@ export const assertRuntimeProjectId = (
     const provider =
       target === "supabase"
         ? "Supabase"
-        : target === "mysql"
-          ? "MySQL"
+        : isMysqlFamilyTarget(target)
+          ? mysqlEngine(target).label
           : "PostgreSQL";
     throw new RehearsalError({
       category: "configuration_invalid",

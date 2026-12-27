@@ -1,5 +1,5 @@
 /**
- * Purpose: Run one `docker` command for the MySQL target in an interruptible,
+ * Purpose: Run one `docker` command for the MySQL or MariaDB target in an interruptible,
  * owned process with a finite budget per purpose. A signalled, failed-to-spawn,
  * timed-out or overflowing client is a transport failure, never a negative answer.
  */
@@ -28,7 +28,7 @@ export class MysqlTransportError extends AggregateError {
   constructor() {
     super(
       [],
-      "The local MySQL command transport failed or was interrupted. Runtime state is unconfirmed; preserve its resources and recovery files before retrying. Provider output and command arguments are withheld.",
+      "The local database command transport failed or was interrupted. Runtime state is unconfirmed; preserve its resources and recovery files before retrying. Provider output and command arguments are withheld.",
     );
     this.name = "MysqlTransportError";
   }

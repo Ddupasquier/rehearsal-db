@@ -45,30 +45,38 @@ afterEach(async () => {
   );
 });
 
-describe("rehearsal setup for MySQL", () => {
-  it("previews and writes a loadable MySQL config only when asked for it", async () => {
+describe.each([
+  { target: "mysql", label: "MySQL", version: "8.4", docs: "/mysql.md" },
+  {
+    target: "mariadb",
+    label: "MariaDB",
+    version: "11.8",
+    docs: "/mysql.md#mariadb",
+  },
+])("rehearsal setup for $label", ({ target, label, version, docs }) => {
+  it(`previews and writes a loadable ${label} config only when asked for it`, async () => {
     const root = await makeProject();
     const preview = JSON.parse(
-      (await cli(root, ["setup", "--target=mysql", "--json"])).stdout,
+      (await cli(root, ["setup", `--target=${target}`, "--json"])).stdout,
     );
     expect(preview.data).toMatchObject({
       mode: "preview",
-      target: "mysql",
+      target,
       configurationAction: "create",
     });
     expect(preview.data.ports.database).toEqual(expect.any(Number));
-    const text = (await cli(root, ["setup", "--target=mysql", "--plain"]))
+    const text = (await cli(root, ["setup", `--target=${target}`, "--plain"]))
       .stdout;
-    expect(text).toContain("Database: MySQL");
-    expect(text).toContain("MySQL 8.4 image, pinned by digest");
+    expect(text).toContain(`Database: ${label}`);
+    expect(text).toContain(`${label} ${version} image, pinned by digest`);
 
     await applyRehearsalSetup(
-      await planRehearsalSetup({ projectRoot: root, target: "mysql" }),
+      await planRehearsalSetup({ projectRoot: root, target }),
     );
     const path = join(root, "rehearsal.config.mjs");
     const written = await readFile(path, "utf8");
     expect(written).toContain("Docs: https://");
-    expect(written).toContain("/mysql.md");
+    expect(written).toContain(docs);
     // Resolve the written config's import from this checkout, not an installed package.
     await writeFile(
       path,
@@ -78,8 +86,9 @@ describe("rehearsal setup for MySQL", () => {
       ),
     );
     const loaded = await loadRehearsalConfig({ projectRoot: root });
-    expect(loaded.config.runtime.target).toBe("mysql");
+    expect(loaded.config.runtime.target).toBe(target);
     expect(loaded.config.mysql).toMatchObject({
+      engine: target,
       migrationDirectory: "database/migrations",
       database: "app",
       user: "rehearsal",
@@ -88,13 +97,13 @@ describe("rehearsal setup for MySQL", () => {
     await expect(
       planRehearsalSetup({ projectRoot: root, target: "postgresql" }),
     ).rejects.toThrow(
-      "The existing Rehearsal configuration targets mysql; setup will not replace it with postgresql.",
+      `The existing Rehearsal configuration targets ${target}; setup will not replace it with postgresql.`,
     );
 
     const init = JSON.parse((await cli(root, ["init", "--json"])).stdout);
     expect(init.data.mode).toBe("current-template");
-    expect(init.data.source).toContain('target: "mysql"');
-    expect(init.data.source).toContain("mysql: {");
+    expect(init.data.source).toContain(`target: "${target}"`);
+    expect(init.data.source).toContain(`${target}: {`);
     expect(init.data.source).not.toContain("postgresql: {");
 
     const draft = await promisify(execFile)(
@@ -105,7 +114,7 @@ describe("rehearsal setup for MySQL", () => {
     expect(draft.code).toBe(2);
     expect(JSON.parse(draft.stdout).error).toMatchObject({
       code: "BASELINE_DRAFT_TARGET_UNSUPPORTED",
-      message: "baseline draft doesn't support the MySQL target yet.",
+      message: `baseline draft doesn't support the ${label} target yet.`,
       refused: "Rehearsal did not start a database or write a file.",
     });
   });

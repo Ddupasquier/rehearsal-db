@@ -81,12 +81,13 @@ export const createProjectCommands = ({
       flags.target === "supabase" ||
       flags.target === "postgresql" ||
       flags.target === "sqlite" ||
-      flags.target === "mysql"
+      flags.target === "mysql" ||
+      flags.target === "mariadb"
         ? flags.target
         : undefined;
     if (flags.target !== undefined && setupTarget === undefined) {
       throw new Error(
-        "--target must be supabase, postgresql, sqlite or mysql.",
+        "--target must be supabase, postgresql, sqlite, mysql or mariadb.",
       );
     }
     const plan =

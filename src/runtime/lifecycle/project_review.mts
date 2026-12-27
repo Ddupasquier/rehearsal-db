@@ -15,7 +15,7 @@ export const buildBaselineScopeReview = ({
 }: {
   baseline: BaselineManifest;
   policy: RuntimeSanitizationPolicy;
-  provider: "postgresql" | "supabase" | "mysql";
+  provider: "postgresql" | "supabase" | "mysql" | "mariadb";
   sourcePreparationConfigured: boolean;
   identityPolicyConfigured: boolean;
 }) => {
@@ -182,7 +182,7 @@ export const buildAuthenticationReview = ({
   template,
   identityPolicyConfigured,
 }: {
-  provider: "postgresql" | "supabase" | "mysql";
+  provider: "postgresql" | "supabase" | "mysql" | "mariadb";
   configuredProviders: readonly string[];
   declarativeProviders: readonly string[];
   callback: string | null;

@@ -6,9 +6,10 @@ loads safe sample data into it, applies your new migrations and runs your tests.
 rejects hosted targets. Check that your app and tests also use
 [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
-MySQL support needs the first Core release after 2.19.0. Migration tools on MySQL (Prisma, Drizzle, Knex,
-TypeORM) and MariaDB come later; MariaDB will be its own target, and a MySQL baseline is
-never read as a MariaDB one. See [what isn't supported yet](#not-supported-yet).
+MySQL support needs the first Core release after 2.19.0. So does MariaDB 11.8, which is
+its own target with the same steps; [MariaDB](#mariadb) lists what differs. Migration
+tools on MySQL and MariaDB (Prisma, Drizzle, Knex, TypeORM) come later. See
+[what isn't supported yet](#not-supported-yet).
 
 ## A failure an empty database hides
 
@@ -208,9 +209,58 @@ you to fix the records and create the baseline again.
 - Editing a migration the baseline already includes is refused by `candidates`,
   `migrate` and `verify`. Make a new baseline instead.
 
+## MariaDB
+
+MariaDB 11.8 runs through the same steps with `mariadb` in place of `mysql`. It is a
+separate target, not a MySQL alias: Rehearsal never guesses it from your files, and a
+baseline made on one engine is refused by the other, so make a MariaDB baseline for a
+MariaDB project.
+
+- **The image.** Download the build Rehearsal pins once:
+
+  ```bash
+  docker pull mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+  ```
+
+- **The settings.** Preview them with `npx @rehearsal-db/core setup --target=mariadb`, or
+  choose **MariaDB** in the guide. The block is named `mariadb` and takes the settings in
+  [step 2](#2-create-your-settings-file), with MariaDB's defaults:
+
+  ```js
+  mariadb: {
+    migrationDirectory: "database/migrations",
+    runtimeWorkdir: ".rehearsal/runtime",
+    database: "app",
+    user: "rehearsal",
+    // sqlMode: "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION",
+    // collation: "utf8mb4_uca1400_ai_ci",
+  },
+  runtime: {
+    target: "mariadb",
+    // ...
+  },
+  ```
+
+  `sqlMode` takes MariaDB 11.8's modes. Modes that switch MariaDB to another database's
+  dialect, such as `ORACLE` or `MSSQL`, are refused. `projectId` may be up to 50
+  characters.
+
+- **Your app's variables.** They are the same as for MySQL: `DATABASE_URL` is a
+  `mysql://` address, and the separate values are named `MYSQL_HOST`, `MYSQL_PORT`,
+  `MYSQL_DATABASE`, `MYSQL_USER` and `MYSQL_PASSWORD`.
+- **Sample rows.** Write them as for MySQL. `JSON` columns, which MariaDB stores as
+  checked text, are still written as JSON. `UUID`, `INET4` and `INET6` columns are
+  written as their text form, such as `"192.0.2.1"`.
+- **Failures.** A failed file is reported the same way, and MariaDB also keeps the
+  statements that ran before the error. MariaDB's error numbers sometimes differ from
+  MySQL's: an unknown column type is `ERROR 4161 (HY000)` rather than a syntax error.
+- **The server.** It runs with the same protections. MariaDB's `secure_file_priv` has no
+  value that turns file import and export off, so Rehearsal points it at an empty folder
+  the database can't write to; `SELECT ... INTO OUTFILE` and `LOAD DATA` are refused.
+
 ## Not supported yet
 
-- MariaDB, and migration tools on MySQL.
+- Migration tools on MySQL and MariaDB.
 - `baseline draft`, and preparing a baseline from a production source (`preparation`).
 - Runtime and identity policies, project runtime adapters, the restore cache and
   measured capacity admission.
@@ -222,11 +272,14 @@ you to fix the records and create the baseline again.
 - [Server SQL modes](https://dev.mysql.com/doc/refman/8.4/en/sql-mode.html)
 - [Statements that cause an implicit commit](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)
 - [The `mysql` Docker image](https://hub.docker.com/_/mysql)
+- [MariaDB 11.8 changes and improvements](https://mariadb.com/docs/release-notes/community-server/11.8/what-is-mariadb-118)
+- [MariaDB SQL_MODE](https://mariadb.com/docs/server/server-management/variables-and-modes/sql_mode)
+- [The `mariadb` Docker image](https://hub.docker.com/_/mariadb)
 - [Get Docker](https://docs.docker.com/get-started/get-docker/)
 
 ## Rehearsal reference
 
-- [Configuration: database runtime](configuration.md#mysql)
+- [Configuration: database runtime](configuration.md#mysql) and [MariaDB](configuration.md#mariadb)
 - [Baselines](baselines.md)
 - [Run results](commands.md#run-results)
 

@@ -1,26 +1,18 @@
-/** Own MySQL-only configuration defaults and the server settings a baseline records. */
+/**
+ * Own the MySQL-family configuration defaults and the server settings a baseline
+ * records. `config.mysql` and `config.mariadb` take the same keys; either becomes the
+ * one normalized `mysql` block, which names its engine.
+ */
 import { assertRelativePath } from "./configuration_validation.mjs";
 import type { PlainObject } from "./configuration_validation.mjs";
 import {
-  DEFAULT_MYSQL_SERVER_SETTINGS,
   assertMysqlServerSettings,
+  defaultMysqlServerSettings,
+  mysqlEngine,
 } from "../../targets/mysql/mysql_server.mjs";
+import type { RehearsalRuntimeTargetId } from "../../targets/target.mjs";
 
 const MYSQL_NAME = /^[a-z][a-z0-9_]{0,31}$/u;
-const SYSTEM_DATABASES = new Set([
-  "mysql",
-  "sys",
-  "information_schema",
-  "performance_schema",
-]);
-
-const assertMysqlName = (value: unknown, path: string): string => {
-  if (typeof value !== "string" || !MYSQL_NAME.test(value))
-    throw new Error(
-      `${path} must be a lowercase MySQL name of at most 32 letters, digits or underscores.`,
-    );
-  return value;
-};
 
 const settingError = (path: string, error: unknown): Error =>
   new Error(
@@ -28,55 +20,60 @@ const settingError = (path: string, error: unknown): Error =>
   );
 
 export const normalizeMysqlConfiguration = (
-  mysql: PlainObject | null,
+  mysql: PlainObject,
   resources: PlainObject,
+  runtimeTarget: RehearsalRuntimeTargetId,
 ) => {
-  if (!mysql) return null;
+  const engine = mysqlEngine(runtimeTarget === "mariadb" ? "mariadb" : "mysql");
+  const path = `config.${engine.id}`;
+  const assertName = (value: unknown, key: string): string => {
+    if (typeof value !== "string" || !MYSQL_NAME.test(value))
+      throw new Error(
+        `${path}.${key} must be a lowercase ${engine.label} name of at most 32 letters, digits or underscores.`,
+      );
+    return value;
+  };
   for (const key of ["restoreCache", "capacityAdmission"] as const)
     if ((resources[key] as Record<string, unknown> | undefined)?.enabled)
       throw new Error(
-        `config.resources.${key} is not supported by the MySQL target yet.`,
+        `config.resources.${key} is not supported by the ${engine.label} target yet.`,
       );
-  const user = assertMysqlName(mysql.user ?? "rehearsal", "config.mysql.user");
+  const user = assertName(mysql.user ?? "rehearsal", "user");
   if (user === "root")
     throw new Error(
-      "config.mysql.user must not be root; the application gets its own user.",
+      `${path}.user must not be root; the application gets its own user.`,
     );
-  const database = assertMysqlName(
-    mysql.database ?? "app",
-    "config.mysql.database",
-  );
-  if (SYSTEM_DATABASES.has(database))
+  const database = assertName(mysql.database ?? "app", "database");
+  if (engine.systemDatabases.has(database))
     throw new Error(
-      `config.mysql.database must not be MySQL's own ${database} database.`,
+      `${path}.database must not be ${engine.label}'s own ${database} database.`,
     );
   if (mysql.sqlMode !== undefined && typeof mysql.sqlMode !== "string")
-    throw new Error("config.mysql.sqlMode must be a string.");
+    throw new Error(`${path}.sqlMode must be a string.`);
   if (mysql.collation !== undefined && typeof mysql.collation !== "string")
-    throw new Error("config.mysql.collation must be a string.");
+    throw new Error(`${path}.collation must be a string.`);
+  const defaults = defaultMysqlServerSettings(engine);
   const settings = {
     sqlMode:
-      (mysql.sqlMode as string | undefined)?.toUpperCase() ??
-      DEFAULT_MYSQL_SERVER_SETTINGS.sqlMode,
-    collation:
-      (mysql.collation as string | undefined) ??
-      DEFAULT_MYSQL_SERVER_SETTINGS.collation,
-    bufferPoolMiB: (mysql.bufferPoolMiB ??
-      DEFAULT_MYSQL_SERVER_SETTINGS.bufferPoolMiB) as number,
+      (mysql.sqlMode as string | undefined)?.toUpperCase() ?? defaults.sqlMode,
+    collation: (mysql.collation as string | undefined) ?? defaults.collation,
+    bufferPoolMiB: (mysql.bufferPoolMiB ?? defaults.bufferPoolMiB) as number,
   };
   try {
-    assertMysqlServerSettings(settings);
+    assertMysqlServerSettings(settings, engine);
   } catch (error) {
-    throw settingError("config.mysql", error);
+    throw settingError(path, error);
   }
   return Object.freeze({
+    /** Which engine of the MySQL family this block runs. */
+    engine: engine.id,
     migrationDirectory: assertRelativePath(
       mysql.migrationDirectory,
-      "config.mysql.migrationDirectory",
+      `${path}.migrationDirectory`,
     ),
     runtimeWorkdir: assertRelativePath(
       mysql.runtimeWorkdir ?? ".rehearsal/runtime",
-      "config.mysql.runtimeWorkdir",
+      `${path}.runtimeWorkdir`,
     ),
     database,
     user,

@@ -1,6 +1,10 @@
 /** Public, privacy-safe runtime status shared by runtime drivers and the CLI. */
 
 import { isLoopbackUrl } from "../../shared/process_environment.mjs";
+import {
+  isMysqlFamilyTarget,
+  runtimeTargetLabel,
+} from "../../targets/target.mjs";
 import type { RehearsalRuntimeTargetId } from "../../targets/target.mjs";
 
 export const RUNTIME_STATUS_SCHEMA_VERSION = 1 as const;
@@ -53,6 +57,7 @@ const TARGETS = new Set<RehearsalRuntimeTargetId>([
   "postgresql",
   "sqlite",
   "mysql",
+  "mariadb",
 ]);
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
@@ -184,7 +189,7 @@ export const parseRuntimeStatusSnapshot = (
     ((value.runtimeTarget === "supabase" && endpoint.kind !== "http") ||
       (value.runtimeTarget === "postgresql" &&
         endpoint.kind !== "postgresql") ||
-      (value.runtimeTarget === "mysql" && endpoint.kind !== "mysql") ||
+      (isMysqlFamilyTarget(value.runtimeTarget) && endpoint.kind !== "mysql") ||
       (value.runtimeTarget === "sqlite" && endpoint.kind !== "embedded-file"))
   ) {
     throw new Error("Runtime status endpoint does not match its target.");
@@ -223,12 +228,7 @@ export const renderRuntimeStatusSnapshot = (
       `Active sanitized baseline: ${status.baselineGenerationId}`,
       `Candidate migrations (${status.candidateSha256}): ${status.candidates.join(", ") || "none"}`,
     ].join("\n");
-  const label =
-    status.runtimeTarget === "supabase"
-      ? "Supabase"
-      : status.runtimeTarget === "mysql"
-        ? "MySQL"
-        : "PostgreSQL";
+  const label = runtimeTargetLabel(status.runtimeTarget);
   const location =
     status.endpoint?.kind === "http"
       ? status.endpoint.url

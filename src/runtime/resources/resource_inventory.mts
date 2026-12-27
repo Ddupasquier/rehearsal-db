@@ -61,7 +61,7 @@ export interface RehearsalEnvironmentInventoryEntry {
   readonly displayName: string;
   readonly protected: boolean;
   readonly projectId: string;
-  readonly provider: "supabase" | "postgresql" | "mysql";
+  readonly provider: "supabase" | "postgresql" | "mysql" | "mariadb";
   readonly configPath: string;
   readonly state: "running" | "stopped" | "absent" | "mixed" | "unavailable";
   readonly containerCount: number;

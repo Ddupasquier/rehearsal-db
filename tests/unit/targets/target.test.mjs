@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildRuntimeManagerArguments,
+  isMysqlFamilyTarget,
   parseRuntimeInvocation,
   REHEARSAL_RUNTIME_TARGETS,
   resolveRuntimeTarget,
+  runtimeTargetLabel,
 } from "../../../dist/src/targets/target.mjs";
 
 describe("Rehearsal runtime target", () => {
@@ -17,6 +19,7 @@ describe("Rehearsal runtime target", () => {
       "postgresql",
       "sqlite",
       "mysql",
+      "mariadb",
     ]);
   });
 
@@ -30,9 +33,22 @@ describe("Rehearsal runtime target", () => {
       label: "MySQL",
     });
     // MariaDB is a separate target with its own baselines, not a MySQL alias.
-    expect(() => resolveRuntimeTarget("mariadb")).toThrow(
-      "Unsupported Rehearsal runtime target: mariadb",
+    expect(resolveRuntimeTarget("mariadb")).toEqual({
+      id: "mariadb",
+      label: "MariaDB",
+    });
+    expect(() => resolveRuntimeTarget("percona")).toThrow(
+      "Unsupported Rehearsal runtime target: percona",
     );
+  });
+
+  it("groups MySQL and MariaDB as one driver family with their own labels", () => {
+    expect(isMysqlFamilyTarget("mysql")).toBe(true);
+    expect(isMysqlFamilyTarget("mariadb")).toBe(true);
+    expect(isMysqlFamilyTarget("postgresql")).toBe(false);
+    expect(isMysqlFamilyTarget(undefined)).toBe(false);
+    expect(runtimeTargetLabel("mariadb")).toBe("MariaDB");
+    expect(runtimeTargetLabel("mysql")).toBe("MySQL");
   });
 
   it("carries the exact selected config and candidate confirmation into drivers", () => {

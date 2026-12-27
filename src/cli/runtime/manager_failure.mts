@@ -27,13 +27,13 @@ export const classifyManagerFailure = ({
   inferredCategory: RehearsalErrorCategory;
 }): RehearsalErrorCategory => {
   if (
-    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|MySQL|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration failed \(/mu.test(
       output,
     )
   )
     return "baseline_invalid";
   if (
-    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|MySQL|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration failed \(/mu.test(
       output,
     )
   )
@@ -128,6 +128,11 @@ export const readManagerMigrationDetail = ({
         ({ filename }) => filename === location.filename,
       );
   const confirmed = index >= 0 ? candidates![index] : undefined;
+  // The manager's fixed header names the engine; MariaDB shares MySQL's diagnostic.
+  const engine =
+    /The (?:confirmed candidate|baseline) (MySQL|MariaDB) migration failed \(/u.exec(
+      output,
+    )?.[1] ?? "MySQL";
   const point = describeMigrationFailurePoint(location);
   const at = point === null ? "" : ` at ${point}`;
   return {
@@ -154,13 +159,13 @@ export const readManagerMigrationDetail = ({
     ...(baseline
       ? {}
       : {
-          // MySQL commits DDL statement by statement, so its sandbox keeps part of the file.
+          // MySQL and MariaDB commit DDL statement by statement, so the sandbox keeps part of the file.
           suggestion:
             diagnostic.provider !== "mysql"
               ? `Fix ${location.filename}${at}, review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`
               : action === "run"
-                ? `Fix ${location.filename}${at}, review the new candidate set with rehearsal candidates, then run rehearsal run again. MySQL kept the statements that ran before the error; the next run recreates the sandbox from the baseline.`
-                : `Fix ${location.filename}${at}, then run rehearsal reset: MySQL kept the statements that ran before the error, and the sandbox refuses further migrations until it is recreated. Review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`,
+                ? `Fix ${location.filename}${at}, review the new candidate set with rehearsal candidates, then run rehearsal run again. ${engine} kept the statements that ran before the error; the next run recreates the sandbox from the baseline.`
+                : `Fix ${location.filename}${at}, then run rehearsal reset: ${engine} kept the statements that ran before the error, and the sandbox refuses further migrations until it is recreated. Review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`,
         }),
     debugLines,
     ...(providerError ? { providerError } : {}),

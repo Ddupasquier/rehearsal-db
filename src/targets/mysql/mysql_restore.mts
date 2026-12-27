@@ -1,11 +1,12 @@
 /**
- * Purpose: Load a verified baseline's records into the MySQL sandbox after its
+ * Purpose: Load a verified baseline's records into a MySQL or MariaDB sandbox after its
  * ledger's migrations have been replayed, and prove the result. The plan is checked
  * against the replayed schema first; triggers are dropped before the load and recreated
- * after it, because MySQL can't switch them off; rows load with foreign-key checks off
+ * after it, because neither engine can switch them off; rows load with foreign-key checks off
  * (unique checks stay on, so a sanitized value that collides fails the restore); then
  * every table's row count, every foreign key and every trigger definition is checked.
- * Errors name tables, columns and record numbers, never values. See docs/architecture.md, "MySQL target".
+ * Errors name tables, columns and record numbers, never values. See docs/architecture.md,
+ * "MySQL target" and "MariaDB target".
  */
 import {
   mysqlForeignKeyViolationsSql,
@@ -17,6 +18,7 @@ import {
   quoteMysqlIdentifier,
 } from "./mysql_rows.mjs";
 import type { MysqlTable } from "./mysql_rows.mjs";
+import type { MysqlEngineId } from "./mysql_server.mjs";
 
 /** What one baseline carries for one table. */
 export interface MysqlRestoreTable {
@@ -65,24 +67,24 @@ export const checkMysqlRestorePlan = ({
   >();
   for (const carried of plan.tables) {
     if (checked.has(carried.name))
-      refuse(`The MySQL baseline lists table ${carried.name} twice.`);
+      refuse(`The baseline lists table ${carried.name} twice.`);
     if (plan.ownTables.includes(carried.name))
       refuse(
-        `The MySQL baseline carries records for ${carried.name}, which Rehearsal owns.`,
+        `The baseline carries records for ${carried.name}, which Rehearsal owns.`,
       );
     const table = byName.get(carried.name);
     if (!table)
       refuse(
-        `The MySQL baseline carries table ${carried.name}, which the replayed migrations don't create.`,
+        `The baseline carries table ${carried.name}, which the replayed migrations don't create.`,
       );
     if (!Number.isSafeInteger(carried.rows) || carried.rows < 0)
-      refuse(`The MySQL baseline's row count for ${carried.name} is invalid.`);
+      refuse(`The baseline's row count for ${carried.name} is invalid.`);
     if (
       carried.autoIncrement !== undefined &&
       !/^[1-9][0-9]{0,19}$/u.test(carried.autoIncrement)
     )
       refuse(
-        `The MySQL baseline's AUTO_INCREMENT value for ${carried.name} is invalid.`,
+        `The baseline's AUTO_INCREMENT value for ${carried.name} is invalid.`,
       );
     for (const name of carried.columns) {
       const column = table!.columns.find(
@@ -90,11 +92,11 @@ export const checkMysqlRestorePlan = ({
       );
       if (!column)
         refuse(
-          `The MySQL baseline carries column ${carried.name}.${name}, which the replayed table doesn't have.`,
+          `The baseline carries column ${carried.name}.${name}, which the replayed table doesn't have.`,
         );
       if (column!.generated)
         refuse(
-          `The MySQL baseline carries generated column ${carried.name}.${name}; the server computes it.`,
+          `The baseline carries generated column ${carried.name}.${name}; the server computes it.`,
         );
     }
     checked.set(carried.name, { table: table!, carried });
@@ -102,7 +104,7 @@ export const checkMysqlRestorePlan = ({
   for (const table of schema)
     if (!checked.has(table.name) && !plan.ownTables.includes(table.name))
       refuse(
-        `The replayed migrations create table ${table.name}, which the MySQL baseline doesn't cover; refresh the baseline and its privacy policy.`,
+        `The replayed migrations create table ${table.name}, which the baseline doesn't cover; refresh the baseline and its privacy policy.`,
       );
   return checked;
 };
@@ -116,7 +118,7 @@ export const mysqlTriggersSql = (database: string): string =>
 
 export const parseMysqlTriggers = (text: string): MysqlTrigger[] => {
   const malformed = () =>
-    new Error("MySQL described its triggers in an unexpected form.");
+    new Error("The database described its triggers in an unexpected form.");
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -167,7 +169,7 @@ const triggerDelimiter = (triggers: readonly MysqlTrigger[]) => {
     if (!triggers.some((trigger) => trigger.statement.includes(delimiter)))
       return delimiter;
   }
-  return refuse("A MySQL trigger body can't be recreated safely.");
+  return refuse("A trigger body can't be recreated safely.");
 };
 
 /** Recreate triggers in their original order, each under the sql_mode it was made with. */
@@ -193,7 +195,7 @@ const readRecord = (line: string, number: number): BaselineRecord => {
   try {
     record = JSON.parse(line);
   } catch {
-    return refuse(`MySQL baseline record ${number} is not valid JSON.`);
+    return refuse(`Baseline record ${number} is not valid JSON.`);
   }
   if (
     typeof record !== "object" ||
@@ -204,7 +206,7 @@ const readRecord = (line: string, number: number): BaselineRecord => {
     Array.isArray((record as BaselineRecord).row) ||
     Object.hasOwn(record, "schema")
   )
-    refuse(`MySQL baseline record ${number} has an invalid shape.`);
+    refuse(`Baseline record ${number} has an invalid shape.`);
   return record as BaselineRecord;
 };
 
@@ -219,15 +221,17 @@ export async function* mysqlRestoreSql({
   records,
   batchRows = 500,
   maxStatementBytes = 1024 * 1024,
+  engine = "mysql",
 }: {
   tables: ReturnType<typeof checkMysqlRestorePlan>;
   triggers: readonly MysqlTrigger[];
   records: AsyncIterable<string>;
   batchRows?: number;
   maxStatementBytes?: number;
+  engine?: MysqlEngineId;
 }): AsyncGenerator<string> {
   if (!Number.isSafeInteger(batchRows) || batchRows < 1 || batchRows > 10_000)
-    refuse("The MySQL restore batch size is invalid.");
+    refuse("The restore batch size is invalid.");
   yield "SET SESSION FOREIGN_KEY_CHECKS = 0;\n";
   for (const trigger of triggers)
     yield `DROP TRIGGER ${quoteMysqlIdentifier(trigger.name)};\n`;
@@ -243,6 +247,7 @@ export async function* mysqlRestoreSql({
       rows,
       firstRowNumber: first,
       maxStatementBytes,
+      engine,
     }))
       yield `${statement};\n`;
     pending.set(name, []);
@@ -250,22 +255,22 @@ export async function* mysqlRestoreSql({
   let number = 0;
   for await (const line of records) {
     number += 1;
-    if (line.trim() === "") refuse(`MySQL baseline record ${number} is empty.`);
+    if (line.trim() === "") refuse(`Baseline record ${number} is empty.`);
     const record = readRecord(line, number);
     const entry = tables.get(record.table);
     if (!entry)
       refuse(
-        `MySQL baseline record ${number} is for table ${record.table}, which the baseline doesn't carry.`,
+        `Baseline record ${number} is for table ${record.table}, which the baseline doesn't carry.`,
       );
     for (const column of Object.keys(record.row))
       if (!entry!.carried.columns.includes(column))
         refuse(
-          `MySQL baseline record ${number} sets ${record.table}.${column}, which the baseline doesn't carry.`,
+          `Baseline record ${number} sets ${record.table}.${column}, which the baseline doesn't carry.`,
         );
     const count = (seen.get(record.table) ?? 0) + 1;
     if (count > entry!.carried.rows)
       refuse(
-        `The MySQL baseline holds more records for ${record.table} than its manifest counts.`,
+        `The baseline holds more records for ${record.table} than its manifest counts.`,
       );
     seen.set(record.table, count);
     const rows = pending.get(record.table) ?? [];
@@ -277,7 +282,7 @@ export async function* mysqlRestoreSql({
   for (const [name, { carried }] of tables)
     if ((seen.get(name) ?? 0) !== carried.rows)
       refuse(
-        `The MySQL baseline holds fewer records for ${name} than its manifest counts.`,
+        `The baseline holds fewer records for ${name} than its manifest counts.`,
       );
   yield "SET SESSION FOREIGN_KEY_CHECKS = 1;\n";
   for (const [name, { carried }] of tables)
@@ -306,6 +311,7 @@ export const restoreMysqlBaseline = async ({
   query,
   stream,
   batchRows,
+  engine = "mysql",
 }: {
   database: string;
   plan: MysqlRestorePlan;
@@ -313,10 +319,15 @@ export const restoreMysqlBaseline = async ({
   query: (sql: string) => Promise<readonly string[]>;
   stream: (sql: AsyncIterable<string>) => Promise<void>;
   batchRows?: number;
+  engine?: MysqlEngineId;
 }) => {
-  const schema = parseMysqlTables(await query(`${mysqlTablesSql(database)};`));
+  const schema = parseMysqlTables(
+    await query(`${mysqlTablesSql(database, engine)};`),
+  );
   const tables = checkMysqlRestorePlan({ schema, plan });
-  const [keysText = "[]"] = await query(`${mysqlForeignKeysSql(database)};`);
+  const [keysText = "[]"] = await query(
+    `${mysqlForeignKeysSql(database, engine)};`,
+  );
   const keys = parseMysqlForeignKeys(keysText);
   const [triggersText = "[]"] = await query(`${mysqlTriggersSql(database)};`);
   const triggers = parseMysqlTriggers(triggersText);
@@ -325,6 +336,7 @@ export const restoreMysqlBaseline = async ({
       tables,
       triggers,
       records,
+      engine,
       ...(batchRows === undefined ? {} : { batchRows }),
     }),
   );
@@ -339,21 +351,21 @@ export const restoreMysqlBaseline = async ({
     for (const name of names)
       if (counts.get(name) !== tables.get(name)!.carried.rows)
         refuse(
-          `MySQL table ${name} holds a different number of rows than the baseline after restore.`,
+          `Table ${name} holds a different number of rows than the baseline after restore.`,
         );
   }
   for (const key of keys) {
     const [violations] = await query(`${mysqlForeignKeyViolationsSql(key)};`);
     if (violations !== "0")
       refuse(
-        `The MySQL baseline's rows for table ${key.table} break foreign key ${key.name}; fix the records and create the baseline again.`,
+        `The baseline's rows for table ${key.table} break foreign key ${key.name}; fix the records and create the baseline again.`,
       );
   }
   const [afterText = "[]"] = await query(`${mysqlTriggersSql(database)};`);
   const after = parseMysqlTriggers(afterText);
   const shape = (list: readonly MysqlTrigger[]) => JSON.stringify(list);
   if (shape(after) !== shape(triggers))
-    refuse("MySQL triggers differ after restore; the sandbox was not trusted.");
+    refuse("Triggers differ after restore; the sandbox was not trusted.");
   return {
     tables: names.length,
     rows: names.reduce((sum, name) => sum + tables.get(name)!.carried.rows, 0),

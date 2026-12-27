@@ -22,8 +22,19 @@ a Changelog, and published versions follow Semantic Versioning.
   receipt and refuses `migrate` and `verify` until `reset` recreates the sandbox. The
   PostgreSQL and Supabase targets refuse a MySQL baseline. `baseline draft`, source
   preparation, runtime and identity policies, runtime adapters, the restore cache,
-  capacity admission, migration tools on MySQL and MariaDB aren't supported yet. See
+  capacity admission and migration tools on MySQL aren't supported yet. See
   the [MySQL walkthrough](https://ddupasquier.github.io/rehearsal-db/mysql/).
+- MariaDB 11.8 projects can rehearse plain SQL migrations with
+  `runtime.target: "mariadb"` and a `mariadb` block that takes the same settings as
+  `mysql`, with MariaDB's defaults. It runs the official `mariadb:11.8` image, pinned
+  by digest and never pulled, through the MySQL driver with the same protections;
+  file import and export are confined to an empty folder the server can't write, and
+  the client never echoes a failed statement. `UUID`, `INET4` and `INET6` columns are
+  carried as text, and `JSON` columns as checked text. MariaDB is its own target: it is
+  never inferred from a project's files, `setup --target=mariadb` and the guide's
+  MariaDB choice draft the block, and the MySQL and MariaDB targets each refuse the
+  other's baseline by name. The app gets the same `mysql://` URL and `MYSQL_*`
+  variables. See [MariaDB](https://ddupasquier.github.io/rehearsal-db/mysql/#mariadb).
 
 ### Fixed
 

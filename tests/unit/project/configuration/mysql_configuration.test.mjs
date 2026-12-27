@@ -20,6 +20,7 @@ describe("MySQL 8.4 configuration", () => {
     expect(c.runtime.target).toBe("mysql");
     expect(c.runtime.ports).toEqual({ database: 59436 });
     expect(c.mysql).toEqual({
+      engine: "mysql",
       migrationDirectory: "database/migrations",
       runtimeWorkdir: ".rehearsal/runtime",
       database: "app",

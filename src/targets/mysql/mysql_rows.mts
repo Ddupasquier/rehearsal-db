@@ -1,20 +1,33 @@
 /**
- * Purpose: Move baseline rows in and out of the MySQL sandbox without losing
+ * Purpose: Move baseline rows in and out of a MySQL or MariaDB sandbox without losing
  * exactness. Rows are read as one JSON array per row, and written back as INSERT
  * statements whose strings are hexadecimal literals, so no value depends on the
  * server's escaping rules or `sql_mode`. Foreign keys are checked with queries built
- * from `information_schema`, because MySQL has no foreign-key check command. Errors
- * name tables, columns and row numbers, never values. See docs/architecture.md,
- * "MySQL target".
+ * from `information_schema`, because neither engine has a foreign-key check command.
+ * Errors name tables, columns and row numbers, never values. See
+ * docs/architecture.md, "MySQL target" and "MariaDB target".
  */
+import type { MysqlEngineId } from "./mysql_server.mjs";
 
 /** How a column's values travel in a baseline record. */
 export type MysqlValueCodec =
-  "integer" | "decimal" | "float" | "temporal" | "binary" | "json" | "text";
+  | "integer"
+  | "decimal"
+  | "float"
+  | "temporal"
+  | "binary"
+  | "json"
+  | "text"
+  /** A MariaDB `UUID`, `INET4` or `INET6`, carried as its text form. */
+  | "typed-text";
 
 export interface MysqlColumn {
   readonly name: string;
-  /** `information_schema.COLUMNS.DATA_TYPE`, such as `bigint` or `varchar`. */
+  /**
+   * `information_schema.COLUMNS.DATA_TYPE`, such as `bigint` or `varchar`. A MariaDB
+   * `JSON` column, which MariaDB stores as `longtext` with a `json_valid` check, reads
+   * as `json`.
+   */
   readonly dataType: string;
   /** `COLUMN_TYPE`, such as `bigint unsigned` or `decimal(10,2)`. */
   readonly columnType: string;
@@ -67,6 +80,9 @@ const CODECS: Readonly<Record<string, MysqlValueCodec>> = {
   longtext: "text",
   enum: "text",
   set: "text",
+  uuid: "typed-text",
+  inet4: "typed-text",
+  inet6: "typed-text",
 };
 
 const SPATIAL = new Set([
@@ -89,19 +105,19 @@ export const mysqlValueCodec = (
   const dataType = column.dataType.toLowerCase();
   if (SPATIAL.has(dataType)) {
     throw new Error(
-      `MySQL column ${table}.${column.name} is a spatial ${dataType} column, which Rehearsal does not carry in baselines yet.`,
+      `Column ${table}.${column.name} is a spatial ${dataType} column, which Rehearsal does not carry in baselines yet.`,
     );
   }
   const codec = CODECS[dataType];
   if (!codec) {
     throw new Error(
-      `MySQL column ${table}.${column.name} has type ${dataType}, which Rehearsal does not carry in baselines.`,
+      `Column ${table}.${column.name} has type ${dataType}, which Rehearsal does not carry in baselines.`,
     );
   }
   return codec;
 };
 
-/** Quote one identifier; MySQL names are at most 64 characters and can't end in a space. */
+/** Quote one identifier; names are at most 64 characters and can't end in a space. */
 export const quoteMysqlIdentifier = (name: string): string => {
   if (
     name.length === 0 ||
@@ -109,9 +125,7 @@ export const quoteMysqlIdentifier = (name: string): string => {
     name.includes("\u0000") ||
     name.endsWith(" ")
   ) {
-    throw new Error(
-      "A MySQL table or column name is empty, too long or malformed.",
-    );
+    throw new Error("A table or column name is empty, too long or malformed.");
   }
   return `\`${name.replaceAll("`", "``")}\``;
 };
@@ -125,6 +139,7 @@ const readExpression = (table: string, column: MysqlColumn): string => {
     case "integer":
     case "decimal":
     case "temporal":
+    case "typed-text":
       return `CAST(${name} AS CHAR)`;
     case "binary":
       return `TO_BASE64(${name})`;
@@ -142,7 +157,7 @@ const readExpression = (table: string, column: MysqlColumn): string => {
 export const mysqlSelectRowsSql = (table: MysqlTable): string => {
   const columns = stored(table);
   if (!columns.length) {
-    throw new Error(`MySQL table ${table.name} has no stored columns to read.`);
+    throw new Error(`Table ${table.name} has no stored columns to read.`);
   }
   const order = (
     table.primaryKey.length ? table.primaryKey : columns.map((c) => c.name)
@@ -175,7 +190,7 @@ export const decodeMysqlRow = (
   }
   if (!Array.isArray(values) || values.length !== columns.length) {
     throw new Error(
-      `MySQL returned row ${rowNumber} of ${table.name} in an unexpected form.`,
+      `The database returned row ${rowNumber} of ${table.name} in an unexpected form.`,
     );
   }
   const row: Record<string, JsonValue> = {};
@@ -204,7 +219,7 @@ const invalid = (
   what: string,
 ) =>
   new Error(
-    `Record ${rowNumber} for MySQL table ${table} has ${what} in column ${column}.`,
+    `Record ${rowNumber} for table ${table} has ${what} in column ${column}.`,
   );
 
 /** One record value as a SQL literal for its column. */
@@ -213,6 +228,7 @@ export const mysqlValueLiteral = (
   column: MysqlColumn,
   value: unknown,
   rowNumber: number,
+  engine: MysqlEngineId = "mysql",
 ): string => {
   if (value === null) {
     return "NULL";
@@ -256,6 +272,7 @@ export const mysqlValueLiteral = (
     }
     case "temporal":
     case "text":
+    case "typed-text":
       if (typeof value !== "string") {
         throw fail("a value that is not a string");
       }
@@ -266,7 +283,10 @@ export const mysqlValueLiteral = (
       }
       return `X'${Buffer.from(value, "base64").toString("hex")}'`;
     case "json":
-      return `CAST(${utf8Literal(JSON.stringify(value))} AS JSON)`;
+      // MariaDB has no JSON cast; its JSON column checks the text itself.
+      return engine === "mariadb"
+        ? utf8Literal(JSON.stringify(value))
+        : `CAST(${utf8Literal(JSON.stringify(value))} AS JSON)`;
   }
 };
 
@@ -280,11 +300,13 @@ export const mysqlInsertStatements = ({
   rows,
   firstRowNumber = 1,
   maxStatementBytes = 1024 * 1024,
+  engine = "mysql",
 }: {
   table: MysqlTable;
   rows: readonly Readonly<Record<string, unknown>>[];
   firstRowNumber?: number;
   maxStatementBytes?: number;
+  engine?: MysqlEngineId;
 }): string[] => {
   const columns = stored(table);
   const known = new Map(table.columns.map((column) => [column.name, column]));
@@ -298,26 +320,32 @@ export const mysqlInsertStatements = ({
       const column = known.get(name);
       if (!column) {
         throw new Error(
-          `Record ${rowNumber} for MySQL table ${table.name} names column ${name}, which the table does not have.`,
+          `Record ${rowNumber} for table ${table.name} names column ${name}, which the table does not have.`,
         );
       }
       if (column.generated) {
         throw new Error(
-          `Record ${rowNumber} for MySQL table ${table.name} sets generated column ${name}; the server computes it.`,
+          `Record ${rowNumber} for table ${table.name} sets generated column ${name}; the server computes it.`,
         );
       }
     }
     const tuple = `(${columns
       .map((column) =>
         Object.hasOwn(row, column.name)
-          ? mysqlValueLiteral(table.name, column, row[column.name], rowNumber)
+          ? mysqlValueLiteral(
+              table.name,
+              column,
+              row[column.name],
+              rowNumber,
+              engine,
+            )
           : "DEFAULT",
       )
       .join(", ")})`;
     const size = Buffer.byteLength(tuple) + 2;
     if (Buffer.byteLength(head) + size > maxStatementBytes) {
       throw new Error(
-        `Record ${rowNumber} for MySQL table ${table.name} is larger than one statement allows.`,
+        `Record ${rowNumber} for table ${table.name} is larger than one statement allows.`,
       );
     }
     if (tuples.length && bytes + size > maxStatementBytes) {
@@ -334,9 +362,20 @@ export const mysqlInsertStatements = ({
   return statements;
 };
 
-/** Every foreign key in one database, as one JSON array. */
-export const mysqlForeignKeysSql = (database: string): string =>
-  `SELECT COALESCE(JSON_ARRAYAGG(JSON_OBJECT('name', k.name, 'table', k.table_name, 'columns', k.columns, 'referencedTable', k.referenced_table, 'referencedColumns', k.referenced_columns)), JSON_ARRAY()) FROM (SELECT CONSTRAINT_NAME AS name, TABLE_NAME AS table_name, REFERENCED_TABLE_NAME AS referenced_table, CAST(CONCAT('[', GROUP_CONCAT(JSON_QUOTE(COLUMN_NAME) ORDER BY ORDINAL_POSITION), ']') AS JSON) AS columns, CAST(CONCAT('[', GROUP_CONCAT(JSON_QUOTE(REFERENCED_COLUMN_NAME) ORDER BY ORDINAL_POSITION), ']') AS JSON) AS referenced_columns FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = ${utf8Literal(database)} AND REFERENCED_TABLE_NAME IS NOT NULL GROUP BY CONSTRAINT_NAME, TABLE_NAME, REFERENCED_TABLE_NAME ORDER BY TABLE_NAME, CONSTRAINT_NAME) AS k`;
+/**
+ * Every foreign key in one database, as one JSON array. MariaDB has no JSON cast, so
+ * its column lists become JSON through `JSON_EXTRACT`.
+ */
+export const mysqlForeignKeysSql = (
+  database: string,
+  engine: MysqlEngineId = "mysql",
+): string => {
+  const asJson = (text: string) =>
+    engine === "mariadb"
+      ? `JSON_EXTRACT(${text}, '$')`
+      : `CAST(${text} AS JSON)`;
+  return `SELECT COALESCE(JSON_ARRAYAGG(JSON_OBJECT('name', k.name, 'table', k.table_name, 'columns', k.columns, 'referencedTable', k.referenced_table, 'referencedColumns', k.referenced_columns)), JSON_ARRAY()) FROM (SELECT CONSTRAINT_NAME AS name, TABLE_NAME AS table_name, REFERENCED_TABLE_NAME AS referenced_table, ${asJson("CONCAT('[', GROUP_CONCAT(JSON_QUOTE(COLUMN_NAME) ORDER BY ORDINAL_POSITION), ']')")} AS columns, ${asJson("CONCAT('[', GROUP_CONCAT(JSON_QUOTE(REFERENCED_COLUMN_NAME) ORDER BY ORDINAL_POSITION), ']')")} AS referenced_columns FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = ${utf8Literal(database)} AND REFERENCED_TABLE_NAME IS NOT NULL GROUP BY CONSTRAINT_NAME, TABLE_NAME, REFERENCED_TABLE_NAME ORDER BY TABLE_NAME, CONSTRAINT_NAME) AS k`;
+};
 
 const names = (value: unknown): value is string[] =>
   Array.isArray(value) &&
@@ -346,7 +385,7 @@ const names = (value: unknown): value is string[] =>
 
 export const parseMysqlForeignKeys = (text: string): MysqlForeignKey[] => {
   const malformed = () =>
-    new Error("MySQL described its foreign keys in an unexpected form.");
+    new Error("The database described its foreign keys in an unexpected form.");
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -397,17 +436,25 @@ export const mysqlForeignKeyViolationsSql = (key: MysqlForeignKey): string => {
 
 /**
  * One JSON object per column of every base table in one database, in table and column
- * order, with the column's place in the primary key.
+ * order, with the column's place in the primary key. On MariaDB a `longtext` column
+ * with the `json_valid` check MariaDB adds to a `JSON` column reads as `json`.
  */
-export const mysqlTablesSql = (database: string): string =>
-  `SELECT JSON_OBJECT('table', c.TABLE_NAME, 'name', c.COLUMN_NAME, 'dataType', c.DATA_TYPE, 'columnType', c.COLUMN_TYPE, 'nullable', c.IS_NULLABLE = 'YES', 'generated', c.GENERATION_EXPRESSION <> '', 'key', k.ORDINAL_POSITION) FROM information_schema.COLUMNS AS c JOIN information_schema.TABLES AS t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME AND t.TABLE_TYPE = 'BASE TABLE' LEFT JOIN information_schema.KEY_COLUMN_USAGE AS k ON k.TABLE_SCHEMA = c.TABLE_SCHEMA AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME AND k.CONSTRAINT_NAME = 'PRIMARY' WHERE c.TABLE_SCHEMA = ${utf8Literal(database)} ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION`;
+export const mysqlTablesSql = (
+  database: string,
+  engine: MysqlEngineId = "mysql",
+): string =>
+  `SELECT JSON_OBJECT('table', c.TABLE_NAME, 'name', c.COLUMN_NAME, 'dataType', ${
+    engine === "mariadb"
+      ? "IF(c.DATA_TYPE = 'longtext' AND EXISTS (SELECT 1 FROM information_schema.CHECK_CONSTRAINTS AS j WHERE j.CONSTRAINT_SCHEMA = c.TABLE_SCHEMA AND j.TABLE_NAME = c.TABLE_NAME AND j.CHECK_CLAUSE = CONCAT('json_valid(`', REPLACE(c.COLUMN_NAME, '`', '``'), '`)')), 'json', c.DATA_TYPE)"
+      : "c.DATA_TYPE"
+  }, 'columnType', c.COLUMN_TYPE, 'nullable', c.IS_NULLABLE = 'YES', 'generated', c.GENERATION_EXPRESSION <> '', 'key', k.ORDINAL_POSITION) FROM information_schema.COLUMNS AS c JOIN information_schema.TABLES AS t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME AND t.TABLE_TYPE = 'BASE TABLE' LEFT JOIN information_schema.KEY_COLUMN_USAGE AS k ON k.TABLE_SCHEMA = c.TABLE_SCHEMA AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME AND k.CONSTRAINT_NAME = 'PRIMARY' WHERE c.TABLE_SCHEMA = ${utf8Literal(database)} ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION`;
 
 const flag = (value: unknown) => value === true || value === 1;
 
 /** Group `mysqlTablesSql` output lines into tables. */
 export const parseMysqlTables = (lines: readonly string[]): MysqlTable[] => {
   const malformed = () =>
-    new Error("MySQL described its tables in an unexpected form.");
+    new Error("The database described its tables in an unexpected form.");
   const tables = new Map<
     string,
     { columns: MysqlColumn[]; key: { name: string; position: number }[] }

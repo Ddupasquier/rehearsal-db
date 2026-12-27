@@ -324,7 +324,7 @@ describe("MySQL baseline restore", () => {
             JSON.stringify([trigger({ statement: "BEGIN END" })]),
           ],
         },
-        "triggers differ",
+        "Triggers differ after restore",
       ],
     ]) {
       const client = describe_(overrides);

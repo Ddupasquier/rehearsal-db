@@ -121,6 +121,24 @@ export interface RehearsalConfig {
     /** InnoDB buffer pool in MiB, 32 to 1024, default 128. */
     bufferPoolMiB?: number;
   };
+  /**
+   * MariaDB 11.8 LTS in one disposable container from the pinned official image. The
+   * same keys as `mysql`, with MariaDB's own defaults.
+   */
+  mariadb?: {
+    migrationDirectory: string;
+    runtimeWorkdir?: string;
+    /** Default `app`. */
+    database?: string;
+    /** The application's own user, default `rehearsal`; never `root`. */
+    user?: string;
+    /** Comma-separated MariaDB 11.8 modes; defaults to the server's own. */
+    sqlMode?: string;
+    /** A utf8mb4 collation, default `utf8mb4_uca1400_ai_ci`. */
+    collation?: string;
+    /** InnoDB buffer pool in MiB, 32 to 1024, default 128. */
+    bufferPoolMiB?: number;
+  };
   containerRuntime?: {
     autoStartColima?: boolean;
     stopOwnedColimaWhenIdle?: boolean;
@@ -195,11 +213,11 @@ export interface RehearsalConfig {
     /** Refuse reset, run, migrate, and discard until explicitly unprotected. */
     protected?: boolean;
     applicationUrl?: string;
-    /** Exact lowercase/digit/hyphen ownership ID: 2–40 Supabase, 2–63 PostgreSQL. */
+    /** Exact lowercase/digit/hyphen ownership ID: 2–40 Supabase, 2–52 MySQL, 2–50 MariaDB, 2–63 PostgreSQL. */
     projectId?: string;
   } & (
     | {
-        target?: "supabase" | "postgresql" | "mysql";
+        target?: "supabase" | "postgresql" | "mysql" | "mariadb";
         apiPort?: number;
         databasePort: number;
         studioPort?: number;

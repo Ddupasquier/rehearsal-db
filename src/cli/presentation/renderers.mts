@@ -11,6 +11,7 @@ import {
  */
 
 import { formatCount } from "../../shared/human_output.mjs";
+import { runtimeTargetLabel } from "../../targets/target.mjs";
 import type { SourceAccessPlan } from "../../source/access.mjs";
 import type { IdentityClaimPlan } from "../../identity/claim.mjs";
 import { terminalStyle } from "./terminal.mjs";
@@ -464,7 +465,7 @@ const summarizeSetupReadinessChecks = (
 
 /** What setup did with a detected migration tool or format, only when it drafts a new PostgreSQL config. */
 const setupMigrationToolLines = (result: {
-  target: "postgresql" | "supabase" | "sqlite" | "mysql";
+  target: "postgresql" | "supabase" | "sqlite" | "mysql" | "mariadb";
   configurationAction: "create" | "update" | "unchanged";
   detected?: {
     readonly migrationTools?: readonly {
@@ -545,7 +546,7 @@ export const renderSetup = (result: {
   configurationPath: string;
   configurationAction: "create" | "update" | "unchanged";
   rootConfigGenerationSkipped?: boolean;
-  target: "postgresql" | "supabase" | "sqlite" | "mysql";
+  target: "postgresql" | "supabase" | "sqlite" | "mysql" | "mariadb";
   projectId: string;
   applicationUrl: string;
   ports: Readonly<Record<string, number>>;
@@ -591,7 +592,7 @@ export const renderSetup = (result: {
           "Root config: not created because the existing supported configuration remains active.",
         ]
       : []),
-    `Database: ${result.target === "postgresql" ? "PostgreSQL" : result.target === "sqlite" ? "SQLite" : result.target === "mysql" ? "MySQL" : "Supabase"}`,
+    `Database: ${runtimeTargetLabel(result.target)}`,
     ...(result.target === "sqlite" && result.detected
       ? [
           `Detected SQLite: ${
@@ -612,7 +613,9 @@ export const renderSetup = (result: {
       ? ["Runtime: inside Node.js; no ports, container engine, or VM"]
       : [
           ...renderEngineOptions(result.containerEngines),
-          result.target === "postgresql" || result.target === "mysql"
+          result.target === "postgresql" ||
+          result.target === "mysql" ||
+          result.target === "mariadb"
             ? `Port: database ${result.ports.database}`
             : `Ports: API ${result.ports.api}, database ${result.ports.database}, Studio ${result.ports.studio}`,
         ]),

@@ -337,7 +337,6 @@ export const normalizeRehearsalConfig = (input: unknown) => {
     resources,
     normalizedDependentTargets.length,
   );
-  const normalizedMysql = normalizeMysqlConfiguration(mysql, resources);
   return Object.freeze({
     schemaVersion: REHEARSAL_CONFIG_VERSION,
     project: Object.freeze({ name: projectName }),
@@ -404,7 +403,9 @@ export const normalizeRehearsalConfig = (input: unknown) => {
         })
       : null,
     ...(normalizedSqlite ? { sqlite: normalizedSqlite } : {}),
-    ...(normalizedMysql ? { mysql: normalizedMysql } : {}),
+    ...(mysql && {
+      mysql: normalizeMysqlConfiguration(mysql, resources, runtimeTarget),
+    }),
     baseline: Object.freeze({
       artifactDirectory: assertRelativePath(
         baseline.artifactDirectory ??

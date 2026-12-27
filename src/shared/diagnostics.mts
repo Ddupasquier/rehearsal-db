@@ -180,13 +180,13 @@ const inferCategory = (error: unknown): RehearsalErrorCategory => {
   const message = errorMessage(error);
   // Fixed driver phase precedes incidental words in safe remediation text.
   if (
-    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|MySQL|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration failed \(/mu.test(
       message,
     )
   )
     return "baseline_invalid";
   if (
-    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|MySQL|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration failed \(/mu.test(
       message,
     )
   )

@@ -460,9 +460,8 @@ boundary rather than copying an existing driver's orchestration.
 
 The [MySQL walkthrough](mysql.md) covers use; this section is the design. The
 engine is MySQL Community Server 8.4 LTS from the official `mysql:8.4` Docker
-image, pinned by its multi-platform digest. MariaDB is a separate target with its own
-tests, baselines and receipts; a MySQL baseline, ledger or receipt is never read as a
-MariaDB one.
+image, pinned by its multi-platform digest. MariaDB is a separate target that shares this
+driver; see [MariaDB target](#mariadb-target).
 
 **Server.** `targets/mysql/` runs one disposable container per project, labelled like
 the PostgreSQL one and published on a loopback port, through the shared lifecycle
@@ -542,6 +541,42 @@ same fixed form as PostgreSQL's, with MySQL's coarser SQLSTATEs classified separ
 `tests/integration/mysql_container.test.mjs` checks the container, restore and apply
 loop against a real container when `REHEARSAL_MYSQL_CONTAINER_TEST=1` is set and the
 pinned image is present; it never pulls.
+
+### MariaDB target
+
+`runtime.target: "mariadb"` runs MariaDB Community Server 11.8 LTS from the official
+`mariadb:11.8` image, pinned by its multi-platform digest, through the MySQL driver. The
+two engines share the wire protocol, the SQL these files build and the restore design, so
+one driver serves both, and everything that differs is the engine's `MysqlEngine` profile
+in `targets/mysql/mysql_server.mts`: image, release line, default `sql_mode` and
+collation, the `sql_mode` names it accepts, server options, client and admin programs,
+the image's environment variable prefix and the resource suffix. Configuration reads
+`config.mariadb` into the same normalized `mysql` block, which names its engine, and the
+driver refuses a block whose engine differs from `runtime.target`.
+
+The differences the profile carries:
+
+- **Isolation.** MariaDB refuses `--secure-file-priv=NULL` at startup, so the server gets
+  `--secure-file-priv=/docker-entrypoint-initdb.d`, an empty folder owned by root that
+  the server's user can't write, and `--skip-log-bin`.
+- **Client.** The image has `mariadb` and `mariadb-admin` but no `mysql` program, and the
+  client gets `--skip-print-query-on-error`, because otherwise it prints the failed
+  statement, which may hold row values.
+- **Rows.** MariaDB has no `CAST(... AS JSON)`: a `JSON` column is `LONGTEXT` with a
+  `json_valid` check, which `mysqlTablesSql` reads back as `json`. Values are written as
+  checked text, and foreign-key column lists are built with `JSON_EXTRACT`. `UUID`,
+  `INET4` and `INET6` are carried as their text form.
+- **Names.** Containers and volumes end in `-mariadb` and `-mariadb-data`, so a project
+  id is at most 50 characters. The history table is `_rehearsal_mariadb_history`, the
+  dirty receipt is `mariadb-migration-dirty.json`, and the doctor check is
+  `mariadb-image`.
+
+A MariaDB baseline is format 9 with `mysql.engine` set to `mariadb` and `version` to
+`11.8`. Each target refuses the other's baseline by name. Failures are reported in the
+MySQL form with `MariaDB` in the header, and the diagnostic provider stays `mysql`. The
+application gets the same `mysql://` URL and `MYSQL_*` variables, and the status endpoint
+kind stays `mysql`. `REHEARSAL_MARIADB_CONTAINER_TEST=1` runs the same integration test
+against the MariaDB image.
 
 ## Native migration producers
 

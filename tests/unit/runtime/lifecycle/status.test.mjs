@@ -211,6 +211,31 @@ describe("structured runtime status", () => {
       }),
     ).toThrow("non-loopback MySQL host");
   });
+
+  it("describes a MariaDB sandbox by name over the shared MySQL protocol endpoint", () => {
+    const endpoint = {
+      kind: "mysql",
+      host: "127.0.0.1",
+      port: 59437,
+      database: "app",
+    };
+    const status = parseRuntimeStatusSnapshot({
+      ...runningSupabase,
+      runtimeTarget: "mariadb",
+      endpoint,
+    });
+    expect(status.runtimeTarget).toBe("mariadb");
+    expect(renderRuntimeStatusSnapshot(status)).toContain(
+      "Local Rehearsal MariaDB: running on 127.0.0.1:59437",
+    );
+    expect(() =>
+      parseRuntimeStatusSnapshot({
+        ...runningSupabase,
+        runtimeTarget: "mariadb",
+        endpoint: { ...endpoint, kind: "postgresql" },
+      }),
+    ).toThrow("endpoint does not match");
+  });
 });
 
 describe("human runtime status after an action", () => {

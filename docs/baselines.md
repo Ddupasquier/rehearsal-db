@@ -289,18 +289,20 @@ instead of treating JavaScript as SQL.
 
 ## MySQL baseline format
 
-A [MySQL](mysql.md) baseline, new in the first release after 2.19.0, uses format 9. Its manifest carries a
-`mysql` block that names the engine and version (`mysql`, `8.4`) and the `sql_mode` and
+A [MySQL](mysql.md) or [MariaDB](mysql.md#mariadb) baseline, new in the first release
+after 2.19.0, uses format 9. Its manifest carries a `mysql` block that names the engine
+and version (`mysql` and `8.4`, or `mariadb` and `11.8`) and the `sql_mode` and
 collation the rows were made under. A rehearsal refuses a server whose `sql_mode` or
 collation differs. Format 9 holds only plain SQL migrations and rows: no native
 migration tool history, Storage assets or production schema. The PostgreSQL and
 Supabase targets refuse a format 9 baseline, and Core 2.19.0 and older refuse it as an
-unknown format instead of restoring MySQL rows into PostgreSQL. A MySQL baseline will
-never be read as a MariaDB one.
+unknown format instead of restoring MySQL rows into PostgreSQL. The MySQL target refuses
+a MariaDB baseline and the MariaDB target a MySQL one, by name: make a baseline on the
+engine the project runs.
 
 Reset replays the baseline's own copies of its migrations on an empty database, then
-loads the rows with foreign-key checks off and unique checks on. MySQL can't switch
-triggers off, so they are dropped for the load, recreated in their original order
+loads the rows with foreign-key checks off and unique checks on. Neither engine can
+switch triggers off, so they are dropped for the load, recreated in their original order
 under their own `sql_mode`, and their definitions are compared afterwards. Every
 foreign key and each table's row count are checked after the load. `AUTO_INCREMENT`
 counters continue after the highest restored id, as InnoDB sets them.

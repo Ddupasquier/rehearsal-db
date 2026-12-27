@@ -22,10 +22,24 @@ const TARGETS = Object.freeze({
     id: "mysql",
     label: "MySQL",
   }),
+  mariadb: Object.freeze({
+    id: "mariadb",
+    label: "MariaDB",
+  }),
 });
 
 export type RehearsalRuntimeTargetId = keyof typeof TARGETS;
 export type RehearsalRuntimeTarget = (typeof TARGETS)[RehearsalRuntimeTargetId];
+/** MySQL and MariaDB share one driver; each engine's differences are its profile. */
+export type MysqlFamilyTargetId = "mysql" | "mariadb";
+
+export const isMysqlFamilyTarget = (
+  value: unknown,
+): value is MysqlFamilyTargetId => value === "mysql" || value === "mariadb";
+
+/** The display name of a known target, such as `MariaDB`. */
+export const runtimeTargetLabel = (id: RehearsalRuntimeTargetId): string =>
+  TARGETS[id].label;
 /** Targets that run in one or more Docker containers the project owns. */
 export type ContainerRuntimeTargetId = Exclude<
   RehearsalRuntimeTargetId,

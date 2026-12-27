@@ -295,7 +295,7 @@ const readFrame = <Value,>(
     if (Buffer.byteLength(output) > MAXIMUM_STDERR) return undefined;
     const lines = output.split(/\r?\n/u).map((line) => line.trim());
     const header = lines.findIndex((line) =>
-      /^(?:Error:\s*)?The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase|MySQL) migration failed \(/u.test(
+      /^(?:Error:\s*)?The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase|MySQL|MariaDB) migration failed \(/u.test(
         line,
       ),
     );

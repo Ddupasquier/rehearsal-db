@@ -1,16 +1,21 @@
 /**
- * Purpose: The engine block a MySQL baseline (format 9) carries. A MySQL baseline holds
- * MySQL migration SQL and rows typed for MySQL, so it records the engine and the server
- * settings that change what its migrations accept; Cores before format 9 refuse it, and
- * the PostgreSQL and Supabase targets refuse it by name.
+ * Purpose: The engine block a MySQL or MariaDB baseline (format 9) carries. Such a
+ * baseline holds migration SQL and rows typed for its engine, so it records the engine,
+ * its release line and the server settings that change what its migrations accept.
+ * Cores before format 9 refuse it; the PostgreSQL and Supabase targets refuse it by
+ * name, and the MySQL and MariaDB targets each refuse the other's.
  */
-import { assertMysqlServerSettings } from "../targets/mysql/mysql_server.mjs";
+import {
+  assertMysqlServerSettings,
+  mysqlEngine,
+} from "../targets/mysql/mysql_server.mjs";
+import type { MysqlEngineId } from "../targets/mysql/mysql_server.mjs";
 
 export const MYSQL_BASELINE_FORMAT_VERSION = 9 as const;
 
 export interface MysqlBaselineEngine {
-  readonly engine: "mysql";
-  readonly version: "8.4";
+  readonly engine: MysqlEngineId;
+  readonly version: "8.4" | "11.8";
   readonly sqlMode: string;
   readonly collation: string;
 }
@@ -26,29 +31,29 @@ export const parseMysqlBaselineEngine = (
     !isRecord(value) ||
     Object.keys(value).sort().join(",") !==
       "collation,engine,sqlMode,version" ||
-    value.engine !== "mysql" ||
-    value.version !== "8.4" ||
+    (value.engine !== "mysql" && value.engine !== "mariadb") ||
+    value.version !== mysqlEngine(value.engine).version ||
     typeof value.sqlMode !== "string" ||
     typeof value.collation !== "string"
   )
-    throw new Error("The MySQL baseline's engine block is invalid.");
-  assertMysqlServerSettings({
-    sqlMode: value.sqlMode,
-    collation: value.collation,
-    bufferPoolMiB: 128,
-  });
+    throw new Error("The baseline's MySQL engine block is invalid.");
+  const engine = mysqlEngine(value.engine);
+  assertMysqlServerSettings(
+    { sqlMode: value.sqlMode, collation: value.collation, bufferPoolMiB: 128 },
+    engine,
+  );
   return Object.freeze({
-    engine: "mysql",
-    version: "8.4",
+    engine: engine.id,
+    version: engine.version,
     sqlMode: value.sqlMode,
     collation: value.collation,
   });
 };
 
 /**
- * True when a manifest's format and engine block agree: format 9 exactly when a MySQL
- * block is present, and a MySQL baseline carries no native tool, schema snapshot or
- * Storage assets.
+ * True when a manifest's format and engine block agree: format 9 exactly when an
+ * engine block is present, and such a baseline carries no native tool, schema
+ * snapshot or Storage assets.
  */
 export const mysqlBaselineShapeIsConsistent = (manifest: {
   readonly formatVersion: unknown;
@@ -74,13 +79,40 @@ export const mysqlBaselineShapeIsConsistent = (manifest: {
   );
 };
 
-/** For the PostgreSQL and Supabase targets: a MySQL baseline is never theirs. */
+/** The engine a format 9 baseline was made for, for naming it in a refusal. */
+const madeFor = (manifest: { readonly mysql?: unknown }): string =>
+  isRecord(manifest.mysql) && manifest.mysql.engine === "mariadb"
+    ? "MariaDB"
+    : "MySQL";
+
+/** For the PostgreSQL and Supabase targets: a MySQL or MariaDB baseline is never theirs. */
 export const refuseMysqlBaseline = (
-  manifest: { readonly formatVersion: unknown },
+  manifest: { readonly formatVersion: unknown; readonly mysql?: unknown },
   target: "PostgreSQL" | "Supabase",
 ): void => {
   if (manifest.formatVersion === MYSQL_BASELINE_FORMAT_VERSION)
     throw new Error(
-      `The active baseline was made for MySQL; the ${target} target can't restore it. Create a baseline for this target, then retry.`,
+      `The active baseline was made for ${madeFor(manifest)}; the ${target} target can't restore it. Create a baseline for this target, then retry.`,
     );
+};
+
+/**
+ * For the MySQL and MariaDB targets: the baseline must be format 9 and made for the
+ * same engine. Returns its engine block.
+ */
+export const requireMysqlBaselineFor = (
+  manifest: { readonly formatVersion: unknown; readonly mysql?: unknown },
+  engine: MysqlEngineId,
+): MysqlBaselineEngine => {
+  const label = mysqlEngine(engine).label;
+  if (manifest.formatVersion !== MYSQL_BASELINE_FORMAT_VERSION)
+    throw new Error(
+      `The active baseline wasn't made for ${label}. Create one for this project with rehearsal baseline create, then retry.`,
+    );
+  const block = parseMysqlBaselineEngine(manifest.mysql);
+  if (block.engine !== engine)
+    throw new Error(
+      `The active baseline was made for ${madeFor(manifest)}; the ${label} target can't restore it. Create one for this project with rehearsal baseline create, then retry.`,
+    );
+  return block;
 };
