@@ -45,6 +45,15 @@ export interface DrizzleSqliteMigrationFormat {
   readonly kind: "drizzle";
 }
 
+/**
+ * Prisma Migrate's migration folders, as Prisma 7.10.1's `migrate deploy` applies
+ * them on SQLite, with Prisma's own `_prisma_migrations` table. SQLite only: on
+ * PostgreSQL, Prisma runs as `migrationTool`.
+ */
+export interface PrismaSqliteMigrationFormat {
+  readonly kind: "prisma";
+}
+
 const FORMAT_KINDS: readonly MigrationFormat["kind"][] = [
   "dbmate",
   "golang-migrate",
@@ -70,6 +79,10 @@ export const normalizeMigrationFormat = (
     throw new Error(
       'config.postgresql.migrationFormat.kind "drizzle" is for SQLite only. On PostgreSQL, Rehearsal runs Drizzle Kit itself: set config.postgresql.migrationTool: { kind: "drizzle", ... }.',
     );
+  if (format.kind === "prisma")
+    throw new Error(
+      'config.postgresql.migrationFormat.kind "prisma" is for SQLite only. On PostgreSQL, Rehearsal runs Prisma itself: set config.postgresql.migrationTool: { kind: "prisma", ... }.',
+    );
   if (kind === undefined)
     throw new Error(
       'config.postgresql.migrationFormat.kind must be "dbmate", "golang-migrate" or "flyway", the formats Rehearsal reads so far.',
@@ -94,7 +107,8 @@ export type SqliteMigrationFormat =
   | DbmateMigrationFormat
   | { readonly kind: "flyway" }
   | D1MigrationFormat
-  | DrizzleSqliteMigrationFormat;
+  | DrizzleSqliteMigrationFormat
+  | PrismaSqliteMigrationFormat;
 
 export const normalizeSqliteMigrationFormat = (
   value: unknown,
@@ -106,16 +120,17 @@ export const normalizeSqliteMigrationFormat = (
   // never check the rows Rehearsal would write.
   if (format.kind === "golang-migrate")
     throw new Error(
-      'config.sqlite.migrationFormat.kind "golang-migrate" is for PostgreSQL only: golang-migrate\'s official image has no SQLite driver. SQLite projects can use "dbmate", "flyway", "d1" or "drizzle".',
+      'config.sqlite.migrationFormat.kind "golang-migrate" is for PostgreSQL only: golang-migrate\'s official image has no SQLite driver. SQLite projects can use "dbmate", "flyway", "d1", "drizzle" or "prisma".',
     );
   if (
     format.kind !== "dbmate" &&
     format.kind !== "flyway" &&
     format.kind !== "d1" &&
-    format.kind !== "drizzle"
+    format.kind !== "drizzle" &&
+    format.kind !== "prisma"
   )
     throw new Error(
-      'config.sqlite.migrationFormat.kind must be "dbmate", "flyway", "d1" or "drizzle", the formats Rehearsal reads for SQLite so far.',
+      'config.sqlite.migrationFormat.kind must be "dbmate", "flyway", "d1", "drizzle" or "prisma", the formats Rehearsal reads for SQLite so far.',
     );
   return Object.freeze({ kind: format.kind });
 };

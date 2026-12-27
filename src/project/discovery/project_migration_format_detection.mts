@@ -18,13 +18,18 @@ import { metadataKind } from "./project_discovery_metadata.mjs";
 
 export interface DetectedMigrationFormat {
   /**
-   * A PostgreSQL format, or `d1` or `drizzle`, which setup finds from a wrangler or
-   * SQLite Drizzle configuration.
+   * A PostgreSQL format, or `d1`, `drizzle` or `prisma`, which setup finds from a
+   * wrangler configuration or a SQLite Drizzle or Prisma configuration.
    */
-  readonly kind: MigrationFormat["kind"] | "d1" | "drizzle";
+  readonly kind: MigrationFormat["kind"] | "d1" | "drizzle" | "prisma";
   /** Plain name for people. */
   readonly name:
-    "dbmate" | "golang-migrate" | "Flyway" | "Cloudflare D1" | "Drizzle";
+    | "dbmate"
+    | "golang-migrate"
+    | "Flyway"
+    | "Cloudflare D1"
+    | "Drizzle"
+    | "Prisma";
   readonly migrationDirectory: string;
   /** Project-relative files that pointed at this format, at most three. */
   readonly evidence: readonly string[];
@@ -46,12 +51,13 @@ export interface DetectedMigrationFormat {
 export const isSqliteMigrationFormat = (
   format: DetectedMigrationFormat,
 ): format is DetectedMigrationFormat & {
-  kind: "dbmate" | "flyway" | "d1" | "drizzle";
+  kind: "dbmate" | "flyway" | "d1" | "drizzle" | "prisma";
 } =>
   format.kind === "dbmate" ||
   format.kind === "flyway" ||
   format.kind === "d1" ||
-  format.kind === "drizzle";
+  format.kind === "drizzle" ||
+  format.kind === "prisma";
 
 // Where each tool keeps migrations by default, and where projects usually move them:
 // dbmate `db/migrations`; golang-migrate has no default; Flyway `db/migration`, the

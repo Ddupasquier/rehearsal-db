@@ -2,6 +2,7 @@
 import * as fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { loadRehearsalConfig } from "../../project/configuration.mjs";
 import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuration_binding.mjs";
 import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
@@ -26,6 +27,11 @@ import {
   DRIZZLE_JOURNAL,
   DRIZZLE_JOURNAL_MAXIMUM_BYTES,
 } from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
+import {
+  PRISMA_LOCK_FILE,
+  PRISMA_LOCK_MAXIMUM_BYTES,
+  prismaMissingMigrationFile,
+} from "../../runtime/migrations/formats/prisma_sqlite_format.mjs";
 import { isQualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
 import type { QualifiedSqliteVersion } from "../../targets/sqlite/sqlite_qualification.mjs";
 import {
@@ -109,26 +115,46 @@ export const readSqliteMigrations = (
     directory.closeSync();
   }
   const format = loaded.config.sqlite?.migrationFormat;
-  // Drizzle lists its migrations in meta/_journal.json, read without following links.
-  let drizzleJournal: Buffer | null = null;
-  if (format?.kind === "drizzle") {
-    const journal = sqliteProjectPath(
+  // Drizzle lists its migrations in meta/_journal.json and Prisma names its
+  // provider in migration_lock.toml; each is read without following links.
+  let formatFile: Buffer | null = null;
+  if (format?.kind === "drizzle" || format?.kind === "prisma") {
+    const file = sqliteProjectPath(
       loaded.projectRoot,
-      join(path, DRIZZLE_JOURNAL),
+      join(
+        path,
+        format.kind === "drizzle" ? DRIZZLE_JOURNAL : PRISMA_LOCK_FILE,
+      ),
       true,
     );
-    if (sqlitePathExists(journal)) {
-      const identity = sqliteFileIdentity(journal);
-      drizzleJournal = readSqliteBytes(journal, DRIZZLE_JOURNAL_MAXIMUM_BYTES);
-      assertSqliteFile(journal, identity);
+    if (sqlitePathExists(file)) {
+      const identity = sqliteFileIdentity(file);
+      formatFile = readSqliteBytes(
+        file,
+        format.kind === "drizzle"
+          ? DRIZZLE_JOURNAL_MAXIMUM_BYTES
+          : PRISMA_LOCK_MAXIMUM_BYTES,
+      );
+      assertSqliteFile(file, identity);
     }
   }
   let totalBytes = 0;
-  const entries = sqliteMigrationNames(path, names, format, drizzleJournal).map(
-    ({ filename, version, name }) => {
+  const entries = sqliteMigrationNames(path, names, format, formatFile).map(
+    ({ filename, source: inFolder, version, name }) => {
+      // A Prisma migration folder without migration.sql is refused by name.
+      if (
+        inFolder !== undefined &&
+        !sqlitePathExists(
+          sqliteProjectPath(loaded.projectRoot, join(path, inFolder), true),
+        )
+      )
+        throw prismaMissingMigrationFile(
+          pathToFileURL(`${path}/`),
+          inFolder.split("/")[0]!,
+        );
       const source = sqliteProjectPath(
         loaded.projectRoot,
-        join(path, filename),
+        join(path, inFolder ?? filename),
       );
       const identity = sqliteFileIdentity(source);
       const s = fs.lstatSync(source);

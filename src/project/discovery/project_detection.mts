@@ -22,6 +22,12 @@ import {
   detectDrizzleSqliteMigrationFormat,
   drizzleSqliteDatabase,
 } from "./project_drizzle_sqlite_detection.mjs";
+import {
+  PRISMA_CONFIGS,
+  detectPrismaSqliteMigrationFormat,
+  prismaConfigFacts,
+  prismaSchemaDatabase,
+} from "./project_prisma_sqlite_detection.mjs";
 
 /**
  * The lockfiles that make setup and doctor choose a package manager, in order: the
@@ -221,15 +227,35 @@ const inspectOrmTools = async (
   const sqliteTools: ("prisma" | "drizzle")[] = [];
   const postgresqlTools: ("prisma" | "drizzle")[] = [];
   const sqliteDatabases: string[] = [];
-  const prismaSchema = await readToolConfig(join(root, "prisma/schema.prisma"));
+  // Prisma 7 reads prisma.config.* at the root; the schema and migrations folder
+  // default to prisma/schema.prisma and the migrations folder beside it.
+  let prismaConfig: string | null = null;
+  let prismaFacts: ReturnType<typeof prismaConfigFacts> | null = null;
+  for (const name of PRISMA_CONFIGS) {
+    const config = await readToolConfig(join(root, name));
+    if (config === null) continue;
+    prismaConfig = name;
+    prismaFacts = prismaConfigFacts(config);
+    break;
+  }
+  const schemaPath = prismaFacts?.schema
+    ? prismaFacts.schema.endsWith(".prisma")
+      ? prismaFacts.schema
+      : `${prismaFacts.schema}/schema.prisma`
+    : "prisma/schema.prisma";
+  const prismaSchema = await readToolConfig(join(root, schemaPath));
   const datasource = prismaSchema?.match(
     /\bdatasource\s+\w+\s*\{([^}]*)\}/u,
   )?.[1];
   const provider = datasource?.match(/\bprovider\s*=\s*"([a-z]+)"/u)?.[1];
+  const prismaFolder =
+    prismaFacts?.migrationDirectory ??
+    posix.join(posix.dirname(schemaPath), "migrations");
   if (provider === "sqlite") {
     sqliteTools.push("prisma");
-    const file = datasource?.match(/\burl\s*=\s*"file:([^"?]+)/u)?.[1];
-    const path = file ? projectRelative("prisma", file) : null;
+    const path =
+      prismaFacts?.database ??
+      (datasource ? prismaSchemaDatabase(schemaPath, datasource) : null);
     if (path) sqliteDatabases.push(path);
   } else if (provider === "postgresql" || provider === "postgres")
     postgresqlTools.push("prisma");
@@ -267,11 +293,19 @@ const inspectOrmTools = async (
     prismaSqliteDatabases: sqliteDatabases,
     prismaProvider: provider ?? null,
     drizzleDialect,
-    prismaMigrationDirectory: (await hasPath("prisma/migrations"))
-      ? "prisma/migrations"
+    prismaMigrationDirectory: (await hasPath(prismaFolder))
+      ? prismaFolder
       : null,
     drizzleMigrationDirectory,
     drizzleSqlite,
+    prismaSqlite:
+      provider === "sqlite"
+        ? {
+            schema: schemaPath,
+            // Named as evidence only when it sets the folder.
+            config: prismaFacts?.migrationDirectory ? prismaConfig : null,
+          }
+        : null,
   };
 };
 
@@ -409,11 +443,11 @@ export const inspectDetectedProject = async ({
     ...new Set([
       // The local D1 file comes first: it is the database a D1 project rehearses.
       ...(d1 ? await findLocalD1Databases(root) : []),
-      // Then the file Drizzle's configuration names, even before it exists.
+      // Then the file Drizzle's or Prisma's configuration names, even before it
+      // exists: it is the database the tool migrates.
       ...(drizzle?.database.path ? [drizzle.database.path] : []),
+      ...(d1 ? [] : tools.prismaSqliteDatabases),
       ...(await findSqliteDatabases(root)),
-      // A Prisma SQLite file is named even before its first migration creates it.
-      ...tools.prismaSqliteDatabases,
     ]),
   ].slice(0, MAXIMUM_DETECTED_DATABASES);
   const projectName =
@@ -459,6 +493,16 @@ export const inspectDetectedProject = async ({
               drizzle.config,
               tools.drizzleMigrationDirectory,
               dependencies,
+            ),
+          ]
+        : []),
+      ...(tools.prismaSqlite && tools.prismaMigrationDirectory && !d1
+        ? [
+            await detectPrismaSqliteMigrationFormat(
+              root,
+              tools.prismaSqlite.schema,
+              tools.prismaSqlite.config,
+              tools.prismaMigrationDirectory,
             ),
           ]
         : []),

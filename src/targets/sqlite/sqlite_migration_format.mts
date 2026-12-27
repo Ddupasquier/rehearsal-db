@@ -10,7 +10,11 @@ import type { SqliteMigrationFormat } from "../../project/configuration/configur
 import { flywayChecksum } from "../../runtime/migrations/formats/flyway_checksum.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import type { SqliteWorkerResult } from "./sqlite_worker_contract.mjs";
-import { flywaySqliteHistoryEntry } from "./sqlite_worker_formats.mjs";
+import { prismaMigrationName } from "../../runtime/migrations/formats/prisma_sqlite_format.mjs";
+import {
+  flywaySqliteHistoryEntry,
+  prismaSqliteHistoryEntry,
+} from "./sqlite_worker_formats.mjs";
 
 /** The worker job field for a configured format; nothing when there is none. */
 export const sqliteWorkerFormat = (
@@ -22,6 +26,8 @@ export const sqliteWorkerFormat = (
 export interface AppliedSqliteMigration {
   readonly filename: string;
   readonly sql: string;
+  /** The SHA-256 of the file's bytes, which Drizzle and Prisma record. */
+  readonly sha256?: string;
   /** Rehearsal's 14-digit version; Drizzle's row records it as `created_at`. */
   readonly version?: string;
 }
@@ -29,14 +35,20 @@ export interface AppliedSqliteMigration {
 /** The entry the worker reports for each applied file's history row. */
 const expectedEntry = (
   format: SqliteMigrationFormat,
-  { filename, sql, version: journalVersion }: AppliedSqliteMigration,
+  { filename, sql, sha256, version: journalVersion }: AppliedSqliteMigration,
 ) => {
   if (format.kind === "dbmate") return /^([0-9]+)_/u.exec(filename)?.[1] ?? "";
   if (format.kind === "d1") return filename;
+  // Both tools hash the file as it is on disk, byte-order mark included.
+  const digest = sha256 ?? createHash("sha256").update(sql).digest("hex");
   if (format.kind === "drizzle")
     return filename === "" || !/^[0-9]{14}$/u.test(journalVersion ?? "")
       ? ""
-      : `${createHash("sha256").update(sql).digest("hex")}:${Number(journalVersion)}`;
+      : `${digest}:${Number(journalVersion)}`;
+  if (format.kind === "prisma") {
+    const name = filename === "" ? undefined : prismaMigrationName(filename);
+    return name === undefined ? "" : prismaSqliteHistoryEntry(name, digest);
+  }
   const version = /^V([0-9]{14})__/u.exec(filename)?.[1];
   return version === undefined
     ? ""
@@ -73,6 +85,12 @@ const TOOL = {
     status:
       "`SELECT hash, created_at FROM __drizzle_migrations ORDER BY created_at`",
     kept: "the hash and created_at columns of __drizzle_migrations",
+  },
+  prisma: {
+    name: "Prisma",
+    table: "_prisma_migrations",
+    status: "`prisma migrate status`",
+    kept: "the migration_name, checksum, finished_at, rolled_back_at and started_at columns of _prisma_migrations",
   },
 } as const;
 
@@ -163,6 +181,7 @@ export const appliedSqliteMigrations = (
     return {
       filename: file ? filename : "",
       sql: file?.sql ?? "",
+      ...(file ? { sha256 } : {}),
       ...(file?.version === undefined ? {} : { version: file.version }),
     };
   });

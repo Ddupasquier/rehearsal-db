@@ -58,8 +58,8 @@ const migrationReason = (
   return "other";
 };
 
-/** 1-based line of the first token after `offset`, skipping what SQLite skips. */
-export const statementLine = (sql: string, offset: number): number => {
+/** Where the first token after `offset` starts, skipping what SQLite skips. */
+const firstToken = (sql: string, offset: number): number => {
   let index = offset;
   for (;;) {
     while (index < sql.length && " \t\n\f\r".includes(sql[index]!)) index += 1;
@@ -71,6 +71,12 @@ export const statementLine = (sql: string, offset: number): number => {
       index = end < 0 ? sql.length : end + 2;
     } else break;
   }
+  return index;
+};
+
+/** 1-based line of the first token after `offset`, skipping what SQLite skips. */
+export const statementLine = (sql: string, offset: number): number => {
+  const index = firstToken(sql, offset);
   let line = 1;
   for (let at = 0; at < Math.min(index, sql.length); at += 1)
     if (sql.charCodeAt(at) === 10) line += 1;
@@ -78,6 +84,9 @@ export const statementLine = (sql: string, offset: number): number => {
 };
 
 const PREPARE_WINDOW = 64 * 1024;
+/** `PRAGMA defer_foreign_keys` or `PRAGMA foreign_keys` set ON or OFF, as one statement. */
+const FOREIGN_KEYS_PRAGMA =
+  /PRAGMA[ \t\n\f\r]+(?:defer_foreign_keys|foreign_keys)[ \t\n\f\r]*=[ \t\n\f\r]*(?:ON|OFF)[ \t\n\f\r]*(?:;|$)/iuy;
 const hasCode = (error: unknown, code: string) =>
   typeof error === "object" &&
   error !== null &&
@@ -127,6 +136,19 @@ export const runMigrationStatements = (
     line: 1,
     statement: 0,
   },
+  options: {
+    /**
+     * Skip each `PRAGMA foreign_keys` or `PRAGMA defer_foreign_keys` set ON or OFF,
+     * as a statement of its own: the worker keeps foreign keys off for formats whose
+     * tool writes them, and checks them once each file has run.
+     */
+    readonly foreignKeyPragmas?: boolean;
+    /**
+     * Set to where the last statement run starts in `sql`; `statementLine` turns it
+     * into a line only when a refusal needs one.
+     */
+    readonly last?: { offset: number };
+  } = {},
 ): number => {
   const { sql } = migration;
   const refuse = (error: unknown, statement: number, start: number): never => {
@@ -146,6 +168,16 @@ export const runMigrationStatements = (
   let offset = 0;
   let statement = 0;
   while (offset < sql.length) {
+    const start = firstToken(sql, offset);
+    if (options.foreignKeyPragmas) {
+      FOREIGN_KEYS_PRAGMA.lastIndex = start;
+      if (FOREIGN_KEYS_PRAGMA.test(sql)) {
+        statement += 1;
+        if (options.last) options.last.offset = start;
+        offset = FOREIGN_KEYS_PRAGMA.lastIndex;
+        continue;
+      }
+    }
     let size = Math.min(sql.length - offset, PREPARE_WINDOW);
     let prepared: { readonly statement: Statement; readonly consumed: number };
     for (;;) {
@@ -185,6 +217,7 @@ export const runMigrationStatements = (
     const { consumed } = prepared;
     if (consumed < 1) refuseInput();
     statement += 1;
+    if (options.last) options.last.offset = offset;
     try {
       prepared.statement.setReadBigInts(true);
       // Step every row, as sqlite3_exec does; run() would stop at the first.

@@ -27,6 +27,7 @@ import {
   foreignKeyRefusal,
   runDrizzleSections,
   runMigrationStatements,
+  statementLine,
 } from "./sqlite_worker_refusals.mjs";
 import { DRIZZLE_BREAKPOINT } from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
 import {
@@ -737,15 +738,35 @@ const applyMigration = (
   migration: SqliteWorkerMigration,
   format: Parameters<typeof formatMigration>[1],
 ) => {
-  if (format !== "drizzle")
-    return void runMigrationStatements(
-      db,
-      formatMigration(migration, format),
-      fail,
-    );
-  const last = runDrizzleSections(db, migration, fail, DRIZZLE_BREAKPOINT);
-  // Foreign keys are off, as drizzle-orm's libsql migrator leaves them; unlike it,
-  // check them once each file has run.
+  if (format === "drizzle") {
+    // Foreign keys are off, as drizzle-orm's libsql migrator leaves them; unlike it,
+    // check them once each file has run.
+    const last = runDrizzleSections(db, migration, fail, DRIZZLE_BREAKPOINT);
+    return checkForeignKeys(db, migration, last);
+  }
+  if (format === "prisma") {
+    // Prisma turns foreign keys off around each table rebuild, so rebuilding a table
+    // other rows refer to neither cascades nor nulls them. Off can't start inside
+    // this transaction, so they stay off for the whole run and are checked once each
+    // file has run.
+    const last = { offset: 0 };
+    const statement = runMigrationStatements(db, migration, fail, undefined, {
+      last,
+      foreignKeyPragmas: true,
+    });
+    return checkForeignKeys(db, migration, {
+      statement,
+      line: statementLine(migration.sql, last.offset),
+    });
+  }
+  runMigrationStatements(db, formatMigration(migration, format), fail);
+};
+/** Refuse a file that leaves a row pointing at a parent row that is not there. */
+const checkForeignKeys = (
+  db: NativeDatabase,
+  migration: SqliteWorkerMigration,
+  last: { readonly statement: number; readonly line: number },
+) => {
   db.setAuthorizer(null);
   let broken: boolean;
   try {
@@ -767,14 +788,15 @@ const applyMigration = (
 };
 /**
  * drizzle-orm's libsql migrator, which `drizzle-kit migrate` uses first, turns
- * foreign keys off before its transaction and on after it.
+ * foreign keys off before its transaction and on after it. Prisma turns them off
+ * around each table rebuild it writes.
  */
 const foreignKeysForFormat = (
   db: NativeDatabase,
   format: Parameters<typeof formatMigration>[1],
   enabled: boolean,
 ) => {
-  if (format === "drizzle")
+  if (format === "drizzle" || format === "prisma")
     db.exec(`PRAGMA foreign_keys=${enabled ? "ON" : "OFF"};`);
 };
 const validateMigrations = (

@@ -197,6 +197,7 @@ const FORMAT_GUIDES: Readonly<Record<DetectedMigrationFormat["kind"], string>> =
     flyway: "flyway.md",
     d1: "d1.md",
     drizzle: "drizzle.md",
+    prisma: "prisma-7.md",
   };
 
 /** Where a SQLite format's guide covers SQLite projects. */
@@ -246,9 +247,9 @@ const postgresqlMigrationLines = (detected: DetectedProject): string => {
       `\t\t// CHECK: found Cloudflare D1 migrations in ${formats[0].migrationDirectory}. D1 runs on SQLite: rehearse them with runtime.target "sqlite". Guide: ${DOCS}/d1.md`,
       `\t\tmigrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
     ].join("\n");
-  if (formats[0]?.kind === "drizzle")
+  if (formats[0]?.kind === "drizzle" || formats[0]?.kind === "prisma")
     return [
-      `\t\t// CHECK: found Drizzle migrations for SQLite in ${formats[0].migrationDirectory}: ${formats[0].evidence[0]} sets a SQLite dialect. Rehearse them with runtime.target "sqlite". Guide: ${sqliteFormatGuide("drizzle")}`,
+      `\t\t// CHECK: found ${formats[0].name} migrations for SQLite in ${formats[0].migrationDirectory}: ${formats[0].evidence[0]} sets ${formats[0].kind === "drizzle" ? "a SQLite dialect" : "the sqlite provider"}. Rehearse them with runtime.target "sqlite". Guide: ${sqliteFormatGuide(formats[0].kind)}`,
       `\t\tmigrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
     ].join("\n");
   if (formats[0]) return migrationFormatLines(formats[0]);
@@ -425,7 +426,7 @@ export interface SqliteStarterChoices {
   readonly migrationDirectory: string | null;
 }
 
-/** The one dbmate, Flyway, D1 or Drizzle format a SQLite config can take, when nothing competes. */
+/** The one dbmate, Flyway, D1, Drizzle or Prisma format a SQLite config can take, when nothing competes. */
 const sqliteFormat = (detected: DetectedProject) => {
   const formats = detected.migrationFormats ?? [];
   return formats.length === 1 &&
@@ -453,8 +454,8 @@ export const sqliteStarterChoices = (
 });
 
 /**
- * The migration lines of the SQLite block, tab-indented. One dbmate, Flyway, D1 or
- * Drizzle format is written as it is, with a CHECK when a SQLite rehearsal would refuse
+ * The migration lines of the SQLite block, tab-indented. One dbmate, Flyway, D1,
+ * Drizzle or Prisma format is written as it is, with a CHECK when a SQLite rehearsal would refuse
  * its file names; anything else found is named and plain SQL files are assumed.
  */
 const sqliteMigrationLines = (
@@ -471,7 +472,9 @@ const sqliteMigrationLines = (
               ? `\t\t// Detected Cloudflare D1 migrations in ${format.evidence[0]}. Rehearsal applies their SQL itself and writes wrangler's own d1_migrations rows.`
               : format.kind === "drizzle"
                 ? `\t\t// Detected Drizzle migrations from ${format.evidence[0]}. Rehearsal applies each section of their SQL itself, as drizzle-orm's migrator does, and writes Drizzle's own __drizzle_migrations rows.`
-                : `\t\t// Detected ${format.name} migrations. Rehearsal applies their SQL itself and writes ${format.name}'s own history rows.`,
+                : format.kind === "prisma"
+                  ? `\t\t// Detected Prisma migrations from ${format.evidence[0]}. Rehearsal applies each folder's migration.sql itself, as prisma migrate deploy does, and writes Prisma's own _prisma_migrations rows.`
+                  : `\t\t// Detected ${format.name} migrations. Rehearsal applies their SQL itself and writes ${format.name}'s own history rows.`,
             `\t\t// Keep that history table in the privacy policy with KEEP. Guide: ${sqliteFormatGuide(format.kind)}`,
           ]
         : [
@@ -498,7 +501,10 @@ const sqliteMigrationLines = (
     ...(detected.migrationFormats ?? []),
   ];
   const ormMigrations = [
-    detected.prismaMigrationDirectory,
+    // A Prisma folder found as a SQLite format is named with the formats above.
+    detected.migrationFormats?.some(({ kind }) => kind === "prisma")
+      ? null
+      : detected.prismaMigrationDirectory,
     // A Drizzle folder found as a SQLite format is named with the formats above.
     detected.migrationFormats?.some(({ kind }) => kind === "drizzle")
       ? null
@@ -508,16 +514,16 @@ const sqliteMigrationLines = (
     ...(found.length > 1
       ? [
           `\t\t// CHECK: found more than one migration tool: ${found.map(({ name, migrationDirectory }) => `${name} (${migrationDirectory})`).join(", ")}.`,
-          `\t\t// Keep the one this database uses. SQLite reads plain SQL, dbmate, Flyway, D1 and Drizzle files. Guide: ${DOCS}/capabilities.md`,
+          `\t\t// Keep the one this database uses. SQLite reads plain SQL, dbmate, Flyway, D1, Drizzle and Prisma files. Guide: ${DOCS}/capabilities.md`,
         ]
       : found.length === 1
         ? [
-            `\t\t// CHECK: found ${found[0]!.name} migrations in ${found[0]!.migrationDirectory}. ${found[0]!.name} runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate, Flyway, D1 and Drizzle files.`,
+            `\t\t// CHECK: found ${found[0]!.name} migrations in ${found[0]!.migrationDirectory}. ${found[0]!.name} runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate, Flyway, D1, Drizzle and Prisma files.`,
           ]
         : []),
     `\t\t// CHECK: ordered YYYYMMDDHHMMSS_name.sql files.${
       ormMigrations.length
-        ? ` ${ormMigrations.join(" and ")} use a Prisma or Drizzle layout, which SQLite rehearsals do not read.`
+        ? ` ${ormMigrations.join(" and ")} use a Prisma or Drizzle layout whose configuration doesn't name SQLite, so SQLite rehearsals do not read it.`
         : ""
     }${choices.migrationDirectory ? "" : " No plain SQL migration folder was found."}`,
     `\t\tmigrationDirectory: ${JSON.stringify(choices.migrationDirectory ?? "migrations")},`,

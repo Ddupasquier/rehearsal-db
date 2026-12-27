@@ -31,7 +31,7 @@ export interface SqliteWorkerMigration {
  * d1_migrations, running each numbered file as it is.
  */
 export type SqliteWorkerMigrationFormat =
-  "dbmate" | "flyway" | "d1" | "drizzle";
+  "dbmate" | "flyway" | "d1" | "drizzle" | "prisma";
 export interface SqliteJournalIdentity {
   readonly dev: string;
   readonly ino: string;

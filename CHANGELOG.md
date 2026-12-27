@@ -56,6 +56,25 @@ a Changelog, and published versions follow Semantic Versioning.
   with the `sqlite` or `turso` dialect, read as text, and write the SQLite target, the
   `out` folder, the Drizzle format and the local `dbCredentials.url` file. See
   [SQLite projects](https://ddupasquier.github.io/rehearsal-db/drizzle/#sqlite-projects).
+- SQLite projects can rehearse Prisma Migrate migrations by setting
+  `sqlite.migrationFormat: { kind: "prisma" }`. Rehearsal reads each folder's
+  `migration.sql` in name order, as Prisma 7.10.1's `migrate deploy` does, runs every
+  waiting migration in the SQLite sandbox's single transaction and records a finished row
+  with the folder name and the file's SHA-256 in Prisma's own `_prisma_migrations` table,
+  created with Prisma's text when the file has none. A folder without `migration.sql`, a
+  folder name that isn't a number and a name, a number that doesn't increase in name
+  order and a `migration_lock.toml` for another provider are refused by name with
+  `PRISMA_MIGRATION_UNREADABLE`. Foreign keys are off while the migrations run, as around
+  the table rebuilds Prisma writes, so a rebuild keeps the rows that refer to the table
+  whatever their `ON DELETE` action; Rehearsal accepts exactly the rebuild's
+  `defer_foreign_keys` and `foreign_keys` PRAGMAs and refuses with reason
+  `foreign-key-check` a file that leaves a row referring to a missing row. `baseline
+create` refuses records whose rows differ from the ledger's folders, including a failed
+  migration that was never resolved, and `verify` checks them after every rehearsal.
+  `setup` and `init` recognize a schema with `provider = "sqlite"`, read as text with
+  `prisma.config.*`, and write the SQLite target, the migrations folder, the Prisma
+  format and the local `file:` database. See
+  [SQLite projects](https://ddupasquier.github.io/rehearsal-db/prisma-7/#sqlite-projects).
 
 ## [2.17.0] - 2026-12-25
 

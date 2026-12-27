@@ -18,6 +18,7 @@ import {
   FLYWAY_NAMING,
   assertFlywayPlaceholderFree,
 } from "../../runtime/migrations/formats/flyway_format.mjs";
+import { prismaSqliteMigrationNames } from "../../runtime/migrations/formats/prisma_sqlite_format.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import { sqliteError } from "./sqlite_files.mjs";
 
@@ -57,6 +58,8 @@ const unsupportedName = (folder: string, filename: string, flyway: boolean) => {
 
 export interface SqliteMigrationName {
   readonly filename: string;
+  /** Where the SQL is, relative to the folder, when it isn't `filename`. */
+  readonly source?: string;
   readonly version: string;
   readonly name: string;
 }
@@ -72,18 +75,27 @@ export const sqliteMigrationNames = (
   folder: string,
   entries: readonly { readonly name: string; readonly directory: boolean }[],
   format: SqliteMigrationFormat | undefined,
-  /** Drizzle's `meta/_journal.json`, or null when the folder has none. */
-  drizzleJournal: Buffer | null = null,
+  /**
+   * Drizzle's `meta/_journal.json`, or Prisma's `migration_lock.toml`, for those
+   * formats; null when the folder has none.
+   */
+  formatFile: Buffer | null = null,
 ): readonly SqliteMigrationName[] => {
   const names =
-    format?.kind === "drizzle"
-      ? // The journal, not the file names, gives Drizzle's order; meta/ holds it.
-        drizzleSqliteMigrationNames(
+    format?.kind === "prisma"
+      ? prismaSqliteMigrationNames(
           pathToFileURL(`${folder}/`),
-          entries.filter((entry) => !entry.directory).map(({ name }) => name),
-          drizzleJournal,
+          entries,
+          formatFile,
         )
-      : namesInFolder(folder, entries, format);
+      : format?.kind === "drizzle"
+        ? // The journal, not the file names, gives Drizzle's order; meta/ holds it.
+          drizzleSqliteMigrationNames(
+            pathToFileURL(`${folder}/`),
+            entries.filter((entry) => !entry.directory).map(({ name }) => name),
+            formatFile,
+          )
+        : namesInFolder(folder, entries, format);
   const versions = new Set<string>();
   for (const { version } of names) {
     if (versions.has(version))

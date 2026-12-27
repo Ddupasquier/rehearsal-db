@@ -942,6 +942,20 @@ a CHECK note that gives the reason. A configuration with `driver: "d1-http"`, or
 project wrangler configures for D1, gets the [D1 settings](#cloudflare-d1-migrations)
 instead, because wrangler applies those files.
 
+From the first release after 2.18.0, a Prisma schema whose datasource sets
+`provider = "sqlite"` gets the SQLite target and the
+[Prisma settings](#prisma-migrate-with-sqlite) once its migrations folder exists:
+`migrationDirectory` from `migrations.path` in `prisma.config.*`, or the `migrations`
+folder beside the schema, and `migrationFormat: { kind: "prisma" }`. Setup reads
+`prisma.config.ts`, `.mts`, `.cts`, `.js`, `.mjs` or `.cjs` at the project root and the
+schema it names, `prisma/schema.prisma` by default, as text without running them, and
+keeps only the provider, the schema and migrations paths and the local path of a `file:`
+URL. That file becomes `sourceDatabase`: the datasource URL in `prisma.config.*` is taken
+from the project root, and a Prisma 6 `url` in the schema from the schema's folder. A path
+outside the project and a value read from the environment are not used. A folder a
+rehearsal would refuse keeps the settings with a CHECK note that gives the reason. A
+Prisma folder whose schema names another provider, or none, is named but not used.
+
 ### Package managers
 
 Rehearsal runs Prisma, Drizzle and Knex from the packages installed in your project,
@@ -1767,6 +1781,75 @@ A local libSQL or Turso file is a SQLite file and works the same way. A remote
 Drizzle Kit itself through [`migrationTool`](#native-drizzle-migrations), and
 `migrationFormat` is refused in `config.postgresql` with kind `"drizzle"`. See
 [SQLite projects](drizzle.md#sqlite-projects) in the Drizzle walkthrough.
+
+### Prisma Migrate with SQLite
+
+From the first release after 2.18.0, a SQLite project can rehearse the migrations
+`prisma migrate dev` creates. Rehearsal reads the folder as Prisma 7.10.1's
+`migrate deploy` reads it, applies each migration itself and writes Prisma's own
+`_prisma_migrations` rows. It never runs Prisma or its schema engine, so no Prisma
+package needs to be installed:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase: "data/app.db",
+  migrationDirectory: "prisma/migrations",
+  migrationFormat: { kind: "prisma" },
+},
+```
+
+Each subfolder of `migrationDirectory` is one migration, applied in the order of the
+folder names, with its SQL in `migration.sql`; files beside the folders are not read.
+Rehearsal names each migration after its folder with `.sql` added, such as
+`20261226234914_init.sql`, in its ledger and history. A folder name must be a number of
+at most 14 digits, an underscore and a name of letters, digits, underscores and hyphens,
+as `prisma migrate dev` writes it. Rehearsal's history keeps 14-digit versions, so the
+number is padded to 14 digits there, and the padded numbers must increase in name order.
+`migration_lock.toml`, when present, must name the `sqlite` provider. Rehearsal refuses
+with `PRISMA_MIGRATION_UNREADABLE` a lock file that names another provider or none, a
+folder whose name doesn't follow these rules, a number that doesn't increase, and a
+folder without `migration.sql`, which Prisma refuses too.
+
+Rehearsal runs each `migration.sql` statement by statement. Prisma runs it without a
+transaction, so a failure there leaves the statements before it applied and a failed row
+that `prisma migrate resolve` must clear. Rehearsal runs every waiting migration in the
+SQLite sandbox's single transaction instead, so a refusal leaves the sandbox unchanged.
+
+Foreign keys follow the table rebuilds Prisma writes. To change a column SQLite can't
+alter in place, Prisma rebuilds the table between `PRAGMA defer_foreign_keys=ON;`
+`PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;` `PRAGMA defer_foreign_keys=OFF;`,
+so dropping the old table neither deletes nor changes the rows that refer to it, whatever
+their `ON DELETE` action. Foreign keys can't be turned off inside a transaction, so
+Rehearsal keeps them off while the migrations run and accepts exactly these four PRAGMAs,
+as statements of their own, without running them. Every other PRAGMA, and transaction
+statements, stay refused. Once each file has run, Rehearsal runs
+`PRAGMA foreign_key_check` and refuses with reason `foreign-key-check` when a row refers
+to a row that doesn't exist, naming the file. Outside a rebuild, Prisma keeps foreign
+keys on, so a statement there that leaves such a row fails with Prisma too. A file that
+relies on an `ON DELETE` or `ON UPDATE` action outside a rebuild, such as deleting rows
+whose children cascade, is refused here, because no action runs while foreign keys are
+off.
+
+After each migration, Rehearsal inserts a finished row into `_prisma_migrations`, as
+Prisma's schema engine does: a random `id`, the SHA-256 of `migration.sql` as
+`checksum`, the folder name as `migration_name`, `started_at` and `finished_at` in Unix
+milliseconds, and `applied_steps_count` 1. When the file has no table, Rehearsal creates
+it with Prisma's own text. The baseline is a copy of the database file, so the table
+comes with it: keep its `id`, `checksum`, `finished_at`, `migration_name`, `logs`,
+`rolled_back_at`, `started_at` and `applied_steps_count` columns in the privacy policy
+with the action `KEEP`. `baseline create` refuses with `SQLITE_TOOL_HISTORY_MISMATCH`
+(exit code 4) unless the rows match the ledger's folders and their current files in order:
+a row for an edited file, a renamed folder or a failed migration that was never resolved
+is refused, and a row `prisma migrate resolve --rolled-back` marked is left out, as
+Prisma leaves it out. `verify` refuses a sandbox whose rows changed with the same code
+(exit code 7); `reset` restores it. `baseline draft` writes a row for each migration it
+applies, and its drafted policy keeps them.
+
+On PostgreSQL, Rehearsal runs Prisma itself through
+[`migrationTool`](#native-prisma-migrations), and `migrationFormat` is refused in
+`config.postgresql` with kind `"prisma"`. See
+[SQLite projects](prisma-7.md#sqlite-projects) in the Prisma 7 walkthrough.
 
 ## Application proof and hands-on sessions
 

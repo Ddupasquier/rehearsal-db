@@ -49,7 +49,7 @@ const readinessFacts = async (planOptions: PlanOptions) => {
           (config.postgresql?.migrationFormat
             ? `${config.postgresql.migrationFormat.kind === "flyway" ? "Flyway" : config.postgresql.migrationFormat.kind} SQL files`
             : config.sqlite?.migrationFormat
-              ? `${({ dbmate: "dbmate", flyway: "Flyway", d1: "D1", drizzle: "Drizzle" } as const)[config.sqlite.migrationFormat.kind]} SQL files`
+              ? `${({ dbmate: "dbmate", flyway: "Flyway", d1: "D1", drizzle: "Drizzle", prisma: "Prisma Migrate" } as const)[config.sqlite.migrationFormat.kind]} SQL files`
               : "SQL files"),
       })),
     () => [],
