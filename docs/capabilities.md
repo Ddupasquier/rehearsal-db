@@ -145,16 +145,16 @@ command determines which application behavior is exercised.
 
 ### Core · control local resources and recovery
 
-| Capability                   | What is included                                                                                                                                                     |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime choice and retention | PostgreSQL/Supabase/MySQL profiles, engine discovery, start/stop, verify, reset, discard and lifecycle policies; see [Runtime lifecycle](runtime-lifecycle.md)       |
-| Resource review              | Owned environment, container, volume and image inventory with available [CPU, memory and disk measurements](runtime-lifecycle.md#reading-resource-measurements)      |
-| Reviewed cleanup             | Baseline generations, selected runtime data and eligible unused images with protection settings; see [Local Resources](runtime-lifecycle.md#local-resources-manager) |
-| Qualified VM controls        | Colima startup, owned-idle stopping and explicit shared-VM [shutdown review](runtime-lifecycle.md#shut-down-the-vm-explicitly)                                       |
-| Concurrent work              | Cooperative leases, optional measured-capacity admission and reviewed dead-holder recovery; see [capacity settings](configuration.md#measured-capacity-admission)    |
-| Restore preparation          | Optional verified COPY-encoding cache and [baseline-size inspection](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing)                              |
-| Recovery and automation      | Cancellation, retained failure state, redacted support reports, versioned JSON, exit codes and [ESM/TypeScript APIs](typescript.md); see [commands](commands.md)     |
-| Release checks               | Interactive CLI notices, opt-in guide checks and official update links; see [Updates](updating.md)                                                                   |
+| Capability                   | What is included                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime choice and retention | PostgreSQL/Supabase profiles, the MySQL target, engine discovery, start/stop, verify, reset, discard and lifecycle policies; see [Runtime lifecycle](runtime-lifecycle.md) |
+| Resource review              | Owned environment, container, volume and image inventory with available [CPU, memory and disk measurements](runtime-lifecycle.md#reading-resource-measurements)            |
+| Reviewed cleanup             | Baseline generations, selected runtime data and eligible unused images with protection settings; see [Local Resources](runtime-lifecycle.md#local-resources-manager)       |
+| Qualified VM controls        | Colima startup, owned-idle stopping and explicit shared-VM [shutdown review](runtime-lifecycle.md#shut-down-the-vm-explicitly)                                             |
+| Concurrent work              | Cooperative leases, optional measured-capacity admission and reviewed dead-holder recovery; see [capacity settings](configuration.md#measured-capacity-admission)          |
+| Restore preparation          | Optional verified COPY-encoding cache and [baseline-size inspection](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing)                                    |
+| Recovery and automation      | Cancellation, retained failure state, redacted support reports, versioned JSON, exit codes and [ESM/TypeScript APIs](typescript.md); see [commands](commands.md)           |
+| Release checks               | Interactive CLI notices, opt-in guide checks and official update links; see [Updates](updating.md)                                                                         |
 
 ### VS Code Starter · the visual workbench
 
