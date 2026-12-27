@@ -163,6 +163,15 @@ export const createSyntheticBaselineFromFiles = async ({
   if (expectedTables.length === 0) {
     throw new Error("The sanitization policy includes no restorable tables.");
   }
+  const mysql = loaded.config.mysql;
+  // MySQL has one database and no schemas; every policy table lives in it.
+  if (
+    mysql &&
+    policy.tables.some((table) => (table.schema ?? "public") !== "public")
+  )
+    throw new Error(
+      "A MySQL sanitization policy names tables without a schema; MySQL has none.",
+    );
   if (loaded.config.postgresql?.migrationTool)
     return (
       loaded.config.postgresql.migrationTool.kind === "prisma8"
@@ -223,6 +232,16 @@ export const createSyntheticBaselineFromFiles = async ({
       // The baseline keeps only how its files are named, not run-time settings.
       ...(migrationFormat
         ? { migrationFormat: { kind: migrationFormat.kind } }
+        : {}),
+      ...(mysql
+        ? {
+            mysql: {
+              engine: "mysql",
+              version: "8.4",
+              sqlMode: mysql.sqlMode,
+              collation: mysql.collation,
+            },
+          }
         : {}),
     },
     expectedTables,

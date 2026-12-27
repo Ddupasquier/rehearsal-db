@@ -464,7 +464,7 @@ const summarizeSetupReadinessChecks = (
 
 /** What setup did with a detected migration tool or format, only when it drafts a new PostgreSQL config. */
 const setupMigrationToolLines = (result: {
-  target: "postgresql" | "supabase" | "sqlite";
+  target: "postgresql" | "supabase" | "sqlite" | "mysql";
   configurationAction: "create" | "update" | "unchanged";
   detected?: {
     readonly migrationTools?: readonly {
@@ -545,7 +545,7 @@ export const renderSetup = (result: {
   configurationPath: string;
   configurationAction: "create" | "update" | "unchanged";
   rootConfigGenerationSkipped?: boolean;
-  target: "postgresql" | "supabase" | "sqlite";
+  target: "postgresql" | "supabase" | "sqlite" | "mysql";
   projectId: string;
   applicationUrl: string;
   ports: Readonly<Record<string, number>>;
@@ -591,7 +591,7 @@ export const renderSetup = (result: {
           "Root config: not created because the existing supported configuration remains active.",
         ]
       : []),
-    `Database: ${result.target === "postgresql" ? "PostgreSQL" : result.target === "sqlite" ? "SQLite" : "Supabase"}`,
+    `Database: ${result.target === "postgresql" ? "PostgreSQL" : result.target === "sqlite" ? "SQLite" : result.target === "mysql" ? "MySQL" : "Supabase"}`,
     ...(result.target === "sqlite" && result.detected
       ? [
           `Detected SQLite: ${
@@ -612,7 +612,7 @@ export const renderSetup = (result: {
       ? ["Runtime: inside Node.js; no ports, container engine, or VM"]
       : [
           ...renderEngineOptions(result.containerEngines),
-          result.target === "postgresql"
+          result.target === "postgresql" || result.target === "mysql"
             ? `Port: database ${result.ports.database}`
             : `Ports: API ${result.ports.api}, database ${result.ports.database}, Studio ${result.ports.studio}`,
         ]),

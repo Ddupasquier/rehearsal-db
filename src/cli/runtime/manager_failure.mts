@@ -27,13 +27,13 @@ export const classifyManagerFailure = ({
   inferredCategory: RehearsalErrorCategory;
 }): RehearsalErrorCategory => {
   if (
-    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|MySQL|native) migration failed \(/mu.test(
       output,
     )
   )
     return "baseline_invalid";
   if (
-    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|MySQL|native) migration failed \(/mu.test(
       output,
     )
   )
@@ -154,7 +154,13 @@ export const readManagerMigrationDetail = ({
     ...(baseline
       ? {}
       : {
-          suggestion: `Fix ${location.filename}${at}, review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`,
+          // MySQL commits DDL statement by statement, so its sandbox keeps part of the file.
+          suggestion:
+            diagnostic.provider !== "mysql"
+              ? `Fix ${location.filename}${at}, review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`
+              : action === "run"
+                ? `Fix ${location.filename}${at}, review the new candidate set with rehearsal candidates, then run rehearsal run again. MySQL kept the statements that ran before the error; the next run recreates the sandbox from the baseline.`
+                : `Fix ${location.filename}${at}, then run rehearsal reset: MySQL kept the statements that ran before the error, and the sandbox refuses further migrations until it is recreated. Review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`,
         }),
     debugLines,
     ...(providerError ? { providerError } : {}),

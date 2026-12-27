@@ -252,6 +252,15 @@ describe("MySQL plain SQL", () => {
       applied: ["20260101000000_a.sql"],
       filename: "20260102000000_b.sql",
       error: { errorCode: 1064, sqlState: "42000", line: 1 },
+      exit: 1,
+      stderrBytes: Buffer.byteLength(
+        "ERROR 1064 (42000) at line 1: near 'BROKEN'",
+      ),
+      providerError: {
+        schemaVersion: 1,
+        message: "ERROR 1064 (42000) at line 1: near 'BROKEN'",
+        token: null,
+      },
       partialStateRetained: true,
     });
     expect(receipts.current()).toBe("20260102000000_b.sql");

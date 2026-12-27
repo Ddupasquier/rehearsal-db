@@ -449,7 +449,8 @@ const showGuidedStatus = ({
     complete ? terminalStyle(flags, "32", "✓") : terminalStyle(flags, "2", "○");
   const statusLines = [
     `${marker(state.node.supported)} Node.js ${state.node.version}${state.node.supported ? "" : ` (${REHEARSAL_NODE_LABEL} required)`}`,
-    `${marker(state.target === "sqlite" ? state.config === "valid" || detectedRuntimeTarget(state.detected) === "sqlite" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations || state.detected.postgresqlTools.length > 0 || Boolean(state.detected.migrationTools?.length) || Boolean(state.detected.migrationFormats?.length))} ${state.target === "sqlite" ? "SQLite" : state.target === "supabase" ? "Supabase" : "PostgreSQL"} project detected`,
+    // MySQL is never inferred from files; only its configuration selects it.
+    `${marker(state.target === "sqlite" ? state.config === "valid" || detectedRuntimeTarget(state.detected) === "sqlite" : state.target === "mysql" ? state.config === "valid" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations || state.detected.postgresqlTools.length > 0 || Boolean(state.detected.migrationTools?.length) || Boolean(state.detected.migrationFormats?.length))} ${state.target === "sqlite" ? "SQLite" : state.target === "mysql" ? "MySQL" : state.target === "supabase" ? "Supabase" : "PostgreSQL"} project detected`,
     `${marker(state.target === "sqlite" ? state.baseline : state.target === "supabase" ? state.detected.hasMigrations : detectedMigrationHistory(state.detected))} ${state.target === "sqlite" ? "Declared SQL prefix verified" : "Migration history detected"}`,
     `${marker(state.config === "valid")} Rehearsal configuration${state.config === "invalid" ? " needs attention" : ""}`,
     ...(state.dependentCount
@@ -858,24 +859,28 @@ export const createGuidedHome = ({
               { label: "Supabase", command: "supabase" },
               { label: "PostgreSQL", command: "postgresql" },
               { label: "SQLite", command: "sqlite" },
+              { label: "MySQL", command: "mysql" },
             ]
           : state.target === "sqlite"
             ? [
                 { label: "SQLite", command: "sqlite" },
                 { label: "PostgreSQL", command: "postgresql" },
                 { label: "Supabase", command: "supabase" },
+                { label: "MySQL", command: "mysql" },
               ]
             : [
                 { label: "PostgreSQL", command: "postgresql" },
                 { label: "Supabase", command: "supabase" },
                 { label: "SQLite", command: "sqlite" },
+                { label: "MySQL", command: "mysql" },
               ],
     });
     if (!targetChoice) return "home";
     if (
       targetChoice.command !== "supabase" &&
       targetChoice.command !== "postgresql" &&
-      targetChoice.command !== "sqlite"
+      targetChoice.command !== "sqlite" &&
+      targetChoice.command !== "mysql"
     ) {
       throw new Error("Unsupported guided runtime target.");
     }

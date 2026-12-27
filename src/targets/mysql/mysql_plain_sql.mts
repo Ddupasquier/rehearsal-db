@@ -1,12 +1,14 @@
 /**
- * Purpose: Apply plain SQL migration files to the planned MySQL sandbox, one file at a
+ * Purpose: Apply plain SQL migration files to the MySQL sandbox, one file at a
  * time, and keep the partial state MySQL leaves after a failure explicit. MySQL
  * commits each DDL statement on its own, so a failed file can't be rolled back: a
  * dirty receipt is written before each file and cleared only after the file and its
  * history row succeed, and a sandbox with a receipt refuses further migrations until
  * reset recreates it. The SQL client and the receipt store are passed in, so this
- * module starts no process. See docs/architecture.md, "MySQL target (planned)".
+ * module starts no process. See docs/architecture.md, "MySQL target".
  */
+import { readProviderError } from "../../runtime/migrations/migration_failure_location.mjs";
+import type { MigrationProviderError } from "../../runtime/migrations/migration_failure_location.mjs";
 
 /** Rehearsal's own history table in the sandbox database. */
 export const MYSQL_HISTORY_TABLE_SQL =
@@ -63,6 +65,11 @@ export type MysqlPlainSqlOutcome =
       readonly applied: readonly string[];
       readonly filename: string;
       readonly error: MysqlClientError;
+      /** The client's exit status and stderr size; stderr itself is never kept. */
+      readonly exit: number | null;
+      readonly stderrBytes: number;
+      /** The client's first error line, bounded and redacted, for the private frame. */
+      readonly providerError: MigrationProviderError | null;
       /** MySQL kept every statement of the file before the error. */
       readonly partialStateRetained: true;
     };
@@ -115,6 +122,11 @@ export const applyMysqlPlainSql = async ({
         applied,
         filename: file.filename,
         error: parseMysqlClientError(result.stderr),
+        exit: result.status,
+        stderrBytes: Buffer.byteLength(result.stderr),
+        providerError:
+          readProviderError({ provider: "mysql", stderr: result.stderr }) ??
+          null,
         partialStateRetained: true,
       };
     const recorded = await run(mysqlHistoryInsertSql(file));
@@ -124,6 +136,11 @@ export const applyMysqlPlainSql = async ({
         applied,
         filename: file.filename,
         error: parseMysqlClientError(recorded.stderr),
+        exit: recorded.status,
+        stderrBytes: Buffer.byteLength(recorded.stderr),
+        providerError:
+          readProviderError({ provider: "mysql", stderr: recorded.stderr }) ??
+          null,
         partialStateRetained: true,
       };
     await receipts.clear(file.filename);

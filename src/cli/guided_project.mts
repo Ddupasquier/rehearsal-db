@@ -33,7 +33,7 @@ export interface GuidedState {
   readonly detected: DetectedProject;
   readonly node: ReturnType<typeof inspectRehearsalNodeRuntime>;
   readonly config: "missing" | "invalid" | "valid";
-  readonly target?: "supabase" | "postgresql" | "sqlite";
+  readonly target?: "supabase" | "postgresql" | "sqlite" | "mysql";
   readonly configPath?: string;
   readonly configError?: string;
   readonly baseline: boolean;

@@ -5,14 +5,14 @@ migration tool below to find the right walkthrough.
 
 ## At a glance
 
-| Area                            | What Rehearsal offers                                                                                                                                                                                                   |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Databases                       | PostgreSQL, Supabase and SQLite files                                                                                                                                                                                   |
-| Migrations                      | Plain SQL on all three. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex, TypeORM, dbmate, golang-migrate and Flyway; SQLite also supports dbmate, Flyway, D1, Drizzle Kit and Prisma Migrate. |
-| Terminal and VS Code            | Review pending migrations and run them locally. Core rejects hosted targets. Check your [app and test settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env) too.                            |
-| Optional [GitHub Action](ci.md) | Runs automatically on a GitHub-hosted runner with synthetic or reviewed, sanitized inputs you commit.                                                                                                                   |
-| Data                            | Start with fictional rows. [Preparing data from a real source](production-source.md) requires separate approval.                                                                                                        |
-| Cost                            | Core is MIT-licensed. Starter is free indefinitely for personal and commercial development.                                                                                                                             |
+| Area                            | What Rehearsal offers                                                                                                                                                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Databases                       | PostgreSQL, Supabase, SQLite files and MySQL 8.4                                                                                                                                                                       |
+| Migrations                      | Plain SQL on all four. PostgreSQL also supports Prisma Migrate 7, Prisma 8 RC, Drizzle Kit, Knex, TypeORM, dbmate, golang-migrate and Flyway; SQLite also supports dbmate, Flyway, D1, Drizzle Kit and Prisma Migrate. |
+| Terminal and VS Code            | Review pending migrations and run them locally. Core rejects hosted targets. Check your [app and test settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env) too.                           |
+| Optional [GitHub Action](ci.md) | Runs automatically on a GitHub-hosted runner with synthetic or reviewed, sanitized inputs you commit.                                                                                                                  |
+| Data                            | Start with fictional rows. [Preparing data from a real source](production-source.md) requires separate approval.                                                                                                       |
+| Cost                            | Core is MIT-licensed. Starter is free indefinitely for personal and commercial development.                                                                                                                            |
 
 ## 1. How do you write your migrations?
 
@@ -54,25 +54,26 @@ Look for these in your project:
 - **[PostgreSQL](postgresql.md)** — A private PostgreSQL database in Docker, for timestamped `.sql` files.
 - **[Supabase](supabase.md)** — A private local Supabase stack, including sign-in and file storage.
 - **[SQLite](sqlite.md)** — A database file. No Docker needed.
+- **[MySQL](mysql.md)** — A private MySQL 8.4 database in Docker, for timestamped `.sql` files.
 
 ### Every combination
 
-Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase uses plain SQL files, and SQLite plain SQL, dbmate, Flyway, Cloudflare D1, Drizzle Kit or Prisma Migrate files.
+Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase and MySQL use plain SQL files, and SQLite plain SQL, dbmate, Flyway, Cloudflare D1, Drizzle Kit or Prisma Migrate files.
 
-| Migrations written with          | PostgreSQL                       | Supabase                   | SQLite                                     |
-| -------------------------------- | -------------------------------- | -------------------------- | ------------------------------------------ |
-| Plain SQL files                  | [Walkthrough](postgresql.md)     | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md)                   |
-| Prisma Migrate 7.10.1            | [Walkthrough](prisma-7.md)       | Not supported              | [Walkthrough](prisma-7.md#sqlite-projects) |
-| Prisma 8.0.0-rc.25               | [Walkthrough](prisma-8.md)       | Not supported              | Not supported                              |
-| Drizzle Kit 0.31.11              | [Walkthrough](drizzle.md)        | Not supported              | [Walkthrough](drizzle.md#sqlite-projects)  |
-| Knex 3.3.0                       | [Walkthrough](knex.md)           | Not supported              | Not supported                              |
-| TypeORM 1.1.4 and 0.3.31         | [Walkthrough](typeorm.md)        | Not supported              | Not supported                              |
-| dbmate 2.39.0 files              | [Walkthrough](dbmate.md)         | Not supported              | [Walkthrough](dbmate.md#sqlite-projects)   |
-| golang-migrate 4.20.1 files      | [Walkthrough](golang-migrate.md) | Not supported              | Not supported                              |
-| Flyway 13.15.0 files             | [Walkthrough](flyway.md)         | Not supported              | [Walkthrough](flyway.md#sqlite-projects)   |
-| Cloudflare D1 (wrangler 4.177.0) | Not supported                    | Not supported              | [Walkthrough](d1.md)                       |
+| Migrations written with          | PostgreSQL                       | Supabase                   | SQLite                                     | MySQL                   |
+| -------------------------------- | -------------------------------- | -------------------------- | ------------------------------------------ | ----------------------- |
+| Plain SQL files                  | [Walkthrough](postgresql.md)     | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md)                   | [Walkthrough](mysql.md) |
+| Prisma Migrate 7.10.1            | [Walkthrough](prisma-7.md)       | Not supported              | [Walkthrough](prisma-7.md#sqlite-projects) | Not supported           |
+| Prisma 8.0.0-rc.25               | [Walkthrough](prisma-8.md)       | Not supported              | Not supported                              | Not supported           |
+| Drizzle Kit 0.31.11              | [Walkthrough](drizzle.md)        | Not supported              | [Walkthrough](drizzle.md#sqlite-projects)  | Not supported           |
+| Knex 3.3.0                       | [Walkthrough](knex.md)           | Not supported              | Not supported                              | Not supported           |
+| TypeORM 1.1.4 and 0.3.31         | [Walkthrough](typeorm.md)        | Not supported              | Not supported                              | Not supported           |
+| dbmate 2.39.0 files              | [Walkthrough](dbmate.md)         | Not supported              | [Walkthrough](dbmate.md#sqlite-projects)   | Not supported           |
+| golang-migrate 4.20.1 files      | [Walkthrough](golang-migrate.md) | Not supported              | Not supported                              | Not supported           |
+| Flyway 13.15.0 files             | [Walkthrough](flyway.md)         | Not supported              | [Walkthrough](flyway.md#sqlite-projects)   | Not supported           |
+| Cloudflare D1 (wrangler 4.177.0) | Not supported                    | Not supported              | [Walkthrough](d1.md)                       | Not supported           |
 
-MySQL, MongoDB and other databases aren't supported yet. A hosted database address is
+MariaDB, MongoDB and other databases aren't supported yet. A hosted database address is
 never a rehearsal target.
 
 ## 3. Where do you want to work?
@@ -130,7 +131,7 @@ The tables below list every released feature, with a link to the guide for each.
 | Database behavior           | Schema, rows, relationships, sequences, declared prerequisites, triggers and [security expectations](runtime-policies.md)                                                                                                                                          |
 | First sample rehearsal      | [`rehearsal try`](commands.md#try-a-sample-rehearsal) runs a complete rehearsal on bundled synthetic SQLite data                                                                                                                                                   |
 | Full rehearsal              | Restore the baseline, apply approved candidates, verify and run the application proof; try the [tutorial](tutorial.md)                                                                                                                                             |
-| Run results                 | One-line `run`, `verify` and `reset` results that name a failed SQL migration on PostgreSQL or Supabase, shown again by [`rehearsal result`](commands.md#run-results)                                                                                              |
+| Run results                 | One-line `run`, `verify` and `reset` results that name a failed SQL migration on PostgreSQL, Supabase or MySQL, shown again by [`rehearsal result`](commands.md#run-results)                                                                                       |
 | Pull request rehearsals     | A [GitHub Action](ci.md) rehearses a pull request's pending SQL, Prisma 7, Drizzle and Knex migrations on a GitHub-hosted runner from committed synthetic records                                                                                                  |
 | Existing sandbox migrations | Apply approved candidates without resetting local edits; see [CLI commands](commands.md)                                                                                                                                                                           |
 | Application proofs          | Project tests, HTTP assertions, readiness and hands-on sessions; see [Standalone workflow](standalone-workflow.md)                                                                                                                                                 |
@@ -144,16 +145,16 @@ command determines which application behavior is exercised.
 
 ### Core · control local resources and recovery
 
-| Capability                   | What is included                                                                                                                                                     |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime choice and retention | PostgreSQL/Supabase profiles, engine discovery, start/stop, verify, reset, discard and lifecycle policies; see [Runtime lifecycle](runtime-lifecycle.md)             |
-| Resource review              | Owned environment, container, volume and image inventory with available [CPU, memory and disk measurements](runtime-lifecycle.md#reading-resource-measurements)      |
-| Reviewed cleanup             | Baseline generations, selected runtime data and eligible unused images with protection settings; see [Local Resources](runtime-lifecycle.md#local-resources-manager) |
-| Qualified VM controls        | Colima startup, owned-idle stopping and explicit shared-VM [shutdown review](runtime-lifecycle.md#shut-down-the-vm-explicitly)                                       |
-| Concurrent work              | Cooperative leases, optional measured-capacity admission and reviewed dead-holder recovery; see [capacity settings](configuration.md#measured-capacity-admission)    |
-| Restore preparation          | Optional verified COPY-encoding cache and [baseline-size inspection](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing)                              |
-| Recovery and automation      | Cancellation, retained failure state, redacted support reports, versioned JSON, exit codes and [ESM/TypeScript APIs](typescript.md); see [commands](commands.md)     |
-| Release checks               | Interactive CLI notices, opt-in guide checks and official update links; see [Updates](updating.md)                                                                   |
+| Capability                   | What is included                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime choice and retention | PostgreSQL/Supabase profiles, the MySQL target, engine discovery, start/stop, verify, reset, discard and lifecycle policies; see [Runtime lifecycle](runtime-lifecycle.md) |
+| Resource review              | Owned environment, container, volume and image inventory with available [CPU, memory and disk measurements](runtime-lifecycle.md#reading-resource-measurements)            |
+| Reviewed cleanup             | Baseline generations, selected runtime data and eligible unused images with protection settings; see [Local Resources](runtime-lifecycle.md#local-resources-manager)       |
+| Qualified VM controls        | Colima startup, owned-idle stopping and explicit shared-VM [shutdown review](runtime-lifecycle.md#shut-down-the-vm-explicitly)                                             |
+| Concurrent work              | Cooperative leases, optional measured-capacity admission and reviewed dead-holder recovery; see [capacity settings](configuration.md#measured-capacity-admission)          |
+| Restore preparation          | Optional verified COPY-encoding cache and [baseline-size inspection](configuration.md#verified-copy-encoding-reuse-and-baseline-sizing)                                    |
+| Recovery and automation      | Cancellation, retained failure state, redacted support reports, versioned JSON, exit codes and [ESM/TypeScript APIs](typescript.md); see [commands](commands.md)           |
+| Release checks               | Interactive CLI notices, opt-in guide checks and official update links; see [Updates](updating.md)                                                                         |
 
 ### VS Code Starter · the visual workbench
 
@@ -185,6 +186,7 @@ inspection is read-only, updates never force a reload and Starter has no telemet
 | PostgreSQL                              | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
 | Supabase                                | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
 | SQLite                                  | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
+| MySQL · 8.4 LTS, plain SQL              | [MySQL walkthrough](mysql.md) · [configuration](configuration.md#mysql) · [what isn't supported yet](mysql.md#not-supported-yet)                                           |
 | Prisma Migrate 7.10.1                   | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
 | Prisma 8 RC · 8.0.0-rc.25               | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
 | Drizzle PostgreSQL                      | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |

@@ -24,7 +24,7 @@ export interface RuntimeStatusSnapshot {
   readonly endpoint:
     | Readonly<{ kind: "http"; url: string }>
     | Readonly<{
-        kind: "postgresql";
+        kind: "postgresql" | "mysql";
         host: "127.0.0.1" | "localhost" | "::1";
         port: number;
         database: string;
@@ -52,6 +52,7 @@ const TARGETS = new Set<RehearsalRuntimeTargetId>([
   "supabase",
   "postgresql",
   "sqlite",
+  "mysql",
 ]);
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
@@ -82,18 +83,19 @@ const parseEndpoint = (value: unknown): RuntimeStatusSnapshot["endpoint"] => {
     }
     return { kind: "http", url };
   }
-  if (value.kind === "postgresql") {
+  if (value.kind === "postgresql" || value.kind === "mysql") {
+    const engine = value.kind === "mysql" ? "MySQL" : "PostgreSQL";
     const host = requiredString(value, "host");
     const database = requiredString(value, "database");
     const port = value.port;
     if (!LOOPBACK_HOSTS.has(host)) {
-      throw new Error("Runtime status refused a non-loopback PostgreSQL host.");
+      throw new Error(`Runtime status refused a non-loopback ${engine} host.`);
     }
     if (!Number.isInteger(port) || Number(port) < 1 || Number(port) > 65_535) {
-      throw new Error("Runtime status PostgreSQL port is invalid.");
+      throw new Error(`Runtime status ${engine} port is invalid.`);
     }
     return {
-      kind: "postgresql",
+      kind: value.kind,
       host: host as "127.0.0.1" | "localhost" | "::1",
       port: Number(port),
       database,
@@ -182,6 +184,7 @@ export const parseRuntimeStatusSnapshot = (
     ((value.runtimeTarget === "supabase" && endpoint.kind !== "http") ||
       (value.runtimeTarget === "postgresql" &&
         endpoint.kind !== "postgresql") ||
+      (value.runtimeTarget === "mysql" && endpoint.kind !== "mysql") ||
       (value.runtimeTarget === "sqlite" && endpoint.kind !== "embedded-file"))
   ) {
     throw new Error("Runtime status endpoint does not match its target.");
@@ -220,11 +223,17 @@ export const renderRuntimeStatusSnapshot = (
       `Active sanitized baseline: ${status.baselineGenerationId}`,
       `Candidate migrations (${status.candidateSha256}): ${status.candidates.join(", ") || "none"}`,
     ].join("\n");
-  const label = status.runtimeTarget === "supabase" ? "Supabase" : "PostgreSQL";
+  const label =
+    status.runtimeTarget === "supabase"
+      ? "Supabase"
+      : status.runtimeTarget === "mysql"
+        ? "MySQL"
+        : "PostgreSQL";
   const location =
     status.endpoint?.kind === "http"
       ? status.endpoint.url
-      : status.endpoint?.kind === "postgresql"
+      : status.endpoint?.kind === "postgresql" ||
+          status.endpoint?.kind === "mysql"
         ? `${status.endpoint.host}:${status.endpoint.port}`
         : null;
   const state =

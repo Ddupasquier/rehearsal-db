@@ -243,7 +243,7 @@ export const normalizeRequiredServices = ({
   serviceProfile,
 }: {
   readonly value?: unknown;
-  readonly target: "postgresql" | "supabase" | "sqlite";
+  readonly target: "postgresql" | "supabase" | "sqlite" | "mysql";
   readonly serviceProfile: unknown;
 }): readonly ApplicationRequiredService[] => {
   if (

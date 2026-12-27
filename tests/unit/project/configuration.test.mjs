@@ -415,7 +415,7 @@ describe("Rehearsal configuration", () => {
         "runtime-target",
         configSource().replace(
           'applicationUrl: "http://localhost:5175"',
-          'target: "mysql", applicationUrl: "http://localhost:5175"',
+          'target: "mariadb", applicationUrl: "http://localhost:5175"',
         ),
         "Unsupported Rehearsal runtime target",
       ],

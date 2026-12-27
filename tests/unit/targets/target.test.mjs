@@ -16,6 +16,7 @@ describe("Rehearsal runtime target", () => {
       "supabase",
       "postgresql",
       "sqlite",
+      "mysql",
     ]);
   });
 
@@ -24,8 +25,13 @@ describe("Rehearsal runtime target", () => {
       id: "postgresql",
       label: "PostgreSQL",
     });
-    expect(() => resolveRuntimeTarget("mysql")).toThrow(
-      "Unsupported Rehearsal runtime target: mysql",
+    expect(resolveRuntimeTarget("mysql")).toEqual({
+      id: "mysql",
+      label: "MySQL",
+    });
+    // MariaDB is a separate target with its own baselines, not a MySQL alias.
+    expect(() => resolveRuntimeTarget("mariadb")).toThrow(
+      "Unsupported Rehearsal runtime target: mariadb",
     );
   });
 

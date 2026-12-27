@@ -750,6 +750,31 @@ server.listen(Number(process.env.PORT), "127.0.0.1", () => {
       }),
     ).rejects.toThrow("not local");
 
+    await writeFile(
+      path,
+      "DATABASE_URL=mysql://user:pass@hosted.example.com/db\n",
+      { mode: 0o600 },
+    );
+    await expect(
+      buildApplicationEnvironment({
+        files: { primary: path },
+        mappings: { APP_DATABASE_URL: "primary:DATABASE_URL" },
+      }),
+    ).rejects.toThrow("not local");
+    await writeFile(
+      path,
+      "DATABASE_URL=mysql://rehearsal:pass@127.0.0.1:59436/app\n",
+      { mode: 0o600 },
+    );
+    await expect(
+      buildApplicationEnvironment({
+        files: { primary: path },
+        mappings: { DATABASE_URL: "primary:DATABASE_URL" },
+      }),
+    ).resolves.toEqual({
+      DATABASE_URL: "mysql://rehearsal:pass@127.0.0.1:59436/app",
+    });
+
     await writeFile(path, "APP_URL=ftp://localhost/private\n", {
       mode: 0o600,
     });

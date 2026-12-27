@@ -3,6 +3,7 @@
  * contacting hosted services or overwriting project-owned files.
  */
 
+import { renderDetectedMysqlConfig } from "./configuration/configuration_rendering_mysql.mjs";
 import { randomUUID } from "node:crypto";
 import { createConnection, createServer } from "node:net";
 import {
@@ -83,7 +84,7 @@ export interface RehearsalSetupPlan {
   configurationPath: string;
   project: string;
   projectId: string;
-  target: "supabase" | "postgresql" | "sqlite";
+  target: "supabase" | "postgresql" | "sqlite" | "mysql";
   applicationUrl: string;
   detected: DetectedProject;
   /** Container targets reserve local ports; SQLite runs in Node.js and has none. */
@@ -483,10 +484,15 @@ export const planRehearsalSetup = async ({
               applicationUrl,
               ports: supabasePorts!,
             })
-          : renderDetectedPostgresqlConfig(detected, {
-              applicationUrl,
-              databasePort: ports.database,
-            }),
+          : runtimeTarget === "mysql"
+            ? renderDetectedMysqlConfig(detected, {
+                applicationUrl,
+                databasePort: ports.database,
+              })
+            : renderDetectedPostgresqlConfig(detected, {
+                applicationUrl,
+                databasePort: ports.database,
+              }),
     },
     ...localRuntimeFiles,
     {
@@ -525,13 +531,13 @@ export const planRehearsalSetup = async ({
       "hosted access remains disabled",
       runtimeTarget === "supabase"
         ? "the Supabase runtime binds to dedicated local ports"
-        : "PostgreSQL binds only to a dedicated loopback port",
+        : `${runtimeTarget === "mysql" ? "MySQL" : "PostgreSQL"} binds only to a dedicated loopback port`,
       ...(runtimeTarget === "supabase"
         ? [
             "external identity providers, realtime, edge functions, and analytics start disabled",
           ]
         : [
-            "the runtime uses an already-installed official PostgreSQL image and never pulls implicitly",
+            `the runtime uses an already-installed official ${runtimeTarget === "mysql" ? "MySQL 8.4 image, pinned by digest," : "PostgreSQL image"} and never pulls implicitly`,
           ]),
       "configuration files are never overwritten and .gitignore updates are concurrency-checked",
     ],
@@ -659,7 +665,7 @@ export const summarizeRehearsalSetup = (
   rootConfigGenerationSkipped: boolean;
   project: string;
   projectId: string;
-  target: "supabase" | "postgresql" | "sqlite";
+  target: "supabase" | "postgresql" | "sqlite" | "mysql";
   applicationUrl: string;
   detected: RehearsalSetupPlan["detected"];
   ports: Readonly<Record<string, number>>;
@@ -685,7 +691,7 @@ export const summarizeRehearsalSetup = (
           database: plan.ports.database!,
           studio: plan.ports.studio!,
         }
-      : plan.target === "postgresql"
+      : plan.target === "postgresql" || plan.target === "mysql"
         ? { database: plan.ports.database! }
         : {},
   files: plan.files.map((file) => ({ path: file.path, action: file.action })),

@@ -40,6 +40,7 @@ const SUPABASE_STATEMENT = /^At statement(?::\s*(\d{1,7})$|\s+(\d{1,7}):)/u;
 const PSQL_ERROR =
   /^psql:<stdin>:(\d{1,7}):\s*((?:ERROR|FATAL):\s+[0-9A-Z]{5}(?::\s.*|:|\s*))$/u;
 const PSQL_EXCERPT = /^LINE \d{1,7}: /u;
+const MYSQL_ERROR = /^ERROR \d{1,5} \([0-9A-Z]{5}\)(?: at line \d{1,9})?: \S/u;
 
 const isPosition = (value: unknown): value is number =>
   Number.isSafeInteger(value) &&
@@ -177,7 +178,7 @@ export const readProviderError = ({
   provider,
   stderr,
 }: {
-  provider: "postgresql" | "supabase";
+  provider: "postgresql" | "supabase" | "mysql";
   stderr: string;
 }): MigrationProviderError | undefined => {
   const lines = providerLines(stderr);
@@ -199,6 +200,17 @@ export const readProviderError = ({
               return token === null ? null : clean(token, MAXIMUM_TOKEN);
             })(),
     };
+  }
+  if (provider === "mysql") {
+    // The mysql client prints no caret or excerpt, so there is no token to report.
+    const error = lines.find((line) => MYSQL_ERROR.test(line));
+    return error === undefined
+      ? undefined
+      : {
+          schemaVersion: 1,
+          message: clean(error, MAXIMUM_MESSAGE),
+          token: null,
+        };
   }
   const error = lines.findIndex((line) => PSQL_ERROR.test(line));
   if (error < 0) return undefined;
@@ -283,7 +295,7 @@ const readFrame = <Value,>(
     if (Buffer.byteLength(output) > MAXIMUM_STDERR) return undefined;
     const lines = output.split(/\r?\n/u).map((line) => line.trim());
     const header = lines.findIndex((line) =>
-      /^(?:Error:\s*)?The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase) migration failed \(/u.test(
+      /^(?:Error:\s*)?The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase|MySQL) migration failed \(/u.test(
         line,
       ),
     );

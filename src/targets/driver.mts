@@ -14,5 +14,8 @@ export const runRuntimeTarget = async (target: unknown): Promise<void> => {
     case "sqlite":
       await import("./sqlite.mjs");
       return;
+    case "mysql":
+      await import("./mysql.mjs");
+      return;
   }
 };

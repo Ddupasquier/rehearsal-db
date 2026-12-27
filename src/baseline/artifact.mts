@@ -12,6 +12,10 @@ import {
   type IsolatedMigrationBinding,
 } from "../runtime/migrations/native/isolated_migration_tools.mjs";
 import { verifyDrizzleBaselineHistory } from "../runtime/migrations/native/drizzle/drizzle_baseline_contract.mjs";
+import {
+  mysqlBaselineShapeIsConsistent,
+  type MysqlBaselineEngine,
+} from "./mysql_baseline_contract.mjs";
 /**
  * Purpose: Write, verify, and atomically activate immutable sanitized Rehearsal
  * baseline generations. Do not run directly; this module is reusable script
@@ -97,6 +101,8 @@ export interface BaselineMetadata extends Record<string, unknown> {
   readonly prisma8History?: Prisma8BaselineHistory;
   readonly knexHistory?: KnexBaselineHistory;
   readonly typeormHistory?: TypeormBaselineHistory;
+  /** Present exactly on MySQL baselines (format 9). */
+  readonly mysql?: MysqlBaselineEngine;
   readonly drizzleHistory?: Readonly<{
     schemaVersion: 1;
     entries: readonly DrizzleMigrationEntry[];
@@ -121,7 +127,7 @@ interface StorageAssetReceipt extends ContentReceipt {
 }
 
 export interface BaselineManifest extends BaselineMetadata {
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9;
   readonly generationId: string;
   readonly rowCount: number;
   readonly tableCounts: Readonly<Record<string, number>>;
@@ -151,7 +157,7 @@ export interface BaselineGenerationSummary {
   readonly generationId: string;
   readonly createdAt: string | null;
   readonly active: boolean;
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9;
   readonly rowCount: number;
   readonly tableCount: number;
   readonly migrationCount: number;
@@ -902,8 +908,9 @@ export const createAndActivateBaseline = async ({
     }
     const manifest: BaselineManifest = {
       ...metadata,
-      formatVersion:
-        nativeBinding?.kind === "prisma8"
+      formatVersion: metadata.mysql
+        ? 9
+        : nativeBinding?.kind === "prisma8"
           ? 7
           : nativeBinding?.kind === "knex"
             ? 5
@@ -930,6 +937,10 @@ export const createAndActivateBaseline = async ({
       storageAssets: assetManifest,
       migrations: migrationManifest,
     };
+    if (!mysqlBaselineShapeIsConsistent(manifest))
+      throw new Error(
+        "A MySQL baseline carries only plain SQL migrations and rows, with a valid engine block.",
+      );
     await writeImmutableFile(
       join(buildDirectory, "baseline-manifest.json"),
       canonicalJson(manifest),
@@ -1119,7 +1130,8 @@ export const inspectBaselineGenerations = async ({
     );
     if (
       manifest.generationId !== entry.name ||
-      ![1, 2, 3, 4, 5, 7, 8].includes(manifest.formatVersion) ||
+      ![1, 2, 3, 4, 5, 7, 8, 9].includes(manifest.formatVersion) ||
+      !mysqlBaselineShapeIsConsistent(manifest) ||
       [3, 4, 5, 7, 8].includes(manifest.formatVersion) !==
         (manifest.nativeMigrations !== undefined) ||
       (manifest.formatVersion === 5) !==
@@ -1176,7 +1188,8 @@ export const verifyActiveBaseline = async ({
   const { generationDirectory } = paths;
   const manifest = parseManifest(await readFile(paths.manifestPath, "utf8"));
   if (
-    ![1, 2, 3, 4, 5, 7, 8].includes(manifest.formatVersion) ||
+    ![1, 2, 3, 4, 5, 7, 8, 9].includes(manifest.formatVersion) ||
+    !mysqlBaselineShapeIsConsistent(manifest) ||
     [3, 4, 5, 7, 8].includes(manifest.formatVersion) !==
       (manifest.nativeMigrations !== undefined) ||
     (manifest.formatVersion === 5) !==

@@ -103,6 +103,24 @@ export interface RehearsalConfig {
     maximumBytes?: number;
     timeoutSeconds?: number;
   };
+  /**
+   * MySQL 8.4 LTS in one disposable container from the pinned official image. Plain
+   * timestamped SQL files only; `sqlMode` and `collation` are recorded in baselines.
+   */
+  mysql?: {
+    migrationDirectory: string;
+    runtimeWorkdir?: string;
+    /** Default `app`. */
+    database?: string;
+    /** The application's own user, default `rehearsal`; never `root`. */
+    user?: string;
+    /** Comma-separated MySQL 8.4 modes; defaults to the server's own. */
+    sqlMode?: string;
+    /** A utf8mb4 collation, default `utf8mb4_0900_ai_ci`. */
+    collation?: string;
+    /** InnoDB buffer pool in MiB, 32 to 1024, default 128. */
+    bufferPoolMiB?: number;
+  };
   containerRuntime?: {
     autoStartColima?: boolean;
     stopOwnedColimaWhenIdle?: boolean;
@@ -181,7 +199,7 @@ export interface RehearsalConfig {
     projectId?: string;
   } & (
     | {
-        target?: "supabase" | "postgresql";
+        target?: "supabase" | "postgresql" | "mysql";
         apiPort?: number;
         databasePort: number;
         studioPort?: number;

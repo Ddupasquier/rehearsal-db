@@ -80,11 +80,14 @@ export const createProjectCommands = ({
     const setupTarget =
       flags.target === "supabase" ||
       flags.target === "postgresql" ||
-      flags.target === "sqlite"
+      flags.target === "sqlite" ||
+      flags.target === "mysql"
         ? flags.target
         : undefined;
     if (flags.target !== undefined && setupTarget === undefined) {
-      throw new Error("--target must be supabase, postgresql or sqlite.");
+      throw new Error(
+        "--target must be supabase, postgresql, sqlite or mysql.",
+      );
     }
     const plan =
       (session?.setupPlan as RehearsalSetupPlan | undefined) ??

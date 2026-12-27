@@ -14,7 +14,7 @@ Check [releases and updates](updating.md) before relying on a feature in your pr
 
 ### Next
 
-Support plain SQL migrations on MySQL first, then migration tools.
+Support migration tools on MySQL, after the plain SQL support in the first release after 2.19.0.
 
 ### Queued
 

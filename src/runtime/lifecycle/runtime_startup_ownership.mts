@@ -63,7 +63,7 @@ export const parseStartupContainers = ({
   readonly output: string;
   readonly ids: readonly string[];
   readonly projectId: string;
-  readonly provider: "supabase" | "postgresql";
+  readonly provider: "supabase" | "postgresql" | "mysql";
 }): readonly StartupContainer[] => {
   const lines = output.trim().split("\n").filter(Boolean);
   if (
@@ -143,7 +143,7 @@ const readContainers = ({
   projectRoot: string;
   endpoint: string;
   projectId: string;
-  provider: "supabase" | "postgresql";
+  provider: "supabase" | "postgresql" | "mysql";
   run: Runner;
   ids?: readonly string[];
 }): readonly StartupContainer[] => {

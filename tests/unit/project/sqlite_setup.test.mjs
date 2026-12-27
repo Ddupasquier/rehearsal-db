@@ -299,12 +299,17 @@ describe("rehearsal setup for SQLite", () => {
     );
     const refused = await promisify(execFile)(
       process.execPath,
-      [cliPath, "setup", "--target=mysql", "--json"],
+      [cliPath, "setup", "--target=mariadb", "--json"],
       { cwd: root, encoding: "utf8" },
     ).catch((error) => error);
     expect(refused.code).not.toBe(0);
     expect(refused.stdout).toContain(
-      "--target must be supabase, postgresql or sqlite.",
+      "--target must be supabase, postgresql, sqlite or mysql.",
+    );
+    await expect(
+      planRehearsalSetup({ projectRoot: root, target: "mysql" }),
+    ).rejects.toThrow(
+      "The existing Rehearsal configuration targets sqlite; setup will not replace it with mysql.",
     );
   });
 });

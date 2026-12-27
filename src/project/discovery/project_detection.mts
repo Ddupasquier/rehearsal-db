@@ -92,7 +92,7 @@ export interface DetectedProject {
  */
 export const detectedRuntimeTarget = (
   detected: DetectedProject,
-): "supabase" | "postgresql" | "sqlite" =>
+): "supabase" | "postgresql" | "sqlite" | "mysql" =>
   detected.hasSupabaseConfig
     ? "supabase"
     : detected.sqliteTools.length > 0 ||

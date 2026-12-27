@@ -12,6 +12,7 @@ import {
  */
 
 import { spawnSync } from "node:child_process";
+import { MYSQL_IMAGE } from "../../targets/mysql/mysql_server.mjs";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { createConnection } from "node:net";
@@ -272,6 +273,15 @@ const assertRuntimeConfigMatches = async ({
     }
     return `isolated PostgreSQL image ${config.postgresql.image} and a loopback database port are configured; ${startupPolicy}`;
   }
+  if (config.runtime.target === "mysql") {
+    if (paths.rehearsalConfig !== null || paths.supabaseWorkdir !== null) {
+      throw new Error("The MySQL target unexpectedly resolved Supabase paths.");
+    }
+    if (!config.mysql) {
+      throw new Error("The MySQL target is missing its configuration.");
+    }
+    return `isolated MySQL 8.4 image ${MYSQL_IMAGE} and a loopback database port are configured; ${startupPolicy}`;
+  }
   if (!paths.rehearsalConfig) {
     throw new Error(
       "The Supabase target is missing its runtime configuration.",
@@ -418,7 +428,7 @@ const buildPlanFromInputs = async (
       authenticationCallback,
       barriers: [
         "versioned configuration accepts loopback hosts only",
-        `runtime uses a dedicated local ${config.runtime.target === "supabase" ? "Supabase workdir" : "PostgreSQL container and volume"} and project id`,
+        `runtime uses a dedicated local ${config.runtime.target === "supabase" ? "Supabase workdir" : config.runtime.target === "mysql" ? "MySQL container and volume" : "PostgreSQL container and volume"} and project id`,
         "child processes receive an allowlisted environment",
         "configuration accepts only loopback runtime URLs and quarantines common hosted credentials",
         ...(config.safety.authenticationProviders.length
@@ -784,17 +794,29 @@ export const runRehearsalDoctor = async (
       id:
         config.runtime.target === "supabase"
           ? "supabase-cli"
-          : "postgresql-image",
+          : config.runtime.target === "mysql"
+            ? "mysql-image"
+            : "postgresql-image",
       label:
         config.runtime.target === "supabase"
           ? "Supabase CLI"
-          : "PostgreSQL image",
+          : config.runtime.target === "mysql"
+            ? "MySQL image"
+            : "PostgreSQL image",
       run: async () => {
         if (config.runtime.target === "supabase")
           return checkSupabaseCli({
             projectRoot,
             environment: createCleanProcessEnvironment(),
           });
+        if (config.runtime.target === "mysql") {
+          const { selected, environment } = selectedDocker();
+          return checkPostgresqlImage({
+            image: MYSQL_IMAGE,
+            endpoint: selected.endpoint,
+            environment,
+          });
+        }
         const postgresql = requirePostgresqlConfig();
         const { selected, environment } = selectedDocker();
         return checkPostgresqlImage({
@@ -808,7 +830,9 @@ export const runRehearsalDoctor = async (
           ? "Install the Supabase CLI in the project and retry."
           : engineUnavailable
             ? "Fix the Docker-compatible runtime item first, then run rehearsal doctor again."
-            : `Pull and review ${requirePostgresqlConfig().image}, then retry.`,
+            : config.runtime.target === "mysql"
+              ? `Pull and review the pinned image with docker pull ${MYSQL_IMAGE}, then retry.`
+              : `Pull and review ${requirePostgresqlConfig().image}, then retry.`,
     },
     {
       id: "docker",
@@ -966,7 +990,7 @@ export const runRehearsalDoctor = async (
       id: "service-environment",
       label: "Local service credentials",
       run: async () => {
-        if (config.runtime.target === "postgresql") {
+        if (config.runtime.target !== "supabase") {
           return "no local service credentials required";
         }
         const supabase = requireSupabaseConfig();
@@ -997,7 +1021,7 @@ export const runRehearsalDoctor = async (
         const occupied = availability.filter((entry) => !entry.available);
         if (occupied.length) {
           const { selected, environment } = selectedDocker();
-          if (config.runtime.target === "postgresql") {
+          if (config.runtime.target !== "supabase") {
             const status = spawnSync(
               "docker",
               [
@@ -1021,7 +1045,7 @@ export const runRehearsalDoctor = async (
             if (
               status.status !== 0 ||
               !String(status.stdout).includes(
-                `127.0.0.1:${config.runtime.ports.database}->5432/tcp`,
+                `127.0.0.1:${config.runtime.ports.database}->${config.runtime.target === "mysql" ? 3306 : 5432}/tcp`,
               )
             ) {
               throw new Error(

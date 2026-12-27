@@ -5,6 +5,32 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- MySQL 8.4 projects can rehearse plain SQL migrations with `runtime.target: "mysql"`
+  and a `mysql` block. Rehearsal runs one disposable container per project from the
+  official `mysql:8.4` image, pinned by digest and never pulled, published only on
+  `127.0.0.1`, with no scheduled events, file import or export, binary log or
+  performance schema. The app user has rights on its one database, and both passwords
+  are generated per runtime and kept in owner-only files. `setup --target=mysql` and
+  the guide's MySQL choice draft the block; `sqlMode`, `collation` and `bufferPoolMiB`
+  are settings, and a baseline, now format 9, records the `sql_mode` and collation and
+  refuses a server that differs. Reset replays the baseline's migrations and loads its
+  rows with triggers dropped and recreated, then checks every foreign key, trigger
+  definition and row count. MySQL commits DDL statement by statement, so a failed file
+  leaves part of itself applied: Rehearsal names the file and line, keeps a dirty
+  receipt and refuses `migrate` and `verify` until `reset` recreates the sandbox. The
+  PostgreSQL and Supabase targets refuse a MySQL baseline. `baseline draft`, source
+  preparation, runtime and identity policies, runtime adapters, the restore cache,
+  capacity admission, migration tools on MySQL and MariaDB aren't supported yet. See
+  the [MySQL walkthrough](https://ddupasquier.github.io/rehearsal-db/mysql/).
+
+### Fixed
+
+- Pressing Ctrl-C during a container `reset`, `run` or `migrate` is reported as a
+  cancellation. The runtime manager no longer reads the terminal the CLI owns,
+  so it can't take the keypress first and leave the CLI reporting an internal failure.
+
 ## [2.19.0] - 2026-12-27
 
 ### Added

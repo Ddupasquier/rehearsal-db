@@ -1,5 +1,5 @@
 /**
- * Purpose: Run one `docker` command for the planned MySQL target in an interruptible,
+ * Purpose: Run one `docker` command for the MySQL target in an interruptible,
  * owned process with a finite budget per purpose. A signalled, failed-to-spawn,
  * timed-out or overflowing client is a transport failure, never a negative answer.
  */
@@ -74,7 +74,7 @@ export const runMysqlCommand = async (
   throwIfOperationCancelled();
   if (
     ["run", "start"].includes(args[0] ?? "") ||
-    (args[0] === "container" && args[1] === "rm")
+    (args[0] === "container" && ["rm", "start"].includes(args[1] ?? ""))
   )
     captureRuntimeStartupOwnership();
   try {

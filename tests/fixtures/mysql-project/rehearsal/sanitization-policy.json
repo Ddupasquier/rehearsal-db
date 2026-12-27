@@ -1,0 +1,118 @@
+{
+  "policyVersion": 1,
+  "migrationCutoff": "20260101000000",
+  "tables": [
+    {
+      "name": "accounts",
+      "sourceRows": "STREAM AND SANITIZE",
+      "columns": [
+        {
+          "name": "id",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "YES",
+          "foreignKey": null
+        },
+        {
+          "name": "email",
+          "action": "REPLACE",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": null
+        },
+        {
+          "name": "balance",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": null
+        },
+        {
+          "name": "created_at",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": null
+        }
+      ]
+    },
+    {
+      "name": "notes",
+      "sourceRows": "STREAM AND SANITIZE",
+      "columns": [
+        {
+          "name": "id",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "YES",
+          "foreignKey": null
+        },
+        {
+          "name": "account_id",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": {
+            "schema": "public",
+            "table": "accounts",
+            "column": "id"
+          }
+        },
+        {
+          "name": "body",
+          "action": "REPLACE",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": null
+        }
+      ]
+    },
+    {
+      "name": "note_events",
+      "sourceRows": "STREAM AND SANITIZE",
+      "columns": [
+        {
+          "name": "id",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "YES",
+          "foreignKey": null
+        },
+        {
+          "name": "note_id",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": null
+        },
+        {
+          "name": "action",
+          "action": "KEEP",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": null
+        }
+      ]
+    },
+    {
+      "name": "audit_log",
+      "sourceRows": "EXCLUDE",
+      "columns": [
+        {
+          "name": "id",
+          "action": "EXCLUDE",
+          "generated": "NEVER",
+          "identity": "YES",
+          "foreignKey": null
+        },
+        {
+          "name": "detail",
+          "action": "EXCLUDE",
+          "generated": "NEVER",
+          "identity": "NO",
+          "foreignKey": null
+        }
+      ]
+    }
+  ]
+}

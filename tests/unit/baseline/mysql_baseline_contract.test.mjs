@@ -1,0 +1,178 @@
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createAndActivateBaseline,
+  createBaselineGenerationId,
+  inspectBaselineGenerations,
+  verifyActiveBaseline,
+} from "../../../dist/src/baseline/artifact.mjs";
+import {
+  mysqlBaselineShapeIsConsistent,
+  parseMysqlBaselineEngine,
+  refuseMysqlBaseline,
+} from "../../../dist/src/baseline/mysql_baseline_contract.mjs";
+import { MYSQL_DEFAULT_SQL_MODE } from "../../../dist/src/targets/mysql/mysql_server.mjs";
+
+const engine = {
+  engine: "mysql",
+  version: "8.4",
+  sqlMode: MYSQL_DEFAULT_SQL_MODE,
+  collation: "utf8mb4_0900_ai_ci",
+};
+const metadata = {
+  migrationCutoff: "20260101000000",
+  migrationHistorySha256: "a".repeat(64),
+  sanitizationPolicySha256: "b".repeat(64),
+};
+const roots = [];
+const writable = async (path) => {
+  await chmod(path, 0o700).catch(() => undefined);
+  for (const entry of await readdir(path, { withFileTypes: true }).catch(
+    () => [],
+  )) {
+    const child = join(path, entry.name);
+    if (entry.isDirectory()) await writable(child);
+    else if (!entry.isSymbolicLink()) await chmod(child, 0o600);
+  }
+};
+const artifactRoot = async () => {
+  const parent = await mkdtemp(join(tmpdir(), "rehearsal-mysql-baseline-"));
+  roots.push(parent);
+  return join(parent, ".rehearsal");
+};
+const create = (root, extra = {}) =>
+  createAndActivateBaseline({
+    artifactRoot: root,
+    generationId: createBaselineGenerationId(),
+    metadata: { ...metadata, mysql: engine, ...extra },
+    expectedTables: ["accounts"],
+    records: [{ table: "accounts", row: { id: "1" } }],
+    migrationFiles: [
+      {
+        filename: "20260101000000_create_accounts.sql",
+        content: "CREATE TABLE accounts (id BIGINT PRIMARY KEY);\n",
+      },
+    ],
+  });
+
+afterEach(async () => {
+  await Promise.all(
+    roots.splice(0).map(async (root) => {
+      await writable(root);
+      await rm(root, { recursive: true, force: true });
+    }),
+  );
+});
+
+describe("MySQL baseline format 9", () => {
+  it("writes format 9 with the engine block and verifies it", async () => {
+    const root = await artifactRoot();
+    const manifest = await create(root);
+    expect(manifest.formatVersion).toBe(9);
+    expect(manifest.mysql).toEqual(engine);
+    const active = await verifyActiveBaseline({ artifactRoot: root });
+    expect(active.formatVersion).toBe(9);
+    const [summary] = await inspectBaselineGenerations({ artifactRoot: root });
+    expect(summary).toMatchObject({ formatVersion: 9, active: true });
+  });
+
+  it("keeps plain PostgreSQL baselines at format 1", async () => {
+    const root = await artifactRoot();
+    const manifest = await createAndActivateBaseline({
+      artifactRoot: root,
+      generationId: createBaselineGenerationId(),
+      metadata,
+      expectedTables: ["accounts"],
+      records: [],
+      migrationFiles: [
+        { filename: "20260101000000_a.sql", content: "select 1;\n" },
+      ],
+    });
+    expect(manifest.formatVersion).toBe(1);
+    expect(manifest.mysql).toBeUndefined();
+  });
+
+  it("refuses to write an invalid engine block", async () => {
+    const root = await artifactRoot();
+    await expect(
+      create(root, { mysql: { ...engine, sqlMode: "NOT_A_MODE" } }),
+    ).rejects.toThrow("A MySQL baseline carries only plain SQL migrations");
+  });
+
+  it("refuses a stored manifest whose format and engine block disagree", async () => {
+    const root = await artifactRoot();
+    const manifest = await create(root);
+    const path = join(
+      root,
+      "generations",
+      manifest.generationId,
+      "baseline-manifest.json",
+    );
+    const stored = JSON.parse(await readFile(path, "utf8"));
+    await chmod(path, 0o600);
+    await writeFile(path, JSON.stringify({ ...stored, formatVersion: 1 }));
+    await expect(verifyActiveBaseline({ artifactRoot: root })).rejects.toThrow(
+      "Unsupported or inconsistent Rehearsal baseline format.",
+    );
+    const { mysql: _removed, ...withoutEngine } = stored;
+    await writeFile(path, JSON.stringify(withoutEngine));
+    await expect(verifyActiveBaseline({ artifactRoot: root })).rejects.toThrow(
+      "Unsupported or inconsistent Rehearsal baseline format.",
+    );
+  });
+
+  it("reads the engine block exactly", () => {
+    expect(parseMysqlBaselineEngine(engine)).toEqual(engine);
+    for (const value of [
+      null,
+      { ...engine, version: "8.0" },
+      { ...engine, engine: "mariadb" },
+      { ...engine, extra: true },
+      { ...engine, collation: "latin1_swedish_ci" },
+    ])
+      expect(() => parseMysqlBaselineEngine(value)).toThrow();
+  });
+
+  it("allows no native tool, schema snapshot or Storage assets in format 9", () => {
+    const base = {
+      formatVersion: 9,
+      mysql: engine,
+      storageAssets: {},
+      files: { "sanitized-data.ndjson": {} },
+    };
+    expect(mysqlBaselineShapeIsConsistent(base)).toBe(true);
+    expect(
+      mysqlBaselineShapeIsConsistent({ ...base, nativeMigrations: {} }),
+    ).toBe(false);
+    expect(
+      mysqlBaselineShapeIsConsistent({ ...base, storageAssets: { a: {} } }),
+    ).toBe(false);
+    expect(
+      mysqlBaselineShapeIsConsistent({
+        ...base,
+        files: { ...base.files, "production-schema.sql": {} },
+      }),
+    ).toBe(false);
+    expect(mysqlBaselineShapeIsConsistent({ formatVersion: 1 })).toBe(true);
+  });
+
+  it("is refused by name by the PostgreSQL and Supabase targets", () => {
+    expect(() =>
+      refuseMysqlBaseline({ formatVersion: 9 }, "PostgreSQL"),
+    ).toThrow(
+      "The active baseline was made for MySQL; the PostgreSQL target can't restore it.",
+    );
+    expect(() =>
+      refuseMysqlBaseline({ formatVersion: 2 }, "Supabase"),
+    ).not.toThrow();
+  });
+});

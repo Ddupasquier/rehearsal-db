@@ -100,7 +100,7 @@ interface CleanupInspection {
 export interface RehearsalCleanupPlan {
   readonly project: string;
   readonly projectId: string;
-  readonly target: "supabase" | "postgresql";
+  readonly target: "supabase" | "postgresql" | "mysql";
   readonly retainBaselineGenerations: number;
   readonly imagesOnly: boolean;
   readonly selectedImageIds?: readonly string[];
@@ -324,7 +324,8 @@ const runtimeDetected = async (
     if (!hasErrorCode(error, "ENOENT")) throw error;
   }
   if (!dockerAvailable(projectRoot, session)) return false;
-  if (config.runtime.target === "postgresql") {
+  // PostgreSQL and MySQL label their own container and volume; Supabase uses its CLI label.
+  if (config.runtime.target !== "supabase") {
     const containers = runDocker(
       [
         "container",

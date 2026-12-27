@@ -13,7 +13,7 @@ export interface ReceiptProvenance {
     | "receipt_missing"
     | "receipt_unverified"
     | "host_filesystem_unqualified";
-  readonly target: "postgresql" | "supabase" | null;
+  readonly target: "postgresql" | "supabase" | "mysql" | null;
   readonly baselineGenerationId: string | null;
   readonly candidateSha256: string | null;
   readonly candidateCount: number | null;
@@ -80,7 +80,7 @@ export const parseRecordedRuntimeReceipt = (value: unknown) => {
     names.add(item.filename);
   }
   return result("observed", "recorded_receipt_only", {
-    target: x.target as "postgresql" | "supabase",
+    target: x.target as "postgresql" | "supabase" | "mysql",
     baselineGenerationId: x.baselineGenerationId,
     candidateSha256: x.candidateSha256,
     candidateCount: x.candidates.length,

@@ -47,7 +47,10 @@ const run = async () => {
 
 try {
   if (process.env.REHEARSAL_CANCELLABLE_OPERATION === "1") {
-    await runWithOperationCancellation({ task: run });
+    // The CLI owns the terminal and forwards Ctrl-C to this process group as a
+    // signal. Reading the inherited terminal here would race the CLI for the
+    // keypress, and a cancellation the CLI never saw is reported as a failure.
+    await runWithOperationCancellation({ task: run, input: null });
   } else {
     await run();
   }

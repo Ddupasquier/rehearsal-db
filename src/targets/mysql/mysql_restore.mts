@@ -1,12 +1,11 @@
 /**
- * Purpose: Load a verified baseline's records into the planned MySQL sandbox after its
+ * Purpose: Load a verified baseline's records into the MySQL sandbox after its
  * ledger's migrations have been replayed, and prove the result. The plan is checked
  * against the replayed schema first; triggers are dropped before the load and recreated
  * after it, because MySQL can't switch them off; rows load with foreign-key checks off
  * (unique checks stay on, so a sanitized value that collides fails the restore); then
  * every table's row count, every foreign key and every trigger definition is checked.
- * Errors name tables, columns and record numbers, never values. No command is wired to
- * this yet. See docs/architecture.md, "MySQL target (planned)".
+ * Errors name tables, columns and record numbers, never values. See docs/architecture.md, "MySQL target".
  */
 import {
   mysqlForeignKeyViolationsSql,
@@ -347,7 +346,7 @@ export const restoreMysqlBaseline = async ({
     const [violations] = await query(`${mysqlForeignKeyViolationsSql(key)};`);
     if (violations !== "0")
       refuse(
-        `Restored rows in MySQL table ${key.table} break foreign key ${key.name}.`,
+        `The MySQL baseline's rows for table ${key.table} break foreign key ${key.name}; fix the records and create the baseline again.`,
       );
   }
   const [afterText = "[]"] = await query(`${mysqlTriggersSql(database)};`);

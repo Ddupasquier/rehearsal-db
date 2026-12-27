@@ -16,7 +16,7 @@ export type MigrationFailureClassification =
 
 export interface MigrationFailureDiagnostic {
   readonly schemaVersion: 1;
-  readonly provider: "postgresql" | "supabase";
+  readonly provider: "postgresql" | "supabase" | "mysql";
   readonly classification: MigrationFailureClassification;
   readonly sqlState: string | null;
   readonly evidence: "provider_sqlstate" | "unavailable" | "ambiguous";
@@ -118,6 +118,22 @@ const explanations: Readonly<
   ],
 };
 
+/**
+ * MySQL's SQLSTATEs are coarser than PostgreSQL's: 23000 covers every integrity
+ * violation, and 42000 both syntax errors and denied access, so it stays unclassified.
+ */
+const mysqlExplanations: typeof explanations = {
+  "23000": [
+    "constraint",
+    "Rows do not satisfy a constraint: a unique key, a foreign key or a NOT NULL requirement.",
+    "Review duplicate, unmatched or NULL values and backfill or transform incompatible rows before enforcing the constraint.",
+  ],
+  "42S01": explanations["42P07"]!,
+  "42S02": explanations["42P01"]!,
+  "42S21": explanations["42701"]!,
+  "42S22": explanations["42703"]!,
+};
+
 export const migrationFailureDiagnostic = ({
   provider,
   sqlState = null,
@@ -133,7 +149,9 @@ export const migrationFailureDiagnostic = ({
     !/^(?:00|01|02)/u.test(sqlState)
       ? sqlState
       : null;
-  const explanation = safeCode ? explanations[safeCode] : undefined;
+  const explanation = safeCode
+    ? (provider === "mysql" ? mysqlExplanations : explanations)[safeCode]
+    : undefined;
   const connectivity = safeCode?.startsWith("08");
   return {
     schemaVersion: 1,
@@ -218,7 +236,7 @@ export const parseMigrationFailureDiagnostic = (
       "classification,evidence,provider,schemaVersion,sqlState,suggestions,summary" ||
     record.schemaVersion !== 1 ||
     typeof record.provider !== "string" ||
-    !["postgresql", "supabase"].includes(record.provider) ||
+    !["postgresql", "supabase", "mysql"].includes(record.provider) ||
     !(record.sqlState === null || typeof record.sqlState === "string") ||
     !["provider_sqlstate", "unavailable", "ambiguous"].includes(
       String(record.evidence),
@@ -249,12 +267,17 @@ export const readManagerMigrationFailure = (
 ): MigrationFailureDiagnostic | undefined => {
   if (Buffer.byteLength(output) > 128 * 1024) return undefined;
   const match = output.match(
-    /^(?:[\t ]*Error:[\t ]*)?The (?:confirmed candidate|baseline) (PostgreSQL|Supabase) migration failed \(exit (?:-?\d+|unknown); stderr \d+ bytes\)\. SQL and provider output are withheld\.\r?\n[\t ]*Migration SQLSTATE: ([0-9A-Z]{5}|unavailable|ambiguous)\.[\t ]*$/mu,
+    /^(?:[\t ]*Error:[\t ]*)?The (?:confirmed candidate|baseline) (PostgreSQL|Supabase|MySQL) migration failed \(exit (?:-?\d+|unknown); stderr \d+ bytes\)\. SQL and provider output are withheld\.\r?\n[\t ]*Migration SQLSTATE: ([0-9A-Z]{5}|unavailable|ambiguous)\.[\t ]*$/mu,
   );
   if (!match) return undefined;
   const code = match[2]!;
   const diagnostic = migrationFailureDiagnostic({
-    provider: match[1] === "PostgreSQL" ? "postgresql" : "supabase",
+    provider:
+      match[1] === "PostgreSQL"
+        ? "postgresql"
+        : match[1] === "MySQL"
+          ? "mysql"
+          : "supabase",
     sqlState: /^[0-9A-Z]{5}$/u.test(code) ? code : null,
     evidence: code === "ambiguous" ? "ambiguous" : "unavailable",
   });
