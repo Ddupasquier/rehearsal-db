@@ -853,7 +853,7 @@ files below.
 | Knex     | `knex` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                       | the first of `migrations`, `database/migrations`, `db/migrations` with `.cjs` files |
 | TypeORM  | `typeorm` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                    | the first folder of compiled migrations, as described below                         |
 
-TypeORM detection comes in the first release after 2.17.0. Setup proposes the first
+TypeORM detection needs Core 2.18.0 or later. Setup proposes the first
 folder holding a compiled `<13-digit timestamp>-<Name>.js`, `.cjs` or `.mjs` migration
 and no `.ts` file. It checks the build folders `dist/migrations`, `dist/src/migrations`,
 `dist/db/migrations`, `dist/database/migrations`, `build/migrations` and
@@ -1389,7 +1389,7 @@ remain required before support is advertised.
 ### Native TypeORM migrations
 
 `rehearsalContracts.typeormMigrations: 1` identifies the versioned TypeORM integration,
-which ships in the first Core release after 2.17.0. Select an exact local TypeORM
+which is new in Core 2.18.0. Select an exact local TypeORM
 release, 1.1.4 or 0.3.31, and the pg 8.23.1 installation it actually resolves:
 
 ```ts

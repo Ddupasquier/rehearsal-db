@@ -7,20 +7,6 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
-- PostgreSQL projects can rehearse TypeORM migrations by setting
-  `postgresql.migrationTool: { kind: "typeorm", ... }` with exact TypeORM 1.1.4 or
-  0.3.31 and pg 8.23.1. Rehearsal runs the project's compiled JavaScript migrations, not
-  `.ts` files, with TypeORM's own `runMigrations()` in the same isolated Docker worker
-  Knex uses, through a data source Rehearsal builds itself: no data source file,
-  `ormconfig`, entities or `.env` is read. A migration may import only `typeorm`,
-  `node:` built-ins and files in its own folder. All waiting migrations run in one
-  transaction, and TypeORM's `public.migrations` table is checked against the files by
-  timestamp. `baseline create` records that history in baseline format 8, which older
-  Core releases refuse. `baseline draft` runs TypeORM the same way to draft a first
-  baseline. `setup`, `init` and `discover` find the built migrations folder and propose
-  the settings for the installed release. The VS Code dashboard doesn't support TypeORM
-  yet. See the
-  [TypeORM walkthrough](https://ddupasquier.github.io/rehearsal-db/typeorm/).
 - SQLite projects can rehearse Cloudflare D1 migrations by setting
   `sqlite.migrationFormat: { kind: "d1" }` and pointing `sqlite.sourceDatabase` at the
   local D1 file wrangler keeps under `.wrangler/state/v3/d1/`. Rehearsal reads the
@@ -36,6 +22,7 @@ a Changelog, and published versions follow Semantic Versioning.
   target, the binding's `migrations_dir`, the D1 format and the local D1 file, with a
   CHECK note when a rehearsal would refuse the settings. See the
   [D1 walkthrough](https://ddupasquier.github.io/rehearsal-db/d1/).
+
 - SQLite projects can rehearse Drizzle Kit migrations by setting
   `sqlite.migrationFormat: { kind: "drizzle" }`. Rehearsal reads `meta/_journal.json`
   and the SQL files as drizzle-orm 0.45.4's migrator does, runs each
@@ -75,6 +62,25 @@ create` refuses records whose rows differ from the ledger's folders, including a
   `prisma.config.*`, and write the SQLite target, the migrations folder, the Prisma
   format and the local `file:` database. See
   [SQLite projects](https://ddupasquier.github.io/rehearsal-db/prisma-7/#sqlite-projects).
+
+## [2.18.0] - 2026-12-26
+
+### Added
+
+- PostgreSQL projects can rehearse TypeORM migrations by setting
+  `postgresql.migrationTool: { kind: "typeorm", ... }` with exact TypeORM 1.1.4 or
+  0.3.31 and pg 8.23.1. Rehearsal runs the project's compiled JavaScript migrations, not
+  `.ts` files, with TypeORM's own `runMigrations()` in the same isolated Docker worker
+  Knex uses, through a data source Rehearsal builds itself: no data source file,
+  `ormconfig`, entities or `.env` is read. A migration may import only `typeorm`,
+  `node:` built-ins and files in its own folder. All waiting migrations run in one
+  transaction, and TypeORM's `public.migrations` table is checked against the files by
+  timestamp. `baseline create` records that history in baseline format 8, which older
+  Core releases refuse. `baseline draft` runs TypeORM the same way to draft a first
+  baseline. `setup`, `init` and `discover` find the built migrations folder and propose
+  the settings for the installed release. The VS Code dashboard doesn't support TypeORM
+  yet. See the
+  [TypeORM walkthrough](https://ddupasquier.github.io/rehearsal-db/typeorm/).
 
 ## [2.17.0] - 2026-12-25
 
