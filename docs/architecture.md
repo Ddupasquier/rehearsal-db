@@ -490,13 +490,17 @@ clears it. Nothing is retried in place. Migration tools (Prisma, Drizzle, Knex,
 TypeORM) follow plain SQL, each with its own history table, as on PostgreSQL.
 
 **Baselines and restore.** Records are the same NDJSON as PostgreSQL's. Rehearsal
-replays the ledger's migrations on an empty database, then loads the rows with
-`FOREIGN_KEY_CHECKS=0` and `UNIQUE_CHECKS=0`, and checks every foreign key afterwards
-with a query built from `information_schema`, because MySQL has no foreign-key check
-command. MySQL can't switch triggers off, so triggers are read with
-`SHOW CREATE TRIGGER`, dropped before the load and recreated after it, and their
-definitions are compared afterwards. `AUTO_INCREMENT` counters are restored from the
-baseline. Values round-trip by column type: integers, including `BIGINT UNSIGNED`, and
+replays the ledger's migrations on an empty database, then loads the rows in one client
+session with `FOREIGN_KEY_CHECKS=0`, and checks every foreign key afterwards with a query
+built from `information_schema`, because MySQL has no foreign-key check command. Unique
+checks stay on: with `UNIQUE_CHECKS=0` InnoDB may skip checking secondary unique
+indexes, so a replaced value that collides would load silently instead of failing the
+restore. MySQL can't switch triggers off, so triggers are read from
+`information_schema.TRIGGERS`, dropped before the load and recreated after it in their
+original order, each under the `sql_mode` it was created with, and their definitions are
+compared afterwards. `AUTO_INCREMENT` counters are restored from the baseline. Every
+table the replayed migrations create must be covered by the baseline, apart from the
+target's own history table, and each table's row count is checked. Values round-trip by column type: integers, including `BIGINT UNSIGNED`, and
 `DECIMAL` as exact strings; `FLOAT` and `DOUBLE` as numbers; `DATE`, `TIME`, `DATETIME`
 and `TIMESTAMP` as strings in a UTC session; `BINARY`, `VARBINARY`, `BLOB` and `BIT` as
 base64; `JSON` as JSON text; `ENUM` and `SET` as their strings. Generated columns are
@@ -519,8 +523,17 @@ plain SQL apply loop with its dirty receipts and history rows.
 `targets/mysql/mysql_rows.mts` reads the tables and foreign keys from
 `information_schema`, reads rows as one JSON array each, writes records back as INSERT
 statements whose strings and bytes are hexadecimal literals, so no value depends on
-escaping or `sql_mode`, and counts the rows that break each foreign key. No command uses
-them yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
+escaping or `sql_mode`, and counts the rows that break each foreign key.
+`targets/mysql/mysql_container.mts` owns the sandbox's container and volume. It creates
+the volume with the project label before `docker run` creates the container, passes fresh
+passwords through an owner-only file that it deletes once the container exists, and
+waits until the real server, not the image's socket-only init server, answers and the
+application user connects over TCP. It refuses to start over an existing container or
+volume and removes what it created when startup fails. Stop, resume and removal act only
+on resources with the project's label, through `targets/docker_owned_resources.mts`, which
+PostgreSQL uses too. `targets/mysql/mysql_process.mts` bounds each Docker command.
+`targets/mysql/mysql_restore.mts` checks a baseline's tables, columns and counts against
+the replayed schema and runs the restore described above. No command uses them yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
 when `REHEARSAL_MYSQL_CONTAINER_TEST=1` is set and the pinned image is present; it
 never pulls.
 
