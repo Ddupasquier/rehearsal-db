@@ -16,6 +16,11 @@ import {
 } from "../../dist/src/targets/mysql/mysql_server.mjs";
 import { applyMysqlPlainSql } from "../../dist/src/targets/mysql/mysql_plain_sql.mjs";
 import {
+  createMysqlContainer,
+  generateMysqlCredentials,
+} from "../../dist/src/targets/mysql/mysql_container.mjs";
+import { runMysqlCommand } from "../../dist/src/targets/mysql/mysql_process.mjs";
+import {
   decodeMysqlRow,
   mysqlForeignKeyViolationsSql,
   mysqlForeignKeysSql,
@@ -300,4 +305,89 @@ describe.skipIf(!enabled)("MySQL 8.4 container", () => {
       "0",
     ]);
   }, 120_000);
+});
+
+const lifecycleProject = `rehearsal-mysql-life-${randomBytes(4).toString("hex")}`;
+const lifecycleNames = mysqlResourceNames(lifecycleProject);
+const lifecycleDirectory = { path: "" };
+
+afterAll(() => {
+  spawnSync("docker", ["rm", "--force", "--volumes", lifecycleNames.container]);
+  spawnSync("docker", ["volume", "rm", lifecycleNames.volume]);
+  if (lifecycleDirectory.path)
+    fs.rmSync(lifecycleDirectory.path, { recursive: true, force: true });
+}, 60_000);
+
+describe.skipIf(!enabled)("MySQL 8.4 sandbox lifecycle", () => {
+  it("starts, survives stop and resume, refuses a second start and removes only its own resources", async () => {
+    lifecycleDirectory.path = fs.mkdtempSync(
+      join(tmpdir(), "rehearsal-mysql-life-"),
+    );
+    const runCommand = (command, args, options = {}) =>
+      runMysqlCommand(command, args, { cwd: process.cwd(), ...options });
+    const sandbox = createMysqlContainer({
+      runCommand,
+      projectId: lifecycleProject,
+      runtimeWorkdir: lifecycleDirectory.path,
+      port: await freePort(),
+    });
+    const credentials = generateMysqlCredentials({
+      database: "app",
+      user: "rehearsal",
+    });
+    await sandbox.start(credentials);
+    expect(fs.readdirSync(lifecycleDirectory.path)).toEqual([]);
+    expect(
+      JSON.parse(
+        docker([
+          "container",
+          "inspect",
+          "--format",
+          "{{json .Config.Labels}}",
+          lifecycleNames.container,
+        ]),
+      )["com.rehearsal-db.project"],
+    ).toBe(lifecycleProject);
+    expect(
+      JSON.parse(
+        docker([
+          "volume",
+          "inspect",
+          "--format",
+          "{{json .Labels}}",
+          lifecycleNames.volume,
+        ]),
+      )["com.rehearsal-db.project"],
+    ).toBe(lifecycleProject);
+    const sql = (text) =>
+      runCommand(
+        "docker",
+        mysqlClientArguments({
+          container: lifecycleNames.container,
+          database: "app",
+        }),
+        { input: text, capture: true, purpose: "sql" },
+      );
+    await sql(
+      "CREATE TABLE kept (id INT PRIMARY KEY); INSERT INTO kept VALUES (7);",
+    );
+    await expect(sandbox.inspectState()).resolves.toBe("running");
+    await sandbox.stop();
+    await expect(sandbox.inspectState()).resolves.toBe("stopped");
+    await sandbox.resume("app");
+    await expect(sandbox.inspectState()).resolves.toBe("running");
+    expect((await sql("SELECT id FROM kept;")).stdout.trim()).toBe("7");
+    await expect(sandbox.start(credentials)).rejects.toThrow("already exists");
+    await sandbox.remove();
+    await expect(sandbox.inspectState()).resolves.toBe("absent");
+    expect(
+      docker([
+        "volume",
+        "ls",
+        "--quiet",
+        "--filter",
+        `name=^${lifecycleNames.volume}$`,
+      ]),
+    ).toBe("");
+  }, 300_000);
 });

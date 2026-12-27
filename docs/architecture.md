@@ -519,8 +519,16 @@ plain SQL apply loop with its dirty receipts and history rows.
 `targets/mysql/mysql_rows.mts` reads the tables and foreign keys from
 `information_schema`, reads rows as one JSON array each, writes records back as INSERT
 statements whose strings and bytes are hexadecimal literals, so no value depends on
-escaping or `sql_mode`, and counts the rows that break each foreign key. No command uses
-them yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
+escaping or `sql_mode`, and counts the rows that break each foreign key.
+`targets/mysql/mysql_container.mts` owns the sandbox's container and volume. It creates
+the volume with the project label before `docker run` creates the container, passes fresh
+passwords through an owner-only file that it deletes once the container exists, and
+waits until the real server, not the image's socket-only init server, answers and the
+application user connects over TCP. It refuses to start over an existing container or
+volume and removes what it created when startup fails. Stop, resume and removal act only
+on resources with the project's label, through `targets/docker_owned_resources.mts`, which
+PostgreSQL uses too. `targets/mysql/mysql_process.mts` bounds each Docker command. No
+command uses them yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
 when `REHEARSAL_MYSQL_CONTAINER_TEST=1` is set and the pinned image is present; it
 never pulls.
 
