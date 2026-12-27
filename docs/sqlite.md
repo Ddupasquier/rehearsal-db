@@ -5,7 +5,7 @@ reviewed SQLite file from your project, builds safe sample data from it and rest
 that into its own separate file, so a rehearsal needs no Docker, database server or VM.
 SQLite rehearsals read plain `.sql` migration files, and from Core 2.17.0
 [dbmate](dbmate.md#sqlite-projects) and [Flyway](flyway.md#sqlite-projects)
-files too, and from the first release after 2.18.0 [Cloudflare D1](d1.md),
+files too, and from Core 2.19.0 [Cloudflare D1](d1.md),
 [Drizzle Kit](drizzle.md#sqlite-projects) and
 [Prisma Migrate](prisma-7.md#sqlite-projects) folders.
 
@@ -101,7 +101,7 @@ migration folder and the variable your application reads for its database path.
 From Core 2.17.0, a
 [dbmate or Flyway folder](configuration.md#migration-format-detection) becomes
 `migrationDirectory` and `migrationFormat`, with a CHECK when a rehearsal would refuse
-its file names. From the first release after 2.18.0, a wrangler configuration with
+its file names. From Core 2.19.0, a wrangler configuration with
 `d1_databases` does the same for [Cloudflare D1](d1.md), with the local D1 file as the
 source, and a SQLite Drizzle or Prisma configuration does it for
 [Drizzle Kit and Prisma Migrate](configuration.md#migration-format-detection), with the

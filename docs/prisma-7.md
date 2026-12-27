@@ -186,7 +186,7 @@ can run again. Rehearsal never rolls back SQL or repairs migration history for y
 
 ## SQLite projects
 
-From the first release after 2.18.0, Rehearsal also rehearses Prisma Migrate migrations
+From Core 2.19.0, Rehearsal also rehearses Prisma Migrate migrations
 on SQLite, with no Docker and no Prisma package to install. It reads your migrations
 folder the way Prisma 7.10.1's `migrate deploy` does, applies each `migration.sql` itself
 in a SQLite sandbox and writes Prisma's own `_prisma_migrations` rows, so

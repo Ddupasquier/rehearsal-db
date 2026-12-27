@@ -913,7 +913,7 @@ never reads dbmate, golang-migrate or Flyway configuration, so a folder set only
 isn't found. Folders reached through a link and folders with more than 500 entries are
 skipped. [`discover`](commands.md#smart-project-discovery) reports the same result.
 
-From the first release after 2.18.0, `setup` and `init` also recognize a Cloudflare D1
+From Core 2.19.0, `setup` and `init` also recognize a Cloudflare D1
 project: a `wrangler.json`, `wrangler.jsonc` or `wrangler.toml` that declares
 `d1_databases`. Setup reads only the first of these files, as wrangler does, as text and
 without running it, and looks only for `d1_databases`, `migrations_dir`,
@@ -929,7 +929,7 @@ asks you to run `wrangler d1 migrations apply <binding> --local` once. Setup als
 outside the project and file names a rehearsal refuses all keep the settings with a
 CHECK note that gives the reason. `discover` doesn't report D1 projects yet.
 
-From the first release after 2.18.0, a `drizzle.config.*` that sets `dialect: "sqlite"`
+From Core 2.19.0, a `drizzle.config.*` that sets `dialect: "sqlite"`
 or `dialect: "turso"` gets the SQLite target and the
 [Drizzle settings](#drizzle-with-sqlite): `migrationDirectory` from `out`, `drizzle` by
 default, and `migrationFormat: { kind: "drizzle" }`, once that folder exists. Setup reads
@@ -942,7 +942,7 @@ a CHECK note that gives the reason. A configuration with `driver: "d1-http"`, or
 project wrangler configures for D1, gets the [D1 settings](#cloudflare-d1-migrations)
 instead, because wrangler applies those files.
 
-From the first release after 2.18.0, a Prisma schema whose datasource sets
+From Core 2.19.0, a Prisma schema whose datasource sets
 `provider = "sqlite"` gets the SQLite target and the
 [Prisma settings](#prisma-migrate-with-sqlite) once its migrations folder exists:
 `migrationDirectory` from `migrations.path` in `prisma.config.*`, or the `migrations`
@@ -1716,7 +1716,7 @@ its drafted policy keeps them. See the [D1 walkthrough](d1.md).
 
 ### Drizzle with SQLite
 
-From the first release after 2.18.0, a SQLite project can rehearse the migrations Drizzle
+From Core 2.19.0, a SQLite project can rehearse the migrations Drizzle
 Kit generates. Rehearsal reads the folder as drizzle-orm 0.45.4's migrator reads it,
 applies each migration itself and writes Drizzle's own `__drizzle_migrations` rows. It
 never runs Drizzle Kit or drizzle-orm, so no Drizzle package needs to be installed:
@@ -1784,7 +1784,7 @@ Drizzle Kit itself through [`migrationTool`](#native-drizzle-migrations), and
 
 ### Prisma Migrate with SQLite
 
-From the first release after 2.18.0, a SQLite project can rehearse the migrations
+From Core 2.19.0, a SQLite project can rehearse the migrations
 `prisma migrate dev` creates. Rehearsal reads the folder as Prisma 7.10.1's
 `migrate deploy` reads it, applies each migration itself and writes Prisma's own
 `_prisma_migrations` rows. It never runs Prisma or its schema engine, so no Prisma
