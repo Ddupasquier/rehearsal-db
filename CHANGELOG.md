@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-27
+
 ### Added
 
 - SQLite projects can rehearse Cloudflare D1 migrations by setting

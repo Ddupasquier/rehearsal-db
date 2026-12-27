@@ -165,7 +165,7 @@ again.
 
 ## SQLite projects
 
-From the first release after 2.18.0, Rehearsal also rehearses Drizzle Kit migrations on
+From Core 2.19.0, Rehearsal also rehearses Drizzle Kit migrations on
 SQLite, with no Docker and no Drizzle package to install. It reads `meta/_journal.json`
 and the SQL files the way drizzle-orm 0.45.4's migrator does, applies them itself in a
 SQLite sandbox and writes Drizzle's own `__drizzle_migrations` rows, so drizzle-orm
