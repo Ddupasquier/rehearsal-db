@@ -18,10 +18,19 @@ const TARGETS = Object.freeze({
     id: "sqlite",
     label: "SQLite",
   }),
+  mysql: Object.freeze({
+    id: "mysql",
+    label: "MySQL",
+  }),
 });
 
 export type RehearsalRuntimeTargetId = keyof typeof TARGETS;
 export type RehearsalRuntimeTarget = (typeof TARGETS)[RehearsalRuntimeTargetId];
+/** Targets that run in one or more Docker containers the project owns. */
+export type ContainerRuntimeTargetId = Exclude<
+  RehearsalRuntimeTargetId,
+  "sqlite"
+>;
 
 /**
  * Container-only owners must refuse embedded targets before Docker inspection.
@@ -29,7 +38,7 @@ export type RehearsalRuntimeTarget = (typeof TARGETS)[RehearsalRuntimeTargetId];
  */
 export const requireContainerTarget = (
   value: RehearsalRuntimeTargetId,
-): "supabase" | "postgresql" => {
+): ContainerRuntimeTargetId => {
   if (value === "sqlite")
     throw new RehearsalError({
       category: "configuration_invalid",

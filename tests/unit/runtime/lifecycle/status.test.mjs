@@ -171,6 +171,46 @@ describe("structured runtime status", () => {
       }),
     ).toThrow("endpoint does not match");
   });
+
+  it("accepts a credential-free MySQL endpoint and renders it", () => {
+    const endpoint = {
+      kind: "mysql",
+      host: "127.0.0.1",
+      port: 59436,
+      database: "app",
+    };
+    const status = parseRuntimeStatusSnapshot({
+      ...runningSupabase,
+      runtimeTarget: "mysql",
+      endpoint,
+    });
+    expect(status.endpoint).toEqual(endpoint);
+    expect(renderRuntimeStatusSnapshot(status)).toContain(
+      "Local Rehearsal MySQL: running on 127.0.0.1:59436",
+    );
+    // A PostgreSQL endpoint never describes a MySQL sandbox, or the reverse.
+    expect(() =>
+      parseRuntimeStatusSnapshot({
+        ...runningSupabase,
+        runtimeTarget: "mysql",
+        endpoint: { ...endpoint, kind: "postgresql" },
+      }),
+    ).toThrow("endpoint does not match");
+    expect(() =>
+      parseRuntimeStatusSnapshot({
+        ...runningSupabase,
+        runtimeTarget: "postgresql",
+        endpoint,
+      }),
+    ).toThrow("endpoint does not match");
+    expect(() =>
+      parseRuntimeStatusSnapshot({
+        ...runningSupabase,
+        runtimeTarget: "mysql",
+        endpoint: { ...endpoint, host: "10.0.0.5" },
+      }),
+    ).toThrow("non-loopback MySQL host");
+  });
 });
 
 describe("human runtime status after an action", () => {

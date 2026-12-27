@@ -62,14 +62,15 @@ export const loadRehearsalConfig = async ({
       config.application.environmentFile,
     ),
     migrationDirectory: resolveOwnedPath(
-      (config.supabase ?? config.postgresql ?? config.sqlite)!
+      (config.supabase ?? config.postgresql ?? config.sqlite ?? config.mysql)!
         .migrationDirectory,
     ),
     rehearsalConfig: config.supabase
       ? resolveOwnedPath(config.supabase.rehearsalConfig)
       : null,
     runtimeWorkdir: resolveOwnedPath(
-      (config.supabase ?? config.postgresql ?? config.sqlite)!.runtimeWorkdir,
+      (config.supabase ?? config.postgresql ?? config.sqlite ?? config.mysql)!
+        .runtimeWorkdir,
     ),
     serviceEnvironment: config.supabase?.serviceEnvironmentFile
       ? resolveOwnedPath(config.supabase.serviceEnvironmentFile)

@@ -6,6 +6,7 @@ import {
   parseMysqlTriggers,
   restoreMysqlBaseline,
 } from "../../../../dist/src/targets/mysql/mysql_restore.mjs";
+import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 
 const column = (name, dataType = "int", extra = {}) => ({
   name,
@@ -336,5 +337,15 @@ describe("MySQL baseline restore", () => {
         }),
       ).rejects.toThrow(message);
     }
+  });
+
+  it("reports rows that break a foreign key as a baseline problem", async () => {
+    const error = await restoreMysqlBaseline({
+      database: "app",
+      plan: plan(),
+      records: records(),
+      ...describe_({ violations: "1" }),
+    }).catch((caught) => caught);
+    expect(normalizeRehearsalError(error).category).toBe("baseline_invalid");
   });
 });

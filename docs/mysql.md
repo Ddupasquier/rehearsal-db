@@ -1,0 +1,237 @@
+# Test MySQL migrations before you deploy
+
+This walkthrough is for projects that keep their database changes as plain `.sql` files
+and run MySQL 8.4. Rehearsal starts a private MySQL database in Docker on your computer,
+loads safe sample data into it, applies your new migrations and runs your tests. Core
+rejects hosted targets. Check that your app and tests also use
+[local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
+
+MySQL support needs the first Core release after 2.19.0. Migration tools on MySQL (Prisma, Drizzle, Knex,
+TypeORM) and MariaDB come later; MariaDB will be its own target, and a MySQL baseline is
+never read as a MariaDB one. See [what isn't supported yet](#not-supported-yet).
+
+## A failure an empty database hides
+
+Say a migration makes email addresses unique:
+
+```sql
+ALTER TABLE accounts ADD UNIQUE INDEX accounts_email (email);
+```
+
+On a database built from your migrations the table is empty, so the change passes. In
+production two rows hold `Ana@example.com` and `ana@example.com`. The default
+`utf8mb4_0900_ai_ci` collation compares them as equal, so MySQL stops the migration:
+
+```text
+ERROR 1062 (23000): Duplicate entry 'ana@example.com' for key 'accounts.accounts_email'
+```
+
+Rehearsal runs the migration against rows like the ones you really have, under the
+same `sql_mode` and collation, so you find the clash before you deploy.
+
+## What you need
+
+- **Node.js 22, 24 or 26.** Node.js 24 is recommended.
+- **Docker**, or another Docker-compatible app, running on your computer. `docker info`
+  should finish without an error.
+- **The MySQL 8.4 image Rehearsal pins**, downloaded once. Rehearsal never downloads
+  images itself, and it runs this exact build:
+
+  ```bash
+  docker pull mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+  ```
+
+- **Your migrations in one folder**, each named `YYYYMMDDHHMMSS_name.sql`: a 14-digit
+  timestamp, an underscore and a name, such as `20260101000000_create_accounts.sql`.
+  Names may use letters, digits, underscores and hyphens. Keep other files out of that
+  folder.
+
+## 1. Install Rehearsal
+
+In your project folder:
+
+```bash
+npm install --save-dev @rehearsal-db/core
+```
+
+## 2. Create your settings file
+
+Rehearsal doesn't guess MySQL from your files, so name it. Preview the settings:
+
+```bash
+npx @rehearsal-db/core setup --target=mysql
+```
+
+Add `--write` to create them. In the guide (`npx @rehearsal-db/core`), choose **Set the
+stage**, then **MySQL**. Then open `rehearsal.config.mjs` and check every line marked
+`CHECK`. The MySQL part looks like this:
+
+```js
+mysql: {
+  migrationDirectory: "database/migrations",
+  runtimeWorkdir: ".rehearsal/runtime",
+  database: "app",
+  user: "rehearsal",
+  // sqlMode: "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION",
+  // collation: "utf8mb4_0900_ai_ci",
+},
+runtime: {
+  target: "mysql",
+  applicationUrl: "http://localhost:5175",
+  projectId: "example-app-rehearsal",
+  databasePort: 58322,
+},
+```
+
+| Setting              | What it does                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `migrationDirectory` | The folder of plain SQL files, applied in name order.                                                                                                  |
+| `runtimeWorkdir`     | Rehearsal's private working folder. It must be `runtime` inside `baseline.artifactDirectory`.                                                          |
+| `database`           | The one database your app uses. Lowercase letters, digits and underscores, up to 32 characters; not `mysql`, `sys` or a schema MySQL keeps for itself. |
+| `user`               | The account your app connects as. It has rights on that one database only, and it can't be `root`.                                                     |
+| `sqlMode`            | The `sql_mode` the server runs with. Set the one production uses: it changes what a migration accepts. The default is MySQL 8.4's own.                 |
+| `collation`          | The server's `utf8mb4` collation. The default is `utf8mb4_0900_ai_ci`.                                                                                 |
+| `bufferPoolMiB`      | The InnoDB buffer pool, from 32 to 1024 MiB. The default is 128.                                                                                       |
+
+A baseline records the `sql_mode` and collation it was made with, and a rehearsal
+refuses a server whose settings differ. `projectId` may be up to 52 characters, so
+the volume name stays within Docker's limit.
+
+Your app and tests get the database through `application.environmentVariables`. Map the
+values you need from Rehearsal's private runtime file:
+
+```js
+application: {
+  proofCommand: "npm test",
+  environmentVariables: {
+    DATABASE_URL: "primary:DATABASE_URL",
+    MYSQL_PASSWORD: "primary:MYSQL_PASSWORD",
+  },
+},
+```
+
+The runtime file holds `DATABASE_URL` (`mysql://…@127.0.0.1:<port>/<database>`),
+`MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER` and `MYSQL_PASSWORD`. A
+mapped `mysql://` address must name `127.0.0.1`, `::1` or `localhost`.
+
+## 3. Write your sample data
+
+A **baseline** is the starting point every rehearsal begins from: safe sample rows, plus
+a record of which migrations they already include. `baseline draft` doesn't draft MySQL
+rows yet, so write three files yourself:
+
+- **The rows**, one JSON object per line. Write integers and `DECIMAL` values as strings,
+  so large and exact numbers stay exact; dates and times as strings such as
+  `2026-01-02 08:30:00.000`, read in UTC; `BINARY`, `VARBINARY`, `BLOB` and `BIT` values
+  as base64; and `JSON` columns as JSON. A column you leave out takes its default, and
+  MySQL fills generated columns itself:
+
+  ```json
+  {"table":"accounts","row":{"id":"1","email":"ada@example.test","balance":"120.50","created_at":"2026-01-02 08:30:00.000"}}
+  {"table":"notes","row":{"id":"7","account_id":"1","body":"A first note"}}
+  ```
+
+- **The migration ledger**, which lists the migrations the rows already include, with
+  each file's version and name.
+- **The privacy policy** (`baseline.sanitizationPolicy`), with a KEEP, REPLACE or EXCLUDE
+  decision for every table and column. MySQL has no schemas inside a database, so the
+  policy names tables without one. See [Sanitization](sanitization.md).
+
+Then create the baseline:
+
+```bash
+npx @rehearsal-db/core baseline create --records=rehearsal/records.ndjson --ledger=rehearsal/migration-ledger.json
+```
+
+Every table the ledger's migrations create must be in the policy. A table whose
+`sourceRows` is `EXCLUDE` is restored empty. Each table's row count is checked after
+every restore. Spatial columns aren't carried in baselines yet.
+
+## 4. Check your setup
+
+```bash
+npx @rehearsal-db/core doctor
+```
+
+It prints `READY`, or `NOT READY` with the problem to fix, including a missing image.
+
+## 5. Run a rehearsal
+
+Add or pull in a new migration, then choose **Run a rehearsal** in the guide. It lists
+the migrations it will apply. Read the list and confirm. Rehearsal recreates its private
+database, replays the baseline's migrations, loads the rows, applies your new
+migrations, checks the database and runs your tests. It ends with one line:
+
+```text
+✓ Rehearsed 1 migration · proof passed (npm test) · 17.6s
+```
+
+In scripts, `npx @rehearsal-db/core candidates` lists the waiting migrations and their
+digest, and `npx @rehearsal-db/core run --confirm-candidates=<digest>` rehearses exactly
+that list.
+
+## When a migration fails
+
+MySQL commits every `CREATE`, `ALTER` and `DROP` as it runs, so unlike PostgreSQL and
+SQLite it can't roll a failed file back: the statements before the error stay applied.
+Rehearsal names the file and line, and marks the sandbox as holding part of it:
+
+```text
+Rehearsal stopped: 20260201000000_add_tags.sql failed at line 2 (migration 1 of 1 for primary). The migration references a table that is unavailable in this schema.
+```
+
+Until `rehearsal reset` recreates the sandbox from the baseline, `migrate` and `verify`
+refuse it. `rehearsal run` resets first, so after fixing the file you can run again.
+Rehearsal never retries a file or edits your SQL. The database's own error line, which
+can hold values, is shown only with `--debug` and is otherwise kept in the private run
+result.
+
+Each migration file gets up to 120 seconds. A file still running then is stopped, the run
+fails, and the sandbox is marked as holding part of it, the same as a failed file. If the
+baseline's own rows can't be loaded, for example because a row names a parent that isn't
+in the baseline, `reset` names the table and the foreign key, removes the sandbox and asks
+you to fix the records and create the baseline again.
+
+## Good to know
+
+- Rehearsal runs the pinned image without pulling it and publishes the database only on
+  your own computer (`127.0.0.1`). It creates fresh random passwords for the app user and
+  for `root`, keeps them in files only you can read and never prints them.
+- The server runs with no scheduled events, no file import or export, no binary log and
+  no performance schema, in UTC, with `utf8mb4`.
+- It manages only the container and volume it created for this project, by their label.
+  `rehearsal stop` stops the container and keeps its data; `discard` removes both.
+- Pressing Ctrl-C during a reset or run removes the half-built container and volume
+  before Rehearsal exits.
+- Triggers are dropped while the rows load and recreated afterwards, so they don't fire
+  during a restore. Their definitions are checked afterwards, and so is every foreign key.
+- Editing a migration the baseline already includes is refused by `candidates`,
+  `migrate` and `verify`. Make a new baseline instead.
+
+## Not supported yet
+
+- MariaDB, and migration tools on MySQL.
+- `baseline draft`, and preparing a baseline from a production source (`preparation`).
+- Runtime and identity policies, project runtime adapters, the restore cache and
+  measured capacity admission.
+- Migration impact measurements and spatial columns.
+
+## Official documentation
+
+- [MySQL 8.4 Reference Manual](https://dev.mysql.com/doc/refman/8.4/en/)
+- [Server SQL modes](https://dev.mysql.com/doc/refman/8.4/en/sql-mode.html)
+- [Statements that cause an implicit commit](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)
+- [The `mysql` Docker image](https://hub.docker.com/_/mysql)
+- [Get Docker](https://docs.docker.com/get-started/get-docker/)
+
+## Rehearsal reference
+
+- [Configuration: database runtime](configuration.md#mysql)
+- [Baselines](baselines.md)
+- [Run results](commands.md#run-results)
+
+## Where to next?
+
+- **[Rehearse every pull request](ci.md)** — The GitHub Action runs this same rehearsal in CI.
+- **[Keep personal data out](sanitization.md)** — Decide what happens to each column before you use real data.
+- **[Manage Docker resources](runtime-lifecycle.md)** — Stop, verify, reset and clean up the private database.

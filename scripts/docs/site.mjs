@@ -26,6 +26,7 @@ export const groups = Object.freeze([
       "postgresql",
       "supabase",
       "sqlite",
+      "mysql",
       "prisma-7",
       "prisma-8",
       "drizzle",
@@ -138,6 +139,14 @@ const pageList = [
     shortTitle: "SQLite",
     description:
       "Run SQL migrations against a safe copy of your SQLite file and catch failures on existing rows, without Docker or a database server.",
+  },
+  {
+    slug: "mysql",
+    source: "mysql.md",
+    title: "Test MySQL migrations before you deploy",
+    shortTitle: "MySQL",
+    description:
+      "Test plain SQL migrations on a private MySQL 8.4 database in Docker, with real-shaped rows, your sql_mode and the partial state a failed DDL file leaves.",
   },
   {
     slug: "prisma-7",

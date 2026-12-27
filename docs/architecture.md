@@ -456,11 +456,10 @@ Repository contracts keep each target driver at 900 lines or fewer and the share
 lifecycle engine at 300 lines or fewer. A new database target must use this lifecycle
 boundary rather than copying an existing driver's orchestration.
 
-### MySQL target (planned)
+### MySQL target
 
-MySQL is not supported yet; this section is the design the work follows, and nothing
-here is a support claim until the [capability catalog](capabilities.md) lists it. The
-first engine is MySQL Community Server 8.4 LTS from the official `mysql:8.4` Docker
+The [MySQL walkthrough](mysql.md) covers use; this section is the design. The
+engine is MySQL Community Server 8.4 LTS from the official `mysql:8.4` Docker
 image, pinned by its multi-platform digest. MariaDB is a separate target with its own
 tests, baselines and receipts; a MySQL baseline, ledger or receipt is never read as a
 MariaDB one.
@@ -498,7 +497,7 @@ indexes, so a replaced value that collides would load silently instead of failin
 restore. MySQL can't switch triggers off, so triggers are read from
 `information_schema.TRIGGERS`, dropped before the load and recreated after it in their
 original order, each under the `sql_mode` it was created with, and their definitions are
-compared afterwards. `AUTO_INCREMENT` counters are restored from the baseline. Every
+compared afterwards. `AUTO_INCREMENT` counters continue after the highest restored id. Every
 table the replayed migrations create must be covered by the baseline, apart from the
 target's own history table, and each table's row count is checked. Values round-trip by column type: integers, including `BIGINT UNSIGNED`, and
 `DECIMAL` as exact strings; `FLOAT` and `DOUBLE` as numbers; `DATE`, `TIME`, `DATETIME`
@@ -512,15 +511,16 @@ policy that misses a table or column the replayed schema has is refused, as on
 PostgreSQL.
 
 **Proof and Lab.** The application gets `DATABASE_URL` as `mysql://` plus host, port,
-user, password and database variables. Before MySQL is listed as supported, the Test
-Lab covers a passing migration, a failed one that leaves DDL applied and needs `reset`,
-a restore failure, cancellation and timeout, drift, stop and restart, two projects at
-once, and that other containers and volumes survive.
+user, password and database variables, through `application.environmentVariables`
+like every target. The Test Lab covers a passing migration, a failed one that leaves
+DDL applied and needs `reset`, a restore failure, cancellation and timeout, drift, stop
+and restart, two projects at once, and that other containers and volumes survive.
 
-**Status.** `targets/mysql/mysql_server.mts` holds the pinned image, the server settings
-and the Docker and client arguments, and `targets/mysql/mysql_plain_sql.mts` the
-plain SQL apply loop with its dirty receipts and history rows.
-`targets/mysql/mysql_rows.mts` reads the tables and foreign keys from
+**Status.** `targets/mysql.mts` is the driver: configuration, the lifecycle actions and
+the runtime marker, through the shared lifecycle engine. `targets/mysql/mysql_server.mts`
+holds the pinned image, the server settings and the Docker and client arguments, and
+`targets/mysql/mysql_plain_sql.mts` the plain SQL apply loop with its dirty receipts
+and history rows. `targets/mysql/mysql_rows.mts` reads the tables and foreign keys from
 `information_schema`, reads rows as one JSON array each, writes records back as INSERT
 statements whose strings and bytes are hexadecimal literals, so no value depends on
 escaping or `sql_mode`, and counts the rows that break each foreign key.
@@ -533,9 +533,15 @@ volume and removes what it created when startup fails. Stop, resume and removal 
 on resources with the project's label, through `targets/docker_owned_resources.mts`, which
 PostgreSQL uses too. `targets/mysql/mysql_process.mts` bounds each Docker command.
 `targets/mysql/mysql_restore.mts` checks a baseline's tables, columns and counts against
-the replayed schema and runs the restore described above. No command uses them yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
-when `REHEARSAL_MYSQL_CONTAINER_TEST=1` is set and the pinned image is present; it
-never pulls.
+the replayed schema and runs the restore described above, and
+`targets/mysql/mysql_runtime.mts` and `targets/mysql/mysql_status.mts` hold the
+driver's restore plan, history check, receipts and status snapshot. The baseline's
+format 9 contract is `baseline/mysql_baseline_contract.mts`, and the configuration block
+is `project/configuration/configuration_mysql.mts`. A failed file is reported in the
+same fixed form as PostgreSQL's, with MySQL's coarser SQLSTATEs classified separately.
+`tests/integration/mysql_container.test.mjs` checks the container, restore and apply
+loop against a real container when `REHEARSAL_MYSQL_CONTAINER_TEST=1` is set and the
+pinned image is present; it never pulls.
 
 ## Native migration producers
 

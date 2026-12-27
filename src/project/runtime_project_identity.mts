@@ -8,8 +8,9 @@ import {
   assertNonEmptyString,
 } from "./configuration/configuration_validation.mjs";
 
+// MySQL keeps `<id>-mysql-data` within Docker's 63-character name limit.
 const maximumProjectIdLength = (target: RehearsalRuntimeTargetId): number =>
-  target === "supabase" ? 40 : 63;
+  target === "supabase" ? 40 : target === "mysql" ? 52 : 63;
 
 export const assertRuntimeProjectId = (
   value: unknown,
@@ -18,7 +19,12 @@ export const assertRuntimeProjectId = (
   const projectId = assertNonEmptyString(value, "config.runtime.projectId");
   const maximumLength = maximumProjectIdLength(target);
   if (projectId.length < 2 || projectId.length > maximumLength) {
-    const provider = target === "supabase" ? "Supabase" : "PostgreSQL";
+    const provider =
+      target === "supabase"
+        ? "Supabase"
+        : target === "mysql"
+          ? "MySQL"
+          : "PostgreSQL";
     throw new RehearsalError({
       category: "configuration_invalid",
       code: "CONFIGURATION_INVALID",

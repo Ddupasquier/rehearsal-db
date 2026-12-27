@@ -15,7 +15,7 @@ export const buildBaselineScopeReview = ({
 }: {
   baseline: BaselineManifest;
   policy: RuntimeSanitizationPolicy;
-  provider: "postgresql" | "supabase";
+  provider: "postgresql" | "supabase" | "mysql";
   sourcePreparationConfigured: boolean;
   identityPolicyConfigured: boolean;
 }) => {
@@ -182,7 +182,7 @@ export const buildAuthenticationReview = ({
   template,
   identityPolicyConfigured,
 }: {
-  provider: "postgresql" | "supabase";
+  provider: "postgresql" | "supabase" | "mysql";
   configuredProviders: readonly string[];
   declarativeProviders: readonly string[];
   callback: string | null;
@@ -211,7 +211,7 @@ export const buildAuthenticationReview = ({
     schemaVersion: 1 as const,
     target: provider,
     providers:
-      provider === "postgresql"
+      provider !== "supabase"
         ? []
         : names.map((name) => {
             const declared = declarativeProviders.includes(name);

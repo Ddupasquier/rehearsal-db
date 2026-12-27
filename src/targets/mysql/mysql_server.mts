@@ -1,8 +1,7 @@
 /**
- * Purpose: The disposable MySQL 8.4 server the planned MySQL target runs: its pinned
+ * Purpose: The disposable MySQL 8.4 server the MySQL target runs: its pinned
  * image, the settings that keep the sandbox inert and bounded, and the exact Docker
- * and client arguments. Pure: nothing here starts a process, and no command is wired
- * to it yet. See docs/architecture.md, "MySQL target (planned)".
+ * and client arguments. Pure: nothing here starts a process. See docs/architecture.md, "MySQL target".
  */
 
 /** MySQL Community Server 8.4 LTS, the official image's multi-platform index. */

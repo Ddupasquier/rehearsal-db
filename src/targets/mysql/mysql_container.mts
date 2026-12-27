@@ -1,9 +1,8 @@
 /**
- * Purpose: Own the planned MySQL target's one disposable container and volume: create
+ * Purpose: Own the MySQL target's one disposable container and volume: create
  * them labelled for the project, start the inert server from a one-use owner-only
  * environment file, wait until the real server (not the image's socket-only init
- * server) answers, and stop, resume, observe and remove them. No command is wired to
- * this yet. See docs/architecture.md, "MySQL target (planned)".
+ * server) answers, and stop, resume, observe and remove them. See docs/architecture.md, "MySQL target".
  */
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
@@ -93,13 +92,32 @@ export const createMysqlContainer = ({
     return identity;
   };
 
-  /** Ask the server inside the container one question as root. */
-  const query = async (sql: string, database: string) =>
+  /**
+   * Run SQL as root in one client session inside the container. A stream keeps a
+   * whole restore in one session. The client's own failure is returned, not thrown.
+   */
+  const query = async (
+    sql: string | AsyncIterable<string>,
+    database: string,
+    purpose: "sql" | "migration" | "restore" = "sql",
+  ) =>
     runCommand(
       "docker",
       mysqlClientArguments({ container: names.container, database }),
-      { input: sql, capture: true, allowFailure: true, purpose: "sql" },
+      { input: sql, capture: true, allowFailure: true, purpose },
     );
+
+  /** One bounded probe: the real server and the application user both answer. */
+  const isServing = async (database: string): Promise<boolean> => {
+    const ready = await query(READY_QUERY, database);
+    if (ready.status !== 0 || ready.stdout.trim() !== "0") return false;
+    const ping = await runCommand(
+      "docker",
+      applicationPingArguments(names.container),
+      { capture: true, allowFailure: true, purpose: "metadata" },
+    );
+    return ping.status === 0;
+  };
 
   /**
    * The image first runs a socket-only server to initialize the data directory, then
@@ -109,15 +127,7 @@ export const createMysqlContainer = ({
   const waitUntilServing = async (database: string) => {
     const deadline = now() + readinessMilliseconds;
     while (now() < deadline) {
-      const ready = await query(READY_QUERY, database);
-      if (ready.status === 0 && ready.stdout.trim() === "0") {
-        const ping = await runCommand(
-          "docker",
-          applicationPingArguments(names.container),
-          { capture: true, allowFailure: true, purpose: "metadata" },
-        );
-        if (ping.status === 0) return;
-      }
+      if (await isServing(database)) return;
       const state = await inspectState();
       if (state !== "running")
         throw new Error(
@@ -230,6 +240,9 @@ export const createMysqlContainer = ({
     stop,
     resume,
     inspectState,
+    isServing,
+    waitUntilServing,
+    query,
     remove: resources.removeResources,
   };
 };

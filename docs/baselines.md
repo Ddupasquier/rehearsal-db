@@ -286,3 +286,21 @@ the ledger provides **no historical applied-file checksums**: the bundle hashes 
 the reviewed bytes from later drift but can't attest the bytes originally applied.
 Replaying the baseline records new ledger ids. Core 2.17.0 and older refuse format 8
 instead of treating JavaScript as SQL.
+
+## MySQL baseline format
+
+A [MySQL](mysql.md) baseline, new in the first release after 2.19.0, uses format 9. Its manifest carries a
+`mysql` block that names the engine and version (`mysql`, `8.4`) and the `sql_mode` and
+collation the rows were made under. A rehearsal refuses a server whose `sql_mode` or
+collation differs. Format 9 holds only plain SQL migrations and rows: no native
+migration tool history, Storage assets or production schema. The PostgreSQL and
+Supabase targets refuse a format 9 baseline, and Core 2.19.0 and older refuse it as an
+unknown format instead of restoring MySQL rows into PostgreSQL. A MySQL baseline will
+never be read as a MariaDB one.
+
+Reset replays the baseline's own copies of its migrations on an empty database, then
+loads the rows with foreign-key checks off and unique checks on. MySQL can't switch
+triggers off, so they are dropped for the load, recreated in their original order
+under their own `sql_mode`, and their definitions are compared afterwards. Every
+foreign key and each table's row count are checked after the load. `AUTO_INCREMENT`
+counters continue after the highest restored id, as InnoDB sets them.

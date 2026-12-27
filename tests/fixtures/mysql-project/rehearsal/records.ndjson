@@ -1,0 +1,6 @@
+{"table":"accounts","row":{"id":"1","email":"ada@example.test","balance":"120.50","created_at":"2026-01-02 08:30:00.000"}}
+{"table":"accounts","row":{"id":"2","email":"grace@example.test","balance":"0.00","created_at":"2026-01-03 09:15:00.250"}}
+{"table":"accounts","row":{"id":"18446744073709551000","email":"max@example.test","balance":"-3.25","created_at":"2026-01-04 10:00:00.000"}}
+{"table":"notes","row":{"id":"7","account_id":"2","body":"Second account, first note"}}
+{"table":"notes","row":{"id":"9","account_id":"1","body":"Quotes ' and \\ backslashes stay exact"}}
+{"table":"note_events","row":{"id":"40","note_id":"7","action":"insert"}}

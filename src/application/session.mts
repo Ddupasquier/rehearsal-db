@@ -28,6 +28,8 @@ import {
 } from "../shared/cancellation.mjs";
 
 const ENV_KEY = /^[A-Z][A-Z0-9_]*$/u;
+/** Database URLs a sandbox writes; each must still name a loopback host. */
+const DATABASE_URL_PROTOCOLS = ["postgres:", "postgresql:", "mysql:"];
 const SESSION_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP", "SIGTSTP"] as const;
 type SessionSignal = (typeof SESSION_SIGNALS)[number];
 
@@ -183,14 +185,12 @@ const assertLocalValue = (key: string, value: string): void => {
     } catch {
       throw new Error(`Mapped runtime variable ${key} is not a URL.`);
     }
-    if (
-      !isLoopbackUrl(value) &&
-      !["postgres:", "postgresql:"].includes(parsed.protocol)
-    ) {
+    const database = DATABASE_URL_PROTOCOLS.includes(parsed.protocol);
+    if (!isLoopbackUrl(value) && !database) {
       throw new Error(`Mapped runtime variable ${key} is not local.`);
     }
     if (
-      ["postgres:", "postgresql:"].includes(parsed.protocol) &&
+      database &&
       !["127.0.0.1", "::1", "localhost"].includes(parsed.hostname)
     ) {
       throw new Error(`Mapped runtime variable ${key} is not local.`);

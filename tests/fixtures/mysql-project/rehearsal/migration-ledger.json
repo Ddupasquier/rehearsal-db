@@ -1,0 +1,13 @@
+[
+  {
+    "version": "20260101000000",
+    "name": "create_accounts",
+    "statements": [
+      "CREATE TABLE accounts",
+      "CREATE TABLE notes",
+      "CREATE TABLE note_events",
+      "CREATE TABLE audit_log",
+      "CREATE TRIGGER notes_record_insert"
+    ]
+  }
+]

@@ -18,13 +18,13 @@ dotenv, set `DOTENV_CONFIG_QUIET=true` or pass `{ quiet: true }`.
 The `.mjs` file works in CommonJS and ESM projects. `// @ts-check` and the public
 [TypeScript declarations](typescript.md) provide editor checking without renaming it to `.ts`.
 
-| Find a setting              | Reference                                                                                                                                                                                    |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Files and inputs            | [Paths](#paths) · [Source preparation](#optional-source-preparation)                                                                                                                         |
-| Runtime and resources       | [Container lifecycle](#container-runtime-and-cleanup) · [Resource policies](#resource-review-policies) · [Dependent databases](#dependent-databases)                                         |
-| Database and migration tool | [PostgreSQL](#database-runtime) · [SQLite](#sqlite-in-core-230) · [Prisma 7](#native-prisma-migrations) · [Prisma 8 RC](#native-prisma-8-migrations) · [Drizzle](#native-drizzle-migrations) |
-| Application                 | [Authentication](#supabase-authentication) · [Proof and sessions](#application-proof-and-hands-on-sessions)                                                                                  |
-| Safety and integration      | [Safety](#safety-fields) · [Ports and identity](#ports-and-project-identity) · [Library entry points](#advanced-library-entry-points)                                                        |
+| Find a setting              | Reference                                                                                                                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files and inputs            | [Paths](#paths) · [Source preparation](#optional-source-preparation)                                                                                                                                           |
+| Runtime and resources       | [Container lifecycle](#container-runtime-and-cleanup) · [Resource policies](#resource-review-policies) · [Dependent databases](#dependent-databases)                                                           |
+| Database and migration tool | [PostgreSQL](#database-runtime) · [SQLite](#sqlite-in-core-230) · [MySQL](#mysql) · [Prisma 7](#native-prisma-migrations) · [Prisma 8 RC](#native-prisma-8-migrations) · [Drizzle](#native-drizzle-migrations) |
+| Application                 | [Authentication](#supabase-authentication) · [Proof and sessions](#application-proof-and-hands-on-sessions)                                                                                                    |
+| Safety and integration      | [Safety](#safety-fields) · [Ports and identity](#ports-and-project-identity) · [Library entry points](#advanced-library-entry-points)                                                                          |
 
 The generated Supabase configuration illustrates the shared sections; PostgreSQL,
 SQLite and native migration-tool differences follow below.
@@ -772,7 +772,7 @@ The VS Code Local Resources manager reviews an exact diff before changing either
 See [Local Resources](runtime-lifecycle.md#local-resources-manager) for image and volume rules.
 
 Use unique, non-privileged ports that do not overlap. `projectId` accepts lowercase
-letters, numbers, and hyphens: 2–40 characters for Supabase, or 2–63 for PostgreSQL.
+letters, numbers, and hyphens: 2–40 characters for Supabase, 2–52 for MySQL, or 2–63 for PostgreSQL.
 It labels the local Docker resources so cleanup targets only this exact project.
 Overlong configured IDs are refused before a provider starts; Rehearsal never truncates
 them or adopts resources using a shortened prefix. Review existing resources before
@@ -834,6 +834,45 @@ application file-path mapping, and write the privacy policy yourself. See the
 [SQLite guide](sqlite.md#configuration) for a complete example. SQLite projects
 and the `try` sample need a [supported Node.js 24 or 26 build](sqlite.md#requirements)
 with compatible SQLite, plus `lsof` and `ps`.
+
+### MySQL
+
+From the first release after 2.19.0, `runtime.target: "mysql"` and a `mysql` block run plain SQL
+migrations on a disposable MySQL 8.4 container. Rehearsal never infers MySQL from a
+project's files: `setup --target=mysql`, or choosing MySQL in the guide, drafts the
+block with `CHECK` comments.
+
+```ts
+mysql: {
+  migrationDirectory: "database/migrations",
+  runtimeWorkdir: ".rehearsal/runtime",
+  database: "app",
+  user: "rehearsal",
+  sqlMode: "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION",
+  collation: "utf8mb4_0900_ai_ci",
+  bufferPoolMiB: 128,
+},
+runtime: {
+  target: "mysql",
+  applicationUrl: "http://localhost:5175",
+  projectId: "example-app-rehearsal",
+  databasePort: 58322,
+},
+```
+
+Only `migrationDirectory` is required. `database` and `user` take lowercase letters,
+digits and underscores; `user` can't be `root`, and `database` can't name one of MySQL's
+own schemas. `sqlMode` lists MySQL 8.4 modes separated by commas, `collation` names a
+`utf8mb4` collation and `bufferPoolMiB` is 32 to 1024. A baseline records the `sql_mode`
+and collation, and a rehearsal refuses a server that differs. The image is the pinned
+`mysql:8.4` digest the [MySQL walkthrough](mysql.md#what-you-need) names; it has no
+setting.
+
+`runtime.apiPort`, `runtime.studioPort`, `preparation`, `runtimePolicy`,
+`identityPolicy`, `application.runtimeAdapter`, `resources.restoreCache` and
+`resources.capacityAdmission` are refused for MySQL. See the
+[MySQL walkthrough](mysql.md) for the application variables, baselines and failure
+recovery.
 
 ### Migration tool detection
 

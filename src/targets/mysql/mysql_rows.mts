@@ -1,11 +1,11 @@
 /**
- * Purpose: Move baseline rows in and out of the planned MySQL sandbox without losing
+ * Purpose: Move baseline rows in and out of the MySQL sandbox without losing
  * exactness. Rows are read as one JSON array per row, and written back as INSERT
  * statements whose strings are hexadecimal literals, so no value depends on the
  * server's escaping rules or `sql_mode`. Foreign keys are checked with queries built
  * from `information_schema`, because MySQL has no foreign-key check command. Errors
  * name tables, columns and row numbers, never values. See docs/architecture.md,
- * "MySQL target (planned)".
+ * "MySQL target".
  */
 
 /** How a column's values travel in a baseline record. */

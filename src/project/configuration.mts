@@ -46,3 +46,4 @@ export {
   renderDetectedSqliteConfig,
   sqliteStarterChoices,
 } from "./configuration/configuration_rendering.mjs";
+export { renderDetectedMysqlConfig } from "./configuration/configuration_rendering_mysql.mjs";

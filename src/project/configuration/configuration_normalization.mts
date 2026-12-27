@@ -11,6 +11,7 @@ import {
 import { validateConfigurationSchema } from "./configuration_schema.mjs";
 import { normalizeApplicationEnvironmentMappings } from "./configuration_application_environment.mjs";
 import { normalizeSqliteConfiguration } from "./configuration_sqlite.mjs";
+import { normalizeMysqlConfiguration } from "./configuration_mysql.mjs";
 import { normalizeMigrationMethod } from "./configuration_migration_format.mjs";
 import {
   normalizeResourcePolicy,
@@ -66,6 +67,7 @@ export const normalizeRehearsalConfig = (input: unknown) => {
     supabase,
     postgresql,
     sqlite,
+    mysql,
     baseline,
     containerRuntime,
     lifecycle,
@@ -335,6 +337,7 @@ export const normalizeRehearsalConfig = (input: unknown) => {
     resources,
     normalizedDependentTargets.length,
   );
+  const normalizedMysql = normalizeMysqlConfiguration(mysql, resources);
   return Object.freeze({
     schemaVersion: REHEARSAL_CONFIG_VERSION,
     project: Object.freeze({ name: projectName }),
@@ -401,6 +404,7 @@ export const normalizeRehearsalConfig = (input: unknown) => {
         })
       : null,
     ...(normalizedSqlite ? { sqlite: normalizedSqlite } : {}),
+    ...(normalizedMysql ? { mysql: normalizedMysql } : {}),
     baseline: Object.freeze({
       artifactDirectory: assertRelativePath(
         baseline.artifactDirectory ??

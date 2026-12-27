@@ -80,7 +80,7 @@ export const inspectEnvironmentProvenanceEvidence = async ({
 }: {
   readonly projectRoot: string;
   readonly runtimeWorkdir: string;
-  readonly provider: "supabase" | "postgresql";
+  readonly provider: "supabase" | "postgresql" | "mysql";
   readonly ports: Readonly<Record<string, number | undefined>>;
   readonly applicationUrl: string;
 }): Promise<{

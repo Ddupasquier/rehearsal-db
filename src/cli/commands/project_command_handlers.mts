@@ -85,6 +85,16 @@ export const createProjectCommandHandlers = ({
           ],
         });
       const loaded = await loadRehearsalConfig(planOptions);
+      if (loaded.config.runtime.target === "mysql")
+        throw new RehearsalError({
+          category: "configuration_invalid",
+          code: "BASELINE_DRAFT_TARGET_UNSUPPORTED",
+          message: "baseline draft doesn't support the MySQL target yet.",
+          refused: "Rehearsal did not start a database or write a file.",
+          suggestions: [
+            "Write the sample rows and the migration ledger yourself, then run rehearsal baseline create --records=<rows.ndjson> --ledger=<ledger.json>.",
+          ],
+        });
       if (loaded.config.runtime.target !== "sqlite") {
         const { draftPostgresqlBaseline } =
           await import("../../baseline/producers/postgresql_draft.mjs");

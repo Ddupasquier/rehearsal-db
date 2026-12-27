@@ -9,6 +9,7 @@ import {
   inspectDetectedProject,
   loadRehearsalConfig,
   renderDetectedConfig,
+  renderDetectedMysqlConfig,
   renderDetectedPostgresqlConfig,
   renderDetectedSqliteConfig,
 } from "../../project/configuration.mjs";
@@ -90,7 +91,10 @@ export const runRehearsalInit = async ({ projectRoot, flags }: InitOptions) => {
         throw new Error(
           "The configured database target requires its database port.",
         );
-      source = renderDetectedPostgresqlConfig(detected, {
+      const render = loaded.config.mysql
+        ? renderDetectedMysqlConfig
+        : renderDetectedPostgresqlConfig;
+      source = render(detected, {
         applicationUrl: loaded.config.runtime.applicationUrl,
         databasePort,
       });

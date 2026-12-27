@@ -35,6 +35,7 @@ Look up only what you need for your next decision. Start with
 - [PostgreSQL with SQL migrations](postgresql.md)
 - [Supabase](supabase.md)
 - [SQLite rehearsals](sqlite.md)
+- [MySQL with SQL migrations](mysql.md)
 - [Prisma Migrate 7](prisma-7.md)
 - [Prisma 8 release candidate](prisma-8.md)
 - [Drizzle](drizzle.md)

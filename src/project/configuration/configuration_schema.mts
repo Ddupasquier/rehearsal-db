@@ -1,6 +1,7 @@
 /** Validate the raw object shape and known keys before applying defaults. */
 
 import { resolveRuntimeTarget } from "../../targets/target.mjs";
+import type { RehearsalRuntimeTargetId } from "../../targets/target.mjs";
 import { REHEARSAL_CONFIG_VERSION } from "./configuration_contract.mjs";
 import {
   assertKnownKeys,
@@ -12,10 +13,11 @@ export interface ValidatedConfigurationSchema {
   root: PlainObject;
   project: PlainObject;
   runtime: PlainObject;
-  runtimeTarget: "supabase" | "postgresql" | "sqlite";
+  runtimeTarget: RehearsalRuntimeTargetId;
   supabase: PlainObject | null;
   postgresql: PlainObject | null;
   sqlite: PlainObject | null;
+  mysql: PlainObject | null;
   baseline: PlainObject;
   containerRuntime: PlainObject;
   lifecycle: PlainObject;
@@ -51,6 +53,7 @@ export const validateConfigurationSchema = (
       "supabase",
       "postgresql",
       "sqlite",
+      "mysql",
       "baseline",
       "containerRuntime",
       "lifecycle",
@@ -105,7 +108,11 @@ export const validateConfigurationSchema = (
     runtimeTarget === "sqlite"
       ? assertPlainObject(root.sqlite, "config.sqlite")
       : null;
-  for (const family of ["supabase", "postgresql", "sqlite"] as const) {
+  const mysql =
+    runtimeTarget === "mysql"
+      ? assertPlainObject(root.mysql, "config.mysql")
+      : null;
+  for (const family of ["supabase", "postgresql", "sqlite", "mysql"] as const) {
     if (family !== runtimeTarget && root[family] !== undefined)
       throw new Error(
         `config.${family} is not allowed for the selected runtime target.`,
@@ -141,6 +148,32 @@ export const validateConfigurationSchema = (
     ])
       if (root[key] !== undefined)
         throw new Error(`config.${key} is not supported by the SQLite target.`);
+  }
+  if (mysql) {
+    assertKnownKeys(
+      mysql,
+      [
+        "migrationDirectory",
+        "runtimeWorkdir",
+        "database",
+        "user",
+        "sqlMode",
+        "collation",
+        "bufferPoolMiB",
+      ],
+      "config.mysql",
+    );
+    for (const key of ["apiPort", "studioPort"])
+      if (runtime[key] !== undefined)
+        throw new Error(
+          `config.runtime.${key} is not used by the MySQL target; it publishes only config.runtime.databasePort.`,
+        );
+    // Source preparation, runtime policies and identity claims are PostgreSQL SQL.
+    for (const key of ["preparation", "runtimePolicy", "identityPolicy"])
+      if (root[key] !== undefined)
+        throw new Error(
+          `config.${key} is not supported by the MySQL target yet.`,
+        );
   }
   if (runtimeTarget === "supabase" && root.postgresql !== undefined) {
     throw new Error(
@@ -271,6 +304,10 @@ export const validateConfigurationSchema = (
   const application = assertPlainObject(root.application, "config.application");
   if (sqlite && application.runtimeAdapter !== undefined)
     throw new Error("SQLite does not execute project runtime adapters.");
+  if (mysql && application.runtimeAdapter !== undefined)
+    throw new Error(
+      "The MySQL target does not run project runtime adapters yet.",
+    );
   assertKnownKeys(
     application,
     [
@@ -381,6 +418,7 @@ export const validateConfigurationSchema = (
     supabase,
     postgresql,
     sqlite,
+    mysql,
     baseline,
     containerRuntime,
     lifecycle,

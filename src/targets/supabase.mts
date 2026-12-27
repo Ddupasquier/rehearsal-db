@@ -1,3 +1,4 @@
+import { refuseMysqlBaseline } from "../baseline/mysql_baseline_contract.mjs";
 import { requireTimestampMigrationFiles } from "../runtime/migrations/migration_identity.mjs";
 import { restoreCopyChunks } from "../runtime/resources/restore_cache.mjs";
 /** Restore and manage the disposable local Supabase runtime from its verified baseline.
@@ -554,7 +555,12 @@ const configureProjectRuntime = ({
   return projectRuntime;
 };
 
-const readActive = () => readActiveRuntimeInput({ artifactRoot, manifestPath });
+const readActive = () =>
+  readActiveRuntimeInput({
+    artifactRoot,
+    manifestPath,
+    validate: ({ baseline }) => refuseMysqlBaseline(baseline, "Supabase"),
+  });
 
 const resetRuntime = async () => {
   const active = await readActive();

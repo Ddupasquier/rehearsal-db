@@ -1,3 +1,4 @@
+import { refuseMysqlBaseline } from "../baseline/mysql_baseline_contract.mjs";
 import { createPostgresqlResourceManagement } from "./postgresql/postgresql_resources.mjs";
 import {
   configureKnexApplication,
@@ -526,6 +527,7 @@ const readActive = (expectedBaseline?: BaselineManifest) =>
     artifactRoot,
     manifestPath,
     validate: async ({ baseline, manifest }) => {
+      refuseMysqlBaseline(baseline, "PostgreSQL");
       if (expectedBaseline)
         assertActiveBaselineUnchanged(expectedBaseline, baseline);
       if (
