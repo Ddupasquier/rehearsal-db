@@ -98,7 +98,7 @@ Core and Starter have independent versions and distribution channels. Each entry
 
 | Component            | Version    | Official distribution and notes                                                                                                                                                   |
 | -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.17.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.17.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.17.0)                             |
+| Core CLI             | **2.18.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.18.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.18.0)                             |
 | Free VS Code Starter | **1.4.5**  | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.4.5) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
