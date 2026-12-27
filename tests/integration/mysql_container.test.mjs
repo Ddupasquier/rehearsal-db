@@ -15,6 +15,16 @@ import {
   mysqlRunArguments,
 } from "../../dist/src/targets/mysql/mysql_server.mjs";
 import { applyMysqlPlainSql } from "../../dist/src/targets/mysql/mysql_plain_sql.mjs";
+import {
+  decodeMysqlRow,
+  mysqlForeignKeyViolationsSql,
+  mysqlForeignKeysSql,
+  mysqlInsertStatements,
+  mysqlSelectRowsSql,
+  mysqlTablesSql,
+  parseMysqlForeignKeys,
+  parseMysqlTables,
+} from "../../dist/src/targets/mysql/mysql_rows.mjs";
 
 const enabled = process.env.REHEARSAL_MYSQL_CONTAINER_TEST === "1";
 const projectId = `rehearsal-mysql-test-${randomBytes(4).toString("hex")}`;
@@ -198,4 +208,96 @@ describe.skipIf(!enabled)("MySQL 8.4 container", () => {
     expect(load.status).not.toBe(0);
     expect(load.stderr).toMatch(/ERROR 1290 \(HY000\)/u);
   }, 240_000);
+
+  it("round-trips every carried type exactly and finds broken foreign keys", async () => {
+    expect(created.container).toBe(true);
+    await query(
+      "CREATE TABLE kinds (id BIGINT UNSIGNED PRIMARY KEY, amount DECIMAL(30,10), ratio DOUBLE, small FLOAT, born DATE, at DATETIME(6), seen TIMESTAMP(3) NULL, span TIME, yr YEAR, raw VARBINARY(16), flags BIT(10), doc JSON, note TEXT, mood ENUM('ok','bad'), tags SET('a','b','c'), active TINYINT(1), halved BIGINT UNSIGNED AS (id DIV 2) STORED);",
+    );
+    const tables = parseMysqlTables(
+      await query(`${mysqlTablesSql(database)};`),
+    );
+    const kinds = tables.find((table) => table.name === "kinds");
+    expect(kinds.primaryKey).toEqual(["id"]);
+    expect(kinds.columns.find((c) => c.name === "halved").generated).toBe(true);
+    const note = "O'Brien \\ `x`; --\n\ttab ✓ \u00e9";
+    const records = [
+      {
+        id: "18446744073709550000",
+        amount: "-12345678901234567890.0123456789",
+        ratio: 0.1,
+        small: 1.5,
+        born: "2026-02-28",
+        at: "2026-01-02 03:04:05.123456",
+        seen: "2038-01-19 03:14:07.999",
+        span: "-838:59:59",
+        yr: 2026,
+        raw: Buffer.from([0, 1, 2, 255, 10, 9, 39, 92]).toString("base64"),
+        flags: Buffer.from([0x02, 0x01]).toString("base64"),
+        doc: { a: [1, "é", null], b: { c: true } },
+        note,
+        mood: "bad",
+        tags: "a,c",
+        active: true,
+      },
+      { id: 1 },
+    ];
+    for (const statement of mysqlInsertStatements({
+      table: kinds,
+      rows: records,
+    }))
+      await query(`${statement};`);
+    const read = async () =>
+      (await query(`${mysqlSelectRowsSql(kinds)};`)).map((line, index) =>
+        decodeMysqlRow(kinds, line, index + 1),
+      );
+    const empty = Object.fromEntries(
+      kinds.columns.filter((c) => !c.generated).map((c) => [c.name, null]),
+    );
+    const expected = [
+      { ...empty, id: "1" },
+      {
+        ...records[0],
+        id: "18446744073709550000",
+        yr: "2026",
+        active: "1",
+      },
+    ];
+    const first = await read();
+    expect(first).toEqual(expected);
+    expect(await query("SELECT halved FROM kinds WHERE id = 1;")).toEqual([
+      "0",
+    ]);
+
+    // Reloading what was read gives the same rows back.
+    await query("DELETE FROM kinds;");
+    for (const statement of mysqlInsertStatements({
+      table: kinds,
+      rows: first,
+    }))
+      await query(`${statement};`);
+    expect(await read()).toEqual(expected);
+
+    await query(
+      "CREATE TABLE parents (id INT PRIMARY KEY); CREATE TABLE children (id INT PRIMARY KEY, parent_id INT, FOREIGN KEY (parent_id) REFERENCES parents (id));",
+    );
+    await query(
+      "SET FOREIGN_KEY_CHECKS = 0; INSERT INTO parents VALUES (1); INSERT INTO children VALUES (1, 1), (2, NULL), (3, 5);",
+    );
+    const [keysText] = await query(`${mysqlForeignKeysSql(database)};`);
+    const keys = parseMysqlForeignKeys(keysText);
+    const children = keys.find((key) => key.table === "children");
+    expect(children).toMatchObject({
+      columns: ["parent_id"],
+      referencedTable: "parents",
+      referencedColumns: ["id"],
+    });
+    expect(await query(`${mysqlForeignKeyViolationsSql(children)};`)).toEqual([
+      "1",
+    ]);
+    const orders = keys.find((key) => key.table === "orders");
+    expect(await query(`${mysqlForeignKeyViolationsSql(orders)};`)).toEqual([
+      "0",
+    ]);
+  }, 120_000);
 });

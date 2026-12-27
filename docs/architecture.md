@@ -515,8 +515,12 @@ once, and that other containers and volumes survive.
 
 **Status.** `targets/mysql/mysql_server.mts` holds the pinned image, the server settings
 and the Docker and client arguments, and `targets/mysql/mysql_plain_sql.mts` the
-plain SQL apply loop with its dirty receipts and history rows. No command uses them
-yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
+plain SQL apply loop with its dirty receipts and history rows.
+`targets/mysql/mysql_rows.mts` reads the tables and foreign keys from
+`information_schema`, reads rows as one JSON array each, writes records back as INSERT
+statements whose strings and bytes are hexadecimal literals, so no value depends on
+escaping or `sql_mode`, and counts the rows that break each foreign key. No command uses
+them yet. `tests/integration/mysql_container.test.mjs` checks them against a real container
 when `REHEARSAL_MYSQL_CONTAINER_TEST=1` is set and the pinned image is present; it
 never pulls.
 
