@@ -81,7 +81,7 @@ must remain inside the project.
 
 For a Supabase project, or a PostgreSQL project with plain SQL, Prisma Migrate 7,
 Prisma 8, Drizzle, Knex or TypeORM migrations (Prisma, Drizzle and Knex from Core
-2.11.0, TypeORM from the first release after 2.17.0),
+2.11.0, TypeORM from Core 2.18.0),
 `baseline draft` writes all three inputs from your migrations, so a first baseline needs
 no hand-written files:
 
@@ -275,7 +275,7 @@ execution qualification; review the exact published release for its verified sco
 ## Native TypeORM format
 
 The isolated [TypeORM integration](configuration.md#native-typeorm-migrations), which
-ships in the first Core release after 2.17.0, uses format 8 and a native
+is new in Core 2.18.0, uses format 8 and a native
 `{kind:"typeorm",name:"FILE.js"}` cutoff that names the built file. `typeormHistory`
 keeps the ordered migration entries, every reviewed code receipt and the source ledger's
 `id`, `timestamp` and `name`. The baseline's migration receipts name the migration

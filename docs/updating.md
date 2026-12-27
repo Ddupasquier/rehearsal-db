@@ -9,6 +9,19 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.18.0
+
+Core 2.18.0 rehearses TypeORM 1.1.4 and 0.3.31 migrations on PostgreSQL, with pg 8.23.1.
+Rehearsal runs your build's compiled JavaScript migrations with TypeORM's own runner, in
+the same isolated Docker worker Knex uses, and reads no data source file, `ormconfig` or
+`.env`. All waiting migrations run in one transaction, and TypeORM's `migrations` table
+is checked against the files. `setup` finds the built migrations folder and proposes the
+settings, and `baseline draft` drafts a first baseline; see the
+[TypeORM walkthrough](typeorm.md). Baselines that record TypeORM history use format 8,
+which Core 2.17.0 and older refuse. Nothing changes for projects that do not use
+TypeORM. Existing configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.17.0
 
 Core 2.17.0 rehearses migrations written for dbmate, golang-migrate and Flyway. Rehearsal
