@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-26
+
 ### Added
 
 - PostgreSQL projects can rehearse TypeORM migrations by setting

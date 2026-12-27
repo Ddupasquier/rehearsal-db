@@ -6,7 +6,7 @@ Rehearsal runs the built files with TypeORM's own `runMigrations()` inside a loc
 Docker container that can reach only Rehearsal's private PostgreSQL database. Rehearsal
 loads safe sample data into that database first, then runs your tests.
 
-TypeORM support is new and ships in the first Core release after 2.17.0.
+TypeORM support needs Core 2.18.0 or later.
 
 ## A failure an empty database hides
 
