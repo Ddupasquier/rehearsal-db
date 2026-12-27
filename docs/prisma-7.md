@@ -6,7 +6,8 @@ sample data into it, applies your new migrations with Prisma's own `migrate depl
 runs your tests.
 
 Trying the Prisma 8 release candidate? See [Prisma 8](prisma-8.md). The two are separate:
-Rehearsal never converts a Prisma 7 history.
+Rehearsal never converts a Prisma 7 history. Using Prisma with SQLite? See
+[SQLite projects](#sqlite-projects).
 
 ## A failure a fresh database hides
 
@@ -183,6 +184,57 @@ can run again. Rehearsal never rolls back SQL or repairs migration history for y
   computers aren't tested for the Prisma part.
 - The [GitHub Action](ci.md) rehearses Prisma 7 pull requests.
 
+## SQLite projects
+
+From Core 2.19.0, Rehearsal also rehearses Prisma Migrate migrations
+on SQLite, with no Docker and no Prisma package to install. It reads your migrations
+folder the way Prisma 7.10.1's `migrate deploy` does, applies each `migration.sql` itself
+in a SQLite sandbox and writes Prisma's own `_prisma_migrations` rows, so
+`prisma migrate status` treats the result as its own. Follow the
+[SQLite walkthrough](sqlite.md) with these settings:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase: "data/app.db",
+  migrationDirectory: "prisma/migrations",
+  migrationFormat: { kind: "prisma" },
+},
+```
+
+`rehearsal setup` writes them for you when your schema's datasource sets
+`provider = "sqlite"`. It takes `migrationDirectory` from `migrations.path` in
+`prisma.config.ts`, or the folder beside the schema, and `sourceDatabase` from a local
+`file:` URL.
+
+What a SQLite rehearsal checks:
+
+- **The folders.** Each subfolder is one migration, applied in name order, with its SQL
+  in `migration.sql`. A folder without `migration.sql`, a folder name that isn't a number
+  and a name, a number that doesn't increase in name order and a `migration_lock.toml`
+  for another provider are refused by name with `PRISMA_MIGRATION_UNREADABLE`.
+- **One transaction.** Prisma applies a migration without a transaction, so a failure
+  leaves part of it applied and a failed row to resolve. Rehearsal runs every waiting
+  migration in one transaction, so you see the failure first and the sandbox is
+  unchanged.
+- **Foreign keys.** When Prisma rebuilds a table to change a column, it turns foreign
+  keys off around the rebuild, so rows that refer to the table are kept, even with
+  `onDelete: Cascade`. Rehearsal keeps foreign keys off while migrations run, accepts
+  exactly the PRAGMAs Prisma writes for a rebuild, and checks every foreign key once each
+  file has run. It refuses the file if a row refers to one that doesn't exist. A file
+  that relies on a cascade outside a rebuild, such as deleting parent rows, is refused,
+  because no cascade runs while foreign keys are off.
+- **Prisma's history.** After each migration, Rehearsal records a finished row with the
+  folder name and the SHA-256 of `migration.sql`, as Prisma does. Keep every column of
+  `_prisma_migrations` in your privacy policy with `KEEP`. `baseline create` refuses
+  records whose rows don't match the ledger, including a failed migration that was never
+  resolved, and `verify` checks them after every rehearsal.
+
+Tested with migrations from Prisma 7.10.1 and its schema engine's `migrate deploy` and
+`migrate status`, on macOS and Node.js 24. See
+[Prisma Migrate with SQLite](configuration.md#prisma-migrate-with-sqlite) for the exact
+rules.
+
 ## Official documentation
 
 - [Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate)
@@ -191,6 +243,7 @@ can run again. Rehearsal never rolls back SQL or repairs migration history for y
 ## Rehearsal reference
 
 - [Prisma 7 configuration](configuration.md#native-prisma-migrations)
+- [Prisma Migrate with SQLite](configuration.md#prisma-migrate-with-sqlite)
 - [Draft the first baseline](baselines.md#draft-the-first-baseline)
 - [Why historical migrations are locked](baselines.md#why-historical-migrations-are-locked)
 

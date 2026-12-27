@@ -853,7 +853,7 @@ files below.
 | Knex     | `knex` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                       | the first of `migrations`, `database/migrations`, `db/migrations` with `.cjs` files |
 | TypeORM  | `typeorm` in `package.json`, unless a non-PostgreSQL driver is listed without `pg`                                    | the first folder of compiled migrations, as described below                         |
 
-TypeORM detection comes in the first release after 2.17.0. Setup proposes the first
+TypeORM detection needs Core 2.18.0 or later. Setup proposes the first
 folder holding a compiled `<13-digit timestamp>-<Name>.js`, `.cjs` or `.mjs` migration
 and no `.ts` file. It checks the build folders `dist/migrations`, `dist/src/migrations`,
 `dist/db/migrations`, `dist/database/migrations`, `build/migrations` and
@@ -912,6 +912,49 @@ Format detection reads file names, and for dbmate the first 64 KiB of up to 20 f
 never reads dbmate, golang-migrate or Flyway configuration, so a folder set only there
 isn't found. Folders reached through a link and folders with more than 500 entries are
 skipped. [`discover`](commands.md#smart-project-discovery) reports the same result.
+
+From Core 2.19.0, `setup` and `init` also recognize a Cloudflare D1
+project: a `wrangler.json`, `wrangler.jsonc` or `wrangler.toml` that declares
+`d1_databases`. Setup reads only the first of these files, as wrangler does, as text and
+without running it, and looks only for `d1_databases`, `migrations_dir`,
+`migrations_table` and `migrations_pattern`; no other value is kept. A D1 project always
+gets the SQLite target and the [D1 settings](#cloudflare-d1-migrations):
+`migrationDirectory` from `migrations_dir`, `migrations` by default, and
+`migrationFormat: { kind: "d1" }`. `sourceDatabase` is the local D1 file under
+`.wrangler/state/v3/d1/miniflare-D1DatabaseObject/`; when there is none yet, a CHECK note
+asks you to run `wrangler d1 migrations apply <binding> --local` once. Setup also maps
+`DATABASE_PATH` to the sandbox and adds a CHECK note on the proof command, because
+`wrangler dev` opens its own copy of the database. A binding that sets
+`migrations_table` or `migrations_pattern`, more than one `migrations_dir`, a folder
+outside the project and file names a rehearsal refuses all keep the settings with a
+CHECK note that gives the reason. `discover` doesn't report D1 projects yet.
+
+From Core 2.19.0, a `drizzle.config.*` that sets `dialect: "sqlite"`
+or `dialect: "turso"` gets the SQLite target and the
+[Drizzle settings](#drizzle-with-sqlite): `migrationDirectory` from `out`, `drizzle` by
+default, and `migrationFormat: { kind: "drizzle" }`, once that folder exists. Setup reads
+the configuration as text without running it and keeps only its dialect, driver, `out`
+and the kind and local path of `dbCredentials.url`. A local file there, with or without
+`file:`, becomes `sourceDatabase`; a path outside the project, a value read from the
+environment and a remote libSQL or Turso URL are not used, and a remote URL adds a CHECK
+note instead, without the URL. A folder a rehearsal would refuse keeps the settings with
+a CHECK note that gives the reason. A configuration with `driver: "d1-http"`, or a
+project wrangler configures for D1, gets the [D1 settings](#cloudflare-d1-migrations)
+instead, because wrangler applies those files.
+
+From Core 2.19.0, a Prisma schema whose datasource sets
+`provider = "sqlite"` gets the SQLite target and the
+[Prisma settings](#prisma-migrate-with-sqlite) once its migrations folder exists:
+`migrationDirectory` from `migrations.path` in `prisma.config.*`, or the `migrations`
+folder beside the schema, and `migrationFormat: { kind: "prisma" }`. Setup reads
+`prisma.config.ts`, `.mts`, `.cts`, `.js`, `.mjs` or `.cjs` at the project root and the
+schema it names, `prisma/schema.prisma` by default, as text without running them, and
+keeps only the provider, the schema and migrations paths and the local path of a `file:`
+URL. That file becomes `sourceDatabase`: the datasource URL in `prisma.config.*` is taken
+from the project root, and a Prisma 6 `url` in the schema from the schema's folder. A path
+outside the project and a value read from the environment are not used. A folder a
+rehearsal would refuse keeps the settings with a CHECK note that gives the reason. A
+Prisma folder whose schema names another provider, or none, is named but not used.
 
 ### Package managers
 
@@ -1346,7 +1389,7 @@ remain required before support is advertised.
 ### Native TypeORM migrations
 
 `rehearsalContracts.typeormMigrations: 1` identifies the versioned TypeORM integration,
-which ships in the first Core release after 2.17.0. Select an exact local TypeORM
+which is new in Core 2.18.0. Select an exact local TypeORM
 release, 1.1.4 or 0.3.31, and the pg 8.23.1 installation it actually resolves:
 
 ```ts
@@ -1620,6 +1663,193 @@ it is now. Otherwise Flyway would treat a different set as applied, or `flyway v
 would refuse a changed file. `baseline draft` writes a row for each migration it applies,
 and its drafted policy keeps them. `verify` checks the rows again and refuses a sandbox
 whose rows changed with the same code (exit code 7); `reset` restores it.
+
+### Cloudflare D1 migrations
+
+A Cloudflare D1 project rehearses its migrations against its local D1 database, the
+SQLite file `wrangler d1 migrations apply --local` and `wrangler dev` keep under
+`.wrangler/state/v3/d1/miniflare-D1DatabaseObject/`. Rehearsal reads the folder as
+wrangler 4.177.0 does with its default settings, applies each file itself and writes
+wrangler's own `d1_migrations` rows, so `wrangler d1 migrations list --local` treats the
+result as its own. It never runs wrangler and never contacts Cloudflare, so your remote
+D1 database is never read or changed. D1 is a SQLite format:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase:
+    ".wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite",
+  migrationDirectory: "migrations",
+  migrationFormat: { kind: "d1" },
+},
+```
+
+Set `migrationDirectory` to your binding's `migrations_dir`, `migrations` by default.
+Each `.sql` file at the top of the folder is a migration, named the way
+`wrangler d1 migrations create` names it: a number, an underscore, a name of letters,
+digits, underscores and hyphens, and `.sql`, such as `0001_create_books.sql`. Files run
+in the order of their numbers. Subfolders are skipped, as wrangler's default
+`migrations_pattern` skips them. Rehearsal refuses with `D1_MIGRATION_UNREADABLE` a
+`.sql` file without a leading number, which wrangler would apply after every numbered
+file; two files with the same number; numbers written with different widths, such as
+`12_` beside `0001_`; and a number longer than 14 digits. Rehearsal's history keeps
+14-digit versions, so `0001_create_books.sql` is version `00000000000001` there; the
+file name is what D1's table records. `migrations_pattern` and `migrations_table` aren't
+read: a binding that sets either isn't supported yet. `migrationFormat` is refused in
+`config.postgresql` with kind `"d1"`.
+
+Wrangler applies each file together with its history row in one atomic batch. Rehearsal
+runs the whole candidate in the SQLite sandbox's single transaction instead, as for
+plain SQLite migrations, and SQLite splits each file into statements itself. PRAGMAs,
+including `PRAGMA defer_foreign_keys`, and transaction statements stay refused. Foreign
+keys are enforced on every statement, as D1 enforces them.
+
+After each file, Rehearsal inserts its name into `d1_migrations`, and SQLite fills in the
+next `id` and `applied_at` in UTC, as on a wrangler-built file. When the file has no
+table, Rehearsal creates it with wrangler's own text. The baseline is a copy of the
+database file, so `d1_migrations` comes with it: keep its `id`, `name` and `applied_at`
+columns in the privacy policy with the action `KEEP`. `baseline create` refuses with
+`SQLITE_TOOL_HISTORY_MISMATCH` (exit code 4) unless the names match the ledger in order,
+and `verify` refuses a sandbox whose rows changed with the same code (exit code 7);
+`reset` restores it. `baseline draft` writes a row for each migration it applies, and
+its drafted policy keeps them. See the [D1 walkthrough](d1.md).
+
+### Drizzle with SQLite
+
+From Core 2.19.0, a SQLite project can rehearse the migrations Drizzle
+Kit generates. Rehearsal reads the folder as drizzle-orm 0.45.4's migrator reads it,
+applies each migration itself and writes Drizzle's own `__drizzle_migrations` rows. It
+never runs Drizzle Kit or drizzle-orm, so no Drizzle package needs to be installed:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase: "data/app.db",
+  migrationDirectory: "drizzle",
+  migrationFormat: { kind: "drizzle" },
+},
+```
+
+Set `migrationDirectory` to the folder `out` names in `drizzle.config.*`, `drizzle` by
+default. `meta/_journal.json` lists the migrations in order. The journal must name the
+`sqlite` or `turso` dialect and list between 1 and 1,000 entries, and it may be at most
+1 MiB. Each entry's tag names a file, `<tag>.sql`, at the top of the folder, and
+the tag may hold only letters, digits, underscores and hyphens. Rehearsal refuses with
+`DRIZZLE_MIGRATION_UNREADABLE` a journal that is missing or unreadable, an entry whose
+file is missing, a tag listed twice, a `when` that isn't a whole number of milliseconds
+or is no later than the entry before it, and a top-level `.sql` file the journal doesn't
+list.
+drizzle-orm decides what to apply by comparing each entry's `when` with the newest
+`created_at` it recorded, so it would skip an entry that isn't later, or never apply an
+unlisted file. Rehearsal's history keeps 14-digit versions, so an entry's `when` is
+padded to 14 digits there. `meta/` snapshots aren't read.
+
+Rehearsal splits each file at every `--> statement-breakpoint`, as drizzle-orm does, and
+runs each section as one statement. A section with more than one statement, or none, is
+refused with reason `section-statements`, naming its line: drizzle-orm's libsql driver
+runs only such a section's first statement and records the migration anyway. Every
+waiting migration runs in the SQLite sandbox's single transaction, as drizzle-orm runs
+them in one.
+
+Foreign keys follow drizzle-orm's libsql migrator, which `drizzle-kit migrate` uses
+whenever `@libsql/client` is installed: they are off while the migrations run, so a
+table rebuild can drop and recreate a table other rows refer to. drizzle-kit wraps such
+a rebuild in `PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;` sections, which
+SQLite ignores inside the transaction; Rehearsal accepts exactly those two and runs
+nothing for them. Every other PRAGMA, and transaction statements, stay refused. Unlike
+the libsql migrator, Rehearsal runs `PRAGMA foreign_key_check` once each file has run
+and refuses with reason `foreign-key-check` when a row refers to a row that doesn't
+exist, naming the file; libsql would record that migration and leave the broken
+reference behind. A project that applies its migrations with drizzle-orm's better-sqlite3
+migrator keeps foreign keys on, so a rebuild of a table other rows refer to can fail
+there even though it passes here; setup adds a CHECK note when the project has
+`better-sqlite3` but not `@libsql/client`.
+
+After each migration, Rehearsal inserts the SHA-256 of the file's text as `hash` and the
+entry's `when` as `created_at` into `__drizzle_migrations`, and leaves `id` empty, as
+drizzle-orm's SQLite migrator does. When the file has no table, Rehearsal creates it
+with drizzle-orm's own text. The baseline is a copy of the database file, so the table
+comes with it: keep its `id`, `hash` and `created_at` columns in the privacy policy with
+the action `KEEP`. `baseline create` refuses with `SQLITE_TOOL_HISTORY_MISMATCH` (exit
+code 4) unless the rows match the ledger's files and journal entries in order, so a file
+edited after it was applied is caught, and `verify` refuses a sandbox whose rows changed
+with the same code (exit code 7); `reset` restores it. `baseline draft` writes a row for
+each migration it applies, and its drafted policy keeps them.
+
+A local libSQL or Turso file is a SQLite file and works the same way. A remote
+`libsql://`, `https://` or `wss://` database is never read. On PostgreSQL, Rehearsal runs
+Drizzle Kit itself through [`migrationTool`](#native-drizzle-migrations), and
+`migrationFormat` is refused in `config.postgresql` with kind `"drizzle"`. See
+[SQLite projects](drizzle.md#sqlite-projects) in the Drizzle walkthrough.
+
+### Prisma Migrate with SQLite
+
+From Core 2.19.0, a SQLite project can rehearse the migrations
+`prisma migrate dev` creates. Rehearsal reads the folder as Prisma 7.10.1's
+`migrate deploy` reads it, applies each migration itself and writes Prisma's own
+`_prisma_migrations` rows. It never runs Prisma or its schema engine, so no Prisma
+package needs to be installed:
+
+```js
+runtime: { target: "sqlite" },
+sqlite: {
+  sourceDatabase: "data/app.db",
+  migrationDirectory: "prisma/migrations",
+  migrationFormat: { kind: "prisma" },
+},
+```
+
+Each subfolder of `migrationDirectory` is one migration, applied in the order of the
+folder names, with its SQL in `migration.sql`; files beside the folders are not read.
+Rehearsal names each migration after its folder with `.sql` added, such as
+`20261226234914_init.sql`, in its ledger and history. A folder name must be a number of
+at most 14 digits, an underscore and a name of letters, digits, underscores and hyphens,
+as `prisma migrate dev` writes it. Rehearsal's history keeps 14-digit versions, so the
+number is padded to 14 digits there, and the padded numbers must increase in name order.
+`migration_lock.toml`, when present, must name the `sqlite` provider. Rehearsal refuses
+with `PRISMA_MIGRATION_UNREADABLE` a lock file that names another provider or none, a
+folder whose name doesn't follow these rules, a number that doesn't increase, and a
+folder without `migration.sql`, which Prisma refuses too.
+
+Rehearsal runs each `migration.sql` statement by statement. Prisma runs it without a
+transaction, so a failure there leaves the statements before it applied and a failed row
+that `prisma migrate resolve` must clear. Rehearsal runs every waiting migration in the
+SQLite sandbox's single transaction instead, so a refusal leaves the sandbox unchanged.
+
+Foreign keys follow the table rebuilds Prisma writes. To change a column SQLite can't
+alter in place, Prisma rebuilds the table between `PRAGMA defer_foreign_keys=ON;`
+`PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;` `PRAGMA defer_foreign_keys=OFF;`,
+so dropping the old table neither deletes nor changes the rows that refer to it, whatever
+their `ON DELETE` action. Foreign keys can't be turned off inside a transaction, so
+Rehearsal keeps them off while the migrations run and accepts exactly these four PRAGMAs,
+as statements of their own, without running them. Every other PRAGMA, and transaction
+statements, stay refused. Once each file has run, Rehearsal runs
+`PRAGMA foreign_key_check` and refuses with reason `foreign-key-check` when a row refers
+to a row that doesn't exist, naming the file. Outside a rebuild, Prisma keeps foreign
+keys on, so a statement there that leaves such a row fails with Prisma too. A file that
+relies on an `ON DELETE` or `ON UPDATE` action outside a rebuild, such as deleting rows
+whose children cascade, is refused here, because no action runs while foreign keys are
+off.
+
+After each migration, Rehearsal inserts a finished row into `_prisma_migrations`, as
+Prisma's schema engine does: a random `id`, the SHA-256 of `migration.sql` as
+`checksum`, the folder name as `migration_name`, `started_at` and `finished_at` in Unix
+milliseconds, and `applied_steps_count` 1. When the file has no table, Rehearsal creates
+it with Prisma's own text. The baseline is a copy of the database file, so the table
+comes with it: keep its `id`, `checksum`, `finished_at`, `migration_name`, `logs`,
+`rolled_back_at`, `started_at` and `applied_steps_count` columns in the privacy policy
+with the action `KEEP`. `baseline create` refuses with `SQLITE_TOOL_HISTORY_MISMATCH`
+(exit code 4) unless the rows match the ledger's folders and their current files in order:
+a row for an edited file, a renamed folder or a failed migration that was never resolved
+is refused, and a row `prisma migrate resolve --rolled-back` marked is left out, as
+Prisma leaves it out. `verify` refuses a sandbox whose rows changed with the same code
+(exit code 7); `reset` restores it. `baseline draft` writes a row for each migration it
+applies, and its drafted policy keeps them.
+
+On PostgreSQL, Rehearsal runs Prisma itself through
+[`migrationTool`](#native-prisma-migrations), and `migrationFormat` is refused in
+`config.postgresql` with kind `"prisma"`. See
+[SQLite projects](prisma-7.md#sqlite-projects) in the Prisma 7 walkthrough.
 
 ## Application proof and hands-on sessions
 

@@ -5,6 +5,68 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-27
+
+### Added
+
+- SQLite projects can rehearse Cloudflare D1 migrations by setting
+  `sqlite.migrationFormat: { kind: "d1" }` and pointing `sqlite.sourceDatabase` at the
+  local D1 file wrangler keeps under `.wrangler/state/v3/d1/`. Rehearsal reads the
+  folder as wrangler 4.177.0 does with its default settings, runs each numbered file in
+  the SQLite sandbox's single transaction and inserts its name into wrangler's own
+  `d1_migrations` table, created with wrangler's text when the file has none. A `.sql`
+  file without a leading number, two files with one number, numbers of different widths
+  and a number over 14 digits are refused by name with `D1_MIGRATION_UNREADABLE`.
+  `baseline create` refuses records whose `d1_migrations` names differ from the ledger,
+  and `verify` checks the rows after every rehearsal. Rehearsal never runs wrangler or
+  contacts Cloudflare. `setup` and `init` recognize a `wrangler.json`, `wrangler.jsonc`
+  or `wrangler.toml` that declares `d1_databases`, read as text, and write the SQLite
+  target, the binding's `migrations_dir`, the D1 format and the local D1 file, with a
+  CHECK note when a rehearsal would refuse the settings. See the
+  [D1 walkthrough](https://ddupasquier.github.io/rehearsal-db/d1/).
+
+- SQLite projects can rehearse Drizzle Kit migrations by setting
+  `sqlite.migrationFormat: { kind: "drizzle" }`. Rehearsal reads `meta/_journal.json`
+  and the SQL files as drizzle-orm 0.45.4's migrator does, runs each
+  `--> statement-breakpoint` section as one statement in the SQLite sandbox's single
+  transaction and records each file's SHA-256 and journal `when` in Drizzle's own
+  `__drizzle_migrations` table, created with drizzle-orm's text when the file has none.
+  A missing journal or file, an unlisted `.sql` file, a repeated tag and a `when` no
+  later than the entry before are refused by name with `DRIZZLE_MIGRATION_UNREADABLE`,
+  and a section with more than one statement, or none, with reason `section-statements`:
+  drizzle-orm's libsql driver would run only its first statement. Foreign keys are off
+  while the migrations run, as with drizzle-orm's libsql migrator, so drizzle-kit's
+  table rebuilds and their `PRAGMA foreign_keys=OFF;` and `ON;` sections work; once each
+  file has run, a row that refers to a missing row is refused with reason
+  `foreign-key-check`. `baseline create`
+  refuses records whose rows differ from the ledger's files, and `verify` checks them
+  after every rehearsal. A local libSQL or Turso file works as a SQLite file; a remote
+  `libsql://` database is never read. `setup` and `init` recognize a `drizzle.config.*`
+  with the `sqlite` or `turso` dialect, read as text, and write the SQLite target, the
+  `out` folder, the Drizzle format and the local `dbCredentials.url` file. See
+  [SQLite projects](https://ddupasquier.github.io/rehearsal-db/drizzle/#sqlite-projects).
+- SQLite projects can rehearse Prisma Migrate migrations by setting
+  `sqlite.migrationFormat: { kind: "prisma" }`. Rehearsal reads each folder's
+  `migration.sql` in name order, as Prisma 7.10.1's `migrate deploy` does, runs every
+  waiting migration in the SQLite sandbox's single transaction and records a finished row
+  with the folder name and the file's SHA-256 in Prisma's own `_prisma_migrations` table,
+  created with Prisma's text when the file has none. A folder without `migration.sql`, a
+  folder name that isn't a number and a name, a number that doesn't increase in name
+  order and a `migration_lock.toml` for another provider are refused by name with
+  `PRISMA_MIGRATION_UNREADABLE`. Foreign keys are off while the migrations run, as around
+  the table rebuilds Prisma writes, so a rebuild keeps the rows that refer to the table
+  whatever their `ON DELETE` action; Rehearsal accepts exactly the rebuild's
+  `defer_foreign_keys` and `foreign_keys` PRAGMAs and refuses with reason
+  `foreign-key-check` a file that leaves a row referring to a missing row. `baseline
+create` refuses records whose rows differ from the ledger's folders, including a failed
+  migration that was never resolved, and `verify` checks them after every rehearsal.
+  `setup` and `init` recognize a schema with `provider = "sqlite"`, read as text with
+  `prisma.config.*`, and write the SQLite target, the migrations folder, the Prisma
+  format and the local `file:` database. See
+  [SQLite projects](https://ddupasquier.github.io/rehearsal-db/prisma-7/#sqlite-projects).
+
+## [2.18.0] - 2026-12-26
+
 ### Added
 
 - PostgreSQL projects can rehearse TypeORM migrations by setting

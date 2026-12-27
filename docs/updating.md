@@ -9,6 +9,35 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.19.0
+
+Core 2.19.0 rehearses three more kinds of SQLite migrations: Cloudflare D1 folders that
+`wrangler d1 migrations apply` runs, Drizzle Kit folders and Prisma Migrate 7 folders.
+Rehearsal applies each tool's SQL itself in the SQLite sandbox and writes the tool's own
+history rows, `d1_migrations`, `__drizzle_migrations` or `_prisma_migrations`, so once a
+rehearsal passes the real tool finds nothing left to apply. It never runs wrangler,
+Drizzle or Prisma and never contacts Cloudflare or a remote libSQL database. `setup` and
+`init` recognize a wrangler configuration with `d1_databases`, a `drizzle.config.*` with
+the `sqlite` or `turso` dialect and a Prisma schema with the `sqlite` provider; see the
+[D1 walkthrough](d1.md), [Drizzle](drizzle.md#sqlite-projects) and
+[Prisma 7](prisma-7.md#sqlite-projects). Core 2.18.0 and older refuse these
+`migrationFormat` kinds. Nothing changes for projects that do not set them. Existing
+configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
+### Core 2.18.0
+
+Core 2.18.0 rehearses TypeORM 1.1.4 and 0.3.31 migrations on PostgreSQL, with pg 8.23.1.
+Rehearsal runs your build's compiled JavaScript migrations with TypeORM's own runner, in
+the same isolated Docker worker Knex uses, and reads no data source file, `ormconfig` or
+`.env`. All waiting migrations run in one transaction, and TypeORM's `migrations` table
+is checked against the files. `setup` finds the built migrations folder and proposes the
+settings, and `baseline draft` drafts a first baseline; see the
+[TypeORM walkthrough](typeorm.md). Baselines that record TypeORM history use format 8,
+which Core 2.17.0 and older refuse. Nothing changes for projects that do not use
+TypeORM. Existing configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.17.0
 
 Core 2.17.0 rehearses migrations written for dbmate, golang-migrate and Flyway. Rehearsal
@@ -211,11 +240,11 @@ instead of installing both extension identities together.
 
 Finish active Rehearsal commands first. Read the [release notes](https://github.com/Ddupasquier/rehearsal-db/releases),
 then use your project's existing package manager and dependency location. For an npm
-project that keeps Rehearsal in development dependencies, update to the reviewed 2.17.0
+project that keeps Rehearsal in development dependencies, update to the reviewed 2.19.0
 release from the official registry:
 
 ```bash
-npm install --save-dev --save-exact @rehearsal-db/core@2.17.0
+npm install --save-dev --save-exact @rehearsal-db/core@2.19.0
 npx --no-install @rehearsal-db/core --version
 ```
 

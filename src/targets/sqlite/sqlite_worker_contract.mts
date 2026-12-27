@@ -16,12 +16,22 @@ export interface SqliteHistoryEntry {
   readonly filename: string;
   readonly sha256: string;
 }
+/** One file a migrate or draft job applies. */
+export interface SqliteWorkerMigration {
+  readonly filename: string;
+  readonly sql: string;
+  readonly sha256: string;
+  /** Rehearsal's 14-digit version; Drizzle's row records it as `created_at`. */
+  readonly version?: string;
+}
 /**
  * A migration format the worker applies itself, writing the tool's own history
- * rows: dbmate's schema_migrations, running only each file's up blocks, or Flyway's
- * flyway_schema_history, running each versioned file as it is.
+ * rows: dbmate's schema_migrations, running only each file's up blocks, Flyway's
+ * flyway_schema_history, running each versioned file as it is, or D1's
+ * d1_migrations, running each numbered file as it is.
  */
-export type SqliteWorkerMigrationFormat = "dbmate" | "flyway";
+export type SqliteWorkerMigrationFormat =
+  "dbmate" | "flyway" | "d1" | "drizzle" | "prisma";
 export interface SqliteJournalIdentity {
   readonly dev: string;
   readonly ino: string;
@@ -43,11 +53,7 @@ export type SqliteWorkerJob =
       readonly expectedJournal: SqliteJournalIdentity;
       readonly databasePath: string;
       readonly expectedHistory: readonly SqliteHistoryEntry[];
-      readonly migrations: readonly {
-        readonly filename: string;
-        readonly sql: string;
-        readonly sha256: string;
-      }[];
+      readonly migrations: readonly SqliteWorkerMigration[];
       readonly maximumBytes: number;
       readonly migrationFormat?: SqliteWorkerMigrationFormat;
     }
@@ -55,11 +61,7 @@ export type SqliteWorkerJob =
       /** Build a new database from migrations and fill it with synthetic rows. */
       readonly operation: "draft";
       readonly destinationDatabase: string;
-      readonly migrations: readonly {
-        readonly filename: string;
-        readonly sql: string;
-        readonly sha256: string;
-      }[];
+      readonly migrations: readonly SqliteWorkerMigration[];
       readonly maximumBytes: number;
       readonly migrationFormat?: SqliteWorkerMigrationFormat;
     }
@@ -80,7 +82,8 @@ export interface SqliteWorkerResult {
   /**
    * Only when the job names a migration format: one entry per row of that tool's
    * history table, in order; empty when the table is absent. For dbmate an entry is
-   * the version. For Flyway it is the SHA-256 of `version:script:checksum:success`,
+   * the version, for D1 the file name. For Flyway it is the SHA-256 of
+   * `version:script:checksum:success`,
    * so a row's length never bounds the result. A value that is not a string of at
    * most 128 characters, or a table that cannot be read, is reported as "".
    */
@@ -110,6 +113,8 @@ export const SQLITE_MIGRATION_FAILURE_REASONS = Object.freeze([
   "constraint",
   "size-limit",
   "type-mismatch",
+  "section-statements",
+  "foreign-key-check",
   "other",
 ] as const);
 export type SqliteMigrationFailureReason =

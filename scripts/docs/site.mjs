@@ -34,6 +34,7 @@ export const groups = Object.freeze([
       "dbmate",
       "golang-migrate",
       "flyway",
+      "d1",
     ],
   },
   {
@@ -201,6 +202,14 @@ const pageList = [
     shortTitle: "Flyway",
     description:
       "Run Flyway versioned migrations against realistic rows in a local PostgreSQL database, with Flyway's own schema history rows.",
+  },
+  {
+    slug: "d1",
+    source: "d1.md",
+    title: "Test Cloudflare D1 migrations before you deploy",
+    shortTitle: "Cloudflare D1",
+    description:
+      "Run wrangler's numbered D1 migrations against realistic rows in a private copy of your local D1 database, with wrangler's own d1_migrations rows.",
   },
   {
     slug: "updating",

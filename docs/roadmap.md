@@ -14,15 +14,11 @@ Check [releases and updates](updating.md) before relying on a feature in your pr
 
 ### Next
 
-Run TypeORM migrations on PostgreSQL.
+Support plain SQL migrations on MySQL first, then migration tools.
 
 ### Queued
 
-- Read migration histories from dbmate, golang-migrate and Flyway.
-- Run Prisma and Drizzle migrations on [SQLite](sqlite.md), then evaluate which
-  workflows can run locally for Cloudflare D1 and Turso.
-- Support plain SQL migrations on MySQL first, then migration tools. Verify
-  MariaDB separately.
+- Verify MariaDB separately.
 
 ### Longer term
 

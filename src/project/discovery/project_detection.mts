@@ -14,6 +14,20 @@ import {
   isSqliteMigrationFormat,
 } from "./project_migration_format_detection.mjs";
 import type { DetectedMigrationFormat } from "./project_migration_format_detection.mjs";
+import {
+  detectD1MigrationFormat,
+  findLocalD1Databases,
+} from "./project_d1_detection.mjs";
+import {
+  detectDrizzleSqliteMigrationFormat,
+  drizzleSqliteDatabase,
+} from "./project_drizzle_sqlite_detection.mjs";
+import {
+  PRISMA_CONFIGS,
+  detectPrismaSqliteMigrationFormat,
+  prismaConfigFacts,
+  prismaSchemaDatabase,
+} from "./project_prisma_sqlite_detection.mjs";
 
 /**
  * The lockfiles that make setup and doctor choose a package manager, in order: the
@@ -57,17 +71,24 @@ export interface DetectedProject {
    */
   migrationTools?: readonly DetectedMigrationTool[];
   /**
-   * dbmate, golang-migrate or Flyway folders, whose SQL Rehearsal applies itself.
-   * Setup writes `postgresql.migrationFormat` only for one format and no tool.
+   * dbmate, golang-migrate, Flyway, Cloudflare D1 or Drizzle-on-SQLite folders, whose
+   * SQL Rehearsal applies itself. Setup writes `migrationFormat` only for one format
+   * and no tool.
    */
   migrationFormats?: readonly DetectedMigrationFormat[];
+  /**
+   * The Drizzle configuration whose `dbCredentials.url` names a remote libSQL or
+   * Turso database, which Rehearsal never reads; absent otherwise.
+   */
+  remoteSqliteConfig?: string;
 }
 
 /**
- * The database a project without Rehearsal configuration most likely uses. A SQLite
- * file with plain SQL, dbmate or Flyway files means SQLite, unless something points
- * at PostgreSQL: a PostgreSQL package, a migration tool, or golang-migrate files,
- * which Rehearsal reads for PostgreSQL only.
+ * The database a project without Rehearsal configuration most likely uses. Cloudflare
+ * D1 or Drizzle with a SQLite dialect means SQLite, as does a SQLite file with plain
+ * SQL, dbmate or Flyway files, unless
+ * something points at PostgreSQL: a PostgreSQL package, a migration tool, or
+ * golang-migrate files, which Rehearsal reads for PostgreSQL only.
  */
 export const detectedRuntimeTarget = (
   detected: DetectedProject,
@@ -75,6 +96,7 @@ export const detectedRuntimeTarget = (
   detected.hasSupabaseConfig
     ? "supabase"
     : detected.sqliteTools.length > 0 ||
+        Boolean(detected.migrationFormats?.some(({ kind }) => kind === "d1")) ||
         (detected.sqliteDatabases.length > 0 &&
           detected.postgresqlTools.length === 0 &&
           !detected.migrationTools?.length &&
@@ -205,28 +227,59 @@ const inspectOrmTools = async (
   const sqliteTools: ("prisma" | "drizzle")[] = [];
   const postgresqlTools: ("prisma" | "drizzle")[] = [];
   const sqliteDatabases: string[] = [];
-  const prismaSchema = await readToolConfig(join(root, "prisma/schema.prisma"));
+  // Prisma 7 reads prisma.config.* at the root; the schema and migrations folder
+  // default to prisma/schema.prisma and the migrations folder beside it.
+  let prismaConfig: string | null = null;
+  let prismaFacts: ReturnType<typeof prismaConfigFacts> | null = null;
+  for (const name of PRISMA_CONFIGS) {
+    const config = await readToolConfig(join(root, name));
+    if (config === null) continue;
+    prismaConfig = name;
+    prismaFacts = prismaConfigFacts(config);
+    break;
+  }
+  const schemaPath = prismaFacts?.schema
+    ? prismaFacts.schema.endsWith(".prisma")
+      ? prismaFacts.schema
+      : `${prismaFacts.schema}/schema.prisma`
+    : "prisma/schema.prisma";
+  const prismaSchema = await readToolConfig(join(root, schemaPath));
   const datasource = prismaSchema?.match(
     /\bdatasource\s+\w+\s*\{([^}]*)\}/u,
   )?.[1];
   const provider = datasource?.match(/\bprovider\s*=\s*"([a-z]+)"/u)?.[1];
+  const prismaFolder =
+    prismaFacts?.migrationDirectory ??
+    posix.join(posix.dirname(schemaPath), "migrations");
   if (provider === "sqlite") {
     sqliteTools.push("prisma");
-    const file = datasource?.match(/\burl\s*=\s*"file:([^"?]+)/u)?.[1];
-    const path = file ? projectRelative("prisma", file) : null;
+    const path =
+      prismaFacts?.database ??
+      (datasource ? prismaSchemaDatabase(schemaPath, datasource) : null);
     if (path) sqliteDatabases.push(path);
   } else if (provider === "postgresql" || provider === "postgres")
     postgresqlTools.push("prisma");
   let drizzleMigrationDirectory: string | null = null;
   let drizzleDialect: string | null = null;
+  let drizzleSqlite: {
+    readonly config: string;
+    readonly d1: boolean;
+    readonly database: ReturnType<typeof drizzleSqliteDatabase>;
+  } | null = null;
   for (const name of DRIZZLE_CONFIGS) {
     const config = await readToolConfig(join(root, name));
     if (config === null) continue;
     const dialect = config.match(/\bdialect\s*:\s*["'`]([a-z]+)["'`]/u)?.[1];
     drizzleDialect = dialect ?? null;
-    if (dialect === "sqlite" || dialect === "turso")
+    if (dialect === "sqlite" || dialect === "turso") {
       sqliteTools.push("drizzle");
-    else if (dialect === "postgresql") postgresqlTools.push("drizzle");
+      drizzleSqlite = {
+        config: name,
+        // Drizzle Kit's D1 driver: wrangler, not drizzle-orm, applies the files.
+        d1: /\bdriver\s*:\s*["'`]d1-http["'`]/u.test(config),
+        database: drizzleSqliteDatabase(config),
+      };
+    } else if (dialect === "postgresql") postgresqlTools.push("drizzle");
     const out = projectRelative(
       ".",
       config.match(/\bout\s*:\s*["'`]([^"'`]+)["'`]/u)?.[1] ?? "drizzle",
@@ -240,10 +293,19 @@ const inspectOrmTools = async (
     prismaSqliteDatabases: sqliteDatabases,
     prismaProvider: provider ?? null,
     drizzleDialect,
-    prismaMigrationDirectory: (await hasPath("prisma/migrations"))
-      ? "prisma/migrations"
+    prismaMigrationDirectory: (await hasPath(prismaFolder))
+      ? prismaFolder
       : null,
     drizzleMigrationDirectory,
+    drizzleSqlite,
+    prismaSqlite:
+      provider === "sqlite"
+        ? {
+            schema: schemaPath,
+            // Named as evidence only when it sets the folder.
+            config: prismaFacts?.migrationDirectory ? prismaConfig : null,
+          }
+        : null,
   };
 };
 
@@ -367,11 +429,25 @@ export const inspectDetectedProject = async ({
     .replace(/[^a-z0-9-]+/gu, "-")
     .replace(/^-|-$/gu, "");
   const tools = await inspectOrmTools(root, hasPath);
+  const dependencies = {
+    ...stringValues(packageJson.dependencies),
+    ...stringValues(packageJson.devDependencies),
+  };
+  const d1 = await detectD1MigrationFormat(root);
+  // Drizzle on SQLite, unless wrangler applies the files to D1.
+  const drizzle =
+    tools.drizzleSqlite && !tools.drizzleSqlite.d1 && !d1
+      ? tools.drizzleSqlite
+      : null;
   const sqliteDatabases = [
     ...new Set([
+      // The local D1 file comes first: it is the database a D1 project rehearses.
+      ...(d1 ? await findLocalD1Databases(root) : []),
+      // Then the file Drizzle's or Prisma's configuration names, even before it
+      // exists: it is the database the tool migrates.
+      ...(drizzle?.database.path ? [drizzle.database.path] : []),
+      ...(d1 ? [] : tools.prismaSqliteDatabases),
       ...(await findSqliteDatabases(root)),
-      // A Prisma SQLite file is named even before its first migration creates it.
-      ...tools.prismaSqliteDatabases,
     ]),
   ].slice(0, MAXIMUM_DETECTED_DATABASES);
   const projectName =
@@ -405,12 +481,33 @@ export const inspectDetectedProject = async ({
     drizzleMigrationDirectory: tools.drizzleMigrationDirectory,
     migrationTools: await detectMigrationTools(
       root,
-      {
-        ...stringValues(packageJson.dependencies),
-        ...stringValues(packageJson.devDependencies),
-      },
+      dependencies,
       toolHints(tools),
     ),
-    migrationFormats: await detectMigrationFormats(root),
+    migrationFormats: [
+      ...(d1 ? [d1] : []),
+      ...(drizzle && tools.drizzleMigrationDirectory
+        ? [
+            await detectDrizzleSqliteMigrationFormat(
+              root,
+              drizzle.config,
+              tools.drizzleMigrationDirectory,
+              dependencies,
+            ),
+          ]
+        : []),
+      ...(tools.prismaSqlite && tools.prismaMigrationDirectory && !d1
+        ? [
+            await detectPrismaSqliteMigrationFormat(
+              root,
+              tools.prismaSqlite.schema,
+              tools.prismaSqlite.config,
+              tools.prismaMigrationDirectory,
+            ),
+          ]
+        : []),
+      ...(await detectMigrationFormats(root)),
+    ],
+    ...(drizzle?.database.remote ? { remoteSqliteConfig: drizzle.config } : {}),
   };
 };
