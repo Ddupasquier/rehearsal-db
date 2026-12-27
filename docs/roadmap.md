@@ -14,13 +14,11 @@ Check [releases and updates](updating.md) before relying on a feature in your pr
 
 ### Next
 
-Run Prisma, Drizzle and Cloudflare D1 migrations on [SQLite](sqlite.md), including
-local Turso and libSQL files.
+Support plain SQL migrations on MySQL first, then migration tools.
 
 ### Queued
 
-- Support plain SQL migrations on MySQL first, then migration tools. Verify
-  MariaDB separately.
+- Verify MariaDB separately.
 
 ### Longer term
 
