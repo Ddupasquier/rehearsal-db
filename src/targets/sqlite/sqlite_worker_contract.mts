@@ -18,10 +18,11 @@ export interface SqliteHistoryEntry {
 }
 /**
  * A migration format the worker applies itself, writing the tool's own history
- * rows: dbmate's schema_migrations, running only each file's up blocks, or Flyway's
- * flyway_schema_history, running each versioned file as it is.
+ * rows: dbmate's schema_migrations, running only each file's up blocks, Flyway's
+ * flyway_schema_history, running each versioned file as it is, or D1's
+ * d1_migrations, running each numbered file as it is.
  */
-export type SqliteWorkerMigrationFormat = "dbmate" | "flyway";
+export type SqliteWorkerMigrationFormat = "dbmate" | "flyway" | "d1";
 export interface SqliteJournalIdentity {
   readonly dev: string;
   readonly ino: string;
@@ -80,7 +81,8 @@ export interface SqliteWorkerResult {
   /**
    * Only when the job names a migration format: one entry per row of that tool's
    * history table, in order; empty when the table is absent. For dbmate an entry is
-   * the version. For Flyway it is the SHA-256 of `version:script:checksum:success`,
+   * the version, for D1 the file name. For Flyway it is the SHA-256 of
+   * `version:script:checksum:success`,
    * so a row's length never bounds the result. A value that is not a string of at
    * most 128 characters, or a table that cannot be read, is reported as "".
    */

@@ -6,7 +6,12 @@ import {
   isSqliteMigrationFormat,
   type DetectedMigrationFormat,
 } from "../discovery/project_migration_format_detection.mjs";
+import { D1_LOCAL_FOLDER } from "../discovery/project_d1_detection.mjs";
 import { createRuntimeProjectId } from "../runtime_project_identity.mjs";
+
+/** Whether setup found a wrangler configuration that declares D1 databases. */
+const isD1Project = (detected: DetectedProject): boolean =>
+  Boolean(detected.migrationFormats?.some(({ kind }) => kind === "d1"));
 
 export const renderDetectedConfig = (
   detected: DetectedProject,
@@ -190,7 +195,12 @@ const FORMAT_GUIDES: Readonly<Record<DetectedMigrationFormat["kind"], string>> =
     dbmate: "dbmate.md",
     "golang-migrate": "golang-migrate.md",
     flyway: "flyway.md",
+    d1: "d1.md",
   };
+
+/** Where a SQLite format's guide covers SQLite projects. */
+const sqliteFormatGuide = (kind: DetectedMigrationFormat["kind"]) =>
+  `${DOCS}/${FORMAT_GUIDES[kind]}${kind === "d1" ? "" : "#sqlite-projects"}`;
 
 /** A detected format's settings, written even when its files need a fix first. */
 const migrationFormatLines = (format: DetectedMigrationFormat): string =>
@@ -228,6 +238,11 @@ const postgresqlMigrationLines = (detected: DetectedProject): string => {
     return [
       `\t\t// CHECK: found more than one migration tool: ${[...tools, ...formats].map(({ name, migrationDirectory }) => `${name} (${migrationDirectory})`).join(", ")}.`,
       `\t\t// Keep the one this database uses and add its migrationTool or migrationFormat settings. Guide: ${DOCS}/capabilities.md`,
+      `\t\tmigrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
+    ].join("\n");
+  if (formats[0]?.kind === "d1")
+    return [
+      `\t\t// CHECK: found Cloudflare D1 migrations in ${formats[0].migrationDirectory}. D1 runs on SQLite: rehearse them with runtime.target "sqlite". Guide: ${DOCS}/d1.md`,
       `\t\tmigrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
     ].join("\n");
   if (formats[0]) return migrationFormatLines(formats[0]);
@@ -404,7 +419,7 @@ export interface SqliteStarterChoices {
   readonly migrationDirectory: string | null;
 }
 
-/** The one dbmate or Flyway format a SQLite config can take, when nothing competes. */
+/** The one dbmate, Flyway or D1 format a SQLite config can take, when nothing competes. */
 const sqliteFormat = (detected: DetectedProject) => {
   const formats = detected.migrationFormats ?? [];
   return formats.length === 1 &&
@@ -418,7 +433,12 @@ const sqliteFormat = (detected: DetectedProject) => {
 export const sqliteStarterChoices = (
   detected: DetectedProject,
 ): SqliteStarterChoices => ({
-  sourceDatabase: detected.sqliteDatabases[0] ?? null,
+  // A D1 project rehearses its local D1 file, never another SQLite file it holds.
+  sourceDatabase: isD1Project(detected)
+    ? (detected.sqliteDatabases.find((path) =>
+        path.startsWith(`${D1_LOCAL_FOLDER}/`),
+      ) ?? null)
+    : (detected.sqliteDatabases[0] ?? null),
   migrationDirectory:
     sqliteFormat(detected)?.migrationDirectory ??
     (detected.hasPostgresqlMigrations
@@ -427,7 +447,7 @@ export const sqliteStarterChoices = (
 });
 
 /**
- * The migration lines of the SQLite block, tab-indented. One dbmate or Flyway
+ * The migration lines of the SQLite block, tab-indented. One dbmate, Flyway or D1
  * format is written as it is, with a CHECK when a SQLite rehearsal would refuse
  * its file names; anything else found is named and plain SQL files are assumed.
  */
@@ -441,15 +461,17 @@ const sqliteMigrationLines = (
     return [
       ...(problem === null
         ? [
-            `\t\t// Detected ${format.name} migrations. Rehearsal applies their SQL itself and writes ${format.name}'s own history rows.`,
-            `\t\t// Keep that history table in the privacy policy with KEEP. Guide: ${DOCS}/${FORMAT_GUIDES[format.kind]}#sqlite-projects`,
+            format.kind === "d1"
+              ? `\t\t// Detected Cloudflare D1 migrations in ${format.evidence[0]}. Rehearsal applies their SQL itself and writes wrangler's own d1_migrations rows.`
+              : `\t\t// Detected ${format.name} migrations. Rehearsal applies their SQL itself and writes ${format.name}'s own history rows.`,
+            `\t\t// Keep that history table in the privacy policy with KEEP. Guide: ${sqliteFormatGuide(format.kind)}`,
           ]
         : [
             `\t\t// CHECK: this project appears to keep ${format.name} migrations, but a rehearsal refuses them as they are:`,
             ...problem
               .split(/(?<=\.)\s+/u)
               .map((sentence) => `\t\t// ${sentence}`),
-            `\t\t// Guide: ${DOCS}/${FORMAT_GUIDES[format.kind]}#sqlite-projects`,
+            `\t\t// Guide: ${sqliteFormatGuide(format.kind)}`,
           ]),
       `\t\tmigrationDirectory: ${JSON.stringify(format.migrationDirectory)},`,
       `\t\tmigrationFormat: { kind: ${JSON.stringify(format.kind)} },`,
@@ -467,11 +489,11 @@ const sqliteMigrationLines = (
     ...(found.length > 1
       ? [
           `\t\t// CHECK: found more than one migration tool: ${found.map(({ name, migrationDirectory }) => `${name} (${migrationDirectory})`).join(", ")}.`,
-          `\t\t// Keep the one this database uses. SQLite reads plain SQL, dbmate and Flyway files. Guide: ${DOCS}/capabilities.md`,
+          `\t\t// Keep the one this database uses. SQLite reads plain SQL, dbmate, Flyway and D1 files. Guide: ${DOCS}/capabilities.md`,
         ]
       : found.length === 1
         ? [
-            `\t\t// CHECK: found ${found[0]!.name} migrations in ${found[0]!.migrationDirectory}. ${found[0]!.name} runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate and Flyway files.`,
+            `\t\t// CHECK: found ${found[0]!.name} migrations in ${found[0]!.migrationDirectory}. ${found[0]!.name} runs with runtime.target "postgresql"; SQLite reads plain SQL, dbmate, Flyway and D1 files.`,
           ]
         : []),
     `\t\t// CHECK: ordered YYYYMMDDHHMMSS_name.sql files.${
@@ -488,7 +510,10 @@ export const renderDetectedSqliteConfig = (
   { applicationUrl = "http://localhost:5175" } = {},
 ): string => {
   const choices = sqliteStarterChoices(detected);
-  const otherDatabases = detected.sqliteDatabases.slice(1);
+  const d1 = isD1Project(detected);
+  const otherDatabases = detected.sqliteDatabases.filter(
+    (path) => path !== choices.sourceDatabase,
+  );
   return `// @ts-check
 /**
  * Rehearsal configuration for ${detected.projectName}.
@@ -507,11 +532,15 @@ export default defineRehearsalConfig({
 	// SQLite runs inside Node.js: no database server, Docker, or VM.
 	sqlite: {
 		// CHECK: ${
-      choices.sourceDatabase
-        ? `the local SQLite file Rehearsal snapshots. It is read, never used as the sandbox.${otherDatabases.length ? ` Other SQLite files found: ${otherDatabases.join(", ")}.` : ""}`
-        : "no SQLite file was found. Set the local development file Rehearsal should snapshot."
+      d1
+        ? choices.sourceDatabase
+          ? `the local D1 file wrangler keeps for this project, which Rehearsal snapshots. It is read, never used as the sandbox.${otherDatabases.length ? ` Other SQLite files found: ${otherDatabases.join(", ")}.` : ""}`
+          : `no local D1 file was found. Run \`wrangler d1 migrations apply <binding> --local\` once, then set the file it creates in ${D1_LOCAL_FOLDER}.`
+        : choices.sourceDatabase
+          ? `the local SQLite file Rehearsal snapshots. It is read, never used as the sandbox.${otherDatabases.length ? ` Other SQLite files found: ${otherDatabases.join(", ")}.` : ""}`
+          : "no SQLite file was found. Set the local development file Rehearsal should snapshot."
     }
-		sourceDatabase: ${JSON.stringify(choices.sourceDatabase ?? "data/development.sqlite")},
+		sourceDatabase: ${JSON.stringify(choices.sourceDatabase ?? (d1 ? `${D1_LOCAL_FOLDER}/<hash>.sqlite` : "data/development.sqlite"))},
 ${sqliteMigrationLines(detected, choices)}
 		maximumBytes: 64 * 1024 * 1024, // Source and sandbox file budget; 64 MiB is the maximum.
 		timeoutSeconds: 10,
@@ -531,9 +560,16 @@ ${sqliteMigrationLines(detected, choices)}
 		proofCommand: ${JSON.stringify(detected.verificationCommand)},
 		// Rehearsal writes SQLITE_DATABASE_PATH, the sandbox file, to this environment file.
 		environmentFile: ".rehearsal/runtime.env",
-		// CHECK: if your app reads its database file from another variable, map it here,
+${
+  d1
+    ? `		// CHECK: your Worker reads D1 through its binding, and wrangler dev opens its own copy
+		// under .wrangler, not the sandbox. Point proofCommand at a check that opens the file in
+		// DATABASE_PATH, and never at a --remote command. Guide: ${DOCS}/d1.md
+		environmentVariables: { DATABASE_PATH: "primary:SQLITE_DATABASE_PATH" },`
+    : `		// CHECK: if your app reads its database file from another variable, map it here,
 		// or the app may open its usual file instead of the sandbox.
-		// environmentVariables: { DATABASE_PATH: "primary:SQLITE_DATABASE_PATH" },
+		// environmentVariables: { DATABASE_PATH: "primary:SQLITE_DATABASE_PATH" },`
+}
 		// Required by \`rehearsal open\`; use a route that responds only when the app is ready.
 		readiness: { url: ${JSON.stringify(applicationUrl)}, expectedStatus: 200, timeoutSeconds: 30 },
 	},

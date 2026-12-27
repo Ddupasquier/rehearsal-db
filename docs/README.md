@@ -43,6 +43,7 @@ Look up only what you need for your next decision. Start with
 - [dbmate](dbmate.md)
 - [golang-migrate](golang-migrate.md)
 - [Flyway](flyway.md)
+- [Cloudflare D1](d1.md)
 
 ### Commands and settings
 

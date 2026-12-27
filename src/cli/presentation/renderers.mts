@@ -486,17 +486,27 @@ const setupMigrationToolLines = (result: {
   const postgresqlOnly = [
     `Migration tool: ${found.map(({ name }) => name).join(", ")} found; it runs only with the PostgreSQL database choice`,
   ];
+  // D1 runs on SQLite only.
+  if (
+    result.target !== "sqlite" &&
+    found.length === 1 &&
+    formats[0]?.kind === "d1"
+  )
+    return [
+      "Migration format: Cloudflare D1 found; it runs only with the SQLite database choice",
+    ];
   if (result.target === "supabase") return postgresqlOnly;
   if (found.length > 1)
     return [
       `Migration tools: ${found.map(({ name }) => name).join(", ")} found; keep one in the configuration`,
     ];
   const [format] = formats;
-  // SQLite reads dbmate and Flyway files; every other tool needs PostgreSQL.
+  // SQLite reads dbmate, Flyway and D1 files; every other tool needs PostgreSQL.
   if (
     result.target === "sqlite" &&
     format?.kind !== "dbmate" &&
-    format?.kind !== "flyway"
+    format?.kind !== "flyway" &&
+    format?.kind !== "d1"
   )
     return postgresqlOnly;
   if (format) {
