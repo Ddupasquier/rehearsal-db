@@ -280,8 +280,10 @@ With `sqlite.migrationFormat: { kind: "drizzle" }`, Rehearsal reads Drizzle Kit'
 `meta/_journal.json`, runs each section of each file as drizzle-orm does and records the
 file's SHA-256 and journal time in Drizzle's `__drizzle_migrations` table in the same
 transaction. The rows in the baseline records must match the ledger's migrations and
-their current files, and `verify` checks them after every rehearsal. See
-[SQLite projects](drizzle.md#sqlite-projects) and
+their current files, and `verify` checks them after every rehearsal. Foreign keys are
+off while the files run, as with Drizzle's libsql driver; add
+`driver: "better-sqlite3"` when that driver applies your migrations, and they stay on.
+See [SQLite projects](drizzle.md#sqlite-projects) and
 [Drizzle with SQLite](configuration.md#drizzle-with-sqlite).
 
 With `sqlite.migrationFormat: { kind: "prisma" }`, Rehearsal reads each folder's

@@ -1033,6 +1033,16 @@ a CHECK note that gives the reason. A configuration with `driver: "d1-http"`, or
 project wrangler configures for D1, gets the [D1 settings](#cloudflare-d1-migrations)
 instead, because wrangler applies those files.
 
+From the first release after 2.20.0, setup also chooses the
+[driver](#drizzle-with-sqlite) for a configuration that sets `dialect: "sqlite"` and no
+`driver` of its own, where `drizzle-kit migrate` uses `@libsql/client` when it is
+installed and `better-sqlite3` otherwise. When `package.json` lists `better-sqlite3` and
+not `@libsql/client`, setup adds `driver: "better-sqlite3"` to `migrationFormat`. When
+it lists both, setup keeps libsql. Either way a CHECK note says what it found and how to
+choose the other driver, because setup doesn't read the code that calls the migrator.
+Nothing is added for the `turso` dialect, a configuration that names a driver, or a
+project with neither package.
+
 From Core 2.19.0, a Prisma schema whose datasource sets
 `provider = "sqlite"` gets the SQLite target and the
 [Prisma settings](#prisma-migrate-with-sqlite) once its migrations folder exists:
@@ -1968,19 +1978,48 @@ runs only such a section's first statement and records the migration anyway. Eve
 waiting migration runs in the SQLite sandbox's single transaction, as drizzle-orm runs
 them in one.
 
-Foreign keys follow drizzle-orm's libsql migrator, which `drizzle-kit migrate` uses
-whenever `@libsql/client` is installed: they are off while the migrations run, so a
-table rebuild can drop and recreate a table other rows refer to. drizzle-kit wraps such
-a rebuild in `PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;` sections, which
-SQLite ignores inside the transaction; Rehearsal accepts exactly those two and runs
-nothing for them. Every other PRAGMA, and transaction statements, stay refused. Unlike
-the libsql migrator, Rehearsal runs `PRAGMA foreign_key_check` once each file has run
-and refuses with reason `foreign-key-check` when a row refers to a row that doesn't
-exist, naming the file; libsql would record that migration and leave the broken
-reference behind. A project that applies its migrations with drizzle-orm's better-sqlite3
-migrator keeps foreign keys on, so a rebuild of a table other rows refer to can fail
-there even though it passes here; setup adds a CHECK note when the project has
-`better-sqlite3` but not `@libsql/client`.
+Foreign keys follow the driver that applies your migrations. Without `driver`, or with
+`driver: "libsql"`, they follow drizzle-orm's libsql migrator, which
+`drizzle-kit migrate` uses whenever `@libsql/client` is installed: they are off while
+the migrations run, so a table rebuild can drop and recreate a table other rows refer
+to. drizzle-kit wraps such a rebuild in `PRAGMA foreign_keys=OFF;` and
+`PRAGMA foreign_keys=ON;` sections, which SQLite ignores inside the transaction;
+Rehearsal accepts exactly those two and runs nothing for them. Every other PRAGMA, and
+transaction statements, stay refused. Unlike the libsql migrator, Rehearsal runs
+`PRAGMA foreign_key_check` once each file has run and refuses with reason
+`foreign-key-check` when a row refers to a row that doesn't exist, naming the file;
+libsql would record that migration and leave the broken reference behind.
+
+From the first release after 2.20.0, `driver: "better-sqlite3"` follows drizzle-orm's
+better-sqlite3 migrator instead, which `drizzle-kit migrate` uses when `@libsql/client`
+isn't installed:
+
+```js
+migrationFormat: { kind: "drizzle", driver: "better-sqlite3" },
+```
+
+better-sqlite3 opens a database with foreign keys on and the migrator leaves them on,
+so SQLite enforces them while the migrations run. The two `PRAGMA foreign_keys` sections
+still do nothing, and Rehearsal adds no check of its own, because the driver runs none.
+What a rebuild of a table other rows refer to does then depends on the foreign key:
+
+- With `ON DELETE no action` or `restrict`, SQLite refuses the `DROP TABLE`. The refusal
+  has reason `foreign-key-enforced` and names the statement and its line. `set default`
+  ends the same way unless the default is null, and so does any other statement that
+  leaves a row referring to a missing one, where it runs.
+- With `ON DELETE cascade`, the `DROP TABLE` deletes the rows that refer to the table.
+  With `ON DELETE set null`, it clears their keys. The migration is applied and recorded,
+  as it would be on your database, so have your proof command check the rows it needs.
+- With a `DEFERRABLE INITIALLY DEFERRED` key, SQLite refuses to commit the run, even
+  though a table of the same name is back in place by then. It doesn't say which
+  statement it counted, so the refusal, with reason `foreign-key-commit`, names the last
+  file of the run.
+
+If your code turns foreign keys off around `migrate()`, leave `driver` out: that is what
+the default models. Changing `driver` needs no new baseline, because Drizzle's history
+rows are the same with both drivers; the next `run` rebuilds the sandbox. Any other
+`driver` is refused, and so is `driver` with another format `kind`. Drizzle's other
+SQLite drivers, such as Bun, Expo and Durable Objects, aren't modeled.
 
 After each migration, Rehearsal inserts the SHA-256 of the file's text as `hash` and the
 entry's `when` as `created_at` into `__drizzle_migrations`, and leaves `id` empty, as

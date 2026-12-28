@@ -477,6 +477,7 @@ const setupMigrationToolLines = (result: {
       readonly name: string;
       readonly problem: string | null;
       readonly sqliteProblem?: string | null;
+      readonly sqliteDriver?: string;
     }[];
   };
 }): string[] => {
@@ -521,10 +522,15 @@ const setupMigrationToolLines = (result: {
       result.target === "sqlite"
         ? (format.sqliteProblem ?? null)
         : format.problem;
+    // The driver setup chose for a SQLite Drizzle project, when it is not the default.
+    const name =
+      result.target === "sqlite" && format.sqliteDriver
+        ? `${format.name} with the ${format.sqliteDriver} driver`
+        : format.name;
     return problem === null
-      ? [`Migration format: ${format.name}; settings added`]
+      ? [`Migration format: ${name}; settings added`]
       : [
-          `Migration format: ${format.name}; settings added, but a rehearsal refuses these files as they are:`,
+          `Migration format: ${name}; settings added, but a rehearsal refuses these files as they are:`,
           `  ${problem}`,
         ];
   }
@@ -562,6 +568,7 @@ export const renderSetup = (result: {
       readonly name: string;
       readonly problem: string | null;
       readonly sqliteProblem?: string | null;
+      readonly sqliteDriver?: string;
     }[];
   };
   files: readonly {

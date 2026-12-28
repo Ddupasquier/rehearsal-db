@@ -35,6 +35,22 @@ const errorCode = (error: unknown): number =>
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : "";
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
+/** SQLite's extended result code for a broken foreign key. */
+export const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
+/** The code SQLite gives an `ON DELETE RESTRICT` action, with the same message. */
+const SQLITE_CONSTRAINT_TRIGGER = 1811;
+/**
+ * Whether SQLite refused a statement, or a commit, for a broken foreign key. A
+ * RESTRICT action is told apart from a trigger's own RAISE by SQLite's fixed message.
+ */
+export const isForeignKeyFailure = (error: unknown): boolean => {
+  const code = errorCode(error);
+  return (
+    code === SQLITE_CONSTRAINT_FOREIGNKEY ||
+    (code === SQLITE_CONSTRAINT_TRIGGER &&
+      errorText(error) === "FOREIGN KEY constraint failed")
+  );
+};
 
 /** Classify by SQLite's result code first, then by its fixed message prefixes. */
 const migrationReason = (
@@ -148,6 +164,11 @@ export const runMigrationStatements = (
      * into a line only when a refusal needs one.
      */
     readonly last?: { offset: number };
+    /**
+     * Foreign keys are on although the file's tool writes `PRAGMA foreign_keys=OFF`
+     * around a table rebuild, so a broken one is named for what it is.
+     */
+    readonly foreignKeysEnforced?: boolean;
   } = {},
 ): number => {
   const { sql } = migration;
@@ -162,7 +183,10 @@ export const runMigrationStatements = (
       statement: position.statement + statement,
       line: position.line - 1 + statementLine(sql, start),
       errorCode: code,
-      reason: migrationReason(code, errorText(error)),
+      reason:
+        options.foreignKeysEnforced && isForeignKeyFailure(error)
+          ? "foreign-key-enforced"
+          : migrationReason(code, errorText(error)),
     });
   };
   let offset = 0;
@@ -240,9 +264,10 @@ const DRIZZLE_FOREIGN_KEYS =
 /**
  * Run a Drizzle migration as drizzle-orm 0.45.4 does: split it at every
  * `--> statement-breakpoint` and send each section as one statement. Rehearsal
- * refuses a section with more than one statement, or none, which drizzle-orm's
- * libsql driver would cut short, naming the section's first statement, or the line
- * an empty section starts on. Returns where the file's last statement is.
+ * refuses a section with more than one statement, or none, naming the section's
+ * first statement, or the line an empty section starts on: drizzle-orm's libsql
+ * driver would cut such a section short, and better-sqlite3 refuses it. Returns
+ * where the file's last statement is.
  */
 export const runDrizzleSections = (
   db: Database,
@@ -253,6 +278,7 @@ export const runDrizzleSections = (
   },
   refuseInput: () => never,
   breakpoint: string,
+  options: { readonly foreignKeysEnforced?: boolean } = {},
 ): { readonly statement: number; readonly line: number } => {
   let line = 1;
   let statement = 0;
@@ -270,6 +296,7 @@ export const runDrizzleSections = (
       { ...migration, sql: section },
       refuseInput,
       { line, statement },
+      options,
     );
     if (ran !== 1)
       throw new ReportedRefusal({

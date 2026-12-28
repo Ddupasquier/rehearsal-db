@@ -183,7 +183,8 @@ sqlite: {
 
 `rehearsal setup` writes them for you when `drizzle.config.*` sets `dialect: "sqlite"`
 or `dialect: "turso"`. It takes `migrationDirectory` from `out` and `sourceDatabase` from
-a local `dbCredentials.url`.
+a local `dbCredentials.url`. With `dialect: "sqlite"` it also chooses the driver from
+`package.json`, as `drizzle-kit migrate` does; see **Foreign keys** below.
 
 What a SQLite rehearsal checks:
 
@@ -196,13 +197,29 @@ What a SQLite rehearsal checks:
   drizzle-orm 0.45.4 runs only the first statement of a section that holds two and still
   records the migration as applied. Rehearsal refuses such a section, and an empty one,
   naming its line, so a hand-edited file can't lose a statement quietly.
-- **Foreign keys.** As with `drizzle-kit migrate` and the libsql driver, foreign keys are
-  off while migrations run, so the table rebuilds drizzle-kit writes, between
-  `PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;`, work on tables other rows
-  refer to. Once each file has run, Rehearsal checks every foreign key and refuses the
-  file if a row refers to one that no longer exists; libsql would keep that broken
-  reference. If you apply migrations with the better-sqlite3 driver instead, foreign keys
-  stay on there, so a rebuild can fail there that passes here.
+- **Foreign keys.** They follow the driver that applies your migrations, because
+  Drizzle's two drivers treat them differently:
+  - **libsql, the default.** `drizzle-kit migrate` uses `@libsql/client` whenever it is
+    installed. Foreign keys are off while migrations run, so the table rebuilds
+    drizzle-kit writes, between `PRAGMA foreign_keys=OFF;` and `PRAGMA foreign_keys=ON;`,
+    work on tables other rows refer to. Once each file has run, Rehearsal checks every
+    foreign key and refuses the file if a row refers to one that no longer exists;
+    libsql would keep that broken reference.
+  - **better-sqlite3.** Foreign keys stay on, and SQLite ignores those two PRAGMA lines
+    inside the migration's transaction. A rebuild of a table other rows refer to then
+    stops at its `DROP TABLE`. When the foreign key says `ON DELETE cascade`, the rebuild
+    deletes those rows instead, and with `ON DELETE set null` it clears their keys. To
+    rehearse your migrations this way, add the driver:
+
+    ```js
+    migrationFormat: { kind: "drizzle", driver: "better-sqlite3" },
+    ```
+
+    `setup` writes it when `package.json` lists `better-sqlite3` and not
+    `@libsql/client`, with a CHECK note to confirm, and keeps libsql when it lists
+    both. If your code turns foreign keys off around `migrate()`, leave `driver` out.
+    A refused rebuild names its file, statement and line; the
+    [reference](configuration.md#drizzle-with-sqlite) lists each case.
 - **Drizzle's history.** After each migration, Rehearsal records the file's SHA-256 and
   its journal `when` in `__drizzle_migrations`, as drizzle-orm does. Keep the table's
   `id`, `hash` and `created_at` columns in your privacy policy with `KEEP`.
@@ -217,7 +234,10 @@ one, `setup` leaves `sourceDatabase` for you to set.
 [D1 walkthrough](d1.md) instead.
 
 Tested with files from drizzle-kit 0.31.11 and the libsql migrator of drizzle-orm 0.45.4
-with `@libsql/client` 0.18.0, on macOS and Node.js 24. See
+with `@libsql/client` 0.18.0, on macOS and Node.js 24. The better-sqlite3 setting
+follows the better-sqlite3 migrator of drizzle-orm 0.45.4 and better-sqlite3 13.2.0,
+which opens a database with foreign keys on. It is checked against SQLite's own foreign
+key rules and hasn't been compared with a run of that driver yet. See
 [Drizzle with SQLite](configuration.md#drizzle-with-sqlite) for the exact rules.
 
 ## Official documentation

@@ -10,7 +10,10 @@ import { constants } from "node:fs";
 import { open, opendir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { MigrationFormat } from "../configuration/configuration_migration_format.mjs";
+import type {
+  DrizzleSqliteDriver,
+  MigrationFormat,
+} from "../configuration/configuration_migration_format.mjs";
 import { readMigrationFileInventory } from "../../runtime/migrations/migration_history.mjs";
 import { migrationFileNaming } from "../../runtime/migrations/formats/migration_file_naming.mjs";
 import { sqliteMigrationNames } from "../../targets/sqlite/sqlite_migration_names.mjs";
@@ -43,8 +46,16 @@ export interface DetectedMigrationFormat {
    * golang-migrate, which Rehearsal reads for PostgreSQL only.
    */
   readonly sqliteProblem?: string | null;
-  /** A difference a SQLite rehearsal can't model for this project, kept as a CHECK note. */
+  /**
+   * A choice setup made for a SQLite project that the owner should confirm, kept
+   * as a CHECK note.
+   */
   readonly sqliteNote?: string;
+  /**
+   * The driver that applies a SQLite Drizzle project's migrations, when setup
+   * found it is not the libsql default.
+   */
+  readonly sqliteDriver?: DrizzleSqliteDriver;
 }
 
 /** The formats a SQLite rehearsal reads; golang-migrate has no SQLite driver. */

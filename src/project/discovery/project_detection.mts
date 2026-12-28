@@ -277,6 +277,8 @@ const inspectOrmTools = async (
   let drizzleSqlite: {
     readonly config: string;
     readonly d1: boolean;
+    /** Whether drizzle-kit picks the driver from the packages installed. */
+    readonly kitPicksDriver: boolean;
     readonly database: ReturnType<typeof drizzleSqliteDatabase>;
   } | null = null;
   for (const name of DRIZZLE_CONFIGS) {
@@ -290,6 +292,8 @@ const inspectOrmTools = async (
         config: name,
         // Drizzle Kit's D1 driver: wrangler, not drizzle-orm, applies the files.
         d1: /\bdriver\s*:\s*["'`]d1-http["'`]/u.test(config),
+        // The turso dialect is always libsql, and a `driver` names another one.
+        kitPicksDriver: dialect === "sqlite" && !/\bdriver\s*:/u.test(config),
         database: drizzleSqliteDatabase(config),
       };
     } else if (dialect === "postgresql") postgresqlTools.push("drizzle");
@@ -527,7 +531,7 @@ export const inspectDetectedProject = async ({
               root,
               drizzle.config,
               tools.drizzleMigrationDirectory,
-              dependencies,
+              drizzle.kitPicksDriver ? dependencies : {},
             ),
           ]
         : []),

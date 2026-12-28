@@ -14,6 +14,7 @@ import {
 import { draftSqliteBaseline } from "../../../../dist/src/baseline/producers/sqlite_draft.mjs";
 import {
   normalizeMigrationFormat,
+  normalizeMysqlMigrationFormat,
   normalizeSqliteMigrationFormat,
 } from "../../../../dist/src/project/configuration/configuration_migration_format.mjs";
 import { DRIZZLE_SQLITE_HISTORY_TABLE_SQL } from "../../../../dist/src/runtime/migrations/formats/drizzle_sqlite_format.mjs";
@@ -99,7 +100,7 @@ const addMigration = async (root, entries, entry, sql) => {
 /**
  * A Drizzle project whose local database drizzle-orm's migrator built: the first
  * migration is applied and recorded in __drizzle_migrations, with one book the
- * application wrote.
+ * application wrote. `driver` is the migrationFormat driver, left out by default.
  */
 const project = async ({
   first = CREATE_BOOKS,
@@ -107,6 +108,7 @@ const project = async ({
   rows = [[sha256(first), FIRST.when]],
   source = true,
   policy = POLICY,
+  driver,
 } = {}) => {
   const root = await mkdtemp(join(tmpdir(), "sqlite-drizzle-"));
   roots.push(root);
@@ -115,7 +117,7 @@ const project = async ({
   await writeJournal(root, [FIRST]);
   await writeFile(
     join(root, "rehearsal.config.mjs"),
-    `export default {schemaVersion:1,project:{name:'sqlite-drizzle'},sqlite:{sourceDatabase:'local.sqlite',migrationDirectory:'drizzle',migrationFormat:{kind:'drizzle'}},baseline:{sanitizationPolicy:'privacy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs'},runtime:{target:'sqlite',projectId:'sqlite-drizzle-rehearsal'}};`,
+    `export default {schemaVersion:1,project:{name:'sqlite-drizzle'},sqlite:{sourceDatabase:'local.sqlite',migrationDirectory:'drizzle',migrationFormat:{kind:'drizzle'${driver ? `,driver:'${driver}'` : ""}}},baseline:{sanitizationPolicy:'privacy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs'},runtime:{target:'sqlite',projectId:'sqlite-drizzle-rehearsal'}};`,
   );
   if (source) {
     const db = new DatabaseSync(join(root, "local.sqlite"));
@@ -178,6 +180,66 @@ const row = (sql, { when }) => ({
   type: "integer",
 });
 
+/** The first migration with a loans table whose rows refer to books. */
+const withLoans = (
+  reference = "ON UPDATE no action ON DELETE no action",
+  column = "integer NOT NULL",
+) =>
+  `${CREATE_BOOKS}--> statement-breakpoint\nCREATE TABLE \`loans\` (\n\t\`id\` integer PRIMARY KEY NOT NULL,\n\t\`book_id\` ${column},\n\tFOREIGN KEY (\`book_id\`) REFERENCES \`books\`(\`id\`) ${reference}\n);\n`;
+const LOANS_POLICY = {
+  ...POLICY,
+  tables: [
+    ...POLICY.tables,
+    {
+      name: "loans",
+      columns: ["id", "book_id"].map((name) => ({ name, action: "KEEP" })),
+    },
+  ],
+};
+const LOANS_SEED =
+  "INSERT INTO books (id, title) VALUES (1, 'Dune'), (2, 'Emma'); INSERT INTO loans (id, book_id) VALUES (1, 1), (2, 2);";
+const LOANS = "select id, book_id from loans order by id";
+const BOTH_LOANS = [
+  { id: 1, book_id: 1 },
+  { id: 2, book_id: 2 },
+];
+// drizzle-kit 0.31.11's file for making books.title nullable.
+const REBUILD =
+  'PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_books` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`title` text\n);\n--> statement-breakpoint\nINSERT INTO `__new_books`("id", "title") SELECT "id", "title" FROM `books`;--> statement-breakpoint\nDROP TABLE `books`;--> statement-breakpoint\nALTER TABLE `__new_books` RENAME TO `books`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;';
+const THIRD = { tag: "0002_add_authors", when: 1798327009734 };
+const ADD_AUTHORS =
+  "CREATE TABLE `authors` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL\n);\n";
+
+/**
+ * A sandbox restored from a baseline of two books and a loan of each, with
+ * `pending` migrations waiting.
+ */
+const lending = async ({
+  first = withLoans(),
+  driver,
+  pending = [[SECOND, REBUILD]],
+} = {}) => {
+  const { root, loaded } = await project({
+    first,
+    seed: LOANS_SEED,
+    policy: LOANS_POLICY,
+    driver,
+  });
+  await writeLedger(root, loaded, 1);
+  await createSqliteBaseline(loaded, {
+    recordsPath: "local.sqlite",
+    ledgerPath: "ledger.json",
+  });
+  const entries = [FIRST];
+  for (const [entry, sql] of pending) {
+    await addMigration(root, entries, entry, sql);
+    entries.push(entry);
+  }
+  const { database, invoke } = runtime(loaded);
+  await invoke("reset");
+  return { root, loaded, database, invoke, first };
+};
+
 describe("Drizzle migration format configuration", () => {
   it("is a SQLite format, refused for PostgreSQL with the migrationTool to use instead", () => {
     expect(normalizeSqliteMigrationFormat({ kind: "drizzle" })).toEqual({
@@ -188,6 +250,37 @@ describe("Drizzle migration format configuration", () => {
     ).toThrow(/table/u);
     expect(() => normalizeMigrationFormat({ kind: "drizzle" })).toThrow(
       /"drizzle" is for SQLite only\. On PostgreSQL, Rehearsal runs Drizzle Kit itself: set config\.postgresql\.migrationTool/u,
+    );
+  });
+
+  it("takes the driver that applies the migrations, and only a driver it can follow", () => {
+    for (const driver of ["libsql", "better-sqlite3"])
+      expect(
+        normalizeSqliteMigrationFormat({ kind: "drizzle", driver }),
+      ).toEqual({ kind: "drizzle", driver });
+    for (const driver of ["better-sqlite", "expo", "", null, 3])
+      expect(
+        () => normalizeSqliteMigrationFormat({ kind: "drizzle", driver }),
+        String(driver),
+      ).toThrow(
+        'config.sqlite.migrationFormat.driver must be "libsql" or "better-sqlite3", the driver your project applies Drizzle migrations with. Leave it out for "libsql", which drizzle-kit migrate uses when @libsql/client is installed.',
+      );
+    // The other formats, and Drizzle on MySQL, have one way to run.
+    for (const kind of ["prisma", "d1", "dbmate", "flyway"])
+      expect(
+        () =>
+          normalizeSqliteMigrationFormat({ kind, driver: "better-sqlite3" }),
+        kind,
+      ).toThrow(
+        "Unknown Rehearsal configuration property: config.sqlite.migrationFormat.driver.",
+      );
+    expect(() =>
+      normalizeMysqlMigrationFormat(
+        { kind: "drizzle", driver: "better-sqlite3" },
+        "mysql",
+      ),
+    ).toThrow(
+      "Unknown Rehearsal configuration property: config.mysql.migrationFormat.driver.",
     );
   });
 });
@@ -464,46 +557,15 @@ describe.skipIf(!qualified)("SQLite Drizzle rehearsals", () => {
   });
 
   it("rebuilds a table other rows refer to as drizzle-kit writes it, with foreign keys off until the file ends", async () => {
-    const first = `${CREATE_BOOKS}--> statement-breakpoint\nCREATE TABLE \`loans\` (\n\t\`id\` integer PRIMARY KEY NOT NULL,\n\t\`book_id\` integer NOT NULL,\n\tFOREIGN KEY (\`book_id\`) REFERENCES \`books\`(\`id\`) ON UPDATE no action ON DELETE no action\n);\n`;
-    const policy = {
-      ...POLICY,
-      tables: [
-        ...POLICY.tables,
-        {
-          name: "loans",
-          columns: ["id", "book_id"].map((name) => ({ name, action: "KEEP" })),
-        },
-      ],
-    };
-    const project_ = () =>
-      project({
-        first,
-        seed: "INSERT INTO books (id, title) VALUES (1, 'Dune'), (2, 'Emma'); INSERT INTO loans (id, book_id) VALUES (1, 1), (2, 2);",
-        policy,
-      });
-    // drizzle-kit 0.31.11's file for making books.title nullable.
-    const REBUILD =
-      'PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_books` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`title` text\n);\n--> statement-breakpoint\nINSERT INTO `__new_books`("id", "title") SELECT "id", "title" FROM `books`;--> statement-breakpoint\nDROP TABLE `books`;--> statement-breakpoint\nALTER TABLE `__new_books` RENAME TO `books`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;';
     {
-      const { root, loaded } = await project_();
-      await writeLedger(root, loaded, 1);
-      await createSqliteBaseline(loaded, {
-        recordsPath: "local.sqlite",
-        ledgerPath: "ledger.json",
-      });
-      await addMigration(root, [FIRST], SECOND, REBUILD);
-      const { database, invoke } = runtime(loaded);
-      await invoke("reset");
+      const { database, invoke, first } = await lending();
       await invoke("migrate");
       await invoke("verify");
       expect(rows(database, HISTORY)).toEqual([
         row(first, FIRST),
         row(REBUILD, SECOND),
       ]);
-      expect(rows(database, "select id, book_id from loans")).toEqual([
-        { id: 1, book_id: 1 },
-        { id: 2, book_id: 2 },
-      ]);
+      expect(rows(database, LOANS)).toEqual(BOTH_LOANS);
       expect(
         rows(
           database,
@@ -522,15 +584,7 @@ describe.skipIf(!qualified)("SQLite Drizzle rehearsals", () => {
         { statement: 1, line: 1, reason: "not-allowed" },
       ],
     ]) {
-      const { root, loaded } = await project_();
-      await writeLedger(root, loaded, 1);
-      await createSqliteBaseline(loaded, {
-        recordsPath: "local.sqlite",
-        ledgerPath: "ledger.json",
-      });
-      await addMigration(root, [FIRST], SECOND, sql);
-      const { database, invoke } = runtime(loaded);
-      await invoke("reset");
+      const { database, invoke } = await lending({ pending: [[SECOND, sql]] });
       await expect(invoke("migrate"), sql).rejects.toMatchObject({
         code: "SQLITE_MIGRATION_FAILED",
         refusal: { filename: `${SECOND.tag}.sql`, ...refusal },
@@ -539,6 +593,169 @@ describe.skipIf(!qualified)("SQLite Drizzle rehearsals", () => {
       expect(rows(database, "select count(*) as n from books")).toEqual([
         { n: 2 },
       ]);
+    }
+  });
+
+  it("with the better-sqlite3 driver, refuses that rebuild at its DROP TABLE, where SQLite does", async () => {
+    for (const [reference, column, errorCode] of [
+      ["ON UPDATE no action ON DELETE no action", "integer NOT NULL", 787],
+      // SQLite reports a RESTRICT action with a trigger's code.
+      ["ON UPDATE no action ON DELETE restrict", "integer NOT NULL", 1811],
+      // The default row is dropped with the rest.
+      [
+        "ON UPDATE no action ON DELETE set default",
+        "integer DEFAULT 2 NOT NULL",
+        787,
+      ],
+    ]) {
+      const { database, invoke, first } = await lending({
+        first: withLoans(reference, column),
+        driver: "better-sqlite3",
+      });
+      await expect(invoke("migrate"), reference).rejects.toMatchObject({
+        code: "SQLITE_MIGRATION_FAILED",
+        refusal: {
+          filename: `${SECOND.tag}.sql`,
+          statement: 4,
+          line: 8,
+          errorCode,
+          reason: "foreign-key-enforced",
+        },
+      });
+      await invoke("reset");
+      expect(rows(database, HISTORY)).toEqual([row(first, FIRST)]);
+      expect(rows(database, LOANS)).toEqual(BOTH_LOANS);
+      expect(
+        rows(
+          database,
+          "select \"notnull\" as n from pragma_table_info('books') where name = 'title'",
+        ),
+      ).toEqual([{ n: 1 }]);
+    }
+  });
+
+  it("with the better-sqlite3 driver, refuses a statement that orphans a row where it runs", async () => {
+    const { database, invoke } = await lending({
+      driver: "better-sqlite3",
+      pending: [
+        [
+          SECOND,
+          "ALTER TABLE `books` ADD `isbn` text;--> statement-breakpoint\nDELETE FROM `books` WHERE `id` = 2;--> statement-breakpoint\nDELETE FROM `loans` WHERE `book_id` = 2;",
+        ],
+      ],
+    });
+    await expect(invoke("migrate")).rejects.toMatchObject({
+      code: "SQLITE_MIGRATION_FAILED",
+      refusal: {
+        filename: `${SECOND.tag}.sql`,
+        statement: 2,
+        line: 2,
+        errorCode: 787,
+        reason: "foreign-key-enforced",
+      },
+    });
+    await invoke("reset");
+    expect(rows(database, LOANS)).toEqual(BOTH_LOANS);
+  });
+
+  it("with the better-sqlite3 driver, applies files that keep every foreign key, and a rebuild of the referring table", async () => {
+    // The rebuild drizzle-kit writes for making loans.book_id nullable.
+    const rebuildLoans =
+      'PRAGMA foreign_keys=OFF;--> statement-breakpoint\nCREATE TABLE `__new_loans` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`book_id` integer,\n\tFOREIGN KEY (`book_id`) REFERENCES `books`(`id`) ON UPDATE no action ON DELETE no action\n);\n--> statement-breakpoint\nINSERT INTO `__new_loans`("id", "book_id") SELECT "id", "book_id" FROM `loans`;--> statement-breakpoint\nDROP TABLE `loans`;--> statement-breakpoint\nALTER TABLE `__new_loans` RENAME TO `loans`;--> statement-breakpoint\nPRAGMA foreign_keys=ON;';
+    const { database, invoke, first } = await lending({
+      driver: "better-sqlite3",
+      pending: [
+        [SECOND, rebuildLoans],
+        [THIRD, ADD_AUTHORS],
+      ],
+    });
+    await invoke("migrate");
+    await invoke("verify");
+    expect(rows(database, HISTORY)).toEqual([
+      row(first, FIRST),
+      row(rebuildLoans, SECOND),
+      row(ADD_AUTHORS, THIRD),
+    ]);
+    expect(rows(database, LOANS)).toEqual(BOTH_LOANS);
+    expect(
+      rows(
+        database,
+        "select \"notnull\" as n from pragma_table_info('loans') where name = 'book_id'",
+      ),
+    ).toEqual([{ n: 0 }]);
+    // The sandbox is left with foreign keys working, as the application opens it.
+    expect(rows(database, "pragma foreign_key_check")).toEqual([]);
+  });
+
+  it("with the better-sqlite3 driver, lets a rebuild's DROP TABLE act on the rows that refer to it, as SQLite does", async () => {
+    for (const [reference, column, enforced] of [
+      // The rebuild deletes every loan.
+      ["ON UPDATE no action ON DELETE cascade", "integer NOT NULL", []],
+      // The rebuild clears every loan's book.
+      [
+        "ON UPDATE no action ON DELETE set null",
+        "integer",
+        [
+          { id: 1, book_id: null },
+          { id: 2, book_id: null },
+        ],
+      ],
+    ])
+      for (const driver of [undefined, "libsql", "better-sqlite3"]) {
+        const { database, invoke } = await lending({
+          first: withLoans(reference, column),
+          driver,
+        });
+        await invoke("migrate");
+        await invoke("verify");
+        expect(rows(database, LOANS), `${reference}, ${driver}`).toEqual(
+          driver === "better-sqlite3" ? enforced : BOTH_LOANS,
+        );
+        expect(rows(database, "select count(*) as n from books")).toEqual([
+          { n: 2 },
+        ]);
+      }
+  });
+
+  it("with the better-sqlite3 driver, names the run's last file when SQLite refuses the commit for a deferred foreign key", async () => {
+    const first = withLoans("DEFERRABLE INITIALLY DEFERRED");
+    // With foreign keys off the rebuild passes: every loan still has its book.
+    {
+      const { database, invoke } = await lending({ first });
+      await invoke("migrate");
+      expect(rows(database, LOANS)).toEqual(BOTH_LOANS);
+    }
+    for (const [pending, refusal] of [
+      [
+        [[SECOND, REBUILD]],
+        { filename: `${SECOND.tag}.sql`, statement: 6, line: 10 },
+      ],
+      [
+        [
+          [SECOND, REBUILD],
+          [THIRD, ADD_AUTHORS],
+        ],
+        { filename: `${THIRD.tag}.sql`, statement: 1, line: 1 },
+      ],
+    ]) {
+      const { database, invoke } = await lending({
+        first,
+        driver: "better-sqlite3",
+        pending,
+      });
+      await expect(invoke("migrate"), refusal.filename).rejects.toMatchObject({
+        code: "SQLITE_MIGRATION_FAILED",
+        refusal: { ...refusal, errorCode: 787, reason: "foreign-key-commit" },
+      });
+      await invoke("reset");
+      expect(rows(database, HISTORY)).toEqual([row(first, FIRST)]);
+      expect(rows(database, LOANS)).toEqual(BOTH_LOANS);
+      expect(
+        rows(
+          database,
+          "select count(*) as n from sqlite_schema where name = 'authors'",
+        ),
+      ).toEqual([{ n: 0 }]);
     }
   });
 
@@ -578,5 +795,30 @@ describe.skipIf(!qualified)("SQLite Drizzle rehearsals", () => {
       row(CREATE_BOOKS, FIRST),
       row(ADD_ISBN, SECOND),
     ]);
+  });
+
+  it("drafts with the better-sqlite3 driver, filling tables whose rows refer to each other with foreign keys on", async () => {
+    const first = withLoans();
+    const { root, loaded } = await project({
+      first,
+      source: false,
+      policy: null,
+      driver: "better-sqlite3",
+    });
+    const draft = await draftSqliteBaseline(loaded, {
+      through: `${FIRST.tag}.sql`,
+      write: true,
+    });
+    const synthetic = join(root, "rehearsal/synthetic.sqlite");
+    expect(draft.tables.map(({ name }) => name).sort()).toEqual([
+      "__drizzle_migrations",
+      "books",
+      "loans",
+    ]);
+    expect(rows(synthetic, HISTORY)).toEqual([row(first, FIRST)]);
+    expect(
+      rows(synthetic, "select count(*) as n from loans")[0].n,
+    ).toBeGreaterThan(0);
+    expect(rows(synthetic, "pragma foreign_key_check")).toEqual([]);
   });
 });

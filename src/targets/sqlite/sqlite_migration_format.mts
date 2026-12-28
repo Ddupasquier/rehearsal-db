@@ -9,18 +9,31 @@ import { createHash } from "node:crypto";
 import type { SqliteMigrationFormat } from "../../project/configuration/configuration_migration_format.mjs";
 import { flywayChecksum } from "../../runtime/migrations/formats/flyway_checksum.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
-import type { SqliteWorkerResult } from "./sqlite_worker_contract.mjs";
+import type {
+  SqliteWorkerDrizzleDriver,
+  SqliteWorkerResult,
+} from "./sqlite_worker_contract.mjs";
 import { prismaMigrationName } from "../../runtime/migrations/formats/prisma_sqlite_format.mjs";
 import {
   flywaySqliteHistoryEntry,
   prismaSqliteHistoryEntry,
 } from "./sqlite_worker_formats.mjs";
 
-/** The worker job field for a configured format; nothing when there is none. */
+/** The worker job fields for a configured format; nothing when there is none. */
 export const sqliteWorkerFormat = (
   format: SqliteMigrationFormat | null | undefined,
-): { readonly migrationFormat?: SqliteMigrationFormat["kind"] } =>
-  format ? { migrationFormat: format.kind } : {};
+): {
+  readonly migrationFormat?: SqliteMigrationFormat["kind"];
+  readonly drizzleDriver?: SqliteWorkerDrizzleDriver;
+} =>
+  format
+    ? {
+        migrationFormat: format.kind,
+        ...(format.kind === "drizzle" && format.driver === "better-sqlite3"
+          ? { drizzleDriver: format.driver }
+          : {}),
+      }
+    : {};
 
 /** A migration Rehearsal applied, with the text the tool's row was made from. */
 export interface AppliedSqliteMigration {

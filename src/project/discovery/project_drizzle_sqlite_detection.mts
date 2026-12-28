@@ -131,9 +131,32 @@ const journalProblem = async (
 };
 
 /**
+ * The driver setup proposes for a Drizzle configuration that leaves the choice to
+ * drizzle-kit, from the packages `package.json` lists: `drizzle-kit migrate` uses
+ * `@libsql/client` when it is installed, else `better-sqlite3`. Project code that
+ * calls a migrator itself is not read, so the choice is kept as a note to confirm.
+ */
+const proposedDriver = (
+  dependencies: Readonly<Record<string, string>>,
+): Pick<DetectedMigrationFormat, "sqliteDriver" | "sqliteNote"> => {
+  if (!Object.hasOwn(dependencies, "better-sqlite3")) return {};
+  return Object.hasOwn(dependencies, "@libsql/client")
+    ? {
+        sqliteNote:
+          'package.json has both @libsql/client and better-sqlite3. drizzle-kit migrate uses @libsql/client, with foreign keys off while migrations run, and Rehearsal does the same. If this project applies them with drizzle-orm\'s better-sqlite3 migrator instead, add driver: "better-sqlite3" to migrationFormat.',
+      }
+    : {
+        sqliteDriver: "better-sqlite3",
+        sqliteNote:
+          'package.json has better-sqlite3 and not @libsql/client, so Drizzle applies these files with foreign keys on, and driver: "better-sqlite3" makes Rehearsal do the same. Remove driver if this project turns foreign keys off around migrate(), or applies its migrations with @libsql/client.',
+      };
+};
+
+/**
  * The Drizzle migrations folder of a SQLite Drizzle configuration, as a SQLite
  * format: `name` is the configuration file and `folder` the project-relative folder
- * its `out` names.
+ * its `out` names. `dependencies` are the packages to choose the driver from, empty
+ * when the configuration names its own.
  */
 export const detectDrizzleSqliteMigrationFormat = async (
   root: string,
@@ -147,12 +170,5 @@ export const detectDrizzleSqliteMigrationFormat = async (
   evidence: [name, `${folder}/${DRIZZLE_JOURNAL}`],
   problem: `${name} sets a SQLite dialect, so these Drizzle migrations rehearse only with the SQLite database choice.`,
   sqliteProblem: await journalProblem(root, folder),
-  // drizzle-kit migrate uses @libsql/client when installed, else better-sqlite3.
-  ...(Object.hasOwn(dependencies, "better-sqlite3") &&
-  !Object.hasOwn(dependencies, "@libsql/client")
-    ? {
-        sqliteNote:
-          "package.json has better-sqlite3 and not @libsql/client, so Drizzle applies these files with foreign keys on. Rehearsal applies them as the libsql driver does, with foreign keys off until each file has run, so a rebuild of a table other rows refer to can pass here and fail there.",
-      }
-    : {}),
+  ...proposedDriver(dependencies),
 });
