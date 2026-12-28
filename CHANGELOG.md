@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.20.0] - 2026-12-28
+
 ### Added
 
 - MySQL 8.4 projects can rehearse plain SQL migrations with `runtime.target: "mysql"`

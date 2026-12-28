@@ -787,12 +787,12 @@ describe("documented CLI contract", () => {
     expect(readme.replace(/\s+/gu, " ")).toContain("not a backup system");
     expect(readme).toContain("Hosted database URLs");
     expect(readme).toContain("Intentionally rejected");
-    expect(readme).toContain("MySQL, MongoDB");
+    expect(readme).toContain("MongoDB, SQL Server");
     expect(configuration).toContain(
       "ordinary ESM JavaScript with generated TypeScript",
     );
     expect(manifest.description).toContain(
-      "PostgreSQL, Supabase and SQLite migrations",
+      "PostgreSQL, Supabase, SQLite, MySQL and MariaDB migrations",
     );
   });
 });

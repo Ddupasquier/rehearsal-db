@@ -47,10 +47,11 @@ library database and removes it after a successful run.
 ## Use it in your project
 
 Choose the [setup guide for your database and migration tool](https://ddupasquier.github.io/rehearsal-db/capabilities/#1-how-do-you-write-your-migrations).
-For PostgreSQL or Supabase, use Node.js 22, 24 or 26 with npm and a running
-Docker-compatible engine. PostgreSQL needs the local `postgres:17-alpine`
-image. Supabase needs the supported Supabase CLI. SQLite uses the demo's
-runtime requirements and plain SQL migrations.
+For PostgreSQL, Supabase, MySQL or MariaDB, use Node.js 22, 24 or 26 with npm and a
+running Docker-compatible engine. PostgreSQL needs the local `postgres:17-alpine`
+image, and MySQL and MariaDB the pinned `mysql:8.4` and `mariadb:11.8` images.
+Supabase needs the supported Supabase CLI. SQLite uses the demo's runtime
+requirements and plain SQL migrations.
 
 Run these commands in the folder with your app's `package.json` and migrations.
 
@@ -65,13 +66,13 @@ migrations to run. [Getting started](docs/getting-started.md) walks through it.
 
 ## What it works with
 
-| What                      | Support                                                                                                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Databases                 | PostgreSQL, Supabase and SQLite files                                                                                                                                            |
-| Migrations                | Plain SQL on all three. PostgreSQL also supports Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway; SQLite also supports dbmate, Flyway, D1, Drizzle and Prisma. |
-| Computers                 | macOS, Linux and Windows through WSL 2 (preview)                                                                                                                                 |
-| Hosted database URLs      | Intentionally rejected as rehearsal targets                                                                                                                                      |
-| MySQL, MongoDB and others | Currently unsupported                                                                                                                                                            |
+| What                           | Support                                                                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Databases                      | PostgreSQL, Supabase, SQLite files, MySQL 8.4 and MariaDB 11.8                                                                                                                  |
+| Migrations                     | Plain SQL on all five. PostgreSQL also supports Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway; SQLite also supports dbmate, Flyway, D1, Drizzle and Prisma. |
+| Computers                      | macOS, Linux and Windows through WSL 2 (preview)                                                                                                                                |
+| Hosted database URLs           | Intentionally rejected as rehearsal targets                                                                                                                                     |
+| MongoDB, SQL Server and others | Currently unsupported                                                                                                                                                           |
 
 Check [Compatibility](COMPATIBILITY.md) for exact versions and platform limits.
 
