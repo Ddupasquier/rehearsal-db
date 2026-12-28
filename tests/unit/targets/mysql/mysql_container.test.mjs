@@ -318,4 +318,44 @@ describe("MySQL command transport", () => {
       run(ok(), { timeoutMilliseconds: MYSQL_COMMAND_BUDGETS.metadata + 1 }),
     ).rejects.toBeInstanceOf(MysqlTransportError);
   });
+
+  it("gives the docker client a database client's password and no other variable", async () => {
+    const seen = [];
+    const capture = {
+      runProcessImplementation: async ({ env }) => {
+        seen.push(env);
+        return ok();
+      },
+    };
+    const ambient = process.env.MYSQL_PWD;
+    process.env.MYSQL_PWD = "ambient";
+    try {
+      await run(ok(), capture);
+      await run(ok(), {
+        ...capture,
+        environment: { MYSQL_PWD: "a".repeat(64) },
+      });
+    } finally {
+      if (ambient === undefined) delete process.env.MYSQL_PWD;
+      else process.env.MYSQL_PWD = ambient;
+    }
+    // Nothing is inherited: only the password a caller hands over is forwarded.
+    expect(seen[0].MYSQL_PWD).toBeUndefined();
+    expect(seen[1].MYSQL_PWD).toBe("a".repeat(64));
+    expect(seen[1].PATH).toBe(seen[0].PATH);
+    for (const environment of [
+      { DOCKER_HOST: "tcp://192.0.2.1:2375" },
+      { MYSQL_PWD: "a".repeat(64), DOCKER_HOST: "tcp://192.0.2.1:2375" },
+      { MYSQL_PWD: "a".repeat(64), PATH: "/elsewhere" },
+      { MYSQL_PWD: "" },
+      { MYSQL_PWD: "two words" },
+      { MYSQL_PWD: "a".repeat(129) },
+      { MYSQL_PWD: 7 },
+      {},
+    ])
+      await expect(
+        run(ok(), { ...capture, environment }),
+      ).rejects.toBeInstanceOf(MysqlTransportError);
+    expect(seen).toHaveLength(2);
+  });
 });

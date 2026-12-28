@@ -199,6 +199,11 @@ describe("MariaDB engine profile", () => {
     expect(
       mysqlClientArguments({ container: "shop-mysql", database: "app" }).at(-1),
     ).not.toContain("--skip-print-query-on-error");
+    // Only MariaDB's client warns on a TCP login whose password is in the environment.
+    expect(MARIADB_ENGINE.loopbackClientOptions).toEqual([
+      "--skip-ssl-verify-server-cert",
+    ]);
+    expect(MYSQL_ENGINE.loopbackClientOptions).toEqual([]);
     expect(() =>
       mysqlClientArguments({
         container: "shop-mysql",

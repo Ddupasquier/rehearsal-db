@@ -692,6 +692,32 @@ work in the same phase reuses only its exact current ownership binding. Ledger
 reads and verification use the verification role; schema preparation and migrations
 use the worker role. Neither path uses an administrator connection plus `SET ROLE`.
 
+On MySQL and MariaDB that job belongs to `knex_mysql_account.mts`. MySQL caps an
+account name at 32 characters, which leaves no room for a phase suffix, so one
+account, `rehearsal_knex_<hash>` for any host, serves the worker, restore and
+verification phases one at a time. It holds every privilege on the sandbox's one
+database, with the `_` of the name escaped so the grant matches no sibling database,
+and nothing else: no global, table, column or routine privilege, no role and no
+proxy. `knex_mysql_account_receipt.mts` binds the account to its project, engine,
+database and server identity in a private write-once file (`knex_private_record.mts`
+holds the owner-only file rules). The receipt is written before the account is
+created, so a first phase that stops early is finished by the next one; an account
+without its receipt is never adopted. The account is created locked. A phase opens
+it under a fresh password and, whatever happened, locks it again under a password
+nobody keeps, ends its sessions one by one and proves them gone. Before and after
+each phase the server's own tables must show exactly that shape. A server where
+something else reaches past the one database is refused: an anonymous account, a
+loadable function, a foreign server, a storage engine that keeps data outside the
+server's files, a mandatory role or `PUBLIC` grant, a running event scheduler or
+local file loading. `knex_mysql_sql.mts` holds the two clients, both inside the one
+verified container. The administrator's uses the socket with no database selected
+and an empty `sql_mode` of its own; it reads the server's tables and changes only
+this account, so it never resolves or runs anything a migration made. The account's
+own uses TCP and runs everything that reads or writes what migrations own; its
+password reaches the client through the `docker` client's environment, never an
+argument. `knex_phase_scope.mts` carries the open phase for both engines. No MySQL
+or MariaDB target selects this path yet.
+
 `postgresql_restore.mts` builds the COPY stream for the shared restore runner. For Knex it
 uses the separate restore role, temporarily granted only PostgreSQL 17 `SET` permission
 on `session_replication_role`. Catalog checks prove the permission absent before

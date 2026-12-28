@@ -43,6 +43,12 @@ export interface MysqlCommandOptions {
   readonly purpose?: MysqlCommandPurpose;
   readonly timeoutMilliseconds?: number;
   readonly signal?: AbortSignal;
+  /**
+   * A database client's password for the `docker` client's own environment, which
+   * `docker exec --env MYSQL_PWD` forwards into the container, so the password is
+   * never a process argument.
+   */
+  readonly environment?: Readonly<{ MYSQL_PWD: string }>;
   readonly runProcessImplementation?: typeof runOwnedProcess;
 }
 
@@ -62,13 +68,18 @@ export const runMysqlCommand = async (
     purpose = "metadata",
     timeoutMilliseconds = MYSQL_COMMAND_BUDGETS[purpose],
     signal = getOperationCancellationSignal(),
+    environment,
     runProcessImplementation = runOwnedProcess,
   }: MysqlCommandOptions,
 ): Promise<OwnedProcessResult> => {
   if (
     !Number.isSafeInteger(timeoutMilliseconds) ||
     timeoutMilliseconds <= 0 ||
-    timeoutMilliseconds > MYSQL_COMMAND_BUDGETS[purpose]
+    timeoutMilliseconds > MYSQL_COMMAND_BUDGETS[purpose] ||
+    (environment !== undefined &&
+      (Object.keys(environment).join() !== "MYSQL_PWD" ||
+        typeof environment.MYSQL_PWD !== "string" ||
+        !/^[A-Za-z0-9]{1,128}$/u.test(environment.MYSQL_PWD)))
   )
     throw new MysqlTransportError();
   throwIfOperationCancelled();
@@ -87,8 +98,9 @@ export const runMysqlCommand = async (
             command,
             args,
             cwd,
+            // The engine binding comes last: nothing may redirect the client.
             env: createCleanProcessEnvironment({
-              overrides: runtimeDockerEnvironment(),
+              overrides: { ...environment, ...runtimeDockerEnvironment() },
             }),
             ...(input === undefined ? {} : { input }),
             stdin: "ignore",
