@@ -171,6 +171,15 @@ a {
   flex: 0 0 auto;
 }
 
+.brand .brand-mark-dark,
+:root[data-theme="dark"] .brand .brand-mark-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .brand .brand-mark-dark {
+  display: block;
+}
+
 .brand span {
   font-family: "DM Sans Rehearsal", ui-sans-serif, system-ui, sans-serif;
   font-size: 21px;

@@ -89,6 +89,18 @@ describe("documentation site", () => {
     expect(metadata.files).toContain("README.md");
   });
 
+  it("opens the package README with the animated banner from main, which npm shows too", async () => {
+    const readme = await readFile(join(repositoryRoot, "README.md"), "utf8");
+    const introduction = readme.split(/^## /mu)[0];
+
+    expect(introduction).toMatch(
+      /<img src="https:\/\/raw\.githubusercontent\.com\/Ddupasquier\/rehearsal-db\/main\/docs\/assets\/github-banner\.gif" width="600" alt="[^"]+" \/>/u,
+    );
+    expect(introduction).toContain('<h1 align="center">Rehearsal</h1>');
+    expect(introduction).toContain('alt="npm version"');
+    await access(join(repositoryRoot, "docs/assets/github-banner.gif"));
+  });
+
   it("places every page in exactly one task-based navigation group", () => {
     const navigationSlugs = groups.flatMap((group) => group.pages);
     expect(navigationSlugs).toHaveLength(pages.length);
@@ -313,6 +325,42 @@ describe("documentation site", () => {
       '<link rel="canonical" href="https://ddupasquier.github.io/rehearsal-db/" />',
     );
     expect(home).not.toContain("@rehearsal-db/core@beta");
+  });
+
+  it("uses the brand kit's favicon, home screen icon, link preview and dark header logo", async () => {
+    const result = await buildDocs();
+    const page = await readFile(
+      join(result.outputRoot, "getting-started/index.html"),
+      "utf8",
+    );
+
+    for (const tag of [
+      '<link rel="icon" href="/rehearsal-db/assets/favicon.svg" type="image/svg+xml" />',
+      '<link rel="apple-touch-icon" href="/rehearsal-db/assets/apple-touch-icon-180.png" sizes="180x180" />',
+      '<meta property="og:image" content="https://ddupasquier.github.io/rehearsal-db/assets/rehearsal-link-preview-1200x630.png" />',
+      '<meta property="og:image:width" content="1200" />',
+      '<meta property="og:image:height" content="630" />',
+      '<meta name="twitter:card" content="summary_large_image" />',
+      '<img class="brand-mark-light" src="/rehearsal-db/assets/logo-mark.svg"',
+      '<img class="brand-mark-dark" src="/rehearsal-db/assets/rehearsal-mark-on-dark.svg"',
+    ])
+      expect(page).toContain(tag);
+    expect(page).toMatch(/<meta property="og:image:alt" content="[^"]+" \/>/u);
+    expect(page).not.toContain(
+      'rel="icon" href="/rehearsal-db/assets/logo-mark.svg"',
+    );
+    expect(page).not.toContain('content="summary"');
+
+    for (const filename of [
+      "favicon.svg",
+      "apple-touch-icon-180.png",
+      "rehearsal-link-preview-1200x630.png",
+      "rehearsal-mark-on-dark.svg",
+      "logo-mark.svg",
+    ])
+      expect(
+        await readFile(join(result.outputRoot, "assets", filename)),
+      ).toEqual(await readFile(join(repositoryRoot, "docs/site", filename)));
   });
 
   it("offers one set of three ways to start, with the sample's command and requirements", async () => {
