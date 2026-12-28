@@ -79,8 +79,8 @@ Storage files. `baseline create` and `baseline prepare` are local-only.
 
 `baseline draft` supports SQLite, Supabase and PostgreSQL projects with plain SQL,
 Prisma Migrate 7, Prisma 8, Drizzle, Knex or TypeORM migrations; drafts for Prisma,
-Drizzle and Knex need Core 2.11.0 or later, and TypeORM drafts the first release after
-2.17.0. It never opens your database: it
+Drizzle and Knex need Core 2.11.0 or later, and TypeORM drafts Core 2.18.0
+or later. It never opens your database: it
 builds a new one from your migrations through `--through` (a file name, Prisma folder or
 14-digit version; for Drizzle, the journal's last tag; for Knex, a migration file; for
 TypeORM, a built migration file; for

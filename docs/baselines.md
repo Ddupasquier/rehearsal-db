@@ -289,8 +289,8 @@ instead of treating JavaScript as SQL.
 
 ## MySQL baseline format
 
-A [MySQL](mysql.md) or [MariaDB](mysql.md#mariadb) baseline, new in the first release
-after 2.19.0, uses format 9. Its manifest carries a `mysql` block that names the engine
+A [MySQL](mysql.md) or [MariaDB](mysql.md#mariadb) baseline, new in Core 2.20.0, uses
+format 9. Its manifest carries a `mysql` block that names the engine
 and version (`mysql` and `8.4`, or `mariadb` and `11.8`) and the `sql_mode` and
 collation the rows were made under. A rehearsal refuses a server whose `sql_mode` or
 collation differs. Format 9 holds only plain SQL migrations and rows: no native

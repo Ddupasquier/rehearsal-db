@@ -1,8 +1,8 @@
 {
   "name": "@rehearsal-db/core",
-  "version": "2.19.0",
+  "version": "2.20.0",
   "private": false,
-  "description": "Rehearsal: test database migrations before you deploy. Rehearses PostgreSQL, Supabase and SQLite migrations, written in SQL, Prisma, Drizzle or Knex, against reviewed local data.",
+  "description": "Rehearsal: test database migrations before you deploy. Rehearses PostgreSQL, Supabase, SQLite, MySQL and MariaDB migrations, written in SQL, Prisma, Drizzle or Knex, against reviewed local data.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ddupasquier/rehearsal-db.git"

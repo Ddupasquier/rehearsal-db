@@ -9,6 +9,21 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.20.0
+
+Core 2.20.0 adds two databases: MySQL 8.4 LTS and MariaDB 11.8 LTS, each with plain SQL
+migrations. Set `runtime.target` to `mysql` or `mariadb` with a matching block, or run
+`setup --target=mysql` or `setup --target=mariadb`; Rehearsal never infers either from a
+project's files. Each runs in one disposable container from the official image pinned by
+digest, which Rehearsal never pulls, so pull it by digest first as the walkthrough shows.
+Their baselines use format 9, which Core 2.19.0 and older refuse, and each target refuses
+the other's baselines. Migration tools on MySQL and MariaDB, `baseline draft`, source
+preparation and runtime policies aren't supported yet; see the [MySQL
+walkthrough](mysql.md) and [MariaDB](mysql.md#mariadb). On every container target, Ctrl-C
+during `reset`, `run` or `migrate` is now reported as a cancellation, not an internal
+failure. Nothing changes for existing PostgreSQL, Supabase and SQLite projects. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.19.0
 
 Core 2.19.0 rehearses three more kinds of SQLite migrations: Cloudflare D1 folders that
