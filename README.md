@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ddupasquier/rehearsal-db/main/docs/site/logo-mark.svg" width="104" height="104" alt="Rehearsal logo" />
+  <img src="https://raw.githubusercontent.com/Ddupasquier/rehearsal-db/main/docs/assets/github-banner.gif" width="600" alt="Animated Rehearsal logo: a database, half solid and half dashed, with a play button, beside the name rehearsal" />
 </p>
 
 <h1 align="center">Rehearsal</h1>

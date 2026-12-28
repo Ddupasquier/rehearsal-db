@@ -191,7 +191,8 @@ export const buildDocs = async (options = {}) => {
   <div class="header-inner">
     <button class="icon-button menu-button" type="button" aria-label="Open navigation" aria-expanded="false">${icon("menu")}</button>
     <a class="brand" href="${base}">
-      <img src="${base}assets/logo-mark.svg" width="38" height="38" alt="" />
+      <img class="brand-mark-light" src="${base}assets/logo-mark.svg" width="38" height="38" alt="" />
+      <img class="brand-mark-dark" src="${base}assets/rehearsal-mark-on-dark.svg" width="38" height="38" alt="" />
       <span>rehearsal</span><small>${site.version}</small>
     </a>
     <nav class="top-nav" aria-label="Primary navigation">
@@ -310,11 +311,16 @@ export const buildDocs = async (options = {}) => {
   <meta property="og:title" content="${escapeHtml(pageTitle)}" />
   <meta property="og:description" content="${escapeHtml(page.description)}" />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="${escapeHtml(new URL("assets/rehearsal-link-preview-1200x630.png", site.url).href)}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="The Rehearsal logo with its tagline, Safer changes. Brighter deploys." />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   <link rel="sitemap" type="application/xml" href="${escapeHtml(new URL("sitemap.xml", site.url).href)}" />
   <title>${escapeHtml(pageTitle)}</title>
-  <link rel="icon" href="${base}assets/logo-mark.svg" type="image/svg+xml" />
+  <link rel="icon" href="${base}assets/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="${base}assets/apple-touch-icon-180.png" sizes="180x180" />
   <link rel="stylesheet" href="${base}assets/site.css" />
   <script>document.documentElement.dataset.theme = localStorage.getItem("rehearsal-docs-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
 </head>
@@ -386,6 +392,10 @@ export const buildDocs = async (options = {}) => {
     "site.js",
     "logo.svg",
     "logo-mark.svg",
+    "rehearsal-mark-on-dark.svg",
+    "favicon.svg",
+    "apple-touch-icon-180.png",
+    "rehearsal-link-preview-1200x630.png",
     "hero-stage.svg",
   ]) {
     await copyAsset(join(docsRoot, "site", filename), join(assets, filename));
