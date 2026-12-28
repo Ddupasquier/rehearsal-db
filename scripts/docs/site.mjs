@@ -4,7 +4,7 @@ export const site = Object.freeze({
   name: "Rehearsal",
   homeTitle: "Rehearsal: test database migrations before you deploy",
   description:
-    "Rehearsal: test database migrations before you deploy. Rehearse PostgreSQL, Supabase and SQLite migrations against reviewed local data.",
+    "Rehearsal: test database migrations before you deploy. Rehearse PostgreSQL, Supabase, SQLite, MySQL and MariaDB migrations against reviewed local data.",
   url: "https://ddupasquier.github.io/rehearsal-db/",
   package: "https://www.npmjs.com/package/@rehearsal-db/core",
   downloadsBadge:
