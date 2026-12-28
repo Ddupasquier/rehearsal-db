@@ -89,7 +89,9 @@ import {
   knexFixture,
   removeKnexFixture,
 } from "../../../../helpers/knex_fixture.mjs";
+import { typeormFixture } from "../../../../helpers/typeorm_fixture.mjs";
 import { isolatedToolProfile } from "../../../../../dist/src/runtime/migrations/native/isolated_migration_tools.mjs";
+import { withIsolatedToolLabel } from "../../../../../dist/src/runtime/migrations/native/isolated_worker_label.mjs";
 import { readKnexFailure } from "../../../../../dist/src/runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import {
   deployIsolatedMigrations,
@@ -99,6 +101,11 @@ import {
   KNEX_MYSQL_WORKER_PROGRAMS,
   KNEX_WORKER_PROGRAMS,
 } from "../../../../../dist/src/targets/native/knex/knex_worker_programs.mjs";
+import {
+  TYPEORM_MARIADB_WORKER_PROGRAMS,
+  TYPEORM_MYSQL_WORKER_PROGRAMS,
+  TYPEORM_WORKER_PROGRAMS,
+} from "../../../../../dist/src/targets/native/typeorm/typeorm_worker_programs.mjs";
 
 const REFUSED =
   "Reviewed Knex source, toolchain, baseline, target or isolation binding changed; native code was refused or success could not be established.";
@@ -106,15 +113,20 @@ const CONTAINER = "c".repeat(64);
 const DATABASE_URL = "postgresql://postgres:secret@127.0.0.1:59422/postgres";
 
 const roots = [];
-/** A project with a pinned install and two reviewed migrations, bound for one database. */
-const project = async (provider) => {
-  const f = await knexFixture(
-    provider === "postgresql" ? {} : { driver: "mysql2" },
-  );
+/**
+ * A project with a pinned install and two reviewed migrations, bound for one
+ * database: Knex's unless TypeORM is named, in the release asked for.
+ */
+const project = async (provider, kind = "knex", version = "1.1.4") => {
+  const driver = provider === "postgresql" ? {} : { driver: "mysql2" };
+  const f =
+    kind === "typeorm"
+      ? await typeormFixture({ ...driver, version })
+      : await knexFixture(driver);
   roots.push(f.root);
   const runtimeWorkdir = join(f.root, ".rehearsal/runtime");
   await mkdir(runtimeWorkdir, { recursive: true });
-  const profile = isolatedToolProfile("knex", provider);
+  const profile = isolatedToolProfile(kind, provider);
   const inventory = await profile.readInventory(
     pathToFileURL(`${f.directory}/`),
   );
@@ -157,10 +169,10 @@ const deployMysql = (p, overrides = {}) =>
     runAdministratorSql,
     ...overrides,
   });
-const refusedBeforeAnyWork = async (run, p) => {
+const refusedBeforeAnyWork = async (run, p, message = REFUSED) => {
   const error = await run.catch((failure) => failure);
   expect(error).toBeInstanceOf(Error);
-  expect(error.message).toBe(REFUSED);
+  expect(error.message).toBe(message);
   expect(readKnexFailure(error)).toMatchObject({
     primary: {
       phase: "preparation",
@@ -500,5 +512,169 @@ describe("running reviewed Knex migrations on PostgreSQL", () => {
     );
     // The mysql2 tool's worker programs speak another protocol.
     await refusedBeforeAnyWork(deployPostgresql(p, { tool: mysql.tool }), p);
+  });
+
+  it("still gives TypeORM its PostgreSQL programs, and refuses its MySQL binding or tool", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const mysql = await project("mysql", "typeorm");
+    const p = await project("postgresql", "typeorm");
+    state.sessions = [4242];
+    await deployPostgresql(p);
+    expect(state.workers).toHaveLength(1);
+    expect(state.workers[0].programs).toBe(TYPEORM_WORKER_PROGRAMS);
+    expect(state.workers[0]).toMatchObject({
+      wire: "postgresql",
+      directories: {
+        typeormDirectory: "/sdk/node_modules/typeorm",
+        driverDirectory: "/sdk/node_modules/pg",
+      },
+      applicationName: "rehearsal-typeorm-worker",
+    });
+    expect(state.accounts).toEqual([]);
+    Object.assign(state, { roles: [], workers: [], engineChecks: [] });
+    await refusedBeforeAnyWork(
+      deployPostgresql(p, { binding: mysql.binding }),
+      p,
+    );
+    // TypeORM with mysql2 has no worker for PostgreSQL.
+    await refusedBeforeAnyWork(deployPostgresql(p, { tool: mysql.tool }), p);
+  });
+});
+
+describe("running reviewed TypeORM migrations on MySQL or MariaDB", () => {
+  const TYPEORM_REFUSED =
+    "Reviewed TypeORM source, toolchain, baseline, target or isolation binding changed; native code was refused or success could not be established.";
+  /** As the target runs it: inside the configured tool's label. */
+  const deployTypeorm = (p, overrides = {}) =>
+    withIsolatedToolLabel(p.tool, () => deployMysql(p, overrides));
+
+  it.each([
+    ["mysql", "1.1.4", TYPEORM_MYSQL_WORKER_PROGRAMS],
+    ["mysql", "0.3.31", TYPEORM_MYSQL_WORKER_PROGRAMS],
+    ["mariadb", "1.1.4", TYPEORM_MARIADB_WORKER_PROGRAMS],
+    ["mariadb", "0.3.31", TYPEORM_MARIADB_WORKER_PROGRAMS],
+  ])(
+    "runs them in the worker with the programs for %s, on TypeORM %s",
+    async (engine, version, programs) => {
+      const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+      const p = await project(engine, "typeorm", version);
+      expect(p.binding).toMatchObject({
+        kind: "typeorm",
+        version,
+        driver: "mysql2",
+        provider: engine,
+      });
+      await deployTypeorm(p, { engine });
+      expect(state.accounts).toHaveLength(1);
+      expect(state.accounts[0]).toMatchObject({
+        engine,
+        projectId: "owned-project",
+        phase: "worker",
+        database: "library",
+        runtimeWorkdir: p.runtimeWorkdir,
+        runSql: runAdministratorSql,
+        assertOwnedTarget: p.options.assertOwnedTarget,
+      });
+      expect(state.roles).toEqual([]);
+      expect(state.workers).toHaveLength(1);
+      expect(state.workers[0].programs).toBe(programs);
+      expect(state.workers[0]).toMatchObject({
+        projectRoot: p.root,
+        projectId: "owned-project",
+        wire: engine,
+        port: 55521,
+        credentials: CREDENTIALS,
+        // TypeORM is handed its driver, so both folders are named.
+        directories: {
+          typeormDirectory: "/sdk/node_modules/typeorm",
+          driverDirectory: "/sdk/node_modules/mysql2",
+        },
+        applicationName: "rehearsal-typeorm-worker",
+        assertOwnedTarget: p.options.assertOwnedTarget,
+      });
+      expect(
+        state.workers[0].workspace.startsWith(
+          join(p.runtimeWorkdir, ".typeorm-worker-"),
+        ),
+      ).toBe(true);
+      expect(state.engineChecks).toHaveLength(2);
+      expect(state.baselineChecks).toBe(2);
+      const lines = printed.mock.calls.map(([line]) => String(line));
+      expect(lines).toHaveLength(1);
+      const prefix = "TypeORM isolated worker completion: ";
+      expect(lines[0].startsWith(prefix)).toBe(true);
+      expect(JSON.parse(lines[0].slice(prefix.length))).toEqual({
+        migrationsRun: 2,
+        inputBundleSha256: p.binding.bundleSha256,
+        toolchainSha256: p.binding.toolchainSha256,
+        isolationPolicySha256: p.binding.isolationPolicySha256,
+        backendSessionCleanup: "confirmed",
+      });
+      expect(await readdir(p.runtimeWorkdir)).toEqual([]);
+    },
+  );
+
+  it("ends a session the worker left open, and refuses the run when it is still there", async () => {
+    const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+    const p = await project("mariadb", "typeorm", "0.3.31");
+    state.sessions = [7];
+    await deployTypeorm(p, { engine: "mariadb" });
+    expect(state.ended).toEqual([
+      { projectId: "owned-project", sessionId: 7, runSql: runAdministratorSql },
+    ]);
+    expect(printed).toHaveBeenCalledTimes(1);
+    state.sessionGone = false;
+    const error = await deployTypeorm(p, { engine: "mariadb" }).catch(
+      (failure) => failure,
+    );
+    expect(error.message).toBe(TYPEORM_REFUSED);
+    expect(readKnexFailure(error)).toMatchObject({
+      primary: { stage: "execution", reason: "guard-refused" },
+    });
+    expect(printed).toHaveBeenCalledTimes(1);
+    expect(await readdir(p.runtimeWorkdir)).toEqual([]);
+  });
+
+  it("refuses another tool's or another database's binding or tool before any work", async () => {
+    const knex = await project("mysql");
+    const postgresql = await project("postgresql", "typeorm");
+    const otherRelease = await project("mysql", "typeorm", "0.3.31");
+    const p = await project("mysql", "typeorm");
+    const refused = (overrides) =>
+      refusedBeforeAnyWork(deployTypeorm(p, overrides), p, TYPEORM_REFUSED);
+    // Knex's binding with the TypeORM tool.
+    await refused({ binding: knex.binding });
+    // A binding made for the other engine, and one made for PostgreSQL.
+    await refused({ engine: "mariadb" });
+    await refused({ binding: postgresql.binding });
+    // TypeORM with pg has no worker for MySQL.
+    await refused({ tool: postgresql.tool });
+    await refused({
+      binding: { ...p.binding, isolationPolicySha256: "0".repeat(64) },
+    });
+    // A Knex project never runs TypeORM's binding either.
+    await refusedBeforeAnyWork(deployMysql(knex, { binding: p.binding }), knex);
+    // The other qualified release is not the one installed: its install check refuses.
+    const error = await deployTypeorm(p, { tool: otherRelease.tool }).catch(
+      (failure) => failure,
+    );
+    expect(error.message).toBe(
+      "Isolated TypeORM requires exact regular project-local TypeORM 0.3.31 and its resolved mysql2 3.25.0 dependency closure; no code, install or fallback was attempted.",
+    );
+    expect(readKnexFailure(error)).toMatchObject({
+      primary: { phase: "preparation", stage: "toolchain" },
+    });
+    expect(state.accounts).toEqual([]);
+    expect(state.workers).toEqual([]);
+    expect(await readdir(p.runtimeWorkdir)).toEqual([]);
+  });
+
+  it("names TypeORM when the worker reports that a migration failed", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const p = await project("mysql", "typeorm");
+    state.workerFailure = Error("worker failed");
+    await expect(deployTypeorm(p)).rejects.toBe(state.workerFailure);
+    expect(state.accounts).toHaveLength(1);
+    expect(await readdir(p.runtimeWorkdir)).toEqual([]);
   });
 });

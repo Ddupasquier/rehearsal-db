@@ -175,7 +175,8 @@ export const createSyntheticBaselineFromFiles = async ({
     throw new Error(
       `A ${engine.label} sanitization policy names tables without a schema; ${engine.label} has none.`,
     );
-  // A project's own Knex migrations on MySQL or MariaDB; Rehearsal applies no SQL file.
+  // A project's own Knex or TypeORM migrations on MySQL or MariaDB; Rehearsal applies
+  // no SQL file.
   if (mysql?.migrationTool)
     return createIsolatedBaseline({
       loaded,

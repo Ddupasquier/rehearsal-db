@@ -1,12 +1,12 @@
 /**
- * Purpose: Run a project's own Knex migrations on the MySQL or MariaDB sandbox. They
- * are project code, so they run only in the isolated worker, signed in as the
- * project's restricted account. That account also reads Knex's ledger and loads the
- * baseline's rows: the server's administrator never reads, writes or recreates
- * anything a migration made, because a view, trigger or routine would then run with
- * the administrator's privileges. A failed or interrupted run keeps its container
- * stopped beside a failure receipt until an explicit reset. See docs/mysql.md, "Knex
- * migrations".
+ * Purpose: Run a project's own Knex or TypeORM migrations on the MySQL or MariaDB
+ * sandbox. They are project code, so they run only in the isolated worker, signed in
+ * as the project's restricted account. That account also reads the tool's ledger and
+ * loads the baseline's rows: the server's administrator never reads, writes or
+ * recreates anything a migration made, because a view, trigger or routine would then
+ * run with the administrator's privileges. A failed or interrupted run keeps its
+ * container stopped beside a failure receipt until an explicit reset. See
+ * docs/mysql.md, "Knex migrations" and "TypeORM migrations".
  */
 import { pathToFileURL } from "node:url";
 import type { BaselineManifest } from "../../baseline/artifact.mjs";
@@ -21,8 +21,10 @@ import {
   preserveKnexFailure,
   readKnexFailure,
 } from "../../runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
+import { KNEX_MYSQL_LEDGER_TABLES } from "../../runtime/migrations/native/knex/knex_mysql_history.mjs";
 import { parseNativeMigrationBinding } from "../../runtime/migrations/native/native_migration_contract.mjs";
 import { readConfiguredMigrationSource } from "../../runtime/migrations/native/native_migration_source.mjs";
+import { TYPEORM_MYSQL_LEDGER_TABLES } from "../../runtime/migrations/native/typeorm/typeorm_mysql_history.mjs";
 import { createCandidateMigrationReceipt } from "../../runtime/recovery/restore.mjs";
 import { throwIfOperationCancelled } from "../../shared/cancellation.mjs";
 import {
@@ -51,7 +53,15 @@ import type { MysqlEngine } from "./mysql_server.mjs";
 
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
-export const createMysqlKnexRuntime = ({
+/** The tables each tool keeps its own ledger in; a baseline's rows never fill them. */
+const LEDGER_TABLES: Readonly<
+  Record<MysqlMigrationTool["kind"], readonly string[]>
+> = {
+  knex: KNEX_MYSQL_LEDGER_TABLES,
+  typeorm: TYPEORM_MYSQL_LEDGER_TABLES,
+};
+
+export const createMysqlIsolatedRuntime = ({
   loaded,
   engine,
   tool,
@@ -142,7 +152,7 @@ export const createMysqlKnexRuntime = ({
     assertOwnedTarget: ownedTarget,
   });
 
-  const knexEntries = (currentFiles: readonly AnyMigrationFileEntry[]) =>
+  const toolEntries = (currentFiles: readonly AnyMigrationFileEntry[]) =>
     currentFiles.map((entry) => {
       if (
         !isIsolatedMigrationFile(entry) ||
@@ -152,7 +162,7 @@ export const createMysqlKnexRuntime = ({
       return entry;
     });
 
-  /** Knex's own ledger, read by the restricted account inside a phase. */
+  /** The tool's own ledger, read by the restricted account inside a phase. */
   const readLedger = async () => {
     let rows: unknown;
     try {
@@ -185,7 +195,7 @@ export const createMysqlKnexRuntime = ({
     withPhase("verify", async () => {
       const ledger = profile.verifyLedger({
         rows: await readLedger(),
-        entries: knexEntries(currentFiles),
+        entries: toolEntries(currentFiles),
       });
       const baselineCount = Object.keys(baseline.migrations).length;
       if (ledger.length < baselineCount)
@@ -219,7 +229,7 @@ export const createMysqlKnexRuntime = ({
     phase: "baseline" | "candidate";
     baseline: BaselineManifest;
     directory: string;
-    entries: ReturnType<typeof knexEntries>;
+    entries: ReturnType<typeof toolEntries>;
     binding: Parameters<typeof deployIsolatedMysqlMigrations>[0]["binding"];
   }) => {
     await verifyTarget();
@@ -245,6 +255,10 @@ export const createMysqlKnexRuntime = ({
   };
 
   return {
+    /** The configured tool's name in messages. */
+    label: profile.label,
+    /** The tool's own tables, which the restore leaves to the tool. */
+    ledgerTables: LEDGER_TABLES[tool.kind],
     plan,
     /**
      * Read the reviewed source and check that the worker can run, before anything is
@@ -276,7 +290,7 @@ export const createMysqlKnexRuntime = ({
       const inventory = await profile.readInventory(
         pathToFileURL(`${directory}/`),
       );
-      const entries = knexEntries(inventory.entries);
+      const entries = toolEntries(inventory.entries);
       await deploy({
         phase: "baseline",
         baseline,
@@ -354,7 +368,7 @@ export const createMysqlKnexRuntime = ({
           `Applied ${engine.label} migration history does not match the confirmed candidates.`,
         );
       if (pending === 0) return 0;
-      const entries = knexEntries(receipt.currentFiles);
+      const entries = toolEntries(receipt.currentFiles);
       await deploy({
         phase: "candidate",
         baseline,
@@ -372,4 +386,6 @@ export const createMysqlKnexRuntime = ({
   };
 };
 
-export type MysqlKnexRuntime = ReturnType<typeof createMysqlKnexRuntime>;
+export type MysqlIsolatedRuntime = ReturnType<
+  typeof createMysqlIsolatedRuntime
+>;

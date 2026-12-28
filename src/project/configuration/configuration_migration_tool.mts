@@ -60,8 +60,21 @@ export interface KnexMysqlMigrationTool {
   readonly packageDirectory: string;
   readonly driverPackageDirectory: string;
 }
+/**
+ * TypeORM on MySQL or MariaDB, through `mysql2`. The block the tool is configured
+ * under names the engine, and so the TypeORM driver type the worker selects.
+ */
+export interface TypeormMysqlMigrationTool {
+  readonly kind: "typeorm";
+  readonly version: TypeormVersion;
+  readonly driver: "mysql2";
+  readonly driverVersion: "3.25.0";
+  readonly packageDirectory: string;
+  readonly driverPackageDirectory: string;
+}
 /** The pinned tools `config.mysql` or `config.mariadb` may select. */
-export type MysqlMigrationTool = KnexMysqlMigrationTool;
+export type MysqlMigrationTool =
+  KnexMysqlMigrationTool | TypeormMysqlMigrationTool;
 /** Native tools whose migrations are project code, run only in the isolated worker. */
 export type IsolatedMigrationTool = KnexMigrationTool | TypeormMigrationTool;
 /** An isolated tool on any database it is qualified for. */
@@ -111,9 +124,9 @@ export const normalizeMysqlMigrationTool = (
     throw new Error(
       `${path}.kind ${JSON.stringify(tool.kind)} is not a tool Rehearsal runs on ${label}: it applies ${tool.kind === "prisma" ? "Prisma Migrate" : "Drizzle Kit"} files itself. Set config.${block}.migrationFormat: { kind: ${JSON.stringify(tool.kind)} } instead.`,
     );
-  if (tool.kind !== "knex")
+  if (tool.kind !== "knex" && tool.kind !== "typeorm")
     throw new Error(
-      `${path}.kind must be "knex", the tool Rehearsal runs on ${label} so far.`,
+      `${path}.kind must be "knex" or "typeorm", the tools Rehearsal runs on ${label}.`,
     );
   assertKnownKeys(
     tool,
@@ -127,6 +140,29 @@ export const normalizeMysqlMigrationTool = (
     ],
     path,
   );
+  if (tool.kind === "typeorm") {
+    const version = TYPEORM_VERSIONS.find((v) => v === tool.version);
+    if (!version || tool.driver !== "mysql2" || tool.driverVersion !== "3.25.0")
+      throw new Error(
+        `Isolated TypeORM requires exact TypeORM 1.1.4 or 0.3.31 and mysql2 3.25.0 / ${label}.`,
+      );
+    return Object.freeze({
+      kind: "typeorm",
+      version,
+      driver: "mysql2",
+      driverVersion: "3.25.0",
+      packageDirectory: confinedPackagePath(
+        tool.packageDirectory,
+        "migrationTool.packageDirectory",
+        "TypeORM",
+      ),
+      driverPackageDirectory: confinedPackagePath(
+        tool.driverPackageDirectory,
+        "migrationTool.driverPackageDirectory",
+        "TypeORM",
+      ),
+    });
+  }
   if (
     tool.version !== "3.3.0" ||
     tool.driver !== "mysql2" ||

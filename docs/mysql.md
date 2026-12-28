@@ -1,16 +1,16 @@
 # Test MySQL migrations before you deploy
 
 This walkthrough is for projects that keep their database changes as plain `.sql` files,
-or as Prisma Migrate, Drizzle Kit or Knex migrations, and run MySQL 8.4. Rehearsal starts a private MySQL database in Docker on your computer,
+or as Prisma Migrate, Drizzle Kit, Knex or TypeORM migrations, and run MySQL 8.4. Rehearsal starts a private MySQL database in Docker on your computer,
 loads safe sample data into it, applies your new migrations and runs your tests. Core
 rejects hosted targets. Check that your app and tests also use
 [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 MySQL support needs Core 2.20.0 or later. So does MariaDB 11.8, which is
 its own target with the same steps; [MariaDB](#mariadb) lists what differs.
-[Prisma and Drizzle migrations](#prisma-and-drizzle-migrations) and
-[Knex migrations](#knex-migrations) need the first Core release after 2.20.0. TypeORM
-comes later; see [what isn't supported yet](#not-supported-yet).
+[Prisma and Drizzle migrations](#prisma-and-drizzle-migrations),
+[Knex migrations](#knex-migrations) and [TypeORM migrations](#typeorm-migrations) need
+the first Core release after 2.20.0.
 
 ## A failure an empty database hides
 
@@ -87,9 +87,9 @@ runtime: {
 
 | Setting              | What it does                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `migrationDirectory` | The folder of plain SQL files, applied in name order, or of your Prisma, Drizzle or Knex migrations.                                                   |
+| `migrationDirectory` | The folder of plain SQL files, applied in name order, or of your Prisma, Drizzle, Knex or built TypeORM migrations.                                    |
 | `migrationFormat`    | `{ kind: "prisma" }` or `{ kind: "drizzle" }` for [Prisma and Drizzle migrations](#prisma-and-drizzle-migrations). Leave it out for plain SQL files.   |
-| `migrationTool`      | The Knex and mysql2 packages your project installs, for [Knex migrations](#knex-migrations). It can't be set together with `migrationFormat`.          |
+| `migrationTool`      | The packages your project installs for [Knex](#knex-migrations) or [TypeORM](#typeorm-migrations) migrations. It can't be set with `migrationFormat`.  |
 | `runtimeWorkdir`     | Rehearsal's private working folder. It must be `runtime` inside `baseline.artifactDirectory`.                                                          |
 | `database`           | The one database your app uses. Lowercase letters, digits and underscores, up to 32 characters; not `mysql`, `sys` or a schema MySQL keeps for itself. |
 | `user`               | The account your app connects as. It has rights on that one database only, and it can't be `root`.                                                     |
@@ -375,6 +375,147 @@ it until `rehearsal reset` recreates it from the baseline. `rehearsal run` reset
 so after fixing the migration you can run again. Rehearsal never retries a migration,
 unlocks Knex's lock table or runs `down`.
 
+## TypeORM migrations
+
+From the first Core release after 2.20.0, Rehearsal also rehearses TypeORM migrations on
+MySQL and on MariaDB. TypeORM migrations are classes your build compiles to JavaScript,
+so Rehearsal doesn't apply them itself. TypeORM's own `runMigrations()` runs the built
+files inside a locked-down Docker container that can reach only Rehearsal's private
+database. The [TypeORM walkthrough](typeorm.md) describes that worker and the build
+step; this section covers what differs on MySQL and MariaDB.
+
+You need Node.js, Docker and the database image [as above](#what-you-need), plus:
+
+- **The worker's Node.js image**, downloaded once. Knex migrations use the same one:
+
+  ```bash
+  docker pull node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
+  ```
+
+- **These exact packages installed in your project**: `typeorm` 1.1.4 or 0.3.31, and
+  `mysql2` 3.25.0. TypeORM uses `mysql2` for MariaDB too.
+- **Your migrations built to JavaScript**, directly in one folder such as
+  `dist/migrations`. Rehearsal never loads `.ts` files. Keep the names TypeORM gives
+  them: the class `CreateLibrary1767225600000` builds to
+  `1767225600000-CreateLibrary.js`. One migration class per file.
+- **Migrations that import only `typeorm` and files in their own folder.** A migration
+  that imports your entities or another package is refused before it runs.
+- **TypeORM's default `migrations` table.**
+- **macOS, Linux or WSL 2.**
+
+`setup` doesn't write the TypeORM settings for MySQL or MariaDB yet. Add `migrationTool`
+to the block yourself, set `version` to the TypeORM release you have installed, and
+point `migrationDirectory` at the folder your build writes:
+
+```js
+mysql: {
+  migrationDirectory: "dist/migrations",
+  migrationTool: {
+    kind: "typeorm",
+    version: "1.1.4",
+    driver: "mysql2",
+    driverVersion: "3.25.0",
+    packageDirectory: "node_modules/typeorm",
+    driverPackageDirectory: "node_modules/mysql2",
+  },
+  // ...
+},
+```
+
+A MariaDB project puts the same `migrationTool` in its `mariadb` block. Build again
+whenever you add or change a migration: Rehearsal runs what the build wrote, not your
+sources.
+
+### The baseline for a TypeORM project
+
+Write the rows and the privacy policy as in
+[step 3](#3-write-your-sample-data). Three things differ:
+
+- **The cutoff.** The policy's `migrationCutoff` names the newest migration your real
+  database already has, by its built file's name:
+
+  ```json
+  "migrationCutoff": { "kind": "typeorm", "name": "1767225600000-CreateLibrary.js" }
+  ```
+
+- **The migration ledger.** It is the rows of your real database's `migrations` table,
+  through the cutoff's migration, as one JSON array. Write each `timestamp` as a
+  string:
+
+  ```json
+  [
+    {
+      "id": 1,
+      "timestamp": "1767225600000",
+      "name": "CreateLibrary1767225600000"
+    }
+  ]
+  ```
+
+  This query prints that array. Run it with the client options
+  `--batch --raw --skip-column-names` and save what it prints as the ledger file:
+
+  ```sql
+  SET SESSION group_concat_max_len = 16777216;
+  SELECT CONCAT('[', GROUP_CONCAT(JSON_OBJECT('id', id,
+    'timestamp', CAST(`timestamp` AS CHAR), 'name', name)
+    ORDER BY id SEPARATOR ','), ']')
+  FROM migrations;
+  ```
+
+- **TypeORM's own table.** Leave `migrations` out of your privacy policy and sample
+  rows. TypeORM fills it when Rehearsal replays the baseline's migrations.
+
+TypeORM records no checksum of the files it applied. A baseline locks the built files
+as they are today, so it can't prove which code ran in the past, and `baseline create`
+says so. `baseline draft`, which drafts a TypeORM baseline on PostgreSQL, doesn't work
+on MySQL or MariaDB yet.
+
+### What a rehearsal does with TypeORM
+
+A reset replays the baseline's own copies of its migrations with TypeORM in the worker,
+then loads your sample rows. A run then applies the waiting migrations the same way and
+checks that `migrations` lists exactly the files you confirmed.
+
+- **TypeORM's settings are fixed.** Rehearsal never loads your data source file,
+  `ormconfig`, your entities or your `.env` files. The worker builds its own data
+  source: TypeORM's `mysql` type on MySQL and its `mariadb` type on MariaDB, the
+  `mysql2` package, one connection, no entities, the `migrations` table and the built
+  files in `migrationDirectory`. Options from your data source, such as
+  `multipleStatements`, `timezone` or `charset`, don't apply. A `queryRunner.query()`
+  call that holds two statements fails, as it does with mysql2's own defaults.
+- **One transaction mode.** The waiting migrations run with TypeORM's
+  `transaction: "all"`, and a migration that sets its own `transaction` property is
+  refused.
+- **Later migrations need newer timestamps** than the newest one in your baseline.
+  TypeORM would run an older one out of order; Rehearsal refuses instead.
+- **Migrations run as their own account**, the one Knex migrations get. It holds every
+  privilege on the sandbox's one database and nothing else, the views, triggers and
+  routines a migration creates belong to it, and naming another account as `DEFINER`
+  is refused with error 1227. The same account reads `migrations` and loads the sample
+  rows, so the administrator never touches what migrations made.
+  [What a rehearsal does with Knex](#what-a-rehearsal-does-with-knex) describes it.
+- **Time limits.** Each step gets up to 120 seconds: replaying the baseline's
+  migrations, loading the sample rows, and applying the waiting migrations, all of them
+  together.
+
+### When a TypeORM migration fails
+
+TypeORM wraps the waiting migrations in one transaction, and on PostgreSQL a failure
+rolls all of them back. MySQL and MariaDB commit every `CREATE`, `ALTER` and `DROP` as
+it runs, so here the migrations and statements before the error stay applied. The
+result doesn't name a file:
+
+```text
+Rehearsal stopped: The local Rehearsal run operation did not complete.
+Actual: Error: The confirmed candidate native migration failed (TypeORM migration:run, exit 1). SQL, credentials and provider output are withheld.
+```
+
+Rehearsal stops the sandbox and keeps its data. `start`, `verify` and `migrate` refuse
+it until `rehearsal reset` recreates it from the baseline. `rehearsal run` resets first,
+so after fixing the migration and building again you can run again. Rehearsal never
+retries a migration or runs `migration:revert`.
+
 ## Good to know
 
 - Rehearsal runs the pinned image without pulling it and publishes the database only on
@@ -442,11 +583,12 @@ MariaDB project.
 
 ## Not supported yet
 
-- TypeORM on MySQL and MariaDB, and the Prisma and Drizzle commands themselves:
-  Rehearsal applies their migration files, but `prisma migrate dev`, `db push` and
-  `drizzle-kit push` don't run.
+- The Prisma and Drizzle commands themselves: Rehearsal applies their migration files,
+  but `prisma migrate dev`, `db push` and `drizzle-kit push` don't run.
 - For Knex: writing the settings with `setup`, TypeScript or ES module migrations, a
   custom table name or migration source, and `down` migrations.
+- For TypeORM: writing the settings with `setup`, `.ts` migrations, a custom table
+  name, other transaction modes, `migration:revert` and entity `synchronize`.
 - `baseline draft`, and preparing a baseline from a production source (`preparation`).
 - Runtime and identity policies, project runtime adapters, the restore cache and
   measured capacity admission.
@@ -464,12 +606,14 @@ MariaDB project.
 - [Prisma Migrate: migration histories](https://www.prisma.io/docs/orm/prisma-migrate/understanding-prisma-migrate/migration-histories)
 - [Drizzle Kit migrations](https://orm.drizzle.team/docs/migrations)
 - [Knex migrations](https://knexjs.org/guide/migrations.html)
+- [Executing and reverting TypeORM migrations](https://typeorm.io/docs/migrations/executing/)
 - [Get Docker](https://docs.docker.com/get-started/get-docker/)
 
 ## Rehearsal reference
 
 - [Configuration: database runtime](configuration.md#mysql) and [MariaDB](configuration.md#mariadb)
 - [Knex configuration, isolation and limits](configuration.md#knex-on-mysql-and-mariadb)
+- [TypeORM configuration and limits](configuration.md#typeorm-on-mysql-and-mariadb)
 - [Baselines](baselines.md)
 - [Run results](commands.md#run-results)
 

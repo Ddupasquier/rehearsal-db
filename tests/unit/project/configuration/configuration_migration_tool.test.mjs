@@ -228,7 +228,84 @@ it.each([
       );
   },
 );
-it("sends Prisma and Drizzle to migrationFormat and names the one tool it runs there", () => {
+const mysqlTypeorm = (version = "1.1.4") => ({
+  kind: "typeorm",
+  version,
+  driver: "mysql2",
+  driverVersion: "3.25.0",
+  packageDirectory: "node_modules/typeorm",
+  driverPackageDirectory: "node_modules/mysql2",
+});
+it.each([
+  ["mysql", "MySQL", "1.1.4"],
+  ["mysql", "MySQL", "0.3.31"],
+  ["mariadb", "MariaDB", "1.1.4"],
+  ["mariadb", "MariaDB", "0.3.31"],
+])(
+  "takes an exact TypeORM release with mysql2 3.25.0 under config.%s (%s, %s) and nothing looser",
+  (block, label, version) => {
+    const input = mysqlTypeorm(version);
+    const tool = normalizeMysqlMigrationTool(input, block);
+    expect(tool).toEqual(mysqlTypeorm(version));
+    expect(Object.isFrozen(tool)).toBe(true);
+    input.version = "9.9.9";
+    expect(tool.version).toBe(version);
+    for (const changed of [
+      { version: `^${version}` },
+      { version: "1.1.3" },
+      { version: "0.3.30" },
+      // Knex's version is not a TypeORM release.
+      { version: "3.3.0" },
+      { driver: "pg" },
+      { driver: "mysql" },
+      { driverVersion: "3.25.1" },
+      { driverVersion: "8.23.1" },
+    ])
+      expect(() =>
+        normalizeMysqlMigrationTool(
+          { ...mysqlTypeorm(version), ...changed },
+          block,
+        ),
+      ).toThrow(
+        `Isolated TypeORM requires exact TypeORM 1.1.4 or 0.3.31 and mysql2 3.25.0 / ${label}.`,
+      );
+    for (const changed of [
+      { packageDirectory: "notes/private" },
+      { packageDirectory: "node_modules/.hidden/typeorm" },
+      { driverPackageDirectory: "node_modules/my sql2" },
+    ])
+      expect(() =>
+        normalizeMysqlMigrationTool(
+          { ...mysqlTypeorm(version), ...changed },
+          block,
+        ),
+      ).toThrow(
+        "TypeORM requires a confined explicit package path outside personal notes.",
+      );
+    for (const changed of [
+      { packageDirectory: "../foreign" },
+      { packageDirectory: "/absolute/typeorm" },
+      { driverPackageDirectory: undefined },
+      { driverPackageDirectory: "" },
+    ])
+      expect(() =>
+        normalizeMysqlMigrationTool(
+          { ...mysqlTypeorm(version), ...changed },
+          block,
+        ),
+      ).toThrow();
+    for (const key of ["command", "image", "dataSource", "connection"])
+      expect(() =>
+        normalizeMysqlMigrationTool(
+          { ...mysqlTypeorm(version), [key]: "x" },
+          block,
+        ),
+      ).toThrow(
+        `Unknown Rehearsal configuration property: config.${block}.migrationTool.${key}.`,
+      );
+  },
+);
+it("sends Prisma and Drizzle to migrationFormat and names the two tools it runs there", () => {
   expect(() =>
     normalizeMysqlMigrationTool(
       {
@@ -246,16 +323,27 @@ it("sends Prisma and Drizzle to migrationFormat and names the one tool it runs t
   ).toThrow(
     'config.mariadb.migrationTool.kind "drizzle" is not a tool Rehearsal runs on MariaDB: it applies Drizzle Kit files itself. Set config.mariadb.migrationFormat: { kind: "drizzle" } instead.',
   );
-  for (const kind of ["typeorm", "prisma8", "Knex", "", undefined])
+  for (const kind of ["prisma8", "Knex", "TypeORM", "", undefined])
     expect(() =>
       normalizeMysqlMigrationTool({ ...mysqlKnex(), kind }, "mysql"),
     ).toThrow(
-      'config.mysql.migrationTool.kind must be "knex", the tool Rehearsal runs on MySQL so far.',
+      'config.mysql.migrationTool.kind must be "knex" or "typeorm", the tools Rehearsal runs on MySQL.',
     );
   expect(() =>
-    normalizeMysqlMigrationTool({ ...mysqlKnex(), kind: "typeorm" }, "mariadb"),
+    normalizeMysqlMigrationTool({ ...mysqlKnex(), kind: "prisma8" }, "mariadb"),
   ).toThrow(
-    'config.mariadb.migrationTool.kind must be "knex", the tool Rehearsal runs on MariaDB so far.',
+    'config.mariadb.migrationTool.kind must be "knex" or "typeorm", the tools Rehearsal runs on MariaDB.',
+  );
+  // One tool's pinned versions never pass as the other's.
+  expect(() =>
+    normalizeMysqlMigrationTool({ ...mysqlKnex(), kind: "typeorm" }, "mysql"),
+  ).toThrow(
+    "Isolated TypeORM requires exact TypeORM 1.1.4 or 0.3.31 and mysql2 3.25.0 / MySQL.",
+  );
+  expect(() =>
+    normalizeMysqlMigrationTool({ ...mysqlTypeorm(), kind: "knex" }, "mariadb"),
+  ).toThrow(
+    "Isolated Knex requires exact Knex 3.3.0 and mysql2 3.25.0 / MariaDB.",
   );
   for (const value of [null, false, "knex", []])
     expect(() => normalizeMysqlMigrationTool(value, "mysql")).toThrow(
@@ -264,4 +352,8 @@ it("sends Prisma and Drizzle to migrationFormat and names the one tool it runs t
 });
 it("keeps the PostgreSQL selection closed to mysql2", () => {
   expect(() => normalizeMigrationTool(mysqlKnex())).toThrow();
+  for (const version of ["1.1.4", "0.3.31"])
+    expect(() => normalizeMigrationTool(mysqlTypeorm(version))).toThrow(
+      "Isolated TypeORM requires exact TypeORM 1.1.4 or 0.3.31 and pg 8.23.1 / PostgreSQL.",
+    );
 });

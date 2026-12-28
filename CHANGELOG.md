@@ -33,6 +33,18 @@ a Changelog, and published versions follow Semantic Versioning.
   sample rows and the rows of the source's `knex_migrations` table; `setup` doesn't
   write the block yet. See
   [Knex migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#knex-migrations).
+- MySQL and MariaDB projects can rehearse their own TypeORM migrations with a
+  `migrationTool` block for TypeORM 1.1.4 or 0.3.31 and mysql2 3.25.0 in the `mysql` or
+  `mariadb` block. TypeORM's `runMigrations()` runs the built JavaScript files in the
+  isolated worker, signed in as the restricted account Knex migrations use. That account
+  also reads TypeORM's `migrations` table and loads the baseline's rows, so nothing a
+  migration created runs with administrator rights. Rehearsal never loads the project's
+  data source file, `ormconfig` or `.env`. These engines can't roll a failed migration
+  back, so unlike on PostgreSQL a failed run keeps what it applied, and the sandbox
+  stays stopped until `reset`; `run` resets first. The baseline, format 11, is made with
+  `baseline create` from sample rows and the rows of the source's `migrations` table;
+  `setup` doesn't write the block yet. See
+  [TypeORM migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#typeorm-migrations).
 
 ## [2.20.0] - 2026-12-28
 

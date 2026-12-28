@@ -12,6 +12,7 @@ import {
   isolatedBaselineFiles,
   isolatedToolProfile,
 } from "../../runtime/migrations/native/isolated_migration_tools.mjs";
+import { isolatedToolLabel } from "../../runtime/migrations/native/isolated_worker_label.mjs";
 import { mysqlEngine } from "../../targets/mysql/mysql_server.mjs";
 import {
   createAndActivateBaseline,
@@ -44,7 +45,7 @@ export const createIsolatedBaseline = async ({
   const tool =
     mysql?.migrationTool ??
     (isIsolatedMigrationTool(postgresqlTool) ? postgresqlTool : undefined);
-  const label = postgresqlTool?.kind === "typeorm" ? "TypeORM" : "Knex";
+  const label = isolatedToolLabel(tool);
   if (!tool || assets.length || loaded.config.preparation)
     throw new Error(
       `${label} baseline requires reviewed ${engine?.label ?? "PostgreSQL"} records and native ledger; hosted preparation/Storage are unsupported.`,

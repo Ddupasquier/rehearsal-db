@@ -26,9 +26,9 @@ export const assertNativeBaselineManifestUnchanged = async ({
   artifactRoot: string;
   expected: BaselineManifest;
 }): Promise<void> => {
-  if (![3, 4, 5, 7, 8, 10].includes(expected.formatVersion))
+  if (![3, 4, 5, 7, 8, 10, 11].includes(expected.formatVersion))
     throw new Error(
-      "Late native baseline identity requires format 3, 4, 5, 7, 8 or 10.",
+      "Late native baseline identity requires format 3, 4, 5, 7, 8, 10 or 11.",
     );
   const paths = await resolveActiveBaselinePaths({ artifactRoot });
   if (basename(paths.generationDirectory) !== expected.generationId)

@@ -304,6 +304,78 @@ const makeMysqlKnexProject = async (target) => {
     await writeFile(join(root, file), text);
   return { root, options };
 };
+// A TypeORM project on MySQL or MariaDB: compiled migrations, mysql2 as the driver.
+const makeMysqlTypeormProject = async (target, version) => {
+  const { root } = await makeNativeProject();
+  const configPath = join(root, "rehearsal.config.mjs");
+  const { postgresql: _postgresql, ...config } = JSON.parse(
+    (await readFile(configPath, "utf8")).slice("export default ".length, -2),
+  );
+  for (const dir of [
+    "dist/migrations",
+    "node_modules/typeorm",
+    "node_modules/mysql2",
+  ])
+    await mkdir(join(root, dir), { recursive: true });
+  const body = "throw new Error('PRIVATE_TYPEORM_MUST_NOT_EXECUTE');\n";
+  for (const [file, text] of Object.entries({
+    "rehearsal.config.mjs":
+      "export default " +
+      JSON.stringify({
+        ...config,
+        [target]: {
+          migrationDirectory: "dist/migrations",
+          migrationTool: {
+            kind: "typeorm",
+            version,
+            driver: "mysql2",
+            driverVersion: "3.25.0",
+            packageDirectory: "node_modules/typeorm",
+            driverPackageDirectory: "node_modules/mysql2",
+          },
+        },
+        runtime: { ...config.runtime, target },
+      }) +
+      ";\n",
+    "dist/migrations/1700000000000-CreateWidgets.js": body,
+    "dist/migrations/1700000000000-CreateWidgets.js.map": "{}\n",
+    "node_modules/typeorm/package.json": JSON.stringify({
+      name: "typeorm",
+      version,
+      main: "index.js",
+    }),
+    "node_modules/typeorm/index.js": body,
+    "node_modules/mysql2/package.json": JSON.stringify({
+      name: "mysql2",
+      version: "3.25.0",
+      main: "index.js",
+    }),
+    "node_modules/mysql2/index.js": body,
+    // The rows as the documented ledger export prints them.
+    "rehearsal/migration-ledger.json": JSON.stringify([
+      { id: 1, timestamp: "1700000000000", name: "CreateWidgets1700000000000" },
+    ]),
+  }))
+    await writeFile(join(root, file), text);
+  const policyPath = join(
+    root,
+    "infrastructure/rehearsal/sanitization-policy.json",
+  );
+  const policy = JSON.parse(await readFile(policyPath, "utf8"));
+  policy.migrationCutoff = {
+    kind: "typeorm",
+    name: "1700000000000-CreateWidgets.js",
+  };
+  await writeFile(policyPath, JSON.stringify(policy));
+  return {
+    root,
+    options: {
+      projectRoot: root,
+      recordsPath: "rehearsal/synthetic-data.ndjson",
+      ledgerPath: "rehearsal/migration-ledger.json",
+    },
+  };
+};
 afterEach(async () => {
   for (const root of roots.splice(0)) {
     await makeTreeWritable(root);
@@ -427,6 +499,130 @@ describe("baseline preparation", () => {
       await expect(stat(engineAudit)).rejects.toMatchObject({ code: "ENOENT" });
     },
   );
+  it.each([
+    ["mysql", "1.1.4"],
+    ["mariadb", "0.3.31"],
+  ])(
+    "preflights TypeORM on %s (%s) and creates format 11 through the public CLI, with no module run and no engine contacted",
+    async (target, version) => {
+      const { root, options } = await makeMysqlTypeormProject(target, version);
+      await writeFile(
+        join(root, "dist/migrations/1700000001000-Pending.js"),
+        "throw Error('PRIVATE_TYPEORM_MUST_NOT_EXECUTE');",
+      );
+      const inspected = await inspectBaselineInputFiles(options);
+      expect(inspected.migrationCount).toBe(1);
+      expect(inspected.migrationHistory.map((entry) => entry.filename)).toEqual(
+        ["1700000000000-CreateWidgets.js"],
+      );
+      expect(inspected.migrationCutoff).toEqual({
+        kind: "typeorm",
+        name: "1700000000000-CreateWidgets.js",
+      });
+      const bin = join(root, "denied-tools");
+      await mkdir(bin);
+      const engineAudit = join(root, "engine-audit");
+      for (const name of ["docker", "colima", "mysql", "mariadb"])
+        await writeFile(
+          join(bin, name),
+          '#!/bin/sh\nprintf called > "$REHEARSAL_KNEX_ENGINE_AUDIT"\nexit 91\n',
+          { mode: 0o700 },
+        );
+      const result = await execute(
+        process.execPath,
+        [
+          cliPath,
+          "baseline",
+          "create",
+          "--records=" + options.recordsPath,
+          "--ledger=" + options.ledgerPath,
+          "--json",
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            PATH: bin + ":" + process.env.PATH,
+            REHEARSAL_KNEX_ENGINE_AUDIT: engineAudit,
+          },
+        },
+      );
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        status: "success",
+        data: { rowCount: 2, migrationCount: 1 },
+      });
+      expect(result.stdout).not.toContain("PRIVATE_TYPEORM_MUST_NOT_EXECUTE");
+      const manifest = await verifyActiveBaseline({
+        artifactRoot: join(root, ".rehearsal"),
+      });
+      expect(manifest.formatVersion).toBe(11);
+      expect(manifest.mysql.engine).toBe(target);
+      expect(manifest.nativeMigrations).toMatchObject({
+        kind: "typeorm",
+        version,
+        driver: "mysql2",
+        driverVersion: "3.25.0",
+        provider: target,
+        ledger: { table: "migrations" },
+      });
+      // The applied module and its source map; the pending module stays a candidate.
+      expect(Object.keys(manifest.migrations)).toEqual([
+        "1700000000000-CreateWidgets.js",
+      ]);
+      expect(
+        manifest.typeormHistory.files.map((file) => file.filename),
+      ).toEqual([
+        "1700000000000-CreateWidgets.js",
+        "1700000000000-CreateWidgets.js.map",
+      ]);
+      expect(manifest.migrationCutoff).toEqual(inspected.migrationCutoff);
+      await expect(stat(engineAudit)).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+  it("refuses Storage assets and other producers' ledgers for TypeORM on MySQL before any write", async () => {
+    const { root, options } = await makeMysqlTypeormProject("mysql", "1.1.4");
+    await expect(
+      inspectBaselineInputFiles({
+        ...options,
+        assetsPath: "rehearsal/storage-assets.json",
+      }),
+    ).rejects.toThrow(
+      "Native baseline preparation requires reviewed local records and ledger without hosted preparation or Storage assets.",
+    );
+    for (const ledger of [
+      // Knex's rows, Rehearsal's own SQL ledger, and a name whose timestamp differs.
+      [
+        {
+          id: 3,
+          name: "001_widgets.cjs",
+          batch: 2,
+          migration_time: "2026-10-26 00:00:00+00",
+        },
+      ],
+      [
+        {
+          version: "20261001000000",
+          name: "create_widgets",
+          statements: ["create table widgets(id bigint)"],
+        },
+      ],
+      [
+        {
+          id: 1,
+          timestamp: "1700000000001",
+          name: "CreateWidgets1700000000000",
+        },
+      ],
+      // The timestamp as a number, which the export prints as text.
+      [{ id: 1, timestamp: 1700000000000, name: "CreateWidgets1700000000000" }],
+    ]) {
+      await writeFile(join(root, options.ledgerPath), JSON.stringify(ledger));
+      await expect(inspectBaselineInputFiles(options)).rejects.toThrow();
+    }
+    await expect(stat(join(root, ".rehearsal"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
   it("refuses Storage assets and other producers' ledgers for Knex on MySQL before any write", async () => {
     const { root, options } = await makeMysqlKnexProject("mysql");
     await expect(

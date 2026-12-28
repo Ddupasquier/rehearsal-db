@@ -13,6 +13,7 @@ import {
 } from "../runtime/migrations/native/isolated_migration_tools.mjs";
 import { verifyDrizzleBaselineHistory } from "../runtime/migrations/native/drizzle/drizzle_baseline_contract.mjs";
 import {
+  mysqlBaselineFormatFor,
   mysqlBaselineShapeIsConsistent,
   type MysqlBaselineEngine,
 } from "./mysql_baseline_contract.mjs";
@@ -107,7 +108,7 @@ export interface BaselineMetadata extends Record<string, unknown> {
   readonly prisma8History?: Prisma8BaselineHistory;
   readonly knexHistory?: KnexBaselineHistory;
   readonly typeormHistory?: TypeormBaselineHistory;
-  /** Present exactly on MySQL and MariaDB baselines (formats 9 and 10). */
+  /** Present exactly on MySQL and MariaDB baselines (formats 9, 10 and 11). */
   readonly mysql?: MysqlBaselineEngine;
   readonly drizzleHistory?: Readonly<{
     schemaVersion: 1;
@@ -133,7 +134,7 @@ interface StorageAssetReceipt extends ContentReceipt {
 }
 
 export interface BaselineManifest extends BaselineMetadata {
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10 | 11;
   readonly generationId: string;
   readonly rowCount: number;
   readonly tableCounts: Readonly<Record<string, number>>;
@@ -163,7 +164,7 @@ export interface BaselineGenerationSummary {
   readonly generationId: string;
   readonly createdAt: string | null;
   readonly active: boolean;
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10 | 11;
   readonly rowCount: number;
   readonly tableCount: number;
   readonly migrationCount: number;
@@ -931,9 +932,7 @@ export const createAndActivateBaseline = async ({
     const manifest: BaselineManifest = {
       ...metadata,
       formatVersion: metadata.mysql
-        ? nativeBinding?.kind === "knex"
-          ? 10
-          : 9
+        ? mysqlBaselineFormatFor(nativeBinding?.kind)
         : nativeBinding?.kind === "prisma8"
           ? 7
           : nativeBinding?.kind === "knex"
@@ -963,7 +962,7 @@ export const createAndActivateBaseline = async ({
     };
     if (!mysqlBaselineShapeIsConsistent(manifest))
       throw new Error(
-        "A MySQL or MariaDB baseline carries SQL migrations (plain, Prisma or Drizzle files) or Knex migrations made for its engine, and rows, with a valid engine block.",
+        "A MySQL or MariaDB baseline carries SQL migrations (plain, Prisma or Drizzle files) or Knex or TypeORM migrations made for its engine, and rows, with a valid engine block.",
       );
     await writeImmutableFile(
       join(buildDirectory, "baseline-manifest.json"),
@@ -1154,13 +1153,13 @@ export const inspectBaselineGenerations = async ({
     );
     if (
       manifest.generationId !== entry.name ||
-      ![1, 2, 3, 4, 5, 7, 8, 9, 10].includes(manifest.formatVersion) ||
+      ![1, 2, 3, 4, 5, 7, 8, 9, 10, 11].includes(manifest.formatVersion) ||
       !mysqlBaselineShapeIsConsistent(manifest) ||
-      [3, 4, 5, 7, 8, 10].includes(manifest.formatVersion) !==
+      [3, 4, 5, 7, 8, 10, 11].includes(manifest.formatVersion) !==
         (manifest.nativeMigrations !== undefined) ||
       [5, 10].includes(manifest.formatVersion) !==
         (manifest.nativeMigrations?.kind === "knex") ||
-      (manifest.formatVersion === 8) !==
+      [8, 11].includes(manifest.formatVersion) !==
         (manifest.nativeMigrations?.kind === "typeorm") ||
       (manifest.formatVersion === 4) !==
         (manifest.nativeMigrations?.kind === "drizzle") ||
@@ -1172,7 +1171,7 @@ export const inspectBaselineGenerations = async ({
       !isObject(manifest.migrations) ||
       !isObject(manifest.storageAssets) ||
       (typeof manifest.migrationCutoff !== "string" &&
-        ![4, 5, 7, 8, 10].includes(manifest.formatVersion))
+        ![4, 5, 7, 8, 10, 11].includes(manifest.formatVersion))
     ) {
       throw new Error(
         `Rehearsal baseline generation ${entry.name} has an invalid manifest.`,
@@ -1212,13 +1211,13 @@ export const verifyActiveBaseline = async ({
   const { generationDirectory } = paths;
   const manifest = parseManifest(await readFile(paths.manifestPath, "utf8"));
   if (
-    ![1, 2, 3, 4, 5, 7, 8, 9, 10].includes(manifest.formatVersion) ||
+    ![1, 2, 3, 4, 5, 7, 8, 9, 10, 11].includes(manifest.formatVersion) ||
     !mysqlBaselineShapeIsConsistent(manifest) ||
-    [3, 4, 5, 7, 8, 10].includes(manifest.formatVersion) !==
+    [3, 4, 5, 7, 8, 10, 11].includes(manifest.formatVersion) !==
       (manifest.nativeMigrations !== undefined) ||
     [5, 10].includes(manifest.formatVersion) !==
       (manifest.nativeMigrations?.kind === "knex") ||
-    (manifest.formatVersion === 8) !==
+    [8, 11].includes(manifest.formatVersion) !==
       (manifest.nativeMigrations?.kind === "typeorm") ||
     (manifest.formatVersion === 4) !==
       (manifest.nativeMigrations?.kind === "drizzle") ||
