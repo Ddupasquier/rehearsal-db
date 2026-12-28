@@ -19,6 +19,8 @@ import {
 const digest = "a".repeat(64);
 const file = (filename, sql = "CREATE TABLE t (id INT);") => ({
   filename,
+  // The inventory gives each file its version; plain SQL names start with it.
+  version: /^([0-9]{14})_/u.exec(filename)?.[1] ?? "",
   sql,
   sha256: digest,
 });

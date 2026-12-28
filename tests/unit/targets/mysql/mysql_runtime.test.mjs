@@ -180,6 +180,7 @@ describe("MySQL baseline files", () => {
     ).toEqual([
       {
         filename: "20260101000000_a.sql",
+        version: "20260101000000",
         sql: "SELECT 1;\n",
         sha256: sha("SELECT 1;\n"),
       },
@@ -207,6 +208,8 @@ describe("MySQL baseline files", () => {
     const directory = await temporary();
     await writeFile(join(directory, "20260102000000_b.sql"), "SELECT 2;\n");
     const entry = {
+      version: "20260102000000",
+      name: "b",
       filename: "20260102000000_b.sql",
       fileSha256: sha("SELECT 1;\n"),
     };

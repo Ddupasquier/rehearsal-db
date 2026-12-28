@@ -61,15 +61,27 @@ const plain = (value: unknown): value is Record<string, unknown> =>
   !Array.isArray(value) &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
+/** The journal dialects a database reads, and how a refusal names them. */
+export interface DrizzleDialects {
+  readonly dialects: readonly string[];
+  readonly described: string;
+}
+
+const SQLITE_DIALECTS: DrizzleDialects = {
+  dialects: ["sqlite", "turso"],
+  described: "the sqlite or turso dialect",
+};
+
 /**
  * The migrations a Drizzle Kit journal lists, in its order, checked against the
  * folder's top-level file names. `journal` is the journal's bytes, or null when the
- * folder has none.
+ * folder has none. MySQL and MariaDB projects use the `mysql` dialect.
  */
 export const drizzleSqliteMigrationNames = (
   directory: URL,
   files: readonly string[],
   journal: Buffer | null,
+  database: DrizzleDialects = SQLITE_DIALECTS,
 ): readonly DrizzleSqliteMigrationName[] => {
   const folder = fileURLToPath(directory);
   const regenerate =
@@ -91,14 +103,15 @@ export const drizzleSqliteMigrationNames = (
   const entries = plain(parsed) ? parsed.entries : undefined;
   if (
     !plain(parsed) ||
-    (parsed.dialect !== "sqlite" && parsed.dialect !== "turso") ||
+    typeof parsed.dialect !== "string" ||
+    !database.dialects.includes(parsed.dialect) ||
     !Array.isArray(entries) ||
     entries.length === 0 ||
     entries.length > 1000
   )
     throw refusal(
       folder,
-      "has a meta/_journal.json Rehearsal doesn't read: it needs the sqlite or turso dialect and between 1 and 1,000 entries",
+      `has a meta/_journal.json Rehearsal doesn't read: it needs ${database.described} and between 1 and 1,000 entries`,
       regenerate,
     );
   const names: DrizzleSqliteMigrationName[] = [];

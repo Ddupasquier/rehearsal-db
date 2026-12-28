@@ -1,16 +1,25 @@
 /**
- * Purpose: Apply plain SQL migration files to a MySQL or MariaDB sandbox, one file at
- * a time, and keep the partial state the server leaves after a failure explicit. Both
+ * Purpose: Apply SQL migration files to a MySQL or MariaDB sandbox, one file at a time,
+ * and keep the partial state the server leaves after a failure explicit. Plain SQL,
+ * Prisma Migrate and Drizzle Kit files are all SQL Rehearsal runs itself; for the two
+ * tools it also writes the tool's own history row with its own, in one transaction,
+ * and sends each Drizzle section on its own, as drizzle-orm's migrator does. Both
  * engines commit each DDL statement on their own, so a failed file can't be rolled back: a
  * dirty receipt is written before each file and cleared only after the file and its
  * history row succeed, and a sandbox with a receipt refuses further migrations until
  * reset recreates it. The SQL client and the receipt store are passed in, so this
  * module starts no process. See docs/architecture.md, "MySQL target".
  */
+import { DRIZZLE_BREAKPOINT } from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
 import { readProviderError } from "../../runtime/migrations/migration_failure_location.mjs";
 import type { MigrationProviderError } from "../../runtime/migrations/migration_failure_location.mjs";
 import { MYSQL_ENGINE } from "./mysql_server.mjs";
 import type { MysqlEngine, MysqlEngineId } from "./mysql_server.mjs";
+import {
+  mysqlToolHistoryInsertSql,
+  mysqlToolHistoryTableSql,
+  type MysqlToolKind,
+} from "./mysql_tool_history.mjs";
 
 /** Rehearsal's own history table in the sandbox database, one name per engine. */
 export const mysqlHistoryTable = (engine: MysqlEngineId = "mysql") =>
@@ -25,8 +34,18 @@ export const MYSQL_HISTORY_TABLE_SQL = mysqlHistoryTableSql("mysql");
 export const MYSQL_PLAIN_SQL_FILE =
   /^([0-9]{14})_([A-Za-z0-9_-]{1,200})\.sql$/u;
 
+/**
+ * Every name a migration keeps in Rehearsal's history: plain SQL files, a Prisma
+ * folder with `.sql` added, or a Drizzle tag with `.sql` added. The longest is a plain
+ * name: 14 digits, an underscore and 200 characters.
+ */
+export const MYSQL_MIGRATION_FILENAME =
+  /^[A-Za-z0-9][A-Za-z0-9_-]{0,214}\.sql$/u;
+
 export interface MysqlMigrationFile {
   readonly filename: string;
+  /** The 14-digit version Rehearsal's history keeps, from the folder's format. */
+  readonly version: string;
   readonly sql: string;
   readonly sha256: string;
 }
@@ -88,28 +107,50 @@ export const mysqlHistoryInsertSql = (
   file: MysqlMigrationFile,
   engine: MysqlEngine = MYSQL_ENGINE,
 ) => {
-  const match = MYSQL_PLAIN_SQL_FILE.exec(file.filename);
-  if (!match || !/^[a-f0-9]{64}$/u.test(file.sha256))
+  if (
+    !MYSQL_MIGRATION_FILENAME.test(file.filename) ||
+    !/^[0-9]{14}$/u.test(file.version) ||
+    !/^[a-f0-9]{64}$/u.test(file.sha256)
+  )
     throw new Error(
       `${engine.label} migration file name or digest is invalid.`,
     );
-  return `INSERT INTO \`${mysqlHistoryTable(engine.id)}\` (\`version\`, \`filename\`, \`sha256\`) VALUES (${quote(match[1]!)}, ${quote(file.filename)}, ${quote(file.sha256)});`;
+  return `INSERT INTO \`${mysqlHistoryTable(engine.id)}\` (\`version\`, \`filename\`, \`sha256\`) VALUES (${quote(file.version)}, ${quote(file.filename)}, ${quote(file.sha256)});`;
+};
+
+/**
+ * What one file sends: the whole file, or for Drizzle each section between
+ * `--> statement-breakpoint` lines, with the line it starts on.
+ */
+const fileParts = (file: MysqlMigrationFile, tool: MysqlToolKind | null) => {
+  if (tool !== "drizzle") return [{ sql: file.sql, firstLine: 1 }];
+  let line = 1;
+  return file.sql.split(DRIZZLE_BREAKPOINT).map((sql) => {
+    const part = { sql, firstLine: line };
+    line += sql.split("\n").length - 1;
+    return part;
+  });
 };
 
 /**
  * Apply `files` in order. Refuses before any SQL when a dirty receipt is present, and
- * stops at the first file that fails, leaving its receipt.
+ * stops at the first file that fails, leaving its receipt. With `tool`, the tool's
+ * history table is created beside Rehearsal's and each file gets the tool's row too.
  */
 export const applyMysqlPlainSql = async ({
   files,
   run,
   receipts,
   engine = MYSQL_ENGINE,
+  tool = null,
+  now = () => new Date(),
 }: {
   readonly files: readonly MysqlMigrationFile[];
   readonly run: (sql: string) => Promise<MysqlClientResult>;
   readonly receipts: MysqlDirtyReceipts;
   readonly engine?: MysqlEngine;
+  readonly tool?: MysqlToolKind | null;
+  readonly now?: () => Date;
 }): Promise<MysqlPlainSqlOutcome> => {
   const dirty = await receipts.read();
   if (dirty !== null)
@@ -118,26 +159,51 @@ export const applyMysqlPlainSql = async ({
     );
   let previous = "";
   for (const file of files) {
-    const match = MYSQL_PLAIN_SQL_FILE.exec(file.filename);
-    if (!match || match[1]! <= previous)
+    if (
+      !MYSQL_MIGRATION_FILENAME.test(file.filename) ||
+      !/^[0-9]{14}$/u.test(file.version) ||
+      file.version <= previous
+    )
       throw new Error(
         `${engine.label} migration files must be named and ordered.`,
       );
-    previous = match[1]!;
+    previous = file.version;
+    // Drizzle's migrator sends an empty section as a query, which the server refuses.
+    if (
+      tool === "drizzle" &&
+      fileParts(file, tool).some((part) => part.sql.trim() === "")
+    )
+      throw new Error(
+        `${engine.label} Drizzle migration ${file.filename} has an empty section between --> statement-breakpoint lines, which Drizzle's migrator would send to the server as an empty query.`,
+      );
   }
   const created = await run(mysqlHistoryTableSql(engine.id));
   if (created.status !== 0)
     throw new Error(`${engine.label} history table could not be created.`);
+  if (tool !== null) {
+    const toolTable = await run(mysqlToolHistoryTableSql(tool));
+    if (toolTable.status !== 0)
+      throw new Error(
+        `${engine.label} ${tool === "prisma" ? "Prisma" : "Drizzle"} history table could not be created.`,
+      );
+  }
   const applied: string[] = [];
   for (const file of files) {
     await receipts.write(file.filename);
-    const result = await run(file.sql);
-    if (result.status !== 0)
+    const startedAt = now();
+    for (const part of fileParts(file, tool)) {
+      const result = await run(part.sql);
+      if (result.status === 0) continue;
+      const error = parseMysqlClientError(result.stderr);
       return {
         status: "failed",
         applied,
         filename: file.filename,
-        error: parseMysqlClientError(result.stderr),
+        error: {
+          ...error,
+          // The client counts lines from the section's start; report the file's.
+          line: error.line === null ? null : part.firstLine + error.line - 1,
+        },
         exit: result.status,
         stderrBytes: Buffer.byteLength(result.stderr),
         providerError:
@@ -145,7 +211,13 @@ export const applyMysqlPlainSql = async ({
           null,
         partialStateRetained: true,
       };
-    const recorded = await run(mysqlHistoryInsertSql(file, engine));
+    }
+    const own = mysqlHistoryInsertSql(file, engine);
+    const recorded = await run(
+      tool === null
+        ? own
+        : `START TRANSACTION;\n${own}\n${mysqlToolHistoryInsertSql({ kind: tool, file, startedAt, finishedAt: now(), engine })}\nCOMMIT;`,
+    );
     if (recorded.status !== 0)
       return {
         status: "failed",
