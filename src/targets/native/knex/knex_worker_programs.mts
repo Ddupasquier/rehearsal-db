@@ -6,12 +6,20 @@ import { join } from "node:path";
 import { holdPathAncestry } from "../../../shared/held_path_ancestry.mjs";
 import { KNEX_WORKER_PROTOCOL_SOURCE } from "../../../runtime/migrations/native/knex/knex_worker_protocol.mjs";
 import {
+  KNEX_MYSQL_WORKER_BOOTSTRAP_SOURCE,
+  KNEX_MYSQL_WORKER_CHILD_SOURCE,
   KNEX_WORKER_BOOTSTRAP_SOURCE,
   KNEX_WORKER_CHILD_SOURCE,
 } from "./knex_worker_bootstrap.mjs";
 export const KNEX_WORKER_PROGRAMS = Object.freeze([
   ["bootstrap.mjs", KNEX_WORKER_BOOTSTRAP_SOURCE],
   ["child.mjs", KNEX_WORKER_CHILD_SOURCE],
+  ["protocol.mjs", KNEX_WORKER_PROTOCOL_SOURCE],
+] as const);
+/** Knex's programs for a MySQL or MariaDB target; the frame protocol is shared. */
+export const KNEX_MYSQL_WORKER_PROGRAMS = Object.freeze([
+  ["bootstrap.mjs", KNEX_MYSQL_WORKER_BOOTSTRAP_SOURCE],
+  ["child.mjs", KNEX_MYSQL_WORKER_CHILD_SOURCE],
   ["protocol.mjs", KNEX_WORKER_PROTOCOL_SOURCE],
 ] as const);
 /** A worker's three trusted programs, by file name. */
