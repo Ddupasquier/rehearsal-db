@@ -14,67 +14,20 @@ import {
   getOperationCancellationSignal,
   throwIfOperationCancelled,
 } from "../../../shared/cancellation.mjs";
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { KnexSqlPhase } from "./knex_role_receipt.mjs";
 import type { KnexSqlCredentials } from "./knex_restricted_sql.mjs";
-const phases = new AsyncLocalStorage<{
-  phase: KnexSqlPhase;
-  projectId: string;
-  database: string;
-  runtimeWorkdir: string;
-  identity: string;
-  generationId?: string;
-  credentials: KnexSqlCredentials;
-  signal: AbortSignal;
-  deadlineSignal: AbortSignal;
-  deadline: number;
-  checkpoint: KnexFailureStage;
-}>();
-export const currentKnexFailurePhase = () =>
-  phases.getStore()?.phase ?? "unknown";
-export const currentKnexSqlSignal = (): AbortSignal | undefined =>
-  phases.getStore()?.signal;
-export const currentKnexSqlRemainingMs = (stage?: KnexFailureStage): number => {
-  const scope = phases.getStore();
-  if (!scope)
-    throw new Error(`Restricted ${isolatedWorkerLabel()} phase required.`);
-  const checkpoint = stage ?? scope.checkpoint;
-  throwIfOperationCancelled();
-  try {
-    scope.signal.throwIfAborted();
-  } catch (error) {
-    throw markKnexFailure(error, {
-      phase: scope.phase,
-      stage: checkpoint,
-      reason:
-        scope.deadlineSignal.aborted &&
-        scope.signal.reason === scope.deadlineSignal.reason
-          ? "deadline"
-          : "unclassified",
-    });
-  }
-  const remaining = scope.deadline - performance.now();
-  if (remaining <= 0)
-    throw markKnexFailure(
-      new Error(
-        `Restricted ${isolatedWorkerLabel()} phase deadline expired; dispatch is refused.`,
-      ),
-      { phase: scope.phase, stage: checkpoint, reason: "deadline" },
-    );
-  return Math.ceil(remaining);
-};
-export const currentKnexSqlCredentials = (): KnexSqlCredentials => {
-  const current = phases.getStore();
-  if (!current)
-    throw new Error(
-      `Restricted ${isolatedWorkerLabel()} phase authentication is required; administrator fallback is refused.`,
-    );
-  throwIfOperationCancelled();
-  currentKnexSqlRemainingMs(
-    current.phase === "application" ? "application-credential" : undefined,
-  );
-  return current.credentials;
-};
+import {
+  activeKnexPhaseScope,
+  currentKnexSqlCredentials,
+  currentKnexSqlRemainingMs,
+  runKnexPhaseScope,
+} from "./knex_phase_scope.mjs";
+export {
+  currentKnexFailurePhase,
+  currentKnexSqlCredentials,
+  currentKnexSqlRemainingMs,
+  currentKnexSqlSignal,
+} from "./knex_phase_scope.mjs";
 import { withOperationCancellationShield } from "../../../shared/cancellation.mjs";
 /** Native code receives only this schema-limited credential, never runtime administration. */
 import { createHash, randomBytes } from "node:crypto";
@@ -149,7 +102,7 @@ export const withKnexRestrictedRole = async <T,>({
       let proofStage: ProofStage = "nested-binding";
       const refused = () => refusal(phase, proofStage);
       failureStage = "nested-binding";
-      const active = phases.getStore();
+      const active = activeKnexPhaseScope();
       if (active) currentKnexSqlRemainingMs("nested-binding");
       if (verifyTarget) {
         failureStage = "admission";
@@ -423,7 +376,7 @@ export const withKnexRestrictedRole = async <T,>({
           deadline,
           checkpoint: "execution" as KnexFailureStage,
         };
-        const result = await phases.run(scope, () => {
+        const result = await runKnexPhaseScope(scope, () => {
           currentKnexSqlRemainingMs("admission");
           if (phase === "application") {
             failureStage = "authentication";

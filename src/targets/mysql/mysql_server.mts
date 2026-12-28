@@ -69,6 +69,8 @@ export interface MysqlEngine {
   readonly client: "mysql" | "mariadb";
   /** Client options beyond the shared ones. */
   readonly clientOptions: readonly string[];
+  /** More client options for a login over TCP inside the container. */
+  readonly loopbackClientOptions: readonly string[];
   readonly admin: "mysqladmin" | "mariadb-admin";
   /** The official image reads `<prefix>_ROOT_PASSWORD` and the rest on first start. */
   readonly environmentPrefix: "MYSQL" | "MARIADB";
@@ -94,6 +96,7 @@ export const MYSQL_ENGINE: MysqlEngine = Object.freeze({
   isolationArguments: ["--secure-file-priv=NULL", "--disable-log-bin"],
   client: "mysql",
   clientOptions: [],
+  loopbackClientOptions: [],
   admin: "mysqladmin",
   environmentPrefix: "MYSQL",
   resourceSuffix: "mysql",
@@ -130,6 +133,9 @@ export const MARIADB_ENGINE: MysqlEngine = Object.freeze({
   client: "mariadb",
   // The client would otherwise print the failed statement, which may hold row values.
   clientOptions: ["--skip-print-query-on-error"],
+  // The client can't check the server's own certificate when the password comes from
+  // the environment, and says so on every call. On loopback there is nothing to check.
+  loopbackClientOptions: ["--skip-ssl-verify-server-cert"],
   admin: "mariadb-admin",
   environmentPrefix: "MARIADB",
   resourceSuffix: "mariadb",
