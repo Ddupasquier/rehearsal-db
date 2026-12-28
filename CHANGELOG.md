@@ -46,6 +46,12 @@ a Changelog, and published versions follow Semantic Versioning.
   `setup` doesn't write the block yet. See
   [TypeORM migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#typeorm-migrations).
 
+### Fixed
+
+- `doctor` writes a count of one in the singular: "1 table classification", "1 row"
+  and "1 candidate". Before, its sanitization policy, baseline integrity and migration
+  history lines kept the plural, as in "1 rows".
+
 ## [2.20.0] - 2026-12-28
 
 ### Added
