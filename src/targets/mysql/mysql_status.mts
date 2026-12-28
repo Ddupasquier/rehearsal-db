@@ -1,4 +1,4 @@
-/** Inspect one owned MySQL sandbox without changing it. */
+/** Inspect one owned MySQL or MariaDB sandbox without changing it. */
 
 import {
   parseRuntimeStatusSnapshot,
@@ -7,10 +7,11 @@ import {
 import type { RuntimeStatusSnapshot } from "../../runtime/lifecycle/status.mjs";
 import { hasMatchingRuntimeMarker } from "../../runtime/lifecycle/lifecycle_engine.mjs";
 import type { MysqlContainerState } from "./mysql_container.mjs";
+import type { MysqlEngineId } from "./mysql_server.mjs";
 
 /** The marker fields that bind a sandbox to one baseline and server. */
 export interface MysqlRuntimeIdentity {
-  readonly target: "mysql";
+  readonly target: MysqlEngineId;
   readonly generationId: string;
   readonly dataSha256: string;
   readonly image: string;
@@ -74,10 +75,11 @@ export const inspectMysqlRuntimeStatus = async ({
           : state === "unhealthy"
             ? "health_check_failed"
             : null,
-    runtimeTarget: "mysql",
+    runtimeTarget: identity.target,
     projectId,
     verifiedRuntimeAvailable,
     endpoint:
+      // MariaDB speaks the MySQL protocol, so its endpoint is a MySQL one.
       state === "running"
         ? { kind: "mysql", host: "127.0.0.1", port: databasePort, database }
         : null,

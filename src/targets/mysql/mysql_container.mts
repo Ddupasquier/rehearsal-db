@@ -1,5 +1,5 @@
 /**
- * Purpose: Own the MySQL target's one disposable container and volume: create
+ * Purpose: Own a MySQL or MariaDB target's one disposable container and volume: create
  * them labelled for the project, start the inert server from a one-use owner-only
  * environment file, wait until the real server (not the image's socket-only init
  * server) answers, and stop, resume, observe and remove them. See docs/architecture.md, "MySQL target".
@@ -10,14 +10,19 @@ import { join, resolve } from "node:path";
 import { createOwnedDockerResources } from "../docker_owned_resources.mjs";
 import { withOwnedRuntimeRollback } from "../../runtime/lifecycle/lifecycle_engine.mjs";
 import {
-  DEFAULT_MYSQL_SERVER_SETTINGS,
-  MYSQL_IMAGE,
+  MYSQL_ENGINE,
+  defaultMysqlServerSettings,
+  mysqlApplicationPingArguments,
   mysqlClientArguments,
   mysqlEnvironmentFile,
   mysqlResourceNames,
   mysqlRunArguments,
 } from "./mysql_server.mjs";
-import type { MysqlCredentials, MysqlServerSettings } from "./mysql_server.mjs";
+import type {
+  MysqlCredentials,
+  MysqlEngine,
+  MysqlServerSettings,
+} from "./mysql_server.mjs";
 import type { MysqlCommandRunner } from "./mysql_process.mjs";
 
 /** Fresh passwords for one runtime: letters and digits only, never printed. */
@@ -39,22 +44,15 @@ export const generateMysqlCredentials = ({
 export type MysqlContainerState = "absent" | "running" | "stopped";
 
 const READY_QUERY = "SELECT @@skip_networking;";
-/** The application user over TCP, as the application will connect. */
-const applicationPingArguments = (container: string) => [
-  "exec",
-  container,
-  "sh",
-  "-c",
-  'MYSQL_PWD="$MYSQL_PASSWORD" exec mysqladmin --protocol=TCP --host=127.0.0.1 --user="$MYSQL_USER" --silent ping',
-];
 
 export const createMysqlContainer = ({
   runCommand,
   projectId,
   runtimeWorkdir,
   port,
-  settings = DEFAULT_MYSQL_SERVER_SETTINGS,
-  image = MYSQL_IMAGE,
+  engine = MYSQL_ENGINE,
+  settings = defaultMysqlServerSettings(engine),
+  image = engine.image,
   readinessMilliseconds = 150_000,
   pollMilliseconds = 1_000,
   sleep = (milliseconds: number) =>
@@ -65,6 +63,7 @@ export const createMysqlContainer = ({
   projectId: string;
   runtimeWorkdir: string;
   port: number;
+  engine?: MysqlEngine;
   settings?: MysqlServerSettings;
   image?: string;
   readinessMilliseconds?: number;
@@ -72,9 +71,10 @@ export const createMysqlContainer = ({
   sleep?: (milliseconds: number) => Promise<void>;
   now?: () => number;
 }) => {
-  const names = mysqlResourceNames(projectId);
+  const label = engine.label;
+  const names = mysqlResourceNames(projectId, engine);
   const resources = createOwnedDockerResources({
-    engine: "MySQL",
+    engine: label,
     runCommand: (command, args, options) => runCommand(command, args, options),
     containerName: names.container,
     volumeName: names.volume,
@@ -87,7 +87,7 @@ export const createMysqlContainer = ({
     );
     if (!identity)
       throw new Error(
-        "The MySQL sandbox container is missing; reset recreates it.",
+        `The ${label} sandbox container is missing; reset recreates it.`,
       );
     return identity;
   };
@@ -103,7 +103,7 @@ export const createMysqlContainer = ({
   ) =>
     runCommand(
       "docker",
-      mysqlClientArguments({ container: names.container, database }),
+      mysqlClientArguments({ container: names.container, database, engine }),
       { input: sql, capture: true, allowFailure: true, purpose },
     );
 
@@ -113,7 +113,7 @@ export const createMysqlContainer = ({
     if (ready.status !== 0 || ready.stdout.trim() !== "0") return false;
     const ping = await runCommand(
       "docker",
-      applicationPingArguments(names.container),
+      mysqlApplicationPingArguments(names.container, engine),
       { capture: true, allowFailure: true, purpose: "metadata" },
     );
     return ping.status === 0;
@@ -131,11 +131,13 @@ export const createMysqlContainer = ({
       const state = await inspectState();
       if (state !== "running")
         throw new Error(
-          "The MySQL sandbox server exited while starting; its logs stay in the container until reset.",
+          `The ${label} sandbox server exited while starting; its logs stay in the container until reset.`,
         );
       await sleep(pollMilliseconds);
     }
-    throw new Error("The MySQL sandbox server did not become ready in time.");
+    throw new Error(
+      `The ${label} sandbox server did not become ready in time.`,
+    );
   };
 
   const inspectState = async (): Promise<MysqlContainerState> => {
@@ -152,7 +154,7 @@ export const createMysqlContainer = ({
     const running = result.stdout.trim();
     if (running !== "true" && running !== "false")
       throw new Error(
-        "MySQL container state is unconfirmed; recovery was preserved.",
+        `${label} container state is unconfirmed; recovery was preserved.`,
       );
     return running === "true" ? "running" : "stopped";
   };
@@ -164,7 +166,9 @@ export const createMysqlContainer = ({
    */
   const start = async (credentials: MysqlCredentials) => {
     if (resolve(runtimeWorkdir) !== runtimeWorkdir)
-      throw new Error("The MySQL runtime directory must be an absolute path.");
+      throw new Error(
+        `The ${label} runtime directory must be an absolute path.`,
+      );
     await runCommand("docker", ["info"], {
       capture: true,
       purpose: "metadata",
@@ -174,10 +178,10 @@ export const createMysqlContainer = ({
       (await resources.resourceIdentity("volume", names.volume))
     )
       throw new Error(
-        "A MySQL sandbox container or volume already exists for this project; reset or discard replaces it.",
+        `A ${label} sandbox container or volume already exists for this project; reset or discard replaces it.`,
       );
-    const environmentFile = join(runtimeWorkdir, "mysql.env");
-    const environment = mysqlEnvironmentFile(credentials);
+    const environmentFile = join(runtimeWorkdir, `${engine.id}.env`);
+    const environment = mysqlEnvironmentFile(credentials, engine);
     return withOwnedRuntimeRollback({
       rollback: () => resources.removeResources(),
       operation: async () => {
@@ -200,6 +204,7 @@ export const createMysqlContainer = ({
               port,
               environmentFile,
               settings,
+              engine,
               image,
             }),
             { capture: true, purpose: "startup" },

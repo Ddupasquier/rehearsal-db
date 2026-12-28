@@ -267,7 +267,7 @@ export const readManagerMigrationFailure = (
 ): MigrationFailureDiagnostic | undefined => {
   if (Buffer.byteLength(output) > 128 * 1024) return undefined;
   const match = output.match(
-    /^(?:[\t ]*Error:[\t ]*)?The (?:confirmed candidate|baseline) (PostgreSQL|Supabase|MySQL) migration failed \(exit (?:-?\d+|unknown); stderr \d+ bytes\)\. SQL and provider output are withheld\.\r?\n[\t ]*Migration SQLSTATE: ([0-9A-Z]{5}|unavailable|ambiguous)\.[\t ]*$/mu,
+    /^(?:[\t ]*Error:[\t ]*)?The (?:confirmed candidate|baseline) (PostgreSQL|Supabase|MySQL|MariaDB) migration failed \(exit (?:-?\d+|unknown); stderr \d+ bytes\)\. SQL and provider output are withheld\.\r?\n[\t ]*Migration SQLSTATE: ([0-9A-Z]{5}|unavailable|ambiguous)\.[\t ]*$/mu,
   );
   if (!match) return undefined;
   const code = match[2]!;
@@ -275,7 +275,7 @@ export const readManagerMigrationFailure = (
     provider:
       match[1] === "PostgreSQL"
         ? "postgresql"
-        : match[1] === "MySQL"
+        : match[1] === "MySQL" || match[1] === "MariaDB"
           ? "mysql"
           : "supabase",
     sqlState: /^[0-9A-Z]{5}$/u.test(code) ? code : null,

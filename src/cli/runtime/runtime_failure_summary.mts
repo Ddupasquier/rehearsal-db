@@ -91,7 +91,7 @@ export const summarizeRuntimeManagerFailure = (output: string): string => {
     -1,
   );
   const migration = lines.findIndex((line) =>
-    /^Error: The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase|MySQL) migration failed \(exit (?:-?\d+|unknown); stderr \d+ bytes\)\. SQL and provider output are withheld\.$/u.test(
+    /^Error: The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase|MySQL|MariaDB) migration failed \(exit (?:-?\d+|unknown); stderr \d+ bytes\)\. SQL and provider output are withheld\.$/u.test(
       line,
     ),
   );

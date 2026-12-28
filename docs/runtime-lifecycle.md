@@ -305,7 +305,7 @@ The built-in PostgreSQL driver awaits owned children, so metadata, SQL, streamed
 and cleanup remain responsive to operation cancellation. Each command has a finite client
 budget: metadata 10 seconds, SQL/migrations and creation/start 120 seconds, removal/stop
 45 seconds, and a complete streamed restore 15 minutes. Readiness has a separate
-60-second total budget. The MySQL target uses the same budgets, except that creation and
+60-second total budget. The MySQL and MariaDB targets use the same budgets, except that creation and
 start may take 180 seconds and readiness 150 seconds, since a first start initializes the
 server's data folder. Client interruption gets one second for TERM, then KILL while
 the direct child is still observed alive; local pipe retirement has another one-second

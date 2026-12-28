@@ -1,5 +1,5 @@
 /**
- * Purpose: The MySQL driver's pure steps and private files: the restore plan a
+ * Purpose: The MySQL and MariaDB driver's pure steps and private files: the restore plan a
  * baseline and its policy describe, the history check after migrations, the dirty
  * migration receipt, the baseline's own migration files, and the application's
  * connection variables. Docker and SQL stay in the driver.
@@ -12,7 +12,9 @@ import { createInterface } from "node:readline";
 import type { BaselineManifest } from "../../baseline/artifact.mjs";
 import type { RuntimeSanitizationPolicy } from "../../baseline/sanitization_policy.mjs";
 import type { AnyMigrationFileEntry } from "../../runtime/migrations/migration_identity.mjs";
-import { MYSQL_PLAIN_SQL_FILE } from "./mysql_plain_sql.mjs";
+import { MYSQL_PLAIN_SQL_FILE, mysqlHistoryTable } from "./mysql_plain_sql.mjs";
+import { MYSQL_ENGINE } from "./mysql_server.mjs";
+import type { MysqlEngine } from "./mysql_server.mjs";
 import {
   migrationFailureDiagnostic,
   renderMigrationFailureDiagnostic,
@@ -29,21 +31,23 @@ import type {
 } from "./mysql_plain_sql.mjs";
 import type { MysqlRestorePlan } from "./mysql_restore.mjs";
 
-export const MYSQL_HISTORY_TABLE = "_rehearsal_mysql_history";
+export const MYSQL_HISTORY_TABLE = mysqlHistoryTable("mysql");
 
 /** Rows to restore: every table and column the policy keeps or replaces. */
 export const mysqlRestorePlanFromPolicy = ({
   policy,
   baseline,
+  engine = MYSQL_ENGINE,
 }: {
   policy: RuntimeSanitizationPolicy;
   baseline: BaselineManifest;
+  engine?: MysqlEngine;
 }): MysqlRestorePlan => ({
-  ownTables: [MYSQL_HISTORY_TABLE],
+  ownTables: [mysqlHistoryTable(engine.id)],
   tables: policy.tables.map((table) => {
     if ((table.schema ?? "public") !== "public")
       throw new Error(
-        `The privacy policy names schema ${table.schema}; a MySQL baseline has none.`,
+        `The privacy policy names schema ${table.schema}; a ${engine.label} baseline has none.`,
       );
     // An excluded table still exists after the replay; it is restored empty.
     if (table.sourceRows === "EXCLUDE")
@@ -51,7 +55,7 @@ export const mysqlRestorePlanFromPolicy = ({
     const rows = baseline.tableCounts[table.name];
     if (rows === undefined)
       throw new Error(
-        `The MySQL baseline doesn't count rows for ${table.name}; recreate it.`,
+        `The baseline doesn't count rows for ${table.name}; recreate it.`,
       );
     return {
       name: table.name,
@@ -99,15 +103,13 @@ export const readMysqlBaselineMigrations = async ({
   const expected = Object.keys(baseline.migrations).sort();
   const present = (await readdir(migrationsDirectory)).sort();
   if (present.join("\n") !== expected.join("\n"))
-    throw new Error(
-      "The MySQL baseline's migration files differ from its manifest.",
-    );
+    throw new Error("The baseline's migration files differ from its manifest.");
   return Promise.all(
     expected.map(async (filename) => {
       const bytes = await readFile(join(migrationsDirectory, filename));
       if (sha256(bytes) !== baseline.migrations[filename]!.sha256)
         throw new Error(
-          `The MySQL baseline's migration ${filename} changed after the baseline was made.`,
+          `The baseline's migration ${filename} changed after the baseline was made.`,
         );
       return { filename, sql: bytes.toString("utf8"), sha256: sha256(bytes) };
     }),
@@ -131,7 +133,10 @@ export const readMysqlCandidate = async (
   };
 };
 
-export const MYSQL_HISTORY_SQL = `SELECT \`filename\`, \`sha256\` FROM \`${MYSQL_HISTORY_TABLE}\` ORDER BY \`version\`;`;
+export const mysqlHistorySql = (engine: MysqlEngine = MYSQL_ENGINE) =>
+  `SELECT \`filename\`, \`sha256\` FROM \`${mysqlHistoryTable(engine.id)}\` ORDER BY \`version\`;`;
+
+export const MYSQL_HISTORY_SQL = mysqlHistorySql(MYSQL_ENGINE);
 
 /**
  * The applied history must be the baseline's files, then a prefix of the
@@ -141,10 +146,12 @@ export const checkMysqlHistory = ({
   lines,
   baselineFiles,
   candidates,
+  engine = MYSQL_ENGINE,
 }: {
   lines: readonly string[];
   baselineFiles: readonly { filename: string; sha256: string }[];
   candidates: readonly { filename: string; fileSha256: string }[];
+  engine?: MysqlEngine;
 }): number => {
   const expected = [
     ...baselineFiles.map(({ filename, sha256 }) => `${filename}\t${sha256}`),
@@ -159,13 +166,16 @@ export const checkMysqlHistory = ({
     applied.some((line, index) => line !== expected[index])
   )
     throw new Error(
-      "The MySQL sandbox's migration history differs from the baseline and the reviewed candidates; reset recreates it.",
+      `The ${engine.label} sandbox's migration history differs from the baseline and the reviewed candidates; reset recreates it.`,
     );
   return applied.length - baselineFiles.length;
 };
 
 /** One owner-only file naming the migration a run started and hasn't finished. */
-export const createMysqlDirtyReceipts = (path: string): MysqlDirtyReceipts => ({
+export const createMysqlDirtyReceipts = (
+  path: string,
+  engine: MysqlEngine = MYSQL_ENGINE,
+): MysqlDirtyReceipts => ({
   read: async () => {
     try {
       const value = JSON.parse(await readFile(path, "utf8"));
@@ -181,7 +191,7 @@ export const createMysqlDirtyReceipts = (path: string): MysqlDirtyReceipts => ({
   write: async (filename) => {
     await writeFile(
       path,
-      `${JSON.stringify({ formatVersion: 1, target: "mysql", filename })}\n`,
+      `${JSON.stringify({ formatVersion: 1, target: engine.id, filename })}\n`,
       { mode: 0o600 },
     );
   },
@@ -199,7 +209,11 @@ export const mysqlDirtyReceiptExists = async (path: string) =>
     },
   );
 
-/** The variables the application reads; the password is hex, so it needs no escaping. */
+/**
+ * The variables the application reads; the password is hex, so it needs no escaping.
+ * MariaDB applications connect through MySQL drivers, so both engines use the same
+ * `mysql://` URL and `MYSQL_*` names.
+ */
 export const mysqlApplicationEnvironment = ({
   baselineGenerationId,
   port,
@@ -214,7 +228,7 @@ export const mysqlApplicationEnvironment = ({
   password: string;
 }): Readonly<Record<string, string>> => {
   if (!/^[a-f0-9]{48}$/u.test(password))
-    throw new Error("The MySQL application password is invalid.");
+    throw new Error("The application password is invalid.");
   return Object.freeze({
     REHEARSAL_RUNTIME_ENVIRONMENT: "rehearsal",
     REHEARSAL_BASELINE_ID: baselineGenerationId,
@@ -230,14 +244,16 @@ export const mysqlApplicationEnvironment = ({
 /**
  * A failed file in the fixed form the CLI reads for every container target: the
  * withheld-output header, the SQLSTATE guidance and the file's location, then what
- * MySQL's implicit DDL commits leave behind. SQL and the client's output stay out.
+ * the engine's implicit DDL commits leave behind. SQL and the client's output stay out.
+ * MariaDB's SQLSTATEs and error lines are MySQL's, so its diagnostic is MySQL's too.
  */
 export const mysqlMigrationFailureMessage = (
   outcome: Extract<MysqlPlainSqlOutcome, { status: "failed" }>,
   kind: "baseline" | "candidate",
+  engine: MysqlEngine = MYSQL_ENGINE,
 ): string =>
   [
-    `The ${kind === "candidate" ? "confirmed candidate" : "baseline"} MySQL migration failed (exit ${Number.isInteger(outcome.exit) ? outcome.exit : "unknown"}; stderr ${outcome.stderrBytes} bytes). SQL and provider output are withheld.`,
+    `The ${kind === "candidate" ? "confirmed candidate" : "baseline"} ${engine.label} migration failed (exit ${Number.isInteger(outcome.exit) ? outcome.exit : "unknown"}; stderr ${outcome.stderrBytes} bytes). SQL and provider output are withheld.`,
     renderMigrationFailureDiagnostic(
       migrationFailureDiagnostic({
         provider: "mysql",
@@ -260,6 +276,6 @@ export const mysqlMigrationFailureMessage = (
           : undefined,
     }),
     kind === "baseline"
-      ? `MySQL error ${outcome.error.errorCode ?? "unknown"}: the baseline can't be replayed, so the sandbox was removed.`
-      : `MySQL error ${outcome.error.errorCode ?? "unknown"}: MySQL keeps each statement that ran before the error, so the sandbox now holds part of ${outcome.filename}. Further migrations are refused until rehearsal reset recreates the sandbox from the baseline.`,
+      ? `${engine.label} error ${outcome.error.errorCode ?? "unknown"}: the baseline can't be replayed, so the sandbox was removed.`
+      : `${engine.label} error ${outcome.error.errorCode ?? "unknown"}: ${engine.label} keeps each statement that ran before the error, so the sandbox now holds part of ${outcome.filename}. Further migrations are refused until rehearsal reset recreates the sandbox from the baseline.`,
   ].join("\n");

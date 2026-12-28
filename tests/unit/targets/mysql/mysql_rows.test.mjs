@@ -48,7 +48,7 @@ describe("MySQL row values", () => {
     expect(mysqlValueCodec("t", column("a", "bit"))).toBe("binary");
     expect(mysqlValueCodec("t", column("a", "set"))).toBe("text");
     expect(() => mysqlValueCodec("t", column("shape", "point"))).toThrow(
-      "MySQL column t.shape is a spatial point column",
+      "Column t.shape is a spatial point column",
     );
     expect(() => mysqlValueCodec("t", column("v", "vector"))).toThrow(
       "has type vector, which Rehearsal does not carry",
@@ -97,7 +97,7 @@ describe("MySQL row values", () => {
       status: "paid",
     });
     expect(() => decodeMysqlRow(orders, "[1]", 7)).toThrow(
-      "MySQL returned row 7 of orders in an unexpected form.",
+      "The database returned row 7 of orders in an unexpected form.",
     );
     expect(() => decodeMysqlRow(orders, "not json", 2)).toThrow("row 2");
   });
@@ -150,7 +150,7 @@ describe("MySQL row values", () => {
         message = error.message;
       }
       expect(message).toBe(
-        `Record 3 for MySQL table orders has a value that is ${what} in column ${target.name}.`,
+        `Record 3 for table orders has a value that is ${what} in column ${target.name}.`,
       );
       expect(message).not.toContain("secret");
     }
@@ -176,16 +176,14 @@ describe("MySQL row values", () => {
         rows: [{ id: 1, note: "x".repeat(80) }],
         maxStatementBytes: 70,
       }),
-    ).toThrow(
-      "Record 1 for MySQL table orders is larger than one statement allows.",
-    );
+    ).toThrow("Record 1 for table orders is larger than one statement allows.");
     expect(() =>
       mysqlInsertStatements({
         table,
         rows: [{ id: 1 }, { id: 2, missing: 1 }],
         firstRowNumber: 10,
       }),
-    ).toThrow("Record 11 for MySQL table orders names column missing");
+    ).toThrow("Record 11 for table orders names column missing");
     expect(() =>
       mysqlInsertStatements({ table, rows: [{ id: 1, total_cents: 5 }] }),
     ).toThrow("sets generated column total_cents; the server computes it.");
@@ -234,7 +232,7 @@ describe("MySQL row values", () => {
       ]),
     ]) {
       expect(() => parseMysqlForeignKeys(text)).toThrow(
-        "MySQL described its foreign keys in an unexpected form.",
+        "The database described its foreign keys in an unexpected form.",
       );
     }
     expect(parseMysqlForeignKeys("[]")).toEqual([]);
@@ -325,7 +323,7 @@ describe("MySQL row values", () => {
       line("a", "b", "1"),
     ]) {
       expect(() => parseMysqlTables([bad])).toThrow(
-        "MySQL described its tables in an unexpected form.",
+        "The database described its tables in an unexpected form.",
       );
     }
   });

@@ -1,19 +1,48 @@
-/** Render the starter configuration `setup --target=mysql` writes. */
+/** Render the starter configuration `setup --target=mysql` or `--target=mariadb` writes. */
 import type { DetectedProject } from "../discovery/project_detection.mjs";
 import { createRuntimeProjectId } from "../runtime_project_identity.mjs";
+import { mysqlEngine } from "../../targets/mysql/mysql_server.mjs";
+import type { MysqlEngineId } from "../../targets/mysql/mysql_server.mjs";
 
 const DOCS = "https://github.com/Ddupasquier/rehearsal-db/blob/main/docs";
 
 export const renderDetectedMysqlConfig = (
   detected: DetectedProject,
-  { applicationUrl = "http://localhost:5175", databasePort = 58322 } = {},
-): string =>
-  `// @ts-check
+  {
+    applicationUrl = "http://localhost:5175",
+    databasePort = 58322,
+    engine: engineId = "mysql",
+  }: {
+    applicationUrl?: string;
+    databasePort?: number;
+    engine?: MysqlEngineId;
+  } = {},
+): string => {
+  const engine = mysqlEngine(engineId);
+  const blocked = [
+    "DATABASE_URL",
+    ...(engine.id === "mariadb"
+      ? [
+          "MARIADB_DATABASE",
+          "MARIADB_HOST",
+          "MARIADB_PASSWORD",
+          "MARIADB_PORT",
+          "MARIADB_USER",
+        ]
+      : []),
+    "MYSQL_DATABASE",
+    "MYSQL_HOST",
+    "MYSQL_PASSWORD",
+    "MYSQL_PORT",
+    "MYSQL_PWD",
+    "MYSQL_USER",
+  ];
+  return `// @ts-check
 /**
  * Rehearsal configuration for ${detected.projectName}.
  * Generated from this project by \`npx @rehearsal-db/core\` and safe to commit.
  * Review the CHECK comments. Keep passwords, tokens, and production URLs out of this file.
- * Docs: ${DOCS}/mysql.md
+ * Docs: ${DOCS}/mysql.md${engine.id === "mariadb" ? "#mariadb" : ""}
  */
 import { defineRehearsalConfig } from "@rehearsal-db/core";
 
@@ -23,16 +52,16 @@ export default defineRehearsalConfig({
 	// Stable local name used in Rehearsal labels and reports.
 	project: { name: ${JSON.stringify(detected.projectName)} },
 
-	// Disposable MySQL 8.4 settings. The pinned mysql:8.4 image must already exist locally.
-	mysql: {
+	// Disposable ${engine.label} ${engine.version} settings. The pinned ${engine.id}:${engine.version} image must already exist locally.
+	${engine.id}: {
 		// CHECK: plain SQL files named YYYYMMDDHHMMSS_name.sql, applied in order.
 		migrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},
 		runtimeWorkdir: ".rehearsal/runtime",
 		database: "app",
 		user: "rehearsal",
 		// sql_mode changes what a migration accepts, so set the one production uses.
-		// sqlMode: "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION",
-		// collation: "utf8mb4_0900_ai_ci",
+		// sqlMode: ${JSON.stringify(engine.defaultSqlMode)},
+		// collation: ${JSON.stringify(engine.defaultCollation)},
 	},
 
 	// Immutable local baseline files. Rehearsal never reads production on your behalf.
@@ -47,7 +76,7 @@ export default defineRehearsalConfig({
 		autoStartColima: false,
 		stopOwnedColimaWhenIdle: false, // Stops only Colima instances Rehearsal can prove it started.
 		diskWarningPercent: 80,
-		minimumFreeBytes: 2147483648, // 2 GiB before starting MySQL.
+		minimumFreeBytes: 2147483648, // 2 GiB before starting ${engine.label}.
 	},
 
 	// Choose when Rehearsal stops its database targets. Stopping preserves all
@@ -64,7 +93,7 @@ export default defineRehearsalConfig({
 	},
 
 	application: {
-		// MySQL provides only the database service.
+		// ${engine.label} provides only the database service.
 		requiredServices: ["database"],
 		// CHECK: commands detected from package.json. Change them if they are not correct.
 		startCommand: ${JSON.stringify(detected.applicationCommand)},
@@ -81,9 +110,9 @@ export default defineRehearsalConfig({
 	runtime: {
 		displayName: ${JSON.stringify(`${detected.projectName} sandbox`)}, // Friendly name; the projectId below stays unchanged.
 		protected: false, // Pin data against reset, run, migrate, discard, and runtime cleanup.
-		target: "mysql",
+		target: ${JSON.stringify(engine.id)},
 		applicationUrl: ${JSON.stringify(applicationUrl)},
-		projectId: ${JSON.stringify(createRuntimeProjectId(detected.projectName, "mysql", detected.projectIdSeed))},
+		projectId: ${JSON.stringify(createRuntimeProjectId(detected.projectName, engine.id, detected.projectIdSeed))},
 		databasePort: ${databasePort},
 	},
 
@@ -91,16 +120,11 @@ export default defineRehearsalConfig({
 	safety: {
 		allowedHosts: ["127.0.0.1", "::1", "localhost"],
 		blockedEnvironmentVariables: [
-			"DATABASE_URL",
-			"MYSQL_DATABASE",
-			"MYSQL_HOST",
-			"MYSQL_PASSWORD",
-			"MYSQL_PORT",
-			"MYSQL_PWD",
-			"MYSQL_USER",
+${blocked.map((name) => `			${JSON.stringify(name)},`).join("\n")}
 		],
 		hostedAccess: "disabled",
 		outboundNetwork: "deny",
 	},
 });
 `.replaceAll("\t", "  ");
+};

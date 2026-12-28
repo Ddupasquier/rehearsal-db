@@ -18,13 +18,13 @@ dotenv, set `DOTENV_CONFIG_QUIET=true` or pass `{ quiet: true }`.
 The `.mjs` file works in CommonJS and ESM projects. `// @ts-check` and the public
 [TypeScript declarations](typescript.md) provide editor checking without renaming it to `.ts`.
 
-| Find a setting              | Reference                                                                                                                                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Files and inputs            | [Paths](#paths) · [Source preparation](#optional-source-preparation)                                                                                                                                           |
-| Runtime and resources       | [Container lifecycle](#container-runtime-and-cleanup) · [Resource policies](#resource-review-policies) · [Dependent databases](#dependent-databases)                                                           |
-| Database and migration tool | [PostgreSQL](#database-runtime) · [SQLite](#sqlite-in-core-230) · [MySQL](#mysql) · [Prisma 7](#native-prisma-migrations) · [Prisma 8 RC](#native-prisma-8-migrations) · [Drizzle](#native-drizzle-migrations) |
-| Application                 | [Authentication](#supabase-authentication) · [Proof and sessions](#application-proof-and-hands-on-sessions)                                                                                                    |
-| Safety and integration      | [Safety](#safety-fields) · [Ports and identity](#ports-and-project-identity) · [Library entry points](#advanced-library-entry-points)                                                                          |
+| Find a setting              | Reference                                                                                                                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Files and inputs            | [Paths](#paths) · [Source preparation](#optional-source-preparation)                                                                                                                                                                 |
+| Runtime and resources       | [Container lifecycle](#container-runtime-and-cleanup) · [Resource policies](#resource-review-policies) · [Dependent databases](#dependent-databases)                                                                                 |
+| Database and migration tool | [PostgreSQL](#database-runtime) · [SQLite](#sqlite-in-core-230) · [MySQL](#mysql) · [MariaDB](#mariadb) · [Prisma 7](#native-prisma-migrations) · [Prisma 8 RC](#native-prisma-8-migrations) · [Drizzle](#native-drizzle-migrations) |
+| Application                 | [Authentication](#supabase-authentication) · [Proof and sessions](#application-proof-and-hands-on-sessions)                                                                                                                          |
+| Safety and integration      | [Safety](#safety-fields) · [Ports and identity](#ports-and-project-identity) · [Library entry points](#advanced-library-entry-points)                                                                                                |
 
 The generated Supabase configuration illustrates the shared sections; PostgreSQL,
 SQLite and native migration-tool differences follow below.
@@ -772,7 +772,8 @@ The VS Code Local Resources manager reviews an exact diff before changing either
 See [Local Resources](runtime-lifecycle.md#local-resources-manager) for image and volume rules.
 
 Use unique, non-privileged ports that do not overlap. `projectId` accepts lowercase
-letters, numbers, and hyphens: 2–40 characters for Supabase, 2–52 for MySQL, or 2–63 for PostgreSQL.
+letters, numbers, and hyphens: 2–40 characters for Supabase, 2–52 for MySQL, 2–50 for
+MariaDB, or 2–63 for PostgreSQL.
 It labels the local Docker resources so cleanup targets only this exact project.
 Overlong configured IDs are refused before a provider starts; Rehearsal never truncates
 them or adopts resources using a shortened prefix. Review existing resources before
@@ -873,6 +874,38 @@ setting.
 `resources.capacityAdmission` are refused for MySQL. See the
 [MySQL walkthrough](mysql.md) for the application variables, baselines and failure
 recovery.
+
+### MariaDB
+
+From the first release after 2.19.0, `runtime.target: "mariadb"` and a `mariadb` block
+run plain SQL migrations on a disposable MariaDB 11.8 container. MariaDB is its own
+target, not a MySQL alias: Rehearsal never infers it from a project's files, and a
+baseline made on one engine is refused by the other. `setup --target=mariadb`, or
+choosing MariaDB in the guide, drafts the block with `CHECK` comments.
+
+```ts
+mariadb: {
+  migrationDirectory: "database/migrations",
+  runtimeWorkdir: ".rehearsal/runtime",
+  database: "app",
+  user: "rehearsal",
+  sqlMode: "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION",
+  collation: "utf8mb4_uca1400_ai_ci",
+  bufferPoolMiB: 128,
+},
+runtime: {
+  target: "mariadb",
+  applicationUrl: "http://localhost:5175",
+  projectId: "example-app-rehearsal",
+  databasePort: 58322,
+},
+```
+
+The block takes the same settings as `mysql`, with MariaDB's defaults. `sqlMode` lists
+MariaDB 11.8 modes; the modes that switch MariaDB's parser to another dialect, such as
+`ORACLE`, are refused. `projectId` may be up to 50 characters. The image is the pinned
+`mariadb:11.8` digest the [MariaDB section](mysql.md#mariadb) names; it has no setting.
+The same settings as for MySQL are refused.
 
 ### Migration tool detection
 

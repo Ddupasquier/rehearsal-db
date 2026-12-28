@@ -100,7 +100,7 @@ interface CleanupInspection {
 export interface RehearsalCleanupPlan {
   readonly project: string;
   readonly projectId: string;
-  readonly target: "supabase" | "postgresql" | "mysql";
+  readonly target: "supabase" | "postgresql" | "mysql" | "mariadb";
   readonly retainBaselineGenerations: number;
   readonly imagesOnly: boolean;
   readonly selectedImageIds?: readonly string[];

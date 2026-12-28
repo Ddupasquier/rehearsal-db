@@ -12,7 +12,7 @@ import {
  */
 
 import { spawnSync } from "node:child_process";
-import { MYSQL_IMAGE } from "../../targets/mysql/mysql_server.mjs";
+import { mysqlEngine } from "../../targets/mysql/mysql_server.mjs";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { createConnection } from "node:net";
@@ -44,7 +44,10 @@ import {
   isDraftable,
 } from "../../baseline/producers/draft_choices.mjs";
 import { REHEARSAL_VERSION } from "../../shared/diagnostics.mjs";
-import { requireContainerTarget } from "../../targets/target.mjs";
+import {
+  isMysqlFamilyTarget,
+  requireContainerTarget,
+} from "../../targets/target.mjs";
 import {
   inspectRehearsalNodeRuntime,
   REHEARSAL_NODE_LABEL,
@@ -273,14 +276,19 @@ const assertRuntimeConfigMatches = async ({
     }
     return `isolated PostgreSQL image ${config.postgresql.image} and a loopback database port are configured; ${startupPolicy}`;
   }
-  if (config.runtime.target === "mysql") {
+  if (isMysqlFamilyTarget(config.runtime.target)) {
+    const engine = mysqlEngine(config.runtime.target);
     if (paths.rehearsalConfig !== null || paths.supabaseWorkdir !== null) {
-      throw new Error("The MySQL target unexpectedly resolved Supabase paths.");
+      throw new Error(
+        `The ${engine.label} target unexpectedly resolved Supabase paths.`,
+      );
     }
     if (!config.mysql) {
-      throw new Error("The MySQL target is missing its configuration.");
+      throw new Error(
+        `The ${engine.label} target is missing its configuration.`,
+      );
     }
-    return `isolated MySQL 8.4 image ${MYSQL_IMAGE} and a loopback database port are configured; ${startupPolicy}`;
+    return `isolated ${engine.label} ${engine.version} image ${engine.image} and a loopback database port are configured; ${startupPolicy}`;
   }
   if (!paths.rehearsalConfig) {
     throw new Error(
@@ -428,7 +436,7 @@ const buildPlanFromInputs = async (
       authenticationCallback,
       barriers: [
         "versioned configuration accepts loopback hosts only",
-        `runtime uses a dedicated local ${config.runtime.target === "supabase" ? "Supabase workdir" : config.runtime.target === "mysql" ? "MySQL container and volume" : "PostgreSQL container and volume"} and project id`,
+        `runtime uses a dedicated local ${config.runtime.target === "supabase" ? "Supabase workdir" : isMysqlFamilyTarget(config.runtime.target) ? `${mysqlEngine(config.runtime.target).label} container and volume` : "PostgreSQL container and volume"} and project id`,
         "child processes receive an allowlisted environment",
         "configuration accepts only loopback runtime URLs and quarantines common hosted credentials",
         ...(config.safety.authenticationProviders.length
@@ -794,14 +802,14 @@ export const runRehearsalDoctor = async (
       id:
         config.runtime.target === "supabase"
           ? "supabase-cli"
-          : config.runtime.target === "mysql"
-            ? "mysql-image"
+          : isMysqlFamilyTarget(config.runtime.target)
+            ? `${config.runtime.target}-image`
             : "postgresql-image",
       label:
         config.runtime.target === "supabase"
           ? "Supabase CLI"
-          : config.runtime.target === "mysql"
-            ? "MySQL image"
+          : isMysqlFamilyTarget(config.runtime.target)
+            ? `${mysqlEngine(config.runtime.target).label} image`
             : "PostgreSQL image",
       run: async () => {
         if (config.runtime.target === "supabase")
@@ -809,10 +817,10 @@ export const runRehearsalDoctor = async (
             projectRoot,
             environment: createCleanProcessEnvironment(),
           });
-        if (config.runtime.target === "mysql") {
+        if (isMysqlFamilyTarget(config.runtime.target)) {
           const { selected, environment } = selectedDocker();
           return checkPostgresqlImage({
-            image: MYSQL_IMAGE,
+            image: mysqlEngine(config.runtime.target).image,
             endpoint: selected.endpoint,
             environment,
           });
@@ -830,8 +838,8 @@ export const runRehearsalDoctor = async (
           ? "Install the Supabase CLI in the project and retry."
           : engineUnavailable
             ? "Fix the Docker-compatible runtime item first, then run rehearsal doctor again."
-            : config.runtime.target === "mysql"
-              ? `Pull and review the pinned image with docker pull ${MYSQL_IMAGE}, then retry.`
+            : isMysqlFamilyTarget(config.runtime.target)
+              ? `Pull and review the pinned image with docker pull ${mysqlEngine(config.runtime.target).image}, then retry.`
               : `Pull and review ${requirePostgresqlConfig().image}, then retry.`,
     },
     {
@@ -1045,7 +1053,7 @@ export const runRehearsalDoctor = async (
             if (
               status.status !== 0 ||
               !String(status.stdout).includes(
-                `127.0.0.1:${config.runtime.ports.database}->${config.runtime.target === "mysql" ? 3306 : 5432}/tcp`,
+                `127.0.0.1:${config.runtime.ports.database}->${isMysqlFamilyTarget(config.runtime.target) ? 3306 : 5432}/tcp`,
               )
             ) {
               throw new Error(

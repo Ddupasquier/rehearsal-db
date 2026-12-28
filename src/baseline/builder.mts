@@ -1,4 +1,5 @@
 import { readPrisma8LedgerFile } from "./producers/prisma8_ledger.mjs";
+import { mysqlEngine } from "../targets/mysql/mysql_server.mjs";
 import { createPrisma8Baseline } from "./producers/prisma8_builder.mjs";
 import { createIsolatedBaseline } from "./producers/knex_builder.mjs";
 import { describeMigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
@@ -164,13 +165,14 @@ export const createSyntheticBaselineFromFiles = async ({
     throw new Error("The sanitization policy includes no restorable tables.");
   }
   const mysql = loaded.config.mysql;
-  // MySQL has one database and no schemas; every policy table lives in it.
+  const engine = mysql ? mysqlEngine(mysql.engine) : null;
+  // MySQL and MariaDB have one database and no schemas; every policy table lives in it.
   if (
-    mysql &&
+    engine &&
     policy.tables.some((table) => (table.schema ?? "public") !== "public")
   )
     throw new Error(
-      "A MySQL sanitization policy names tables without a schema; MySQL has none.",
+      `A ${engine.label} sanitization policy names tables without a schema; ${engine.label} has none.`,
     );
   if (loaded.config.postgresql?.migrationTool)
     return (
@@ -233,11 +235,11 @@ export const createSyntheticBaselineFromFiles = async ({
       ...(migrationFormat
         ? { migrationFormat: { kind: migrationFormat.kind } }
         : {}),
-      ...(mysql
+      ...(mysql && engine
         ? {
             mysql: {
-              engine: "mysql",
-              version: "8.4",
+              engine: engine.id,
+              version: engine.version,
               sqlMode: mysql.sqlMode,
               collation: mysql.collation,
             },

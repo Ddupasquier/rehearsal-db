@@ -91,13 +91,16 @@ export const runRehearsalInit = async ({ projectRoot, flags }: InitOptions) => {
         throw new Error(
           "The configured database target requires its database port.",
         );
-      const render = loaded.config.mysql
-        ? renderDetectedMysqlConfig
-        : renderDetectedPostgresqlConfig;
-      source = render(detected, {
-        applicationUrl: loaded.config.runtime.applicationUrl,
-        databasePort,
-      });
+      source = loaded.config.mysql
+        ? renderDetectedMysqlConfig(detected, {
+            applicationUrl: loaded.config.runtime.applicationUrl,
+            databasePort,
+            engine: loaded.config.mysql.engine,
+          })
+        : renderDetectedPostgresqlConfig(detected, {
+            applicationUrl: loaded.config.runtime.applicationUrl,
+            databasePort,
+          });
     }
     const usesLegacyAuthentication = Boolean(
       loaded.config.supabase?.serviceEnvironmentFile ||

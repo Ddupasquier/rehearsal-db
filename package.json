@@ -26,6 +26,7 @@
     "databaseCapabilities": 1,
     "sqliteTarget": 1,
     "mysqlTarget": 1,
+    "mariadbTarget": 1,
     "projectDiscovery": 1,
     "resourceInventory": 1,
     "resourceManager": 1,
@@ -116,6 +117,7 @@
     "database",
     "sqlite",
     "mysql",
+    "mariadb",
     "prisma",
     "prisma8"
   ],

@@ -28,7 +28,7 @@ export interface CatalogVolume {
 interface CatalogTarget {
   readonly name: string;
   readonly projectId: string;
-  readonly provider: "supabase" | "postgresql" | "mysql";
+  readonly provider: "supabase" | "postgresql" | "mysql" | "mariadb";
   readonly protected: boolean;
 }
 export interface ResourceCatalog {

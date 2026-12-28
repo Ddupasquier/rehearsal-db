@@ -939,7 +939,7 @@ export const createAndActivateBaseline = async ({
     };
     if (!mysqlBaselineShapeIsConsistent(manifest))
       throw new Error(
-        "A MySQL baseline carries only plain SQL migrations and rows, with a valid engine block.",
+        "A MySQL or MariaDB baseline carries only plain SQL migrations and rows, with a valid engine block.",
       );
     await writeImmutableFile(
       join(buildDirectory, "baseline-manifest.json"),

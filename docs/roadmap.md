@@ -14,11 +14,8 @@ Check [releases and updates](updating.md) before relying on a feature in your pr
 
 ### Next
 
-Support migration tools on MySQL, after the plain SQL support in the first release after 2.19.0.
-
-### Queued
-
-- Verify MariaDB separately.
+Support migration tools on MySQL and MariaDB, after the plain SQL support in the first
+release after 2.19.0.
 
 ### Longer term
 

@@ -47,6 +47,7 @@ import {
 import { formatCount } from "../shared/human_output.mjs";
 import { redactDiagnosticValue } from "../shared/diagnostics.mjs";
 import { REHEARSAL_NODE_LABEL } from "../shared/node_runtime.mjs";
+import { runtimeTargetLabel } from "../targets/target.mjs";
 import {
   renderBaselineInputInspection,
   renderBaselinePreparation,
@@ -449,8 +450,8 @@ const showGuidedStatus = ({
     complete ? terminalStyle(flags, "32", "✓") : terminalStyle(flags, "2", "○");
   const statusLines = [
     `${marker(state.node.supported)} Node.js ${state.node.version}${state.node.supported ? "" : ` (${REHEARSAL_NODE_LABEL} required)`}`,
-    // MySQL is never inferred from files; only its configuration selects it.
-    `${marker(state.target === "sqlite" ? state.config === "valid" || detectedRuntimeTarget(state.detected) === "sqlite" : state.target === "mysql" ? state.config === "valid" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations || state.detected.postgresqlTools.length > 0 || Boolean(state.detected.migrationTools?.length) || Boolean(state.detected.migrationFormats?.length))} ${state.target === "sqlite" ? "SQLite" : state.target === "mysql" ? "MySQL" : state.target === "supabase" ? "Supabase" : "PostgreSQL"} project detected`,
+    // MySQL and MariaDB are never inferred from files; only their configuration selects them.
+    `${marker(state.target === "sqlite" ? state.config === "valid" || detectedRuntimeTarget(state.detected) === "sqlite" : state.target === "mysql" || state.target === "mariadb" ? state.config === "valid" : state.target === "supabase" ? state.detected.hasSupabaseConfig : state.detected.hasPostgresqlMigrations || state.detected.postgresqlTools.length > 0 || Boolean(state.detected.migrationTools?.length) || Boolean(state.detected.migrationFormats?.length))} ${runtimeTargetLabel(state.target ?? "postgresql")} project detected`,
     `${marker(state.target === "sqlite" ? state.baseline : state.target === "supabase" ? state.detected.hasMigrations : detectedMigrationHistory(state.detected))} ${state.target === "sqlite" ? "Declared SQL prefix verified" : "Migration history detected"}`,
     `${marker(state.config === "valid")} Rehearsal configuration${state.config === "invalid" ? " needs attention" : ""}`,
     ...(state.dependentCount
@@ -860,6 +861,7 @@ export const createGuidedHome = ({
               { label: "PostgreSQL", command: "postgresql" },
               { label: "SQLite", command: "sqlite" },
               { label: "MySQL", command: "mysql" },
+              { label: "MariaDB", command: "mariadb" },
             ]
           : state.target === "sqlite"
             ? [
@@ -867,12 +869,14 @@ export const createGuidedHome = ({
                 { label: "PostgreSQL", command: "postgresql" },
                 { label: "Supabase", command: "supabase" },
                 { label: "MySQL", command: "mysql" },
+                { label: "MariaDB", command: "mariadb" },
               ]
             : [
                 { label: "PostgreSQL", command: "postgresql" },
                 { label: "Supabase", command: "supabase" },
                 { label: "SQLite", command: "sqlite" },
                 { label: "MySQL", command: "mysql" },
+                { label: "MariaDB", command: "mariadb" },
               ],
     });
     if (!targetChoice) return "home";
@@ -880,7 +884,8 @@ export const createGuidedHome = ({
       targetChoice.command !== "supabase" &&
       targetChoice.command !== "postgresql" &&
       targetChoice.command !== "sqlite" &&
-      targetChoice.command !== "mysql"
+      targetChoice.command !== "mysql" &&
+      targetChoice.command !== "mariadb"
     ) {
       throw new Error("Unsupported guided runtime target.");
     }

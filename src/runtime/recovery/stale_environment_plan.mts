@@ -51,7 +51,7 @@ interface Container {
 export interface StopStaleTarget {
   readonly target: string;
   readonly projectId: string;
-  readonly provider: "postgresql" | "supabase" | "mysql";
+  readonly provider: "postgresql" | "supabase" | "mysql" | "mariadb";
   readonly displayName: string;
   readonly configPath: string;
   readonly configurationSha256: string;

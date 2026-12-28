@@ -21,7 +21,8 @@ import {
 import { basename, isAbsolute, join } from "node:path";
 import { rehearsalUserStateDirectory } from "../../shared/user_state_directory.mjs";
 
-export type RecordedRuntimeTarget = "supabase" | "postgresql" | "mysql";
+export type RecordedRuntimeTarget =
+  "supabase" | "postgresql" | "mysql" | "mariadb";
 
 export interface RecordedRuntime {
   readonly schemaVersion: 1;
@@ -36,7 +37,7 @@ export interface RecordedRuntime {
 
 const runtimeIdPattern = /^[a-z0-9][a-z0-9-]{1,62}$/u;
 const recordNamePattern =
-  /^(supabase|postgresql|mysql)--([a-z0-9][a-z0-9-]{1,62})\.json$/u;
+  /^(supabase|postgresql|mysql|mariadb)--([a-z0-9][a-z0-9-]{1,62})\.json$/u;
 const recordKeys =
   "configPath,projectRoot,recordedAt,runtimeId,schemaVersion,target";
 const MAXIMUM_RECORDS = 1000;

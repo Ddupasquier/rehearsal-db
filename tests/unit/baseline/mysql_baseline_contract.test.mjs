@@ -105,7 +105,9 @@ describe("MySQL baseline format 9", () => {
     const root = await artifactRoot();
     await expect(
       create(root, { mysql: { ...engine, sqlMode: "NOT_A_MODE" } }),
-    ).rejects.toThrow("A MySQL baseline carries only plain SQL migrations");
+    ).rejects.toThrow(
+      "A MySQL or MariaDB baseline carries only plain SQL migrations",
+    );
   });
 
   it("refuses a stored manifest whose format and engine block disagree", async () => {
