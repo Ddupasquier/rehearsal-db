@@ -98,6 +98,14 @@ const REASONS: Readonly<
     "once the file had run, a row referred to a row that does not exist, which Drizzle's libsql migrator would not check because it applies migrations with foreign keys off",
     "Update or delete the rows that refer to missing rows in the same migration, before or after the change that leaves them behind.",
   ],
+  "foreign-key-enforced": [
+    "it breaks a foreign key. Foreign keys stay on while Drizzle's better-sqlite3 migrator runs, and SQLite ignores the `PRAGMA foreign_keys=OFF` drizzle-kit writes because the migrations run in one transaction",
+    "With foreign keys on, SQLite refuses to drop a table while rows in another table refer to its rows, which is how drizzle-kit rebuilds a table. Apply the migrations with foreign keys off instead: run `PRAGMA foreign_keys=OFF` before `migrate()` in your own code, or install `@libsql/client`, which `drizzle-kit migrate` then uses. Then remove `driver` from `sqlite.migrationFormat` so the rehearsal runs them the same way. Or change the migration so that no statement leaves a row referring to a missing one.",
+  ],
+  "foreign-key-commit": [
+    "after it, SQLite refused to commit the run because it had counted a broken deferred foreign key. Foreign keys stay on while Drizzle's better-sqlite3 migrator runs, and SQLite does not say which statement broke the key, so this is the last file of the run",
+    "Look in this run's migrations for a statement that removes rows other rows refer to through a `DEFERRABLE INITIALLY DEFERRED` foreign key. Dropping the table they refer to counts, even when the migration renames a new table into its place before the commit. To rebuild such a table, apply the migrations with foreign keys off and remove `driver` from `sqlite.migrationFormat`.",
+  ],
   other: [
     "SQLite reported an error",
     "Run the statement against a copy of the database to see SQLite's own message; Rehearsal does not print it because it can contain values.",

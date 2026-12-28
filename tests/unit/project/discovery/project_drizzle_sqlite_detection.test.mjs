@@ -208,38 +208,99 @@ describe("Drizzle on SQLite setup detection", () => {
     }
   });
 
-  it("notes when better-sqlite3, not libsql, would apply the files", async () => {
-    const withPackages = async (dependencies) => {
+  it("proposes the better-sqlite3 driver when drizzle-kit would apply the files with it", async () => {
+    const withPackages = async (packages, config = SQLITE_CONFIG) => {
       const root = await project({
-        "drizzle.config.ts": SQLITE_CONFIG,
+        "drizzle.config.ts": config,
         ...migrations(),
       });
       await writeFile(
         join(root, "package.json"),
-        JSON.stringify({ name: "library", dependencies }),
+        JSON.stringify({ name: "library", ...packages }),
       );
-      return inspectDetectedProject({ projectRoot: root });
+      return {
+        root,
+        detected: await inspectDetectedProject({ projectRoot: root }),
+      };
     };
-    const detected = await withPackages({
-      "better-sqlite3": "12.4.1",
-      "drizzle-orm": "0.45.4",
-    });
-    expect(detected.migrationFormats[0].sqliteNote).toBe(
-      "package.json has better-sqlite3 and not @libsql/client, so Drizzle applies these files with foreign keys on. Rehearsal applies them as the libsql driver does, with foreign keys off until each file has run, so a rebuild of a table other rows refer to can pass here and fail there.",
-    );
-    const source = renderDetectedSqliteConfig(detected);
-    expect(source).toContain(
-      "    // CHECK: package.json has better-sqlite3 and not @libsql/client, so Drizzle applies these files with foreign keys on.\n    // Rehearsal applies them as the libsql driver does,",
-    );
-    expect(source).toContain('migrationFormat: { kind: "drizzle" },');
-    for (const dependencies of [
-      { "@libsql/client": "0.18.0", "better-sqlite3": "12.4.1" },
-      { "@libsql/client": "0.18.0" },
-    ])
+    for (const packages of [
+      { dependencies: { "better-sqlite3": "13.2.0", "drizzle-orm": "0.45.4" } },
+      {
+        dependencies: { "drizzle-orm": "0.45.4" },
+        devDependencies: { "better-sqlite3": "13.2.0" },
+      },
+    ]) {
+      const { root, detected } = await withPackages(packages);
+      expect(detected.migrationFormats[0]).toMatchObject({
+        sqliteDriver: "better-sqlite3",
+        sqliteNote:
+          'package.json has better-sqlite3 and not @libsql/client, so Drizzle applies these files with foreign keys on, and driver: "better-sqlite3" makes Rehearsal do the same. Remove driver if this project turns foreign keys off around migrate(), or applies its migrations with @libsql/client.',
+      });
+      const source = renderDetectedSqliteConfig(detected);
+      expect(source).toContain(
+        '    // CHECK: package.json has better-sqlite3 and not @libsql/client, so Drizzle applies these files with foreign keys on, and driver: "better-sqlite3" makes Rehearsal do the same.\n    // Remove driver if this project turns foreign keys off around migrate(), or applies its migrations with @libsql/client.\n    migrationDirectory: "drizzle",\n    migrationFormat: { kind: "drizzle", driver: "better-sqlite3" },',
+      );
       expect(
-        (await withPackages(dependencies)).migrationFormats[0],
-      ).not.toHaveProperty("sqliteNote");
-  });
+        (await loadWrittenConfig(root, source)).config.sqlite.migrationFormat,
+      ).toEqual({ kind: "drizzle", driver: "better-sqlite3" });
+    }
+    expect(
+      await setupPreview(
+        (
+          await withPackages({
+            dependencies: { "better-sqlite3": "13.2.0" },
+          })
+        ).root,
+      ),
+    ).toContain(
+      "Migration format: Drizzle with the better-sqlite3 driver; settings added",
+    );
+    // With both installed drizzle-kit migrate uses @libsql/client: libsql stays,
+    // and the note says how to choose the other.
+    const both = await withPackages({
+      dependencies: { "@libsql/client": "0.18.0", "better-sqlite3": "13.2.0" },
+    });
+    expect(both.detected.migrationFormats[0]).not.toHaveProperty(
+      "sqliteDriver",
+    );
+    const bothSource = renderDetectedSqliteConfig(both.detected);
+    expect(bothSource).toContain(
+      '    // CHECK: package.json has both @libsql/client and better-sqlite3.\n    // drizzle-kit migrate uses @libsql/client, with foreign keys off while migrations run, and Rehearsal does the same.\n    // If this project applies them with drizzle-orm\'s better-sqlite3 migrator instead, add driver: "better-sqlite3" to migrationFormat.\n    migrationDirectory: "drizzle",\n    migrationFormat: { kind: "drizzle" },',
+    );
+    expect(await setupPreview(both.root)).toContain(
+      "Migration format: Drizzle; settings added",
+    );
+    expect(
+      (await loadWrittenConfig(both.root, bothSource)).config.sqlite
+        .migrationFormat,
+    ).toEqual({ kind: "drizzle" });
+    // libsql alone, neither package, the turso dialect and a driver the
+    // configuration names itself all keep libsql, with nothing to confirm.
+    for (const [packages, config] of [
+      [{ dependencies: { "@libsql/client": "0.18.0" } }, SQLITE_CONFIG],
+      [{ dependencies: { "drizzle-orm": "0.45.4" } }, SQLITE_CONFIG],
+      [
+        { dependencies: { "better-sqlite3": "13.2.0" } },
+        SQLITE_CONFIG.replace('dialect: "sqlite"', 'dialect: "turso"'),
+      ],
+      [
+        { dependencies: { "better-sqlite3": "13.2.0" } },
+        SQLITE_CONFIG.replace(
+          'dialect: "sqlite",',
+          'dialect: "sqlite",\n  driver: "expo",',
+        ),
+      ],
+    ]) {
+      const { detected } = await withPackages(packages, config);
+      const [format] = detected.migrationFormats;
+      expect(format, config).toMatchObject({ kind: "drizzle" });
+      expect(format, config).not.toHaveProperty("sqliteNote");
+      expect(format, config).not.toHaveProperty("sqliteDriver");
+      expect(renderDetectedSqliteConfig(detected)).toContain(
+        'migrationFormat: { kind: "drizzle" },',
+      );
+    }
+  }, 30_000);
 
   it("leaves D1 projects to wrangler, which applies their Drizzle files", async () => {
     const d1 = CONFIG(`  dialect: "sqlite",

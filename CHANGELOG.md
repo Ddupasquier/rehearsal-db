@@ -21,6 +21,18 @@ a Changelog, and published versions follow Semantic Versioning.
   dialect config. A baseline records the format, and a rehearsal refuses one made with
   another. See
   [Prisma and Drizzle migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#prisma-and-drizzle-migrations).
+- SQLite projects that apply their Drizzle migrations with better-sqlite3 can rehearse
+  them that way. `migrationFormat: { kind: "drizzle", driver: "better-sqlite3" }` keeps
+  foreign keys on while the files run, as drizzle-orm 0.45.4's better-sqlite3 migrator
+  does; without `driver`, a rehearsal still follows the libsql migrator, which turns
+  them off. With the driver, the table rebuild drizzle-kit writes stops at its
+  `DROP TABLE` when rows in another table refer to the table, with the new reason
+  `foreign-key-enforced`. When the foreign key says `ON DELETE cascade` or `set null`,
+  the rebuild deletes those rows or clears their keys, as it would on your database. A
+  run SQLite won't commit because of a deferred foreign key is refused with
+  `foreign-key-commit`. `setup` and `init` write the driver when `package.json` lists
+  `better-sqlite3` and not `@libsql/client`, and add a CHECK note when it lists both.
+  See [SQLite projects](https://ddupasquier.github.io/rehearsal-db/drizzle/#sqlite-projects).
 - MySQL and MariaDB projects can rehearse their own Knex migrations with a
   `migrationTool` block for Knex 3.3.0 and mysql2 3.25.0 in the `mysql` or `mariadb`
   block. Knex's `migrate.latest()` runs them in the isolated worker, which has no

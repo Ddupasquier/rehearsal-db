@@ -36,6 +36,10 @@ export interface D1MigrationFormat {
   readonly kind: "d1";
 }
 
+/** The drivers whose drizzle-orm migrator a SQLite rehearsal can follow. */
+export const DRIZZLE_SQLITE_DRIVERS = ["libsql", "better-sqlite3"] as const;
+export type DrizzleSqliteDriver = (typeof DRIZZLE_SQLITE_DRIVERS)[number];
+
 /**
  * Drizzle Kit's SQL files and `meta/_journal.json`, as drizzle-orm 0.45.4's SQLite
  * migrator applies them, with Drizzle's own `__drizzle_migrations` table. SQLite
@@ -43,6 +47,13 @@ export interface D1MigrationFormat {
  */
 export interface DrizzleSqliteMigrationFormat {
   readonly kind: "drizzle";
+  /**
+   * The driver the project applies its migrations with. `libsql`, the default, is
+   * what `drizzle-kit migrate` uses when `@libsql/client` is installed: foreign keys
+   * are off while migrations run. `better-sqlite3` keeps them on, as drizzle-orm's
+   * better-sqlite3 migrator does, so a statement that breaks one fails.
+   */
+  readonly driver?: DrizzleSqliteDriver;
 }
 
 /**
@@ -115,7 +126,11 @@ export const normalizeSqliteMigrationFormat = (
 ): SqliteMigrationFormat | null => {
   if (value === undefined) return null;
   const format = assertPlainObject(value, "config.sqlite.migrationFormat");
-  assertKnownKeys(format, ["kind"], "config.sqlite.migrationFormat");
+  assertKnownKeys(
+    format,
+    format.kind === "drizzle" ? ["kind", "driver"] : ["kind"],
+    "config.sqlite.migrationFormat",
+  );
   // golang-migrate's official image has no SQLite driver, so the real tool could
   // never check the rows Rehearsal would write.
   if (format.kind === "golang-migrate")
@@ -132,7 +147,16 @@ export const normalizeSqliteMigrationFormat = (
     throw new Error(
       'config.sqlite.migrationFormat.kind must be "dbmate", "flyway", "d1", "drizzle" or "prisma", the formats Rehearsal reads for SQLite so far.',
     );
-  return Object.freeze({ kind: format.kind });
+  if (format.kind !== "drizzle" || format.driver === undefined)
+    return Object.freeze({ kind: format.kind });
+  const driver = DRIZZLE_SQLITE_DRIVERS.find(
+    (known) => known === format.driver,
+  );
+  if (driver === undefined)
+    throw new Error(
+      'config.sqlite.migrationFormat.driver must be "libsql" or "better-sqlite3", the driver your project applies Drizzle migrations with. Leave it out for "libsql", which drizzle-kit migrate uses when @libsql/client is installed.',
+    );
+  return Object.freeze({ kind: format.kind, driver });
 };
 
 /**
@@ -140,7 +164,7 @@ export const normalizeSqliteMigrationFormat = (
  * Drizzle Kit journals, applied by Rehearsal with each tool's own history table.
  */
 export type MysqlMigrationFormat =
-  PrismaSqliteMigrationFormat | DrizzleSqliteMigrationFormat;
+  PrismaSqliteMigrationFormat | { readonly kind: "drizzle" };
 
 export const normalizeMysqlMigrationFormat = (
   value: unknown,

@@ -118,6 +118,62 @@ INSERT INTO notes(body) VALUES ('third')
       });
   });
 
+  it("names a broken foreign key for what it is only when the caller keeps foreign keys on", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(
+      "CREATE TABLE books(id INTEGER PRIMARY KEY); CREATE TABLE loans(id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL REFERENCES books(id), slip TEXT UNIQUE); INSERT INTO books VALUES (1); INSERT INTO loans VALUES (1, 1, 'a');",
+    );
+    const enforced = (sql) => {
+      try {
+        runMigrationStatements(
+          db,
+          { filename: "001_change.sql", sql, sha256: sha(sql) },
+          refuseInput,
+          undefined,
+          { foreignKeysEnforced: true },
+        );
+      } catch (error) {
+        if (error instanceof ReportedRefusal) return error.report;
+        throw error;
+      }
+      throw new Error("expected a refusal");
+    };
+    for (const sql of [
+      "DROP TABLE books;",
+      "DELETE FROM books;",
+      "INSERT INTO loans VALUES (2, 9, 'b');",
+    ]) {
+      expect(enforced(sql), sql).toMatchObject({
+        statement: 1,
+        line: 1,
+        errorCode: 787,
+        reason: "foreign-key-enforced",
+      });
+      expect(refusal(sql, db), sql).toMatchObject({
+        errorCode: 787,
+        reason: "constraint",
+      });
+    }
+    // Any other constraint keeps its own reason.
+    expect(enforced("INSERT INTO loans VALUES (2, 1, 'a');")).toMatchObject({
+      errorCode: 2067,
+      reason: "constraint",
+    });
+    // ON DELETE RESTRICT reports a trigger's code with the foreign key message; a
+    // trigger of the project's own that stops a statement is not a foreign key.
+    db.exec(
+      "CREATE TABLE notes(id INTEGER PRIMARY KEY, book_id INTEGER REFERENCES books(id) ON DELETE RESTRICT); CREATE TABLE shelves(id INTEGER PRIMARY KEY); INSERT INTO shelves VALUES (1); CREATE TRIGGER keep_shelves BEFORE DELETE ON shelves BEGIN SELECT RAISE(ABORT, 'shelves stay'); END; DELETE FROM loans; INSERT INTO notes VALUES (1, 1);",
+    );
+    expect(enforced("DROP TABLE books;")).toMatchObject({
+      errorCode: 1811,
+      reason: "foreign-key-enforced",
+    });
+    expect(enforced("DELETE FROM shelves;")).toMatchObject({
+      errorCode: 1811,
+      reason: "constraint",
+    });
+  });
+
   it("refuses text after a NUL instead of skipping it", () => {
     expect(() => run("CREATE TABLE a(x);\0CREATE TABLE b(x);")).toThrow(
       "input refused",
@@ -224,6 +280,39 @@ describe("SQLite manager failures in the CLI", () => {
         `SQLITE_MIGRATION_FAILED: file=a.sql sha256=${"c".repeat(64)} statement=1 line=1 code=2067 reason=constraint`,
       ).actual,
     ).toBe("statement 1 on line 1 of a.sql: SQLITE_CONSTRAINT_UNIQUE");
+  });
+
+  it("explains a foreign key that Drizzle's better-sqlite3 migrator keeps on", () => {
+    const failure = (statement, line, reason) =>
+      sqliteManagerFailure(
+        `SQLITE_MIGRATION_FAILED: file=0001_rebuild.sql sha256=${"c".repeat(64)} statement=${statement} line=${line} code=787 reason=${reason}`,
+      );
+    const enforced = failure(4, 8, "foreign-key-enforced");
+    expect(enforced).toMatchObject({
+      category: "migration_candidate_failure",
+      code: "SQLITE_MIGRATION_FAILED",
+      message:
+        "Migration 0001_rebuild.sql failed at statement 4 (line 8): it breaks a foreign key. Foreign keys stay on while Drizzle's better-sqlite3 migrator runs, and SQLite ignores the `PRAGMA foreign_keys=OFF` drizzle-kit writes because the migrations run in one transaction.",
+      actual:
+        "statement 4 on line 8 of 0001_rebuild.sql: SQLITE_CONSTRAINT_FOREIGNKEY",
+      context: { migration: { reason: "foreign-key-enforced" } },
+    });
+    expect(enforced.suggestions).toEqual([
+      "With foreign keys on, SQLite refuses to drop a table while rows in another table refer to its rows, which is how drizzle-kit rebuilds a table. Apply the migrations with foreign keys off instead: run `PRAGMA foreign_keys=OFF` before `migrate()` in your own code, or install `@libsql/client`, which `drizzle-kit migrate` then uses. Then remove `driver` from `sqlite.migrationFormat` so the rehearsal runs them the same way. Or change the migration so that no statement leaves a row referring to a missing one.",
+      "Fix 0001_rebuild.sql. Then rehearse again with `npx @rehearsal-db/core run`; it restores the baseline first.",
+    ]);
+    const commit = failure(6, 10, "foreign-key-commit");
+    expect(commit).toMatchObject({
+      code: "SQLITE_MIGRATION_FAILED",
+      message:
+        "Migration 0001_rebuild.sql failed at statement 6 (line 10): after it, SQLite refused to commit the run because it had counted a broken deferred foreign key. Foreign keys stay on while Drizzle's better-sqlite3 migrator runs, and SQLite does not say which statement broke the key, so this is the last file of the run.",
+      actual:
+        "statement 6 on line 10 of 0001_rebuild.sql: SQLITE_CONSTRAINT_FOREIGNKEY",
+      context: { migration: { reason: "foreign-key-commit" } },
+    });
+    expect(commit.suggestions[0]).toBe(
+      "Look in this run's migrations for a statement that removes rows other rows refer to through a `DEFERRABLE INITIALLY DEFERRED` foreign key. Dropping the table they refer to counts, even when the migration renames a new table into its place before the commit. To rebuild such a table, apply the migrations with foreign keys off and remove `driver` from `sqlite.migrationFormat`.",
+    );
   });
 
   it("falls back to the withheld message for anything it does not recognize", () => {

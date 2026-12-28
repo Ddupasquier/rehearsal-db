@@ -32,6 +32,11 @@ export interface SqliteWorkerMigration {
  */
 export type SqliteWorkerMigrationFormat =
   "dbmate" | "flyway" | "d1" | "drizzle" | "prisma";
+/**
+ * Set for a Drizzle project that applies its migrations with better-sqlite3:
+ * foreign keys stay on while the files run. Without it they are off, as with libsql.
+ */
+export type SqliteWorkerDrizzleDriver = "better-sqlite3";
 export interface SqliteJournalIdentity {
   readonly dev: string;
   readonly ino: string;
@@ -47,6 +52,7 @@ export type SqliteWorkerJob =
       readonly history: readonly SqliteHistoryEntry[];
       readonly maximumBytes: number;
       readonly migrationFormat?: SqliteWorkerMigrationFormat;
+      readonly drizzleDriver?: SqliteWorkerDrizzleDriver;
     }
   | {
       readonly operation: "migrate";
@@ -56,6 +62,7 @@ export type SqliteWorkerJob =
       readonly migrations: readonly SqliteWorkerMigration[];
       readonly maximumBytes: number;
       readonly migrationFormat?: SqliteWorkerMigrationFormat;
+      readonly drizzleDriver?: SqliteWorkerDrizzleDriver;
     }
   | {
       /** Build a new database from migrations and fill it with synthetic rows. */
@@ -64,6 +71,7 @@ export type SqliteWorkerJob =
       readonly migrations: readonly SqliteWorkerMigration[];
       readonly maximumBytes: number;
       readonly migrationFormat?: SqliteWorkerMigrationFormat;
+      readonly drizzleDriver?: SqliteWorkerDrizzleDriver;
     }
   | {
       readonly operation: "verify";
@@ -72,6 +80,7 @@ export type SqliteWorkerJob =
       readonly databasePath: string;
       readonly maximumBytes: number;
       readonly migrationFormat?: SqliteWorkerMigrationFormat;
+      readonly drizzleDriver?: SqliteWorkerDrizzleDriver;
     };
 export interface SqliteWorkerResult {
   readonly sqliteVersion: QualifiedSqliteVersion;
@@ -115,6 +124,8 @@ export const SQLITE_MIGRATION_FAILURE_REASONS = Object.freeze([
   "type-mismatch",
   "section-statements",
   "foreign-key-check",
+  "foreign-key-enforced",
+  "foreign-key-commit",
   "other",
 ] as const);
 export type SqliteMigrationFailureReason =

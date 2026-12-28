@@ -23,8 +23,10 @@ import {
 } from "./sqlite_worker_formats.mjs";
 import {
   ReportedRefusal,
+  SQLITE_CONSTRAINT_FOREIGNKEY,
   constraintRefusal,
   foreignKeyRefusal,
+  isForeignKeyFailure,
   runDrizzleSections,
   runMigrationStatements,
   statementLine,
@@ -37,6 +39,7 @@ import {
 } from "./sqlite_worker_contract.mjs";
 import type {
   SQLitePrivacyPolicy,
+  SqliteWorkerDrizzleDriver,
   SqliteWorkerJob,
   SqliteWorkerMigration,
   SqliteWorkerResult,
@@ -732,17 +735,41 @@ type MigrationInput = Extract<
   SqliteWorkerJob,
   { operation: "migrate" }
 >["migrations"][number];
-/** Run one file's SQL the way its format's tool sends it to SQLite. */
+/** Where a file's last statement is, for a refusal that comes after it. */
+interface LastStatement {
+  readonly statement: number;
+  readonly line: number;
+}
+/** The last file a run applied with foreign keys on, for a commit SQLite refuses. */
+type EnforcedMigration = LastStatement & {
+  readonly migration: SqliteWorkerMigration;
+};
+/**
+ * Run one file's SQL the way its format's tool sends it to SQLite. Returns the file
+ * and where its last statement is when it ran with foreign keys on, as Drizzle's
+ * better-sqlite3 migrator runs it.
+ */
 const applyMigration = (
   db: NativeDatabase,
   migration: SqliteWorkerMigration,
   format: Parameters<typeof formatMigration>[1],
-) => {
+  drizzleDriver?: SqliteWorkerDrizzleDriver,
+): EnforcedMigration | null => {
+  if (format === "drizzle" && drizzleDriver === "better-sqlite3")
+    // Foreign keys stay on, as better-sqlite3 leaves them. SQLite itself refuses
+    // the statement that breaks an immediate one, and the commit for a deferred one.
+    return {
+      ...runDrizzleSections(db, migration, fail, DRIZZLE_BREAKPOINT, {
+        foreignKeysEnforced: true,
+      }),
+      migration,
+    };
   if (format === "drizzle") {
     // Foreign keys are off, as drizzle-orm's libsql migrator leaves them; unlike it,
     // check them once each file has run.
     const last = runDrizzleSections(db, migration, fail, DRIZZLE_BREAKPOINT);
-    return checkForeignKeys(db, migration, last);
+    checkForeignKeys(db, migration, last);
+    return null;
   }
   if (format === "prisma") {
     // Prisma turns foreign keys off around each table rebuild, so rebuilding a table
@@ -754,18 +781,20 @@ const applyMigration = (
       last,
       foreignKeyPragmas: true,
     });
-    return checkForeignKeys(db, migration, {
+    checkForeignKeys(db, migration, {
       statement,
       line: statementLine(migration.sql, last.offset),
     });
+    return null;
   }
   runMigrationStatements(db, formatMigration(migration, format), fail);
+  return null;
 };
 /** Refuse a file that leaves a row pointing at a parent row that is not there. */
 const checkForeignKeys = (
   db: NativeDatabase,
   migration: SqliteWorkerMigration,
-  last: { readonly statement: number; readonly line: number },
+  last: LastStatement,
 ) => {
   db.setAuthorizer(null);
   let broken: boolean;
@@ -781,22 +810,47 @@ const checkForeignKeys = (
       sha256: migration.sha256,
       statement: Math.max(1, last.statement),
       line: last.line,
-      // SQLITE_CONSTRAINT_FOREIGNKEY
-      errorCode: 787,
+      errorCode: SQLITE_CONSTRAINT_FOREIGNKEY,
       reason: "foreign-key-check",
     });
 };
 /**
+ * Commit a run. When its files ran with foreign keys on, SQLite refuses the commit
+ * while a deferred foreign key is broken and does not say which statement broke
+ * it, so the refusal names the run's last file. Any other failure is left as it is.
+ */
+const commit = (db: NativeDatabase, last: EnforcedMigration | null) => {
+  try {
+    db.exec("COMMIT;");
+  } catch (error) {
+    if (last && isForeignKeyFailure(error))
+      throw new ReportedRefusal({
+        sqliteWorkerFailure: "migration",
+        filename: last.migration.filename,
+        sha256: last.migration.sha256,
+        statement: Math.max(1, last.statement),
+        line: last.line,
+        errorCode: SQLITE_CONSTRAINT_FOREIGNKEY,
+        reason: "foreign-key-commit",
+      });
+    throw error;
+  }
+};
+/**
  * drizzle-orm's libsql migrator, which `drizzle-kit migrate` uses first, turns
- * foreign keys off before its transaction and on after it. Prisma turns them off
- * around each table rebuild it writes.
+ * foreign keys off before its transaction and on after it. Its better-sqlite3
+ * migrator leaves them on. Prisma turns them off around each table rebuild it writes.
  */
 const foreignKeysForFormat = (
   db: NativeDatabase,
   format: Parameters<typeof formatMigration>[1],
   enabled: boolean,
+  drizzleDriver?: SqliteWorkerDrizzleDriver,
 ) => {
-  if (format === "drizzle" || format === "prisma")
+  if (
+    (format === "drizzle" && drizzleDriver !== "better-sqlite3") ||
+    format === "prisma"
+  )
     db.exec(`PRAGMA foreign_keys=${enabled ? "ON" : "OFF"};`);
 };
 const validateMigrations = (
@@ -861,15 +915,22 @@ const draft = (
   try {
     db = openDatabase(work.path);
     limitDatabase(db, job.maximumBytes);
-    foreignKeysForFormat(db, job.migrationFormat, false);
+    foreignKeysForFormat(db, job.migrationFormat, false, job.drizzleDriver);
     db.exec("BEGIN IMMEDIATE;");
     let tables;
     try {
       db.setAuthorizer(authorize);
       createToolHistory(db, job.migrationFormat);
+      let last: EnforcedMigration | null = null;
       for (const migration of job.migrations) {
         const started = performance.now();
-        applyMigration(db, migration, job.migrationFormat);
+        last =
+          applyMigration(
+            db,
+            migration,
+            job.migrationFormat,
+            job.drizzleDriver,
+          ) ?? last;
         recordToolHistory(
           db,
           migration,
@@ -884,13 +945,13 @@ const draft = (
         guard: () => guarded.setAuthorizer(authorize),
         unguard: () => guarded.setAuthorizer(null),
       });
-      db.exec("COMMIT;");
+      commit(db, last);
     } catch (error) {
       db.setAuthorizer(null);
       db.exec("ROLLBACK;");
       throw error;
     } finally {
-      foreignKeysForFormat(db, job.migrationFormat, true);
+      foreignKeysForFormat(db, job.migrationFormat, true, job.drizzleDriver);
     }
     const toolHistory = readToolHistory(db, job.migrationFormat);
     const result = {
@@ -974,15 +1035,22 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
         fail();
       limitDatabase(db, job.maximumBytes);
       assertJournal();
-      foreignKeysForFormat(db, job.migrationFormat, false);
+      foreignKeysForFormat(db, job.migrationFormat, false, job.drizzleDriver);
       db.exec("BEGIN IMMEDIATE;");
       db.setAuthorizer(authorize);
       try {
         createToolHistory(db, job.migrationFormat);
+        let last: EnforcedMigration | null = null;
         for (const migration of job.migrations) {
           assertJournal();
           const started = performance.now();
-          applyMigration(db, migration, job.migrationFormat);
+          last =
+            applyMigration(
+              db,
+              migration,
+              job.migrationFormat,
+              job.drizzleDriver,
+            ) ?? last;
           recordToolHistory(
             db,
             migration,
@@ -995,14 +1063,14 @@ const execute = async (job: SqliteWorkerJob): Promise<SqliteWorkerResult> => {
         insertHistory(db, job.migrations, history.length);
         inspect(db);
         assertJournal();
-        db.exec("COMMIT;");
+        commit(db, last);
         history = readHistory(db);
       } catch (error) {
         db.setAuthorizer(null);
         db.exec("ROLLBACK;");
         throw error;
       } finally {
-        foreignKeysForFormat(db, job.migrationFormat, true);
+        foreignKeysForFormat(db, job.migrationFormat, true, job.drizzleDriver);
       }
     }
     const toolHistory = readToolHistory(db, job.migrationFormat);

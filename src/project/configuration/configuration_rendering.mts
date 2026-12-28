@@ -493,7 +493,11 @@ const sqliteMigrationLines = (
             )
         : []),
       `\t\tmigrationDirectory: ${JSON.stringify(format.migrationDirectory)},`,
-      `\t\tmigrationFormat: { kind: ${JSON.stringify(format.kind)} },`,
+      `\t\tmigrationFormat: { kind: ${JSON.stringify(format.kind)}${
+        format.sqliteDriver
+          ? `, driver: ${JSON.stringify(format.sqliteDriver)}`
+          : ""
+      } },`,
     ].join("\n");
   }
   const found = [
