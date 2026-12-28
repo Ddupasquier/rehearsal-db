@@ -34,16 +34,21 @@ describe("SQL analysis of native migration tools", () => {
     },
   );
 
-  it.each(["mysql", "mariadb"])(
-    "refuses Knex on %s the same way, before any read",
-    async (engine) => {
+  it.each([
+    ["mysql", "knex", "Knex"],
+    ["mariadb", "knex", "Knex"],
+    ["mysql", "typeorm", "TypeORM"],
+    ["mariadb", "typeorm", "TypeORM"],
+  ])(
+    "refuses a %s project's %s migrations the same way, before any read",
+    async (engine, kind, label) => {
       const error = await readConfiguredMigrationSource(
         {
           projectRoot: "/nonexistent/project",
           paths: { migrationDirectory: "/nonexistent/project/migrations" },
           config: {
             postgresql: null,
-            mysql: { engine, migrationTool: { kind: "knex" } },
+            mysql: { engine, migrationTool: { kind } },
           },
         },
         sqlAnalysisReader,
@@ -52,8 +57,7 @@ describe("SQL analysis of native migration tools", () => {
       expect(error).toMatchObject({
         category: "configuration_invalid",
         code: "CONFIGURATION_INVALID",
-        message:
-          "SQL Insights/impact does not execute or analyze native Knex JavaScript.",
+        message: `SQL Insights/impact does not execute or analyze native ${label} JavaScript.`,
       });
     },
   );

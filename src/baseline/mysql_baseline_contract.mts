@@ -1,11 +1,11 @@
 /**
- * Purpose: The engine block a MySQL or MariaDB baseline carries, and the two formats
- * such a baseline takes: 9 holds SQL migrations, and 10 holds Knex migration code
- * with its native binding and history. Either holds rows typed for its engine, so it
- * records the engine, its release line and the server settings that change what its
- * migrations accept. A Core that doesn't know a format refuses it; the PostgreSQL and
- * Supabase targets refuse both by name, and the MySQL and MariaDB targets each refuse
- * the other's.
+ * Purpose: The engine block a MySQL or MariaDB baseline carries, and the three formats
+ * such a baseline takes: 9 holds SQL migrations, 10 holds Knex migration code and 11
+ * holds compiled TypeORM migrations, each of the last two with its native binding and
+ * history. Any of them holds rows typed for its engine, so it records the engine, its
+ * release line and the server settings that change what its migrations accept. A Core
+ * that doesn't know a format refuses it; the PostgreSQL and Supabase targets refuse
+ * all three by name, and the MySQL and MariaDB targets each refuse the other's.
  */
 import {
   assertMysqlServerSettings,
@@ -17,11 +17,30 @@ import type { MysqlEngineId } from "../targets/mysql/mysql_server.mjs";
 export const MYSQL_BASELINE_FORMAT_VERSION = 9 as const;
 /** Knex migration code, run only in the isolated worker. */
 export const MYSQL_KNEX_BASELINE_FORMAT_VERSION = 10 as const;
+/** Compiled TypeORM migrations, run only in the isolated worker. */
+export const MYSQL_TYPEORM_BASELINE_FORMAT_VERSION = 11 as const;
+
+/** The isolated tool each code-carrying format holds. */
+const MYSQL_TOOL_FORMATS: Readonly<Record<number, "knex" | "typeorm">> = {
+  [MYSQL_KNEX_BASELINE_FORMAT_VERSION]: "knex",
+  [MYSQL_TYPEORM_BASELINE_FORMAT_VERSION]: "typeorm",
+};
 
 /** Whether a format version is one a MySQL or MariaDB baseline takes. */
 export const isMysqlBaselineFormat = (formatVersion: unknown): boolean =>
   formatVersion === MYSQL_BASELINE_FORMAT_VERSION ||
-  formatVersion === MYSQL_KNEX_BASELINE_FORMAT_VERSION;
+  (typeof formatVersion === "number" &&
+    Object.hasOwn(MYSQL_TOOL_FORMATS, formatVersion));
+
+/** The format a MySQL or MariaDB baseline takes for the tool its binding names. */
+export const mysqlBaselineFormatFor = (
+  kind: string | undefined,
+): 9 | 10 | 11 =>
+  kind === "knex"
+    ? MYSQL_KNEX_BASELINE_FORMAT_VERSION
+    : kind === "typeorm"
+      ? MYSQL_TYPEORM_BASELINE_FORMAT_VERSION
+      : MYSQL_BASELINE_FORMAT_VERSION;
 
 export interface MysqlBaselineEngine {
   readonly engine: MysqlEngineId;
@@ -66,20 +85,25 @@ const isMysqlToolFormat = (value: unknown) =>
   Object.keys(value).join(",") === "kind" &&
   (value.kind === "prisma" || value.kind === "drizzle");
 
-/** A Knex binding made for the engine: `mysql2`, and the engine as its provider. */
-const isKnexBindingFor = (value: unknown, engine: MysqlEngineId): boolean =>
+/** A tool's binding made for the engine: `mysql2`, and the engine as its provider. */
+const isToolBindingFor = (
+  value: unknown,
+  kind: "knex" | "typeorm",
+  engine: MysqlEngineId,
+): boolean =>
   isRecord(value) &&
-  value.kind === "knex" &&
+  value.kind === kind &&
   value.driver === "mysql2" &&
   value.provider === engine;
 
 /**
- * True when a manifest's format and engine block agree: format 9 or 10 exactly when
- * an engine block is present, and such a baseline carries no schema snapshot or
+ * True when a manifest's format and engine block agree: format 9, 10 or 11 exactly
+ * when an engine block is present, and such a baseline carries no schema snapshot or
  * Storage assets. Format 9 carries no native tool and names Prisma or Drizzle files
  * or none; only a format 9 baseline names those two, since elsewhere they are native
- * tools. Format 10 carries a Knex binding made for the same engine and names no file
- * format. The binding itself is parsed where every native binding is.
+ * tools. Format 10 carries a Knex binding, and format 11 a TypeORM one, made for the
+ * same engine, and neither names a file format. The binding itself is parsed where
+ * every native binding is.
  */
 export const mysqlBaselineShapeIsConsistent = (manifest: {
   readonly formatVersion: unknown;
@@ -105,10 +129,11 @@ export const mysqlBaselineShapeIsConsistent = (manifest: {
   } catch {
     return false;
   }
+  const toolKind = MYSQL_TOOL_FORMATS[manifest.formatVersion as number];
   if (
-    manifest.formatVersion === MYSQL_KNEX_BASELINE_FORMAT_VERSION
+    toolKind
       ? manifest.migrationFormat !== undefined ||
-        !isKnexBindingFor(manifest.nativeMigrations, engine.engine)
+        !isToolBindingFor(manifest.nativeMigrations, toolKind, engine.engine)
       : manifest.nativeMigrations !== undefined ||
         (manifest.migrationFormat !== undefined &&
           !isMysqlToolFormat(manifest.migrationFormat))
@@ -140,8 +165,8 @@ export const refuseMysqlBaseline = (
 };
 
 /**
- * For the MySQL and MariaDB targets: the baseline must be format 9 or 10 and made for
- * the same engine. Returns its engine block.
+ * For the MySQL and MariaDB targets: the baseline must be format 9, 10 or 11 and made
+ * for the same engine. Returns its engine block.
  */
 export const requireMysqlBaselineFor = (
   manifest: { readonly formatVersion: unknown; readonly mysql?: unknown },

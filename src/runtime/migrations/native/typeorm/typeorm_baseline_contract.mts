@@ -23,23 +23,29 @@ export interface TypeormBaselineHistory {
   readonly historicalFileChecksums: "unavailable";
 }
 
-/** The reviewed TypeORM binding for one exact compiled bundle and installed toolchain. */
+/**
+ * The reviewed TypeORM binding for one exact compiled bundle and installed toolchain,
+ * on PostgreSQL unless a MySQL-family engine is named.
+ */
 export const typeormNativeBinding = ({
   version,
   codeFiles,
   toolchainSha256,
+  provider = "postgresql",
 }: {
   version: TypeormVersion;
   codeFiles: readonly TypeormCodeFile[];
   toolchainSha256: string;
+  provider?: "postgresql" | "mysql" | "mariadb";
 }) =>
   parseNativeMigrationBinding({
     schemaVersion: 1,
     kind: "typeorm",
     version,
-    driver: "pg",
-    driverVersion: "8.23.1",
-    provider: "postgresql",
+    ...(provider === "postgresql"
+      ? { driver: "pg", driverVersion: "8.23.1" }
+      : { driver: "mysql2", driverVersion: "3.25.0" }),
+    provider,
     bundleSha256: createHash("sha256")
       .update(JSON.stringify(codeFiles))
       .digest("hex"),
@@ -47,7 +53,10 @@ export const typeormNativeBinding = ({
     toolchainSha256,
     isolationPolicySha256: TYPEORM_WORKER_POLICY_SHA256,
     historicalFileChecksums: "unavailable",
-    ledger: { schema: "public", table: "migrations" },
+    ledger:
+      provider === "postgresql"
+        ? { schema: "public", table: "migrations" }
+        : { table: "migrations" },
   }) as TypeormMigrationBinding;
 
 const fail = () =>

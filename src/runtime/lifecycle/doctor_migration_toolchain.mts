@@ -33,7 +33,7 @@ const describe = (tool: ConfiguredMigrationTool): string => {
     case "knex":
       return `Knex ${tool.version} and ${tool.driver} ${tool.driverVersion}`;
     case "typeorm":
-      return `TypeORM ${tool.version} and pg ${tool.driverVersion}`;
+      return `TypeORM ${tool.version} and ${tool.driver} ${tool.driverVersion}`;
   }
 };
 

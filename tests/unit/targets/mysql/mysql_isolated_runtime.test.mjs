@@ -213,15 +213,37 @@ vi.mock(
     },
   }),
 );
+vi.mock(
+  "../../../../dist/src/runtime/migrations/native/typeorm/typeorm_toolchain.mjs",
+  async (original) => ({
+    ...(await original()),
+    inspectTypeormToolchain: async (options) => {
+      state.toolchains.push(options);
+      return { sha256: "f".repeat(64), links: [] };
+    },
+  }),
+);
+vi.mock(
+  "../../../../dist/src/runtime/migrations/native/typeorm/typeorm_history.mjs",
+  async (original) => ({
+    ...(await original()),
+    readTypeormMigrationInventory: async (directory) => {
+      state.inventories.push(String(directory));
+      return { entries: state.inventory };
+    },
+  }),
+);
 
 import { createHash } from "node:crypto";
+import { withIsolatedToolLabel } from "../../../../dist/src/runtime/migrations/native/isolated_worker_label.mjs";
 import {
   markKnexFailure,
   readKnexFailure,
 } from "../../../../dist/src/runtime/migrations/native/knex/knex_failure_diagnostic.mjs";
 import { KNEX_MYSQL_LEDGER_SQL } from "../../../../dist/src/runtime/migrations/native/knex/knex_mysql_history.mjs";
 import { parseNativeMigrationBinding } from "../../../../dist/src/runtime/migrations/native/native_migration_contract.mjs";
-import { createMysqlKnexRuntime } from "../../../../dist/src/targets/mysql/mysql_knex_runtime.mjs";
+import { TYPEORM_MYSQL_LEDGER_SQL } from "../../../../dist/src/runtime/migrations/native/typeorm/typeorm_mysql_history.mjs";
+import { createMysqlIsolatedRuntime } from "../../../../dist/src/targets/mysql/mysql_isolated_runtime.mjs";
 import {
   MARIADB_ENGINE,
   MYSQL_ENGINE,
@@ -295,22 +317,22 @@ const baseline = (overrides = {}) => ({
 const runCommand = () => {
   throw Error("No command runs in these tests");
 };
-const loaded = (engine) => ({
+const loaded = (engine, tool = TOOL) => ({
   projectRoot: "/owned",
   config: {
     runtime: { projectId: "owned-project" },
-    [engine.id]: { migrationTool: TOOL },
+    [engine.id]: { migrationTool: tool },
   },
   paths: {
     runtimeWorkdir: "/owned/runtime",
     migrationDirectory: "/owned/migrations",
   },
 });
-const runtime = (engine = MYSQL_ENGINE) =>
-  createMysqlKnexRuntime({
-    loaded: loaded(engine),
+const runtime = (engine = MYSQL_ENGINE, tool = TOOL) =>
+  createMysqlIsolatedRuntime({
+    loaded: loaded(engine, tool),
     engine,
-    tool: TOOL,
+    tool,
     runCommand,
     names: { container: "owned-sandbox", volume: "owned-sandbox-data" },
     database: "library",
@@ -1017,5 +1039,354 @@ describe("applying confirmed Knex candidates", () => {
     await expect(runtime().apply(baseline(), receipt(), 0)).rejects.toBe(
       state.deployFailure,
     );
+  });
+});
+
+describe("TypeORM through the same runtime on MySQL or MariaDB", () => {
+  const TYPEORM = Object.freeze({
+    kind: "typeorm",
+    version: "1.1.4",
+    driver: "mysql2",
+    driverVersion: "3.25.0",
+    packageDirectory: "node_modules/typeorm",
+    driverPackageDirectory: "node_modules/mysql2",
+  });
+  const compiled = (name) => ({
+    nativeIdentity: { kind: "typeorm", name },
+    filename: name,
+    name,
+    fileSha256: "d".repeat(64),
+  });
+  const COMPILED = [
+    compiled("1767225600000-CreateLibrary.js"),
+    compiled("1767312000000-AddIsbn.js"),
+  ];
+  const CLASSES = ["CreateLibrary1767225600000", "AddIsbn1767312000000"];
+  /** What the engine's client prints for TypeORM's ledger query. */
+  const printed = (...names) =>
+    names
+      .map(
+        (name, index) =>
+          `${index + 1}\t${name.slice(-13)}\t${Buffer.from(name).toString("hex").toUpperCase()}\n`,
+      )
+      .join("");
+  const typeormBinding = (overrides = {}) => {
+    const codeFiles = COMPILED.map(({ filename, fileSha256 }) => ({
+      filename,
+      fileSha256,
+      bytes: 1,
+    }));
+    return {
+      schemaVersion: 1,
+      kind: "typeorm",
+      version: "1.1.4",
+      driver: "mysql2",
+      driverVersion: "3.25.0",
+      provider: "mysql",
+      bundleSha256: createHash("sha256")
+        .update(JSON.stringify(codeFiles))
+        .digest("hex"),
+      toolchainSha256: "a".repeat(64),
+      isolationPolicySha256: "b".repeat(64),
+      historicalFileChecksums: "unavailable",
+      codeFiles,
+      ledger: { table: "migrations" },
+      ...overrides,
+    };
+  };
+  /** A baseline through the first compiled migration. */
+  const made = (overrides = {}) => ({
+    generationId: "20261228T112200Z-5987c1b69e6e",
+    migrations: { "1767225600000-CreateLibrary.js": { sha256: "1" } },
+    nativeMigrations: typeormBinding(),
+    ...overrides,
+  });
+  const typeorm = (engine = MYSQL_ENGINE) => runtime(engine, TYPEORM);
+  const DIRECTORY = "/owned/runtime/baseline-migrations";
+
+  it("names each tool and the tables it keeps for itself", () => {
+    for (const engine of [MYSQL_ENGINE, MARIADB_ENGINE]) {
+      expect(typeorm(engine)).toMatchObject({
+        label: "TypeORM",
+        ledgerTables: ["migrations"],
+      });
+      expect(runtime(engine)).toMatchObject({
+        label: "Knex",
+        ledgerTables: ["knex_migrations", "knex_migrations_lock"],
+      });
+    }
+  });
+
+  it.each([
+    [MYSQL_ENGINE, "MySQL"],
+    [MARIADB_ENGINE, "MariaDB"],
+  ])(
+    "reads TypeORM's ledger with its own query, as the restricted account (%#)",
+    async (engine, label) => {
+      state.ledger = printed(...CLASSES);
+      expect(await typeorm(engine).verify(made(), COMPILED)).toEqual({
+        appliedCandidateCount: 1,
+      });
+      expect(state.events).toEqual([
+        "prove-target",
+        "open:verify",
+        "close:verify",
+      ]);
+      expect(state.reads).toHaveLength(1);
+      expect(state.reads[0]).toMatchObject({
+        runCommand,
+        engine: engine.id,
+        credentials: CREDENTIALS,
+        sql: TYPEORM_MYSQL_LEDGER_SQL,
+        purpose: "sql",
+        phase: "verify",
+        target: CONTAINER,
+      });
+      expect(state.confirmed).toEqual([
+        { cwd: "/owned", containerId: CONTAINER, database: label },
+      ]);
+      // The server's administrator reads nothing a migration made.
+      expect(state.administrator).toEqual([]);
+      state.ledger = printed(CLASSES[0]);
+      expect(await typeorm(engine).verify(made(), COMPILED)).toEqual({
+        appliedCandidateCount: 0,
+      });
+    },
+  );
+
+  it("refuses a ledger that is short, out of order or not TypeORM's rows", async () => {
+    state.ledger = "";
+    await expect(typeorm().verify(made(), COMPILED)).rejects.toThrow(
+      "TypeORM runtime ledger is missing its baseline prefix.",
+    );
+    for (const ledger of [
+      printed(CLASSES[1], CLASSES[0]),
+      printed(...CLASSES, "Unreviewed1767398400000"),
+      // A recorded name whose timestamp is another file's.
+      printed("CreateLibrary1767312000000"),
+    ]) {
+      state.ledger = ledger;
+      await expect(typeorm().verify(made(), COMPILED)).rejects.toThrow(
+        "TypeORM native history or compiled migration files are unavailable, unsafe or divergent",
+      );
+    }
+    for (const ledger of [
+      // Knex's four columns, PostgreSQL's JSON and a row without its newline.
+      ledgerOutput(FILES[0].name),
+      JSON.stringify([{ id: 1, timestamp: "1767225600000", name: CLASSES[0] }]),
+      printed(CLASSES[0]).slice(0, -1),
+      "Warning: something else\n",
+    ]) {
+      state.ledger = ledger;
+      await expect(typeorm().verify(made(), COMPILED)).rejects.toThrow(
+        "TypeORM native runtime ledger is unavailable; provider output is withheld.",
+      );
+    }
+  });
+
+  it("refuses another tool's files in place of TypeORM's own names, and the reverse", async () => {
+    state.ledger = printed(CLASSES[0]);
+    await expect(typeorm().verify(made(), FILES)).rejects.toThrow(
+      "TypeORM native names are required.",
+    );
+    await expect(
+      typeorm().verify(made(), [
+        { filename: "001.sql", name: "001", fileSha256: "d".repeat(64) },
+      ]),
+    ).rejects.toThrow("TypeORM native names are required.");
+    state.ledger = ledgerOutput(FILES[0].name);
+    await expect(runtime().verify(baseline(), COMPILED)).rejects.toThrow(
+      "Knex native names are required.",
+    );
+  });
+
+  it("withholds a failed ledger read, and names TypeORM when ownership is unproven", async () => {
+    state.ledgerFailure = markKnexFailure(
+      Error("ERROR 1146 (42S02): Table 'library.migrations' doesn't exist"),
+      { phase: "verify", stage: "sql", reason: "guard-refused" },
+    );
+    const error = await typeorm()
+      .verify(made(), COMPILED)
+      .catch((failure) => failure);
+    expect(error.message).toBe(
+      "TypeORM native runtime ledger is unavailable; provider output is withheld.",
+    );
+    expect(readKnexFailure(error)).toMatchObject({
+      primary: { phase: "verify", stage: "sql", reason: "guard-refused" },
+    });
+    state.ledgerFailure = null;
+    state.targetFailure = Error("Native MySQL resources are unconfirmed.");
+    await expect(typeorm().verify(made(), COMPILED)).rejects.toBe(
+      state.targetFailure,
+    );
+    expect(() => state.accounts.at(-1).assertOwnedTarget()).toThrow(
+      "TypeORM target ownership is unverified; no SQL was dispatched.",
+    );
+  });
+
+  it.each([
+    [MYSQL_ENGINE, "mysql"],
+    [MARIADB_ENGINE, "mariadb"],
+  ])(
+    "replays a baseline's compiled migrations in the worker with TypeORM's own install (%#)",
+    async (engine, provider) => {
+      state.inventory = [COMPILED[0]];
+      state.ledgerAfterDeploy = printed(CLASSES[0]);
+      const manifest = made({
+        nativeMigrations: typeormBinding({ provider }),
+      });
+      await typeorm(engine).replayBaseline(manifest, DIRECTORY);
+      // TypeORM's install is inspected, never Knex's.
+      expect(state.toolchains).toEqual([
+        { projectRoot: "/owned", tool: TYPEORM },
+      ]);
+      expect(state.inventories).toEqual([`file://${DIRECTORY}/`]);
+      expect(state.deploys).toHaveLength(1);
+      expect(state.deploys[0]).toMatchObject({
+        projectRoot: "/owned",
+        tool: TYPEORM,
+        engine: provider,
+        database: "library",
+        port: 55521,
+        directory: DIRECTORY,
+        runtimeWorkdir: "/owned/runtime",
+        projectId: "owned-project",
+        entries: [COMPILED[0]],
+        binding: {
+          ...parseNativeMigrationBinding(typeormBinding({ provider })),
+          toolchainSha256: "f".repeat(64),
+        },
+      });
+      expect(state.events).toEqual([
+        "prove-target",
+        "deploy",
+        "prove-target",
+        "open:verify",
+        "close:verify",
+      ]);
+      expect(state.expected).toEqual([manifest]);
+      expect(state.reads[0]).toMatchObject({
+        sql: TYPEORM_MYSQL_LEDGER_SQL,
+        phase: "verify",
+      });
+    },
+  );
+
+  it.each([
+    ["Knex", () => binding()],
+    ["the other engine", () => typeormBinding({ provider: "mariadb" })],
+    [
+      "PostgreSQL",
+      () =>
+        typeormBinding({
+          driver: "pg",
+          driverVersion: "8.23.1",
+          provider: "postgresql",
+          ledger: { schema: "public", table: "migrations" },
+        }),
+    ],
+  ])(
+    "refuses a baseline made for %s before anything is inspected or run",
+    async (_, binding) => {
+      await expect(
+        typeorm().replayBaseline(
+          made({ nativeMigrations: binding() }),
+          DIRECTORY,
+        ),
+      ).rejects.toThrow("TypeORM baseline binding is required.");
+      expect(state.toolchains).toEqual([]);
+      expect(state.inventories).toEqual([]);
+      expect(state.events).toEqual([]);
+    },
+  );
+
+  it("is refused by a Knex runtime, which runs only Knex's baselines", async () => {
+    await expect(runtime().replayBaseline(made(), DIRECTORY)).rejects.toThrow(
+      "Knex baseline binding is required.",
+    );
+    expect(state.events).toEqual([]);
+  });
+
+  it("runs the pending candidates and proves TypeORM's ledger lists them all", async () => {
+    const receipt = {
+      currentFiles: COMPILED,
+      nativeMigrations: typeormBinding({ provider: "mariadb" }),
+      candidates: [COMPILED[1]],
+      candidateSha256: "e".repeat(64),
+    };
+    expect(await typeorm(MARIADB_ENGINE).apply(made(), receipt, 1)).toBe(0);
+    expect(state.events).toEqual([]);
+    state.ledgerAfterDeploy = printed(...CLASSES);
+    expect(await typeorm(MARIADB_ENGINE).apply(made(), receipt, 0)).toBe(1);
+    expect(state.deploys).toHaveLength(1);
+    expect(state.deploys[0]).toMatchObject({
+      tool: TYPEORM,
+      engine: "mariadb",
+      directory: "/owned/migrations",
+      entries: COMPILED,
+      binding: parseNativeMigrationBinding(
+        typeormBinding({ provider: "mariadb" }),
+      ),
+    });
+    expect(state.toolchains).toEqual([]);
+    state.ledgerAfterDeploy = printed(CLASSES[0]);
+    await expect(
+      typeorm(MARIADB_ENGINE).apply(made(), receipt, 0),
+    ).rejects.toThrow(
+      "Applied MariaDB migration history does not match the confirmed candidates.",
+    );
+    await expect(
+      typeorm().apply(made(), { ...receipt, currentFiles: FILES }, 0),
+    ).rejects.toThrow("TypeORM native names are required.");
+  });
+
+  it("names a failed migration by TypeORM's command when the target names the tool", async () => {
+    const receipt = {
+      currentFiles: COMPILED,
+      nativeMigrations: typeormBinding(),
+      candidates: [COMPILED[1]],
+      candidateSha256: "e".repeat(64),
+    };
+    state.deployFailure = workerFailure();
+    const candidate = await withIsolatedToolLabel(TYPEORM, () =>
+      typeorm()
+        .apply(made(), receipt, 0)
+        .catch((failure) => failure),
+    );
+    expect(candidate.message).toBe(
+      "The confirmed candidate native migration failed (TypeORM migration:run, exit 1). SQL, credentials and provider output are withheld.",
+    );
+    expect(readKnexFailure(candidate)).toMatchObject({
+      primary: { stage: "worker-result-nonzero" },
+      cleanup: null,
+    });
+    state.inventory = [COMPILED[0]];
+    const replayed = await withIsolatedToolLabel(TYPEORM, () =>
+      typeorm()
+        .replayBaseline(made(), DIRECTORY)
+        .catch((failure) => failure),
+    );
+    expect(replayed.message).toBe(
+      "The baseline native migration failed (TypeORM migration:run, exit 1). SQL, credentials and provider output are withheld.",
+    );
+    expect(state.reads).toEqual([]);
+  });
+
+  it("says which account ran out of time restoring the baseline's rows", async () => {
+    state.clientFailure = markKnexFailure(
+      Error("Restricted Knex phase deadline expired; dispatch is refused."),
+      { phase: "restore", stage: "sql", reason: "deadline" },
+    );
+    const error = await typeorm()
+      .restoreRows({ plan: { tables: [] }, records: (async function* () {})() })
+      .catch((failure) => failure);
+    expect(error.message).toBe(
+      "Restoring the baseline's rows as the restricted TypeORM account took longer than the 120 seconds one phase may last. Nothing was removed; a baseline with fewer rows restores in time.",
+    );
+    expect(state.accounts[0]).toMatchObject({
+      engine: "mysql",
+      phase: "restore",
+      database: "library",
+    });
   });
 });

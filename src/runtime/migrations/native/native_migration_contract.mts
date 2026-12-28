@@ -70,20 +70,34 @@ export interface KnexMysqlMigrationBinding extends KnexBindingFields {
 }
 export type KnexMigrationBinding =
   KnexPostgresqlMigrationBinding | KnexMysqlMigrationBinding;
-export interface TypeormMigrationBinding {
+interface TypeormBindingFields {
   readonly schemaVersion: 1;
   readonly kind: "typeorm";
   readonly version: TypeormVersion;
-  readonly driver: "pg";
-  readonly driverVersion: "8.23.1";
-  readonly provider: "postgresql";
   readonly bundleSha256: string;
   readonly toolchainSha256: string;
   readonly isolationPolicySha256: string;
   readonly historicalFileChecksums: "unavailable";
   readonly codeFiles: readonly TypeormCodeFile[];
+}
+export interface TypeormPostgresqlMigrationBinding extends TypeormBindingFields {
+  readonly driver: "pg";
+  readonly driverVersion: "8.23.1";
+  readonly provider: "postgresql";
   readonly ledger: Readonly<{ schema: "public"; table: "migrations" }>;
 }
+/**
+ * TypeORM through `mysql2`, for the engine the binding names: its ledger is a table
+ * of the sandbox's one database, as Knex's is there.
+ */
+export interface TypeormMysqlMigrationBinding extends TypeormBindingFields {
+  readonly driver: "mysql2";
+  readonly driverVersion: "3.25.0";
+  readonly provider: "mysql" | "mariadb";
+  readonly ledger: Readonly<{ table: "migrations" }>;
+}
+export type TypeormMigrationBinding =
+  TypeormPostgresqlMigrationBinding | TypeormMysqlMigrationBinding;
 export type NativeMigrationBinding =
   | PrismaMigrationBinding
   | DrizzleMigrationBinding
@@ -227,14 +241,19 @@ export const parseNativeMigrationBinding = (
     ];
     const ledger = x.ledger as Record<string, unknown> | undefined;
     const version = TYPEORM_VERSIONS.find((v) => v === x.version);
+    // As for Knex: `mysql2` serves MySQL and MariaDB, and `pg` serves PostgreSQL.
+    const mysqlProvider =
+      x.provider === "mysql" || x.provider === "mariadb" ? x.provider : null;
     if (
       Object.keys(x).length !== keys.length ||
       Object.keys(x).some((k) => !keys.includes(k)) ||
       x.schemaVersion !== 1 ||
       !version ||
-      x.driver !== "pg" ||
-      x.driverVersion !== "8.23.1" ||
-      x.provider !== "postgresql" ||
+      (mysqlProvider
+        ? x.driver !== "mysql2" || x.driverVersion !== "3.25.0"
+        : x.driver !== "pg" ||
+          x.driverVersion !== "8.23.1" ||
+          x.provider !== "postgresql") ||
       x.historicalFileChecksums !== "unavailable" ||
       ![x.bundleSha256, x.toolchainSha256, x.isolationPolicySha256].every(
         (s) => typeof s === "string" && /^[a-f0-9]{64}$/u.test(s),
@@ -242,8 +261,8 @@ export const parseNativeMigrationBinding = (
       !ledger ||
       typeof ledger !== "object" ||
       Array.isArray(ledger) ||
-      Object.keys(ledger).length !== 2 ||
-      ledger.schema !== "public" ||
+      Object.keys(ledger).length !== (mysqlProvider ? 1 : 2) ||
+      (!mysqlProvider && ledger.schema !== "public") ||
       ledger.table !== "migrations"
     )
       throw new Error("Native TypeORM binding is invalid or unsupported.");
@@ -253,20 +272,35 @@ export const parseNativeMigrationBinding = (
       x.bundleSha256
     )
       throw new Error("TypeORM code bundle binding is inconsistent.");
-    return Object.freeze({
-      schemaVersion: 1,
-      kind: "typeorm",
-      version,
-      driver: "pg",
-      driverVersion: "8.23.1",
-      provider: "postgresql",
+    const fields = {
       bundleSha256: x.bundleSha256 as string,
       toolchainSha256: x.toolchainSha256 as string,
       isolationPolicySha256: x.isolationPolicySha256 as string,
       historicalFileChecksums: "unavailable",
       codeFiles,
-      ledger: Object.freeze({ schema: "public", table: "migrations" }),
-    });
+    } as const;
+    // Key order is part of what a baseline's history digest covers.
+    return mysqlProvider
+      ? Object.freeze({
+          schemaVersion: 1,
+          kind: "typeorm",
+          version,
+          driver: "mysql2",
+          driverVersion: "3.25.0",
+          provider: mysqlProvider,
+          ...fields,
+          ledger: Object.freeze({ table: "migrations" }),
+        })
+      : Object.freeze({
+          schemaVersion: 1,
+          kind: "typeorm",
+          version,
+          driver: "pg",
+          driverVersion: "8.23.1",
+          provider: "postgresql",
+          ...fields,
+          ledger: Object.freeze({ schema: "public", table: "migrations" }),
+        });
   }
   if (x.kind === "drizzle") {
     const keys = [
@@ -387,7 +421,9 @@ export const sameNativeMigrationHistory = (
       a.kind === "typeorm" &&
       b.kind === "typeorm" &&
       a.version === b.version &&
+      a.driver === b.driver &&
       a.driverVersion === b.driverVersion &&
+      a.provider === b.provider &&
       a.bundleSha256 === b.bundleSha256 &&
       a.isolationPolicySha256 === b.isolationPolicySha256
     );

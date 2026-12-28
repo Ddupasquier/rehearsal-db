@@ -1,8 +1,8 @@
-/** Exact local TypeORM/pg resolution and complete copied runtime dependency closure. */
+/** Exact local TypeORM and driver resolution and complete copied runtime dependency closure. */
 import { createRequire } from "node:module";
 import { realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import type { TypeormMigrationTool } from "../../../../project/configuration/configuration_migration_tool.mjs";
+import type { TypeormVersion } from "../../../../project/configuration/configuration_migration_tool.mjs";
 import { inspectNativeToolchain } from "../native_toolchain.mjs";
 import { explainNativePackageLayout } from "../native_install_layout.mjs";
 import {
@@ -10,14 +10,21 @@ import {
   selectPackageDirectory,
 } from "../native_package_links.mjs";
 
-export type TypeormToolchainSelection = Pick<
-  TypeormMigrationTool,
-  "version" | "packageDirectory" | "driverPackageDirectory"
->;
-const invalid = (version: string) => () =>
-  new Error(
-    `Isolated TypeORM requires exact regular project-local TypeORM ${version} and its resolved pg 8.23.1 dependency closure; no code, install or fallback was attempted.`,
-  );
+export interface TypeormToolchainSelection {
+  readonly version: TypeormVersion;
+  readonly packageDirectory: string;
+  readonly driverPackageDirectory: string;
+  /** The driver package TypeORM loads; `pg` when left out. */
+  readonly driver?: "pg" | "mysql2";
+}
+/** Each qualified driver's exact version. */
+const DRIVERS = Object.freeze({ pg: "8.23.1", mysql2: "3.25.0" } as const);
+const invalid =
+  (version: string, driver: keyof typeof DRIVERS = "pg") =>
+  () =>
+    new Error(
+      `Isolated TypeORM requires exact regular project-local TypeORM ${version} and its resolved ${driver} ${DRIVERS[driver]} dependency closure; no code, install or fallback was attempted.`,
+    );
 export const inspectTypeormToolchain = async ({
   projectRoot,
   tool,
@@ -27,33 +34,35 @@ export const inspectTypeormToolchain = async ({
   tool: TypeormToolchainSelection;
   onBytes?: (path: string, bytes: Buffer) => Promise<void> | void;
 }) => {
-  const refused = invalid(tool.version);
+  const name = tool.driver ?? "pg";
+  if (!Object.hasOwn(DRIVERS, name)) throw invalid(tool.version)();
+  const refused = invalid(tool.version, name);
   try {
     const root = await realpath(projectRoot);
     // Configured folders may be package-manager links; the worker loads TypeORM,
-    // and TypeORM resolves pg, from the real folders, so the checks use those.
+    // and TypeORM resolves its driver, from the real folders, so the checks use those.
     const real = async (path: string) =>
       (await canonicalPackageDirectory(root, resolve(root, path), refused))
         .directory;
     const orm = await real(tool.packageDirectory),
-      pg = await real(tool.driverPackageDirectory);
-    // TypeORM loads its driver from platform/PlatformTools.js in both releases.
+      driver = await real(tool.driverPackageDirectory);
+    // TypeORM loads either driver from platform/PlatformTools.js in both releases.
     const resolution = async () => {
       const platform = join(orm, "platform");
       const resolver = createRequire(join(platform, "PlatformTools.js"));
-      const entry = await realpath(resolver.resolve("pg"));
-      const rel = relative(pg, entry);
+      const entry = await realpath(resolver.resolve(name));
+      const rel = relative(driver, entry);
       if (!rel || rel === ".." || rel.startsWith(`..${sep}`)) throw refused();
       const selection = await selectPackageDirectory(
         root,
         platform,
-        "pg",
+        name,
         refused,
       );
       if (
         !selection ||
-        selection.directory !== pg ||
-        (await realpath(selection.directory)) !== pg
+        selection.directory !== driver ||
+        (await realpath(selection.directory)) !== driver
       )
         throw refused();
       return entry;
@@ -71,8 +80,8 @@ export const inspectTypeormToolchain = async ({
         {
           label: "driver",
           directory: tool.driverPackageDirectory,
-          name: "pg",
-          version: "8.23.1",
+          name,
+          version: DRIVERS[name],
         },
       ],
       ...(onBytes ? { onBytes } : {}),
@@ -81,7 +90,7 @@ export const inspectTypeormToolchain = async ({
     return Object.freeze({
       sha256: result.sha256,
       typeormDirectory: orm,
-      driverDirectory: pg,
+      driverDirectory: driver,
       /** Accepted package-manager links the worker's copy must recreate. */
       links: result.links,
     });

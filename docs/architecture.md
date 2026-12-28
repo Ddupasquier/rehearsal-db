@@ -487,14 +487,16 @@ further migrations, and only `reset`, which recreates the database from the base
 clears it. Nothing is retried in place. Migration tools (Prisma, Drizzle, Knex,
 TypeORM) follow plain SQL, each with its own history table, as on PostgreSQL.
 
-**Knex migrations.** A project's own Knex migrations are code, so `migrationTool`
-sends them through the [isolated worker](#isolated-native-knex-migrations) instead of
-this loop, on either engine. Knex's `knex_migrations` is then the only ledger: there is
-no Rehearsal history table and no dirty receipt. A failed or interrupted worker run
-can't be rolled back either, so the driver writes `native-migration-failure.json`, stops
-the container and refuses `start`, `verify` and `migrate` until `reset`. On this path
-root never reads or writes the sandbox's database: the restricted migration account
-reads the ledger and loads the baseline's rows as well. Such a baseline is format 10.
+**Knex and TypeORM migrations.** A project's own Knex or TypeORM migrations are code,
+so `migrationTool` sends them through the
+[isolated worker](#isolated-native-knex-migrations) instead of this loop, on either
+engine. Knex's `knex_migrations` or TypeORM's `migrations` is then the only ledger:
+there is no Rehearsal history table and no dirty receipt. A failed or interrupted worker
+run can't be rolled back either, so the driver writes `native-migration-failure.json`,
+stops the container and refuses `start`, `verify` and `migrate` until `reset`. On this
+path root never reads or writes the sandbox's database: the restricted migration account
+reads the ledger and loads the baseline's rows as well. Such a baseline is format 10 for
+Knex and format 11 for TypeORM.
 
 **Baselines and restore.** Records are the same NDJSON as PostgreSQL's. Rehearsal
 replays the ledger's migrations on an empty database, then loads the rows in one client
@@ -730,13 +732,21 @@ own uses TCP and runs everything that reads or writes what migrations own; its
 password reaches the client through the `docker` client's environment, never an
 argument. `knex_phase_scope.mts` carries the open phase for both engines.
 
-`targets/mysql/mysql_knex_runtime.mts` is what the MySQL driver calls when
-`migrationTool` is set, on either engine. `isolated_migration_tools.mts` gives it the
-tool's profile for that engine: baseline format 10, the mysql2 toolchain, and the ledger
-query and parser of `knex_mysql_history.mts`. The engine's client prints rows as
-tab-separated text, so the query prints each name as hex and each time in UTC, under a
-session `sql_mode` and time zone of its own, and one line that isn't exactly a row
-refuses the whole ledger. `deployIsolatedMysqlMigrations` in
+`targets/mysql/mysql_isolated_runtime.mts` is what the MySQL driver calls when
+`migrationTool` is set, for either tool on either engine. `isolated_migration_tools.mts`
+gives it the tool's profile for that engine. For Knex that is baseline format 10, the
+mysql2 toolchain, and the ledger query and parser of `knex_mysql_history.mts`; for
+TypeORM it is format 11, TypeORM's own mysql2 toolchain check, and
+`typeorm_mysql_history.mts`. The engine's client prints rows as tab-separated text, so
+each query prints every name as hex under a session `sql_mode` of its own. Knex's also
+prints each time in UTC, under a session time zone of its own, and TypeORM's prints each
+timestamp as text. One line that isn't exactly a row refuses the whole ledger, and the
+rows then take the same checks as a PostgreSQL ledger.
+`isolatedWorkerSpec` in `targets/native/isolated_worker_tools.mts` picks the worker
+programs for the tool and the database, and refuses a tool whose driver doesn't serve
+that database. Knex's mysql2 programs serve both engines. TypeORM names its driver type,
+`mysql` or `mariadb`, in the data source, so `typeorm_worker_child.mts` builds one child
+per database from one template. `deployIsolatedMysqlMigrations` in
 `knex_migration_process.mts` shares its staging, rechecks and worker call with the
 PostgreSQL deploy, and adds the account's worker phase and the MySQL wire. Each phase
 starts with the driver's full ownership proof of the container; everything inside the

@@ -106,14 +106,15 @@ export interface RehearsalConfig {
   /**
    * MySQL 8.4 LTS in one disposable container from the pinned official image. Plain
    * timestamped SQL files, Prisma Migrate or Drizzle Kit files with `migrationFormat`,
-   * or the project's own Knex migrations with `migrationTool`; `sqlMode` and
-   * `collation` are recorded in baselines.
+   * or the project's own Knex or TypeORM migrations with `migrationTool`; `sqlMode`
+   * and `collation` are recorded in baselines.
    */
   mysql?: {
     migrationDirectory: string;
     /**
      * A pinned tool whose migrations are project code, run only in the isolated
-     * worker: Knex 3.3.0 with mysql2 3.25.0. Excludes `migrationFormat`.
+     * worker: Knex 3.3.0, or TypeORM 1.1.4 or 0.3.31, with mysql2 3.25.0. Excludes
+     * `migrationFormat`.
      */
     migrationTool?: import("./configuration_migration_tool.mjs").MysqlMigrationTool;
     /**
@@ -139,7 +140,7 @@ export interface RehearsalConfig {
    */
   mariadb?: {
     migrationDirectory: string;
-    /** As for `mysql`: Knex 3.3.0 with mysql2 3.25.0, run in the isolated worker. */
+    /** As for `mysql`: Knex or TypeORM with mysql2 3.25.0, run in the isolated worker. */
     migrationTool?: import("./configuration_migration_tool.mjs").MysqlMigrationTool;
     /** As for `mysql`: Prisma Migrate or Drizzle Kit files, or plain SQL when left out. */
     migrationFormat?: import("./configuration_migration_format.mjs").MysqlMigrationFormat;

@@ -8,6 +8,10 @@ loads safe sample data into that database first, then runs your tests.
 
 TypeORM support needs Core 2.18.0 or later.
 
+Using TypeORM with MySQL or MariaDB and the `mysql2` driver? The same worker runs your
+migrations there from the first Core release after 2.20.0, with different setup steps:
+see [TypeORM migrations on MySQL and MariaDB](mysql.md#typeorm-migrations).
+
 ## A failure an empty database hides
 
 Say a migration makes an existing column required:
@@ -193,6 +197,10 @@ different: it runs as an ordinary command in your project.
   `transaction` property is refused.
 - Not included: `migration:revert`, a custom history table or schema, entity
   `synchronize`, and risky-SQL warnings for JavaScript.
+- On MySQL and MariaDB a failed migration isn't rolled back, and setup and baselines
+  work differently.
+  [TypeORM migrations on MySQL and MariaDB](mysql.md#typeorm-migrations) lists what
+  changes.
 - The VS Code dashboard doesn't show TypeORM migrations yet, and the
   [GitHub Action](ci.md) isn't qualified for them. Use the terminal guide or the commands
   above.

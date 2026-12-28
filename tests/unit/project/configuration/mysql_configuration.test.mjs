@@ -119,6 +119,39 @@ describe("MySQL 8.4 configuration", () => {
   };
 
   it.each([
+    ["mysql", fixture, "1.1.4"],
+    ["mariadb", mariadbFixture, "0.3.31"],
+  ])(
+    "keeps a pinned TypeORM migrationTool in the %s block, beside no migrationFormat",
+    (block, make, version) => {
+      const typeormTool = () => ({
+        ...knexTool(),
+        kind: "typeorm",
+        version,
+        packageDirectory: "node_modules/typeorm",
+      });
+      const c = make();
+      c[block].migrationTool = typeormTool();
+      const normalized = normalizeRehearsalConfig(c);
+      expect(normalized.mysql.engine).toBe(block);
+      expect(normalized.mysql.migrationTool).toEqual(typeormTool());
+      expect(Object.isFrozen(normalized.mysql.migrationTool)).toBe(true);
+      expect(normalized.mysql).not.toHaveProperty("migrationFormat");
+      expect(normalized.postgresql).toBeNull();
+
+      c[block].migrationFormat = { kind: "drizzle" };
+      expect(() => normalizeRehearsalConfig(c)).toThrow(
+        `config.${block} sets both migrationTool and migrationFormat.`,
+      );
+      delete c[block].migrationFormat;
+      c[block].migrationTool = { ...typeormTool(), driver: "pg" };
+      expect(() => normalizeRehearsalConfig(c)).toThrow(
+        "Isolated TypeORM requires exact TypeORM 1.1.4 or 0.3.31 and mysql2 3.25.0",
+      );
+    },
+  );
+
+  it.each([
     ["mysql", fixture],
     ["mariadb", mariadbFixture],
   ])(

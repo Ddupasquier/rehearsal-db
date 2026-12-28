@@ -290,6 +290,9 @@ the reviewed bytes from later drift but can't attest the bytes originally applie
 Replaying the baseline records new ledger ids. Core 2.17.0 and older refuse format 8
 instead of treating JavaScript as SQL.
 
+TypeORM on MySQL or MariaDB keeps the same cutoff and `typeormHistory` in
+[format 11](#mysql-baseline-format), with the engine's own block.
+
 ## MySQL baseline format
 
 A [MySQL](mysql.md) or [MariaDB](mysql.md#mariadb) baseline, new in Core 2.20.0, uses
@@ -311,14 +314,26 @@ migration entries, every reviewed code receipt and the source ledger's `id`, `na
 `batch` and `migration_time`. Its cutoff is `{kind:"knex",name:"FILE.cjs"}`, and its
 rows never include `knex_migrations` or `knex_migrations_lock`. A binding made for one
 engine is refused on the other, and Core 2.20.0 and older refuse format 10 instead of
-treating JavaScript as SQL. A project's target refuses a baseline that holds another
-kind of migrations than its configuration reads: recreate the baseline after moving
-between plain SQL, Prisma or Drizzle files and Knex.
+treating JavaScript as SQL.
+
+From the same release, a baseline of [TypeORM migrations](mysql.md#typeorm-migrations)
+on either engine uses format 11. It carries the same `mysql` block, a TypeORM binding
+that names the TypeORM release, the mysql2 driver and the engine, and the
+`typeormHistory` of the [native TypeORM format](#native-typeorm-format): the ordered
+migration entries, every reviewed code receipt and the source ledger's `id`,
+`timestamp` and `name`. Its cutoff is `{kind:"typeorm",name:"FILE.js"}`, and its rows
+never include `migrations`. A binding made for one engine or TypeORM release is refused
+on another, and Core 2.20.0 and older refuse format 11 instead of treating JavaScript
+as SQL.
+
+A project's target refuses a baseline that holds another kind of migrations than its
+configuration reads: recreate the baseline after moving between plain SQL, Prisma or
+Drizzle files, Knex and TypeORM.
 
 Reset replays the baseline's own copies of its migrations on an empty database, then
-loads the rows with foreign-key checks off and unique checks on. With Knex, the isolated
-worker replays them, and the restricted migration account loads the rows; the
-administrator doesn't touch what the migrations made. Neither engine can
+loads the rows with foreign-key checks off and unique checks on. With Knex or TypeORM,
+the isolated worker replays them, and the restricted migration account loads the rows;
+the administrator doesn't touch what the migrations made. Neither engine can
 switch triggers off, so they are dropped for the load, recreated in their original order
 under their own `sql_mode`, and their definitions are compared afterwards. Every
 foreign key and each table's row count are checked after the load. `AUTO_INCREMENT`

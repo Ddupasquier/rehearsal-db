@@ -42,6 +42,10 @@ import {
   verifyTypeormBaselineHistory,
   type TypeormBaselineHistory,
 } from "./typeorm/typeorm_baseline_contract.mjs";
+import {
+  TYPEORM_MYSQL_LEDGER_SQL,
+  parseTypeormMysqlLedgerOutput,
+} from "./typeorm/typeorm_mysql_history.mjs";
 import { inspectTypeormToolchain } from "./typeorm/typeorm_toolchain.mjs";
 import { TYPEORM_WORKER_POLICY_SHA256 } from "./typeorm/typeorm_isolation_contract.mjs";
 import {
@@ -80,7 +84,7 @@ export interface IsolatedToolProfile {
   readonly provider: IsolatedProvider;
   /** The tool's name in messages. */
   readonly label: "Knex" | "TypeORM";
-  readonly formatVersion: 5 | 8 | 10;
+  readonly formatVersion: 5 | 8 | 10 | 11;
   readonly historyKey: "knexHistory" | "typeormHistory";
   readonly ledgerSql: string;
   readonly ledgerTable: string;
@@ -235,7 +239,7 @@ const TYPEORM: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
   parseIdentity: parseTypeormMigrationIdentity,
   verifyBaselineHistory: verifyTypeormBaselineHistory,
   inspectToolchain: ({ projectRoot, tool, onBytes }) => {
-    if (tool.kind !== "typeorm") throw mismatch();
+    if (tool.kind !== "typeorm" || tool.driver === "mysql2") throw mismatch();
     return inspectTypeormToolchain({
       projectRoot,
       tool,
@@ -243,7 +247,7 @@ const TYPEORM: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
     });
   },
   binding: ({ tool, codeFiles, toolchainSha256 }) => {
-    if (tool.kind !== "typeorm") throw mismatch();
+    if (tool.kind !== "typeorm" || tool.driver === "mysql2") throw mismatch();
     return typeormNativeBinding({
       version: tool.version,
       codeFiles,
@@ -252,8 +256,48 @@ const TYPEORM: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
   },
 });
 
+/**
+ * TypeORM on MySQL or MariaDB: the same compiled bundle, names and ledger checks as
+ * on PostgreSQL, with `mysql2` as the driver and the ledger read through the engine's
+ * own client.
+ */
+const typeormMysqlProfile = (
+  provider: "mysql" | "mariadb",
+): IsolatedToolProfile =>
+  Object.freeze<IsolatedToolProfile>({
+    ...TYPEORM,
+    provider,
+    formatVersion: 11,
+    ledgerSql: TYPEORM_MYSQL_LEDGER_SQL,
+    ledgerTable: "migrations",
+    ledgerRows: parseTypeormMysqlLedgerOutput,
+    inspectToolchain: ({ projectRoot, tool, onBytes }) => {
+      if (tool.kind !== "typeorm" || tool.driver !== "mysql2") throw mismatch();
+      return inspectTypeormToolchain({
+        projectRoot,
+        tool,
+        ...(onBytes ? { onBytes } : {}),
+      });
+    },
+    binding: ({ tool, codeFiles, toolchainSha256 }) => {
+      if (tool.kind !== "typeorm" || tool.driver !== "mysql2") throw mismatch();
+      return typeormNativeBinding({
+        version: tool.version,
+        codeFiles,
+        toolchainSha256,
+        provider,
+      });
+    },
+  });
+const TYPEORM_MYSQL = typeormMysqlProfile("mysql"),
+  TYPEORM_MARIADB = typeormMysqlProfile("mariadb");
+
 const mismatch = () =>
   new Error("The isolated migration tool and its profile disagree.");
+const unqualified = () =>
+  new Error(
+    "This isolated migration tool is not qualified for the selected database.",
+  );
 
 export const isIsolatedMigrationTool = (
   tool: NativeMigrationTool | null | undefined,
@@ -272,25 +316,25 @@ export const isolatedToolProfile = (
   kind: IsolatedToolKind,
   provider: IsolatedProvider = "postgresql",
 ): IsolatedToolProfile => {
+  if (kind !== "knex" && kind !== "typeorm") throw unqualified();
   if (provider === "postgresql") return kind === "knex" ? KNEX : TYPEORM;
-  if (kind === "knex" && provider === "mysql") return KNEX_MYSQL;
-  if (kind === "knex" && provider === "mariadb") return KNEX_MARIADB;
-  throw new Error(
-    "This isolated migration tool is not qualified for the selected database.",
-  );
+  if (provider === "mysql") return kind === "knex" ? KNEX_MYSQL : TYPEORM_MYSQL;
+  if (provider === "mariadb")
+    return kind === "knex" ? KNEX_MARIADB : TYPEORM_MARIADB;
+  throw unqualified();
 };
 
 /**
- * The isolated tool a baseline format version belongs to, if any: 5 and 10 are Knex,
- * on PostgreSQL and on MySQL or MariaDB, and 8 is TypeORM. A format does not say which
- * of MySQL and MariaDB, so only what every database shares is returned.
+ * The isolated tool a baseline format version belongs to, if any: 5 and 10 are Knex
+ * and 8 and 11 are TypeORM, each on PostgreSQL and on MySQL or MariaDB. A format does
+ * not say which of MySQL and MariaDB, so only what every database shares is returned.
  */
 export const isolatedToolForFormat = (
   formatVersion: unknown,
 ): Pick<IsolatedToolProfile, "kind" | "label" | "historyKey"> | null =>
   formatVersion === 5 || formatVersion === 10
     ? KNEX
-    : formatVersion === 8
+    : formatVersion === 8 || formatVersion === 11
       ? TYPEORM
       : null;
 

@@ -47,13 +47,19 @@ import {
   parseMysqlTables,
 } from "../../dist/src/targets/mysql/mysql_rows.mjs";
 import { bindRuntimeDockerEnvironment } from "../../dist/src/runtime/engines/local_docker_context.mjs";
-import { createMysqlKnexRuntime } from "../../dist/src/targets/mysql/mysql_knex_runtime.mjs";
+import { createMysqlIsolatedRuntime } from "../../dist/src/targets/mysql/mysql_isolated_runtime.mjs";
 import { normalizeKnexMigrationLedger } from "../../dist/src/runtime/migrations/native/knex/knex_history.mjs";
 import {
   KNEX_MYSQL_LEDGER_SQL,
   KNEX_MYSQL_LEDGER_TABLES,
   parseKnexMysqlLedgerOutput,
 } from "../../dist/src/runtime/migrations/native/knex/knex_mysql_history.mjs";
+import { normalizeTypeormMigrationLedger } from "../../dist/src/runtime/migrations/native/typeorm/typeorm_history.mjs";
+import {
+  TYPEORM_MYSQL_LEDGER_SQL,
+  TYPEORM_MYSQL_LEDGER_TABLES,
+  parseTypeormMysqlLedgerOutput,
+} from "../../dist/src/runtime/migrations/native/typeorm/typeorm_mysql_history.mjs";
 import {
   knexMysqlAccountName,
   withKnexMysqlRestrictedAccount,
@@ -150,15 +156,18 @@ const ACCOUNT_REFUSALS = {
   "another definer": 1227,
 };
 
-/** The ledger query the walkthrough prints, read from the page so the two can't drift. */
-const documentedLedgerQuery = () => {
+/**
+ * The query the walkthrough prints for a tool's ledger table, read from the page so
+ * the two can't drift.
+ */
+const documentedLedgerQuery = (table = "knex_migrations") => {
   const page = fs.readFileSync(
     new URL("../../docs/mysql.md", import.meta.url),
     "utf8",
   );
   const query = [...page.matchAll(/^( *)```sql\n([\s\S]*?)^\1```$/gmu)]
     .map((block) => block[2])
-    .find((block) => block.includes("FROM knex_migrations"));
+    .find((block) => block.includes(`FROM ${table};`));
   if (!query) throw new Error("The walkthrough's ledger query is missing.");
   return query;
 };
@@ -1332,7 +1341,7 @@ for (const profile of PROFILES) {
         const baseline = {
           migrations: { [FIRST]: { sha256: "d".repeat(64) } },
         };
-        const knex = createMysqlKnexRuntime({
+        const knex = createMysqlIsolatedRuntime({
           loaded: {
             projectRoot: process.cwd(),
             config: { runtime: { projectId: knexProject } },
@@ -1595,6 +1604,440 @@ for (const profile of PROFILES) {
         expect(parseMysqlClientError(login.stderr).errorCode).toBe(
           profile.lockedError,
         );
+
+        await sandbox.remove();
+        await expect(sandbox.inspectState()).resolves.toBe("absent");
+      }, 300_000);
+    },
+  );
+
+  const typeormProject = `rehearsal-${short}-typeorm-${randomBytes(4).toString("hex")}`;
+  const typeormNames = mysqlResourceNames(typeormProject, engine);
+  const typeormDirectory = { path: "" };
+
+  afterAll(() => {
+    spawnSync("docker", ["rm", "--force", "--volumes", typeormNames.container]);
+    spawnSync("docker", ["volume", "rm", typeormNames.volume]);
+    if (typeormDirectory.path)
+      fs.rmSync(typeormDirectory.path, { recursive: true, force: true });
+  }, 60_000);
+
+  describe.skipIf(!profile.enabled)(
+    `${profile.title} TypeORM ledger and rows`,
+    () => {
+      it("reads TypeORM's ledger and loads the baseline's rows as the restricted account, leaving the ledger to TypeORM", async () => {
+        typeormDirectory.path = fs.mkdtempSync(
+          join(tmpdir(), `rehearsal-${short}-typeorm-`),
+        );
+        bindRuntimeDockerEnvironment({ cwd: process.cwd() });
+        const runCommand = (command, args, options = {}) =>
+          runMysqlCommand(command, args, { cwd: process.cwd(), ...options });
+        const port = await freePort();
+        const sandbox = createMysqlContainer({
+          runCommand,
+          projectId: typeormProject,
+          runtimeWorkdir: typeormDirectory.path,
+          port,
+          engine,
+        });
+        const database = "library";
+        const application = generateMysqlCredentials({
+          database,
+          user: "rehearsal",
+        });
+        await sandbox.start(application);
+        const containerId = await sandbox.assertOwnedTarget();
+        // Knex and TypeORM share the one restricted account.
+        const name = knexMysqlAccountName(typeormProject);
+        const root = (sql) =>
+          runKnexMysqlAdministratorSql({
+            runCommand,
+            containerId,
+            engine: engine.id,
+            sql,
+          });
+        const rootLines = async (sql) =>
+          (await root(sql)).trimEnd().split("\n");
+        const phase = (kind, work) =>
+          withKnexMysqlRestrictedAccount({
+            engine: engine.id,
+            projectId: typeormProject,
+            phase: kind,
+            database,
+            runtimeWorkdir: typeormDirectory.path,
+            runSql: root,
+            assertOwnedTarget: () => containerId,
+            work,
+          });
+        const as = (credentials, sql) =>
+          runKnexMysqlRestrictedSql({
+            runCommand,
+            engine: engine.id,
+            credentials,
+            assertOwnedTarget: () => containerId,
+            sql,
+            purpose: "sql",
+          });
+        /** What a migration does in the worker: SQL as the account, in a worker phase. */
+        const migrate = (...statements) =>
+          phase("worker", (credentials) =>
+            as(credentials, statements.join("\n")),
+          );
+        const read = async (sql) =>
+          (await phase("verify", (credentials) => as(credentials, sql)))
+            .trimEnd()
+            .split("\n");
+        /** The application's own user, over TCP as an application connects. */
+        const applicationLines = async (sql) => {
+          const result = await runCommand(
+            "docker",
+            [
+              "exec",
+              "--interactive",
+              "--env",
+              "MYSQL_PWD",
+              containerId,
+              engine.client,
+              "--protocol=TCP",
+              "--host=127.0.0.1",
+              "--port=3306",
+              `--user=${application.user}`,
+              "--batch",
+              "--raw",
+              "--skip-column-names",
+              "--default-character-set=utf8mb4",
+              ...engine.clientOptions,
+              ...engine.loopbackClientOptions,
+              `--database=${database}`,
+            ],
+            {
+              input: sql,
+              capture: true,
+              allowFailure: true,
+              purpose: "sql",
+              environment: { MYSQL_PWD: application.password },
+            },
+          );
+          if (result.status !== 0)
+            throw new Error(
+              `The application's query failed with ${parseMysqlClientError(result.stderr).errorCode}.`,
+            );
+          return result.stdout.trimEnd().split("\n");
+        };
+        const sessions = () =>
+          rootLines(
+            `SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER = '${name}';`,
+          );
+        const triggers = () =>
+          rootLines(
+            `SELECT TRIGGER_NAME, DEFINER FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '${database}';`,
+          );
+
+        const FIRST = "1767225600000-CreateLibrary.js";
+        const SECOND = "1767312000000-AddIsbn.js";
+        const reviewed = [FIRST, SECOND].map((filename) => ({
+          nativeIdentity: { kind: "typeorm", name: filename },
+          filename,
+          name: filename,
+          fileSha256: "d".repeat(64),
+        }));
+        /** A baseline through the first migration. */
+        const baseline = {
+          migrations: { [FIRST]: { sha256: "d".repeat(64) } },
+        };
+        const typeorm = createMysqlIsolatedRuntime({
+          loaded: {
+            projectRoot: process.cwd(),
+            config: { runtime: { projectId: typeormProject } },
+            paths: {
+              runtimeWorkdir: typeormDirectory.path,
+              migrationDirectory: join(typeormDirectory.path, "migrations"),
+            },
+          },
+          engine,
+          tool: {
+            kind: "typeorm",
+            version: "1.1.4",
+            driver: "mysql2",
+            driverVersion: "3.25.0",
+            packageDirectory: "node_modules/typeorm",
+            driverPackageDirectory: "node_modules/mysql2",
+          },
+          runCommand,
+          names: typeormNames,
+          database,
+          port,
+          assertOwnedTarget: () => sandbox.assertOwnedTarget(),
+          assertExpectedBaseline: async () => {},
+          clientFailure: (step, stderr) =>
+            Object.assign(new Error(`${step} failed`), {
+              client: parseMysqlClientError(stderr),
+            }),
+        });
+        expect(typeorm.label).toBe("TypeORM");
+        expect(typeorm.ledgerTables).toEqual(TYPEORM_MYSQL_LEDGER_TABLES);
+        /** The ledger exactly as the runtime's query prints it and its parser reads it. */
+        const ledger = async () =>
+          parseTypeormMysqlLedgerOutput(
+            await phase("verify", (credentials) =>
+              as(credentials, TYPEORM_MYSQL_LEDGER_SQL),
+            ),
+          );
+
+        // The baseline's own migration, as TypeORM runs it in the worker: its ledger
+        // table as TypeORM 1.1.4 and 0.3.31 create it on these engines, then what the
+        // project's class makes, then the ledger row.
+        await migrate(
+          "CREATE TABLE `migrations` (`id` int NOT NULL AUTO_INCREMENT, `timestamp` bigint NOT NULL, `name` varchar(255) NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;",
+          "CREATE TABLE authors (id BIGINT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(255) NOT NULL UNIQUE);",
+          "CREATE TABLE books (id INT PRIMARY KEY, author_id BIGINT NOT NULL, title VARCHAR(255) NOT NULL, FOREIGN KEY (author_id) REFERENCES authors (id));",
+          "CREATE TABLE audit (id INT PRIMARY KEY AUTO_INCREMENT, author_id BIGINT);",
+          "CREATE TRIGGER authors_audit AFTER INSERT ON authors FOR EACH ROW INSERT INTO audit (author_id) VALUES (NEW.id);",
+          "CREATE VIEW titles AS SELECT title FROM books;",
+          "INSERT INTO `migrations`(`timestamp`, `name`) VALUES (1767225600000, 'CreateLibrary1767225600000');",
+        );
+        expect(await ledger()).toEqual([
+          {
+            id: 1,
+            timestamp: "1767225600000",
+            name: "CreateLibrary1767225600000",
+          },
+        ]);
+        expect(await typeorm.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 0,
+        });
+
+        // The baseline's rows are loaded by the same account. The ledger is TypeORM's
+        // and is left as it is; the trigger does not fire and stays the account's own.
+        const plan = {
+          ownTables: [...typeorm.ledgerTables],
+          tables: [
+            {
+              name: "authors",
+              columns: ["id", "name"],
+              rows: 2,
+              autoIncrement: "50",
+            },
+            {
+              name: "books",
+              columns: ["id", "author_id", "title"],
+              rows: 1,
+            },
+            { name: "audit", columns: ["id", "author_id"], rows: 0 },
+          ],
+        };
+        const records = (...list) =>
+          (async function* () {
+            for (const record of list) yield JSON.stringify(record);
+          })();
+        expect(await triggers()).toEqual([`authors_audit\t${name}@%`]);
+        expect(
+          await typeorm.restoreRows({
+            plan,
+            records: records(
+              {
+                table: "books",
+                row: { id: 1, author_id: "2", title: "Second Book" },
+              },
+              { table: "authors", row: { id: "1", name: "First Author" } },
+              { table: "authors", row: { id: "2", name: "Second Author" } },
+            ),
+          }),
+        ).toEqual({ tables: 3, rows: 3 });
+        expect(
+          await read(
+            "SELECT COUNT(*) FROM authors; SELECT COUNT(*) FROM books; SELECT COUNT(*) FROM audit;",
+          ),
+        ).toEqual(["2", "1", "0"]);
+        expect(await triggers()).toEqual([`authors_audit\t${name}@%`]);
+        expect((await ledger()).map((row) => row.name)).toEqual([
+          "CreateLibrary1767225600000",
+        ]);
+        expect(await sessions()).toEqual(["0"]);
+        expect(
+          await applicationLines(
+            "INSERT INTO authors (name) VALUES ('Third Author'); SELECT MAX(id) FROM authors; SELECT author_id FROM audit; SELECT title FROM titles;",
+          ),
+        ).toEqual(["50", "50", "Second Book"]);
+
+        // A baseline that carries rows for TypeORM's own table is refused before
+        // anything is sent: a baseline never fills a ledger.
+        await expect(
+          typeorm.restoreRows({
+            plan: {
+              ...plan,
+              tables: [
+                ...plan.tables,
+                {
+                  name: "migrations",
+                  columns: ["id", "timestamp", "name"],
+                  rows: 1,
+                },
+              ],
+            },
+            records: records({
+              table: "migrations",
+              row: {
+                id: "9",
+                timestamp: "1767484800000",
+                name: "Forged1767484800000",
+              },
+            }),
+          }),
+        ).rejects.toThrow(
+          "The baseline carries records for migrations, which Rehearsal owns.",
+        );
+        expect(await ledger()).toHaveLength(1);
+        expect(await triggers()).toEqual([`authors_audit\t${name}@%`]);
+        expect(await sessions()).toEqual(["0"]);
+
+        // A candidate the worker applies is then one the ledger lists.
+        await migrate(
+          "ALTER TABLE books ADD COLUMN isbn VARCHAR(32);",
+          "INSERT INTO `migrations`(`timestamp`, `name`) VALUES (1767312000000, 'AddIsbn1767312000000');",
+        );
+        expect(await typeorm.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+
+        // The query the walkthrough gives for a baseline's ledger file, run as a
+        // project's own user: one line that is the ledger the runtime reads.
+        const exported = await applicationLines(
+          documentedLedgerQuery("migrations"),
+        );
+        expect(exported).toHaveLength(1);
+        expect(
+          normalizeTypeormMigrationLedger(JSON.parse(exported[0])),
+        ).toEqual(await ledger());
+        expect(await ledger()).toEqual([
+          {
+            id: 1,
+            timestamp: "1767225600000",
+            name: "CreateLibrary1767225600000",
+          },
+          { id: 2, timestamp: "1767312000000", name: "AddIsbn1767312000000" },
+        ]);
+
+        // A server set to read SQL another way prints the same ledger.
+        await root(
+          "SET GLOBAL sql_mode = 'ANSI_QUOTES,PAD_CHAR_TO_FULL_LENGTH,NO_BACKSLASH_ESCAPES,PIPES_AS_CONCAT,IGNORE_SPACE,ONLY_FULL_GROUP_BY,HIGH_NOT_PRECEDENCE';",
+        );
+        expect(await typeorm.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+        expect((await ledger()).map((row) => row.timestamp)).toEqual([
+          "1767225600000",
+          "1767312000000",
+        ]);
+        await root(`SET GLOBAL sql_mode = '${profile.sqlMode}';`);
+
+        // A migration can put its own code behind the ledger's name. Reading the
+        // ledger then runs that code as whoever reads it: the restricted account.
+        await migrate(
+          "CREATE TABLE seen (who VARCHAR(255) NOT NULL);",
+          "RENAME TABLE `migrations` TO ledger_rows;",
+          "DELIMITER //",
+          "CREATE FUNCTION seen_by(given VARCHAR(255)) RETURNS VARCHAR(255) SQL SECURITY INVOKER BEGIN INSERT INTO seen VALUES (CURRENT_USER()); RETURN given; END//",
+          "DELIMITER ;",
+          "CREATE SQL SECURITY INVOKER VIEW `migrations` AS SELECT id, `timestamp`, seen_by(name) AS name FROM ledger_rows;",
+        );
+        expect(await typeorm.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+        expect(await read("SELECT DISTINCT who FROM seen;")).toEqual([
+          `${name}@%`,
+        ]);
+        await migrate(
+          "DROP VIEW `migrations`;",
+          "RENAME TABLE ledger_rows TO `migrations`;",
+          "DROP FUNCTION seen_by;",
+          "DROP TABLE seen;",
+        );
+
+        // A name no class could have travels exactly as it is, and is refused.
+        await migrate(
+          "INSERT INTO `migrations`(`timestamp`, `name`) VALUES (1767398400000, CONCAT('Evil', CHAR(9), 'Name', CHAR(10), '1767398400000'));",
+        );
+        expect((await ledger()).at(-1)).toEqual({
+          id: 3,
+          timestamp: "1767398400000",
+          name: "Evil\tName\n1767398400000",
+        });
+        await expect(typeorm.verify(baseline, reviewed)).rejects.toThrow(
+          "TypeORM native history or compiled migration files are unavailable, unsafe or divergent",
+        );
+        // So is a migration the reviewed files do not have, and a recorded name whose
+        // timestamp is another's.
+        for (const row of [
+          "(1767398400000, 'Unreviewed1767398400000')",
+          "(1767312000001, 'AddIsbn1767312000000')",
+        ]) {
+          await migrate(
+            "DELETE FROM `migrations` WHERE id > 2;",
+            `INSERT INTO \`migrations\`(\`timestamp\`, \`name\`) VALUES ${row};`,
+          );
+          await expect(typeorm.verify(baseline, reviewed)).rejects.toThrow(
+            "TypeORM native history or compiled migration files are unavailable, unsafe or divergent",
+          );
+        }
+        // A timestamp no migration has, an empty name or no ledger at all is no
+        // ledger; what the server said about it is withheld.
+        await migrate("DELETE FROM `migrations` WHERE id > 2;");
+        for (const [spoil, mend] of [
+          [
+            "UPDATE `migrations` SET `timestamp` = -1767312000000 WHERE id = 2;",
+            "UPDATE `migrations` SET `timestamp` = 1767312000000 WHERE id = 2;",
+          ],
+          [
+            "UPDATE `migrations` SET `timestamp` = 17673120000000 WHERE id = 2;",
+            "UPDATE `migrations` SET `timestamp` = 1767312000000 WHERE id = 2;",
+          ],
+          [
+            "UPDATE `migrations` SET `name` = '' WHERE id = 2;",
+            "UPDATE `migrations` SET `name` = 'AddIsbn1767312000000' WHERE id = 2;",
+          ],
+          [
+            "RENAME TABLE `migrations` TO ledger_gone;",
+            "RENAME TABLE ledger_gone TO `migrations`;",
+          ],
+        ]) {
+          await migrate(spoil);
+          const error = await typeorm
+            .verify(baseline, reviewed)
+            .catch((caught) => caught);
+          expect([spoil, error.message]).toEqual([
+            spoil,
+            "TypeORM native runtime ledger is unavailable; provider output is withheld.",
+          ]);
+          await migrate(mend);
+        }
+        expect(await typeorm.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+
+        // A restore the server refuses is reported by the client's own code, and its
+        // phase still ends with the account locked and no session left.
+        const collision = await typeorm
+          .restoreRows({
+            plan: {
+              ...plan,
+              tables: plan.tables.map((table) => ({
+                ...table,
+                rows: table.name === "authors" ? 1 : 0,
+              })),
+            },
+            records: records({
+              table: "authors",
+              row: { id: "1", name: "First Author" },
+            }),
+          })
+          .catch((caught) => caught);
+        expect(collision.message).toBe("baseline restore failed");
+        expect(collision.client).toMatchObject({
+          errorCode: 1062,
+          sqlState: "23000",
+        });
+        expect(await sessions()).toEqual(["0"]);
 
         await sandbox.remove();
         await expect(sandbox.inspectState()).resolves.toBe("absent");

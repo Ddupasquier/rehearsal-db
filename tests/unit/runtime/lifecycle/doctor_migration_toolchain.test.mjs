@@ -1,4 +1,4 @@
-/** Synthetic Knex installs only: no package code is executed. */
+/** Synthetic Knex and TypeORM installs only: no package code is executed. */
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -93,6 +93,37 @@ const installMysql2 = async () => {
     "throw Error('MUST_NOT_EXECUTE_MYSQL2')",
   );
 };
+/** TypeORM as a project pins it for either driver, and npm's layout for both packages. */
+const typeormTool = (driver, version = "1.1.4") => ({
+  kind: "typeorm",
+  version,
+  driver,
+  driverVersion: { pg: "8.23.1", mysql2: "3.25.0" }[driver],
+  packageDirectory: "node_modules/typeorm",
+  driverPackageDirectory: `node_modules/${driver}`,
+});
+const installTypeorm = async (driver, version = "1.1.4") => {
+  await write(
+    join(root, "node_modules/typeorm/package.json"),
+    JSON.stringify({ name: "typeorm", version, main: "index.js" }),
+  );
+  await write(
+    join(root, "node_modules/typeorm/index.js"),
+    "throw Error('MUST_NOT_EXECUTE_SDK')",
+  );
+  await write(
+    join(root, `node_modules/${driver}/package.json`),
+    JSON.stringify({
+      name: driver,
+      version: { pg: "8.23.1", mysql2: "3.25.0" }[driver],
+      main: "index.js",
+    }),
+  );
+  await write(
+    join(root, `node_modules/${driver}/index.js`),
+    "throw Error('MUST_NOT_EXECUTE_DRIVER')",
+  );
+};
 
 describe("the migration tool install check", () => {
   it("passes an install a run accepts, without loading tool code", async () => {
@@ -147,6 +178,46 @@ describe("the migration tool install check", () => {
     expect(await outcome(mysqlTool)).toEqual({
       detail:
         "Knex 3.3.0 and mysql2 3.25.0 are installed in the project and verified; no tool code was loaded",
+    });
+  });
+
+  it.each([
+    ["pg", "8.23.1", "1.1.4"],
+    ["pg", "8.23.1", "0.3.31"],
+    ["mysql2", "3.25.0", "1.1.4"],
+    ["mysql2", "3.25.0", "0.3.31"],
+  ])(
+    "names TypeORM's %s %s driver for release %s, installed or not",
+    async (driver, driverVersion, version) => {
+      const configured = typeormTool(driver, version);
+      expect(await outcome(configured)).toEqual({
+        detail: `Isolated TypeORM requires exact regular project-local TypeORM ${version} and its resolved ${driver} ${driverVersion} dependency closure; no code, install or fallback was attempted.`,
+        remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
+      });
+      await installTypeorm(driver, version);
+      expect(await outcome(configured)).toEqual({
+        detail: `TypeORM ${version} and ${driver} ${driverVersion} are installed in the project and verified; no tool code was loaded`,
+      });
+    },
+  );
+
+  it("does not take one TypeORM driver's install for the other's", async () => {
+    await installTypeorm("pg");
+    expect(await outcome(typeormTool("mysql2"))).toEqual({
+      detail:
+        "Isolated TypeORM requires exact regular project-local TypeORM 1.1.4 and its resolved mysql2 3.25.0 dependency closure; no code, install or fallback was attempted.",
+      remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
+    });
+    // A mysql2 folder that holds pg is not mysql2.
+    expect(
+      await outcome({
+        ...typeormTool("mysql2"),
+        driverPackageDirectory: "node_modules/pg",
+      }),
+    ).toEqual({
+      detail:
+        "Isolated TypeORM requires exact regular project-local TypeORM 1.1.4 and its resolved mysql2 3.25.0 dependency closure; no code, install or fallback was attempted.",
+      remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
     });
   });
 });
@@ -261,4 +332,70 @@ describe("doctor", () => {
       });
     },
   );
+
+  it.each([
+    ["mysql", "1.1.4"],
+    ["mysql", "0.3.31"],
+    ["mariadb", "1.1.4"],
+    ["mariadb", "0.3.31"],
+  ])(
+    "checks the pinned TypeORM install and its worker for a %s project on release %s",
+    async (target, version) => {
+      const loaded = await configure(null)();
+      const { postgresql: _postgresql, ...config } = loaded.config;
+      boundary.load.mockResolvedValue({
+        ...loaded,
+        config: {
+          ...config,
+          runtime: { ...config.runtime, target },
+          postgresql: null,
+          mysql: {
+            engine: target,
+            migrationDirectory: "migrations",
+            runtimeWorkdir: ".rehearsal/runtime",
+            database: "app",
+            user: "rehearsal",
+            sqlMode: "",
+            collation: "utf8mb4_general_ci",
+            bufferPoolMiB: 128,
+            migrationTool: typeormTool("mysql2", version),
+          },
+        },
+      });
+      const failing = await runRehearsalDoctor({ projectRoot: root });
+      const find = (report, id) =>
+        report.checks.find((entry) => entry.id === id);
+      expect(find(failing, "migration-toolchain")).toMatchObject({
+        label: "Migration tool install",
+        status: "fail",
+        detail: `Isolated TypeORM requires exact regular project-local TypeORM ${version} and its resolved mysql2 3.25.0 dependency closure; no code, install or fallback was attempted.`,
+        remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
+      });
+      // TypeORM's own worker check, never Knex's.
+      expect(find(failing, "typeorm-worker-isolation")).toMatchObject({
+        label: "Isolated TypeORM worker image and local engine",
+      });
+      expect(find(failing, "knex-worker-isolation")).toBeUndefined();
+      await installTypeorm("mysql2", version);
+      const passing = await runRehearsalDoctor({ projectRoot: root });
+      expect(find(passing, "migration-toolchain")).toMatchObject({
+        status: "pass",
+        detail: `TypeORM ${version} and mysql2 3.25.0 are installed in the project and verified; no tool code was loaded`,
+      });
+    },
+  );
+
+  it("gives a PostgreSQL TypeORM project the same two checks", async () => {
+    configure(typeormTool("pg"));
+    await installTypeorm("pg");
+    const report = await runRehearsalDoctor({ projectRoot: root });
+    const find = (id) => report.checks.find((entry) => entry.id === id);
+    expect(find("migration-toolchain")).toMatchObject({
+      status: "pass",
+      detail:
+        "TypeORM 1.1.4 and pg 8.23.1 are installed in the project and verified; no tool code was loaded",
+    });
+    expect(find("typeorm-worker-isolation")).toBeDefined();
+    expect(find("knex-worker-isolation")).toBeUndefined();
+  });
 });

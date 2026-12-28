@@ -872,7 +872,8 @@ export const runRehearsalDoctor = async (
           },
         ]
       : []),
-    ...(config.postgresql?.migrationTool?.kind === "typeorm"
+    ...((config.postgresql?.migrationTool ?? config.mysql?.migrationTool)
+      ?.kind === "typeorm"
       ? [
           {
             id: "typeorm-worker-isolation",

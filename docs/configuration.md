@@ -876,9 +876,11 @@ From the first release after 2.20.0, `migrationFormat` reads Prisma Migrate fold
 dbmate, golang-migrate, Flyway and D1 are refused. See
 [Prisma and Drizzle migrations](mysql.md#prisma-and-drizzle-migrations).
 
-From the same release, `migrationTool` runs a project's own Knex migrations instead,
-with exact Knex 3.3.0 and mysql2 3.25.0 in the isolated worker. It can't be set together
-with `migrationFormat`. See [Knex on MySQL and MariaDB](#knex-on-mysql-and-mariadb).
+From the same release, `migrationTool` runs a project's own Knex or TypeORM migrations
+instead, in the isolated worker: exact Knex 3.3.0, or TypeORM 1.1.4 or 0.3.31, with
+mysql2 3.25.0. It can't be set together with `migrationFormat`. See
+[Knex on MySQL and MariaDB](#knex-on-mysql-and-mariadb) and
+[TypeORM on MySQL and MariaDB](#typeorm-on-mysql-and-mariadb).
 
 `runtime.apiPort`, `runtime.studioPort`, `preparation`, `runtimePolicy`,
 `identityPolicy`, `application.runtimeAdapter`, `resources.restoreCache` and
@@ -918,8 +920,8 @@ MariaDB 11.8 modes; the modes that switch MariaDB's parser to another dialect, s
 `mariadb:11.8` digest the [MariaDB section](mysql.md#mariadb) names; it has no setting.
 The same settings as for MySQL are refused. `migrationFormat` reads Prisma and Drizzle
 migrations as it does for MySQL: MariaDB projects name Prisma's `mysql` provider and
-Drizzle's `mysql` dialect. `migrationTool` runs Knex migrations as it does for MySQL,
-with the same mysql2 driver.
+Drizzle's `mysql` dialect. `migrationTool` runs Knex or TypeORM migrations as it does
+for MySQL, with the same mysql2 driver.
 
 ### Migration tool detection
 
@@ -956,8 +958,9 @@ is installed at the exact version Rehearsal supports, in a layout a run accepts 
 commented out with a CHECK note that names the missing, unsupported or mismatched
 packages, and it never chooses between several tools. Supabase
 projects keep `supabase/migrations`. Detection drafts these tools for the PostgreSQL
-target only: for Knex on MySQL or MariaDB, write the
-[`migrationTool` block](#knex-on-mysql-and-mariadb) yourself.
+target only: on MySQL or MariaDB, write the `migrationTool` block for
+[Knex](#knex-on-mysql-and-mariadb) or [TypeORM](#typeorm-on-mysql-and-mariadb)
+yourself.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
 `prisma/migrations/migration_lock.toml` and `drizzle.config.*` as text, and the `name`
@@ -1546,7 +1549,9 @@ PostgreSQL. Tested on MySQL 8.4 and MariaDB 11.8, with the pinned images, on mac
 
 `rehearsalContracts.typeormMigrations: 1` identifies the versioned TypeORM integration,
 which is new in Core 2.18.0. Select an exact local TypeORM
-release, 1.1.4 or 0.3.31, and the pg 8.23.1 installation it actually resolves:
+release, 1.1.4 or 0.3.31, and the pg 8.23.1 installation it actually resolves. MySQL
+and MariaDB projects name mysql2 instead; see
+[TypeORM on MySQL and MariaDB](#typeorm-on-mysql-and-mariadb) for what differs there.
 
 ```ts
 postgresql: {
@@ -1610,6 +1615,62 @@ modes, the VS Code dashboard and the GitHub Action. Setup can draft these settin
 [migration tool detection](#migration-tool-detection). Independent real
 SDK, database, cancellation and adversarial isolation acceptance remain required before
 support is advertised.
+
+#### TypeORM on MySQL and MariaDB
+
+From the first release after 2.20.0, the `mysql` and `mariadb` blocks take the same
+tool with the mysql2 driver:
+
+```ts
+mysql: {
+  migrationDirectory: "dist/migrations",
+  migrationTool: {
+    kind: "typeorm",
+    version: "1.1.4",
+    driver: "mysql2",
+    driverVersion: "3.25.0",
+    packageDirectory: "node_modules/typeorm",
+    driverPackageDirectory: "node_modules/mysql2",
+  },
+},
+```
+
+Exact TypeORM 1.1.4 or 0.3.31 and mysql2 3.25.0 are required, and `migrationTool`
+excludes `migrationFormat`. Setup doesn't detect or draft this block yet. The compiled
+JavaScript rules, the allowed imports, the worker image and its isolation controls, the
+single transaction mode, the unavailable historical checksums and the
+`{kind:"typeorm",name:"FILE.js"}` cutoff are the ones described above. These parts
+differ:
+
+- **TypeORM's configuration is fixed.** The worker builds a data source of TypeORM's
+  `mysql` type on MySQL and its `mariadb` type on MariaDB, with the mysql2 package, one
+  pooled connection, no entities and the default `migrations` table. TypeORM 0.3.31 is
+  told that mysql2 is its connector, because it would otherwise look for the older
+  `mysql` package first. No data source file, `ormconfig` or `.env` is read, so none of
+  the project's connection options apply.
+- **Transport, account and definers.** They are the ones
+  [Knex on MySQL and MariaDB](#knex-on-mysql-and-mariadb) describes. The worker's
+  TypeORM connects to the worker's own loopback interface, and the relay lets through
+  one handshake under the name `rehearsal-typeorm-worker`. Both tools use the one
+  restricted account, `rehearsal_knex_<hash>`, and its receipt. That account runs
+  migration code, reads the `migrations` ledger and loads the baseline's rows, so the
+  administrator never reads or writes what migrations made.
+- **Failures.** TypeORM's one transaction can't hold DDL on these engines: each
+  statement commits as it runs, so a failed run leaves its earlier statements and
+  migrations applied, unlike on PostgreSQL. Rehearsal stops the container and keeps the
+  volume and a failure receipt. `start`, `verify` and `migrate` refuse until `reset`
+  recreates the sandbox; `run` resets first.
+- **Deadlines.** The worker run, the verification phase and the row restore phase have
+  120 seconds each, as for Knex.
+- **Baselines.** `baseline create --records --ledger` makes
+  [format 11](baselines.md#mysql-baseline-format) from the rows of the source's
+  `migrations` table; `baseline draft` isn't available for these targets. See the
+  [walkthrough](mysql.md#the-baseline-for-a-typeorm-project).
+
+`migration:revert`, a custom history table, other transaction modes, entity
+`synchronize` and SQL Insights for JavaScript aren't included, as on PostgreSQL. Tested
+on MySQL 8.4 and MariaDB 11.8 with both TypeORM releases, with the pinned images, on
+macOS with npm installs.
 
 ### dbmate migrations
 

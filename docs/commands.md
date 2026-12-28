@@ -179,7 +179,9 @@ Prisma Migrate, Prisma 8, Drizzle Kit, Knex and TypeORM apply migrations with th
 tools, and Rehearsal withholds their output, also with `--debug`, so their failures name
 no file. Drizzle Kit, Knex and TypeORM also apply all pending migrations in one
 transaction and roll every one back when one fails, so the database keeps no record of
-which migration stopped them.
+which migration stopped them. MySQL and MariaDB can't roll a Knex or TypeORM run back:
+see [when a Knex migration fails](mysql.md#when-a-knex-migration-fails) and
+[when a TypeORM migration fails](mysql.md#when-a-typeorm-migration-fails).
 
 Once a command passes its candidate confirmation, Rehearsal saves a summary in the
 primary target's `.rehearsal/results/`: one file per result plus a copy named

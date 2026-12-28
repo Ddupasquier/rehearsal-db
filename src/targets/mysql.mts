@@ -5,8 +5,9 @@
  * empty database and restores its rows; migrate applies reviewed candidates one file at
  * a time. Both engines commit each DDL statement on its own, so a failed migration leaves
  * its dirty receipt and the sandbox refuses further migrations until reset recreates it.
- * A project's own Knex migrations are code: they run in the isolated worker as a
- * restricted account, which also reads Knex's ledger and loads the rows.
+ * A project's own Knex or TypeORM migrations are code: they run in the isolated
+ * worker as a restricted account, which also reads the tool's ledger and loads the
+ * rows.
  * See docs/mysql.md.
  */
 import { mkdir, rm, stat, writeFile } from "node:fs/promises";
@@ -20,7 +21,7 @@ import {
   assertActiveBaselineUnchanged,
   assertNativeBaselineManifestUnchanged,
 } from "../runtime/lifecycle/baseline_identity.mjs";
-import { KNEX_MYSQL_LEDGER_TABLES } from "../runtime/migrations/native/knex/knex_mysql_history.mjs";
+import { withIsolatedToolLabel } from "../runtime/migrations/native/isolated_worker_label.mjs";
 import type { AnyMigrationFileEntry } from "../runtime/migrations/migration_identity.mjs";
 import {
   assertCandidateConfirmation,
@@ -48,7 +49,7 @@ import {
   parseMysqlClientError,
 } from "./mysql/mysql_plain_sql.mjs";
 import type { MysqlPlainSqlOutcome } from "./mysql/mysql_plain_sql.mjs";
-import { createMysqlKnexRuntime } from "./mysql/mysql_knex_runtime.mjs";
+import { createMysqlIsolatedRuntime } from "./mysql/mysql_isolated_runtime.mjs";
 import { readMysqlMigrationInventory } from "./mysql/mysql_migration_inventory.mjs";
 import {
   checkMysqlToolHistory,
@@ -137,14 +138,16 @@ const historySql = mysqlHistorySql(engine);
 const tool: MysqlToolKind | null = mysqlConfig.migrationFormat?.kind ?? null;
 const readInventory = (directory: URL) =>
   readMysqlMigrationInventory(directory, mysqlConfig.migrationFormat, engine);
-const formatName = (kind: MysqlToolKind | "knex" | null) =>
+const formatName = (kind: MysqlToolKind | "knex" | "typeorm" | null) =>
   kind === "prisma"
     ? "Prisma Migrate"
     : kind === "drizzle"
       ? "Drizzle Kit"
       : kind === "knex"
         ? "Knex"
-        : "plain SQL";
+        : kind === "typeorm"
+          ? "TypeORM"
+          : "plain SQL";
 
 /** The client's error code, SQLSTATE and line; its message may hold row values. */
 const clientFailure = (step: string, stderr: string): Error => {
@@ -171,11 +174,12 @@ const runMigrationSql = (sql: string) =>
   container.query(sql, database, "migration");
 
 /**
- * The project's own Knex migrations, when configured. Nothing below may then read or
- * write the database as root: only the restricted account touches what they made.
+ * The project's own Knex or TypeORM migrations, when configured. Nothing below may
+ * then read or write the database as root: only the restricted account touches what
+ * they made.
  */
-const knex = mysqlConfig.migrationTool
-  ? createMysqlKnexRuntime({
+const isolated = mysqlConfig.migrationTool
+  ? createMysqlIsolatedRuntime({
       loaded,
       engine,
       tool: mysqlConfig.migrationTool,
@@ -193,7 +197,7 @@ const knex = mysqlConfig.migrationTool
     })
   : null;
 /** What the configured migrations are: a tool's code, a tool's files, or plain SQL. */
-const configuredKind = knex ? ("knex" as const) : tool;
+const configuredKind = mysqlConfig.migrationTool?.kind ?? tool;
 
 const pathExists = (path: string) =>
   stat(path).then(
@@ -260,9 +264,10 @@ const readActive = (expected?: BaselineManifest) =>
           `The active ${label} baseline was made with a different sql_mode or collation than config.${engine.id} sets. Restore the setting or recreate the baseline, then retry.`,
         );
       const files = baseline.migrationFormat?.kind;
+      const code = baseline.nativeMigrations?.kind;
       const made =
-        baseline.nativeMigrations?.kind === "knex"
-          ? ("knex" as const)
+        code === "knex" || code === "typeorm"
+          ? code
           : files === "prisma" || files === "drizzle"
             ? files
             : null;
@@ -350,9 +355,9 @@ const restoreWithSql = async (
   });
 };
 
-/** Replay the baseline's Knex migrations in the worker and load its rows, never as root. */
-const restoreWithKnex = async (
-  runtime: NonNullable<typeof knex>,
+/** Replay the baseline's own migrations in the worker and load its rows, never as root. */
+const restoreWithWorker = async (
+  runtime: NonNullable<typeof isolated>,
   active: Awaited<ReturnType<typeof readActive>>,
   plan: ReturnType<typeof mysqlRestorePlanFromPolicy>,
 ) => {
@@ -373,12 +378,12 @@ const resetRuntime = async (expected?: BaselineManifest) => {
     baseline: active.baseline,
     engine,
     tool,
-    ...(knex ? { ledgerTables: KNEX_MYSQL_LEDGER_TABLES } : {}),
+    ...(isolated ? { ledgerTables: isolated.ledgerTables } : {}),
   });
-  if (knex) {
+  if (isolated) {
     // Before anything is removed: the reviewed source still continues the baseline,
     // and the worker's engine and image are there to run it.
-    await knex.prepareMutation(active.baseline);
+    await isolated.prepareMutation(active.baseline);
     await assertNativeBaselineManifestUnchanged({
       artifactRoot,
       expected: active.baseline,
@@ -390,13 +395,13 @@ const resetRuntime = async (expected?: BaselineManifest) => {
   await mkdir(runtimeWorkdir, { recursive: true, mode: 0o700 });
   return withOwnedRuntimeRollback({
     // What project code left behind is kept for review, never removed by itself.
-    rollback: knex ? () => knex.retain(active.baseline) : removeRuntime,
+    rollback: isolated ? () => isolated.retain(active.baseline) : removeRuntime,
     operation: async function resetMysqlRuntime() {
       await recordConfiguredRuntime(engine.id, loaded);
       const credentials = generateMysqlCredentials({ database, user });
       await container.start(credentials);
-      const restored = knex
-        ? await restoreWithKnex(knex, active, plan)
+      const restored = isolated
+        ? await restoreWithWorker(isolated, active, plan)
         : await restoreWithSql(active, plan);
       await writeRuntimeMarker({
         path: markerPath,
@@ -416,12 +421,12 @@ const resetRuntime = async (expected?: BaselineManifest) => {
 
 const startRuntime = async (expected?: BaselineManifest) => {
   const { baseline } = await readActive(expected);
-  if (knex && (await pathExists(nativeFailurePath)))
+  if (isolated && (await pathExists(nativeFailurePath)))
     throw new Error(
       "The native migration failed or was interrupted. Its volume and failure receipt are preserved. Review the failure, then explicitly reset the disposable target from its immutable baseline; automatic retry is refused.",
     );
   if (!(await pathExists(markerPath))) {
-    if (knex) knex.assertFirstStartAbsent();
+    if (isolated) isolated.assertFirstStartAbsent();
     return resetRuntime(baseline);
   }
   const mismatchMessage = `The local Rehearsal ${label} sandbox does not match the active baseline; reset it before continuing.`;
@@ -453,8 +458,8 @@ const refuseDirty = async () => {
 
 /** The reviewed migrations that follow the baseline, as the configured tool reads them. */
 const readPlan = (baseline: BaselineManifest) =>
-  knex
-    ? knex.plan(baseline)
+  isolated
+    ? isolated.plan(baseline)
     : readCandidateMigrationPlan({
         readInventory,
         baseline,
@@ -468,10 +473,10 @@ const announceVerified = (baseline: BaselineManifest, applied: number) =>
 
 const verifyRuntime = async () => {
   const { baseline } = await readActive();
-  if (knex) {
-    const receipt = await knex.plan(baseline);
+  if (isolated) {
+    const receipt = await isolated.plan(baseline);
     await startRuntime(baseline);
-    const verified = await knex.verify(baseline, receipt.currentFiles);
+    const verified = await isolated.verify(baseline, receipt.currentFiles);
     announceVerified(baseline, verified.appliedCandidateCount);
     return;
   }
@@ -499,9 +504,9 @@ const announceApplied = (applied: number) =>
       : "No candidate migrations remain to apply.",
   );
 
-/** Run the confirmed Knex candidates in the worker; a failure keeps the sandbox for review. */
-const migrateWithKnex = async (
-  runtime: NonNullable<typeof knex>,
+/** Run the confirmed candidates in the worker; a failure keeps the sandbox for review. */
+const migrateWithWorker = async (
+  runtime: NonNullable<typeof isolated>,
   baseline: BaselineManifest,
 ) => {
   const receipt = await runtime.prepareMutation(baseline, (plan) =>
@@ -514,7 +519,7 @@ const migrateWithKnex = async (
   const before = await runtime.verify(baseline, receipt.currentFiles);
   return withOwnedRuntimeRollback({
     rollback: () => runtime.retain(baseline, receipt),
-    operation: async function migrateMysqlKnexRuntime() {
+    operation: async function migrateMysqlIsolatedRuntime() {
       const applied = await runtime.apply(
         baseline,
         receipt,
@@ -533,7 +538,7 @@ const migrateWithKnex = async (
 
 const migrateRuntime = async () => {
   const { baseline } = await readActive();
-  if (knex) return migrateWithKnex(knex, baseline);
+  if (isolated) return migrateWithWorker(isolated, baseline);
   const plan = await readCandidateMigrationPlan({
     readInventory,
     baseline,
@@ -583,58 +588,61 @@ const migrateRuntime = async () => {
   announceApplied(pending.length);
 };
 
-await runRuntimeLifecycle({
-  action: invocation.action,
-  protected: config.runtime.protected,
-  operations: {
-    reset: resetRuntime,
-    start: async () => {
-      await startRuntime();
-      console.log(
-        `Local Rehearsal ${label}: 127.0.0.1:${databasePort}/${database}`,
-      );
-    },
-    status: async () => {
-      const baseline = await verifyActiveBaseline({ artifactRoot });
-      const plan = await readPlan(baseline);
-      emitRuntimeStatusSnapshot({
-        structured: invocation.structuredResult,
-        status: await inspectMysqlRuntimeStatus({
-          engineAvailable,
-          inspectState: container.inspectState,
-          serving: () => container.isServing(database),
-          identity: runtimeIdentity(baseline),
-          runtimeMarkerPath: markerPath,
-          projectId,
-          databasePort,
-          database,
-          candidateSha256: plan.candidateSha256,
-          candidates: plan.candidates.map((candidate) => candidate.filename),
-        }),
-      });
-    },
-    candidates: async () => {
-      const baseline = await verifyActiveBaseline({ artifactRoot });
-      const plan = await readPlan(baseline);
-      console.log(
-        `Candidate migrations (${plan.candidateSha256}): ${plan.candidates.map((candidate) => candidate.filename).join(", ") || "none"}`,
-      );
-    },
-    migrate: migrateRuntime,
-    verify: verifyRuntime,
-    stop: async () => {
-      if (!(await engineAvailable())) {
+// Messages from the worker's shared code name the configured tool.
+await withIsolatedToolLabel(mysqlConfig.migrationTool, () =>
+  runRuntimeLifecycle({
+    action: invocation.action,
+    protected: config.runtime.protected,
+    operations: {
+      reset: resetRuntime,
+      start: async () => {
+        await startRuntime();
         console.log(
-          `The container engine is not available; the ${label} sandbox was left as it is.`,
+          `Local Rehearsal ${label}: 127.0.0.1:${databasePort}/${database}`,
         );
-        return;
-      }
-      if ((await container.inspectState()) === "running")
-        await container.stop();
-      console.log(
-        `Stopped the local Rehearsal ${label} sandbox. Its container and data stay until discard.`,
-      );
+      },
+      status: async () => {
+        const baseline = await verifyActiveBaseline({ artifactRoot });
+        const plan = await readPlan(baseline);
+        emitRuntimeStatusSnapshot({
+          structured: invocation.structuredResult,
+          status: await inspectMysqlRuntimeStatus({
+            engineAvailable,
+            inspectState: container.inspectState,
+            serving: () => container.isServing(database),
+            identity: runtimeIdentity(baseline),
+            runtimeMarkerPath: markerPath,
+            projectId,
+            databasePort,
+            database,
+            candidateSha256: plan.candidateSha256,
+            candidates: plan.candidates.map((candidate) => candidate.filename),
+          }),
+        });
+      },
+      candidates: async () => {
+        const baseline = await verifyActiveBaseline({ artifactRoot });
+        const plan = await readPlan(baseline);
+        console.log(
+          `Candidate migrations (${plan.candidateSha256}): ${plan.candidates.map((candidate) => candidate.filename).join(", ") || "none"}`,
+        );
+      },
+      migrate: migrateRuntime,
+      verify: verifyRuntime,
+      stop: async () => {
+        if (!(await engineAvailable())) {
+          console.log(
+            `The container engine is not available; the ${label} sandbox was left as it is.`,
+          );
+          return;
+        }
+        if ((await container.inspectState()) === "running")
+          await container.stop();
+        console.log(
+          `Stopped the local Rehearsal ${label} sandbox. Its container and data stay until discard.`,
+        );
+      },
+      discard: removeRuntime,
     },
-    discard: removeRuntime,
-  },
-});
+  }),
+);

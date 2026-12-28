@@ -137,14 +137,14 @@ it("bounds native metadata at 8 MiB and refuses applying that new bound to SQL f
   const f = await fixture();
   await writeFile(f.manifestPath, " ".repeat(8 * 1024 * 1024 + 1));
   await expect(f.check()).rejects.toThrow("8 MiB");
-  for (const formatVersion of [1, 2, 6, 9, 11, "10", undefined])
+  for (const formatVersion of [1, 2, 6, 9, 12, "10", "11", undefined])
     await expect(
       assertNativeBaselineManifestUnchanged({
         artifactRoot: f.root,
         expected: { ...f.expected, formatVersion },
       }),
     ).rejects.toThrow(
-      "Late native baseline identity requires format 3, 4, 5, 7, 8 or 10.",
+      "Late native baseline identity requires format 3, 4, 5, 7, 8, 10 or 11.",
     );
 });
 

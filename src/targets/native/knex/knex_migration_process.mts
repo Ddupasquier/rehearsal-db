@@ -28,7 +28,10 @@ import type {
   MysqlMigrationTool,
 } from "../../../project/configuration/configuration_migration_tool.mjs";
 import type { MysqlEngineId } from "../../mysql/mysql_server.mjs";
-import { isolatedWorkerSpec } from "../isolated_worker_tools.mjs";
+import {
+  isolatedWorkerSpec,
+  type IsolatedWorkerSpec,
+} from "../isolated_worker_tools.mjs";
 import {
   getOperationCancellationSignal,
   throwIfOperationCancelled,
@@ -106,8 +109,7 @@ const deployIsolated = async ({
   connect: () => DeployDatabase | null;
 }) => {
   let failureStage: KnexFailureStage = "admission";
-  const profile = isolatedToolProfile(tool.kind, provider),
-    worker = isolatedWorkerSpec(tool);
+  const profile = isolatedToolProfile(tool.kind, provider);
   return withKnexFailureBoundary(
     () => ({
       phase: "preparation",
@@ -125,6 +127,13 @@ const deployIsolated = async ({
         bound.isolationPolicySha256 !== profile.isolationPolicySha256
       )
         throw fail(failureStage);
+      // A tool whose driver does not serve this database has no worker for it.
+      let worker: IsolatedWorkerSpec;
+      try {
+        worker = isolatedWorkerSpec(tool, provider);
+      } catch {
+        throw fail(failureStage);
+      }
       const database = connect();
       // The programs must be the ones written for the protocol the broker speaks.
       if (
@@ -375,8 +384,9 @@ export const deployIsolatedMigrations = ({
   });
 
 /**
- * Run reviewed Knex migrations against the owned MySQL or MariaDB sandbox. The worker
- * signs in as the project's restricted account, which this holds for the run.
+ * Run reviewed Knex or TypeORM migrations against the owned MySQL or MariaDB sandbox.
+ * The worker signs in as the project's restricted account, which this holds for the
+ * run.
  */
 export const deployIsolatedMysqlMigrations = ({
   tool,

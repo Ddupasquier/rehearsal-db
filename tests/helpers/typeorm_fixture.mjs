@@ -13,16 +13,22 @@ export const TYPEORM_FIXTURE_LEDGER = Object.freeze([
   { id: 2, timestamp: "1700000001000", name: "AddIndex1700000001000" },
 ]);
 
+/** The exact driver version TypeORM is qualified with, by driver package. */
+const DRIVER_VERSIONS = { pg: "8.23.1", mysql2: "3.25.0" };
+
+/** `pg` in the result is the driver's folder, whichever driver was asked for. */
 export const typeormFixture = async ({
   version = "1.1.4",
   builtinNamedDependency = false,
+  driver = "pg",
 } = {}) => {
+  const driverVersion = DRIVER_VERSIONS[driver];
   const root = await realpath(
       await mkdtemp(join(tmpdir(), "typeorm-fixture-")),
     ),
     directory = join(root, "dist/migrations"),
     typeorm = join(root, "node_modules/typeorm"),
-    pg = join(root, "node_modules/pg");
+    pg = join(root, `node_modules/${driver}`);
   for (const path of [directory, typeorm, pg])
     await mkdir(path, { recursive: true });
   await writeFile(
@@ -53,7 +59,7 @@ export const typeormFixture = async ({
   }
   await writeFile(
     join(pg, "package.json"),
-    JSON.stringify({ name: "pg", version: "8.23.1", main: "index.js" }),
+    JSON.stringify({ name: driver, version: driverVersion, main: "index.js" }),
   );
   await writeFile(join(pg, "index.js"), "throw Error('MUST_NOT_EXECUTE_PG')");
   await writeFile(
@@ -78,10 +84,10 @@ export const typeormFixture = async ({
   const tool = {
     kind: "typeorm",
     version,
-    driver: "pg",
-    driverVersion: "8.23.1",
+    driver,
+    driverVersion,
     packageDirectory: "node_modules/typeorm",
-    driverPackageDirectory: "node_modules/pg",
+    driverPackageDirectory: `node_modules/${driver}`,
   };
   return { root, directory, typeorm, pg, tool };
 };
