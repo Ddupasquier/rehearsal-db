@@ -1,5 +1,6 @@
 import { readPrisma8LedgerFile } from "./producers/prisma8_ledger.mjs";
 import { mysqlEngine } from "../targets/mysql/mysql_server.mjs";
+import { readMysqlMigrationInventory } from "../targets/mysql/mysql_migration_inventory.mjs";
 import { createPrisma8Baseline } from "./producers/prisma8_builder.mjs";
 import { createIsolatedBaseline } from "./producers/knex_builder.mjs";
 import { describeMigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
@@ -206,14 +207,29 @@ export const createSyntheticBaselineFromFiles = async ({
       `The sanitization policy cutoff ${describeMigrationCutoff(policy.migrationCutoff)} does not match migration ledger cutoff ${migrationCutoff.version}.`,
     );
   }
-  const migrationFormat = loaded.config.postgresql?.migrationFormat;
+  // MySQL and MariaDB read Prisma and Drizzle files with their own inventory.
+  const migrationFormat =
+    loaded.config.postgresql?.migrationFormat ?? mysql?.migrationFormat;
   const migrationFiles = await readMigrationSourceBundle({
     directory: new URL(
       "./",
       pathToFileURL(`${loaded.paths.migrationDirectory}${sep}`),
     ),
     sourceLedger: sourceMigrationHistory,
-    naming: migrationFileNaming(migrationFormat),
+    ...(mysql && engine
+      ? {
+          readInventory: (directory: URL) =>
+            readMysqlMigrationInventory(
+              directory,
+              mysql.migrationFormat,
+              engine,
+            ),
+        }
+      : {
+          naming: migrationFileNaming(
+            loaded.config.postgresql?.migrationFormat,
+          ),
+        }),
   });
   const migrationReceipt = createMigrationReplayReceipt({
     files: migrationFiles,

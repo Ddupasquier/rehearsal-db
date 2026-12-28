@@ -869,6 +869,13 @@ and collation, and a rehearsal refuses a server that differs. The image is the p
 `mysql:8.4` digest the [MySQL walkthrough](mysql.md#what-you-need) names; it has no
 setting.
 
+From the first release after 2.20.0, `migrationFormat` reads Prisma Migrate folders
+(`{ kind: "prisma" }`) or Drizzle Kit files (`{ kind: "drizzle" }`) in
+`migrationDirectory`. Rehearsal applies their SQL itself and writes the tool's own
+`_prisma_migrations` or `__drizzle_migrations` rows. Leave it out for plain SQL files;
+dbmate, golang-migrate, Flyway and D1 are refused. See
+[Prisma and Drizzle migrations](mysql.md#prisma-and-drizzle-migrations).
+
 `runtime.apiPort`, `runtime.studioPort`, `preparation`, `runtimePolicy`,
 `identityPolicy`, `application.runtimeAdapter`, `resources.restoreCache` and
 `resources.capacityAdmission` are refused for MySQL. See the
@@ -905,7 +912,9 @@ The block takes the same settings as `mysql`, with MariaDB's defaults. `sqlMode`
 MariaDB 11.8 modes; the modes that switch MariaDB's parser to another dialect, such as
 `ORACLE`, are refused. `projectId` may be up to 50 characters. The image is the pinned
 `mariadb:11.8` digest the [MariaDB section](mysql.md#mariadb) names; it has no setting.
-The same settings as for MySQL are refused.
+The same settings as for MySQL are refused. `migrationFormat` reads Prisma and Drizzle
+migrations as it does for MySQL: MariaDB projects name Prisma's `mysql` provider and
+Drizzle's `mysql` dialect.
 
 ### Migration tool detection
 

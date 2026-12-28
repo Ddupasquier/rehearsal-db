@@ -83,11 +83,14 @@ export const readActiveRuntimeInput = async ({
 export const readCandidateMigrationPlan = async ({
   baseline,
   migrationDirectory,
+  readInventory = readMigrationFileInventory,
 }: {
   baseline: BaselineManifest;
   migrationDirectory: URL;
+  /** How the target's configured format lists the folder; plain SQL by default. */
+  readInventory?: (directory: URL) => Promise<MigrationFileEntry[]>;
 }): Promise<CandidateMigrationPlan> => {
-  const currentFiles = await readMigrationFileInventory(migrationDirectory);
+  const currentFiles = await readInventory(migrationDirectory);
   return {
     currentFiles,
     ...createCandidateMigrationReceipt({

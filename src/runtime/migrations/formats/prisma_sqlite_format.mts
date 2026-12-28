@@ -59,15 +59,24 @@ export const prismaSqliteRefusal = (
     suggestions: [suggestion],
   });
 
+/** The provider a Prisma migrations folder must name, and the database it is for. */
+export interface PrismaProvider {
+  readonly provider: "sqlite" | "mysql";
+  readonly label: string;
+}
+
+const SQLITE_PROVIDER: PrismaProvider = { provider: "sqlite", label: "SQLite" };
+
 /**
  * The migrations in a Prisma folder, in the order Prisma applies them. `entries`
  * are the folder's top-level names; `lock` is `migration_lock.toml`'s bytes, or
- * null when the folder has none.
+ * null when the folder has none. MySQL and MariaDB projects both name `mysql`.
  */
 export const prismaSqliteMigrationNames = (
   directory: URL,
   entries: readonly { readonly name: string; readonly directory: boolean }[],
   lock: Buffer | null,
+  database: PrismaProvider = SQLITE_PROVIDER,
 ): readonly PrismaSqliteMigrationName[] => {
   const folder = fileURLToPath(directory);
   if (lock !== null) {
@@ -78,11 +87,11 @@ export const prismaSqliteMigrationNames = (
       text = null;
     }
     const provider = text?.match(/^\s*provider\s*=\s*"([^"\n]*)"/mu)?.[1];
-    if (provider !== "sqlite")
+    if (provider !== database.provider)
       throw prismaSqliteRefusal(
         folder,
-        `has a ${PRISMA_LOCK_FILE} that ${provider === undefined ? "names no provider" : `names the ${JSON.stringify(provider)} provider`}, so Prisma would refuse to apply it to SQLite`,
-        'Create the migrations with provider = "sqlite", or set migrationDirectory to the folder of this database.',
+        `has a ${PRISMA_LOCK_FILE} that ${provider === undefined ? "names no provider" : `names the ${JSON.stringify(provider)} provider`}, so Prisma would refuse to apply it to ${database.label}`,
+        `Create the migrations with provider = "${database.provider}", or set migrationDirectory to the folder of this database.`,
       );
   }
   // Prisma applies every subfolder, sorted by name; files beside them are skipped.

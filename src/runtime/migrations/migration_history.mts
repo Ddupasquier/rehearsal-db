@@ -34,6 +34,17 @@ export interface MigrationHistoryEntry {
 export interface MigrationFileEntry extends MigrationHistoryEntry {
   filename: string;
   fileSha256: string;
+  /**
+   * Where the SQL is, relative to the migration folder, when it isn't `filename`:
+   * Prisma keeps each migration in `<folder>/migration.sql`.
+   */
+  source?: string;
+}
+
+/** What a naming reads from one listed entry: its history entry and, for a tool that keeps SQL elsewhere, Rehearsal's name for it and where it is. */
+export interface MigrationNamingEntry extends MigrationHistoryEntry {
+  readonly filename?: string;
+  readonly source?: string;
 }
 
 export interface MigrationSourceEntry extends MigrationFileEntry {
@@ -105,7 +116,7 @@ export interface MigrationFileNaming {
   readonly parse: (
     filename: string,
     directory: URL,
-  ) => MigrationHistoryEntry | null;
+  ) => MigrationNamingEntry | null;
   /** Checks across every listed file, before any is read. */
   readonly check?: (filenames: readonly string[], directory: URL) => void;
   /** Called for a subfolder, for a tool that also reads migrations in subfolders. Throws a refusal. */
@@ -161,15 +172,17 @@ export const readMigrationFileInventory = async (
   for (const filename of names) {
     const match = naming.parse(filename, directory);
     if (!match) continue;
-    const path = new URL(filename, directory);
+    const source = match.source ?? filename;
+    const path = new URL(source, directory);
     const bytes = options.readBytes
-      ? await options.readBytes(path, filename)
+      ? await options.readBytes(path, source)
       : await readFile(path);
     entries.push({
       version: match.version,
       name: match.name,
-      filename,
+      filename: match.filename ?? filename,
       fileSha256: sha256(bytes),
+      ...(match.source === undefined ? {} : { source: match.source }),
     });
   }
   return [...assertOrderedUniqueHistory(entries, "Migration files")];
@@ -179,16 +192,18 @@ export const readMigrationSourceBundle = async ({
   directory,
   sourceLedger,
   naming,
+  readInventory,
 }: {
   directory: URL;
   sourceLedger: readonly MigrationLedgerEntry[];
   naming?: MigrationFileNaming;
+  /** A target's own folder reader, for formats a file naming can't express. */
+  readInventory?: (directory: URL) => Promise<MigrationFileEntry[]>;
 }): Promise<MigrationSourceEntry[]> => {
   assertOrderedUniqueHistory(sourceLedger, "Source migration ledger");
-  const inventory = await readMigrationFileInventory(
-    directory,
-    naming ? { naming } : {},
-  );
+  const inventory = readInventory
+    ? await readInventory(directory)
+    : await readMigrationFileInventory(directory, naming ? { naming } : {});
   if (sourceLedger.length > inventory.length) {
     throw new Error(
       "The source migration history contains a version absent from local migration source.",
@@ -205,7 +220,10 @@ export const readMigrationSourceBundle = async ({
     }
     bundle.push({
       ...file,
-      content: await readFile(new URL(file.filename, directory), "utf8"),
+      content: await readFile(
+        new URL(file.source ?? file.filename, directory),
+        "utf8",
+      ),
     });
   }
   return bundle;

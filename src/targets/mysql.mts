@@ -15,6 +15,7 @@ import type { BaselineManifest } from "../baseline/artifact.mjs";
 import { requireMysqlBaselineFor } from "../baseline/mysql_baseline_contract.mjs";
 import { loadRehearsalConfig } from "../project/configuration.mjs";
 import { assertActiveBaselineUnchanged } from "../runtime/lifecycle/baseline_identity.mjs";
+import type { AnyMigrationFileEntry } from "../runtime/migrations/migration_identity.mjs";
 import {
   assertCandidateConfirmation,
   readActiveRuntimeInput,
@@ -41,6 +42,12 @@ import {
   parseMysqlClientError,
 } from "./mysql/mysql_plain_sql.mjs";
 import type { MysqlPlainSqlOutcome } from "./mysql/mysql_plain_sql.mjs";
+import { readMysqlMigrationInventory } from "./mysql/mysql_migration_inventory.mjs";
+import {
+  checkMysqlToolHistory,
+  mysqlToolHistorySql,
+} from "./mysql/mysql_tool_history.mjs";
+import type { MysqlToolKind } from "./mysql/mysql_tool_history.mjs";
 import { runMysqlCommand } from "./mysql/mysql_process.mjs";
 import { restoreMysqlBaseline } from "./mysql/mysql_restore.mjs";
 import {
@@ -49,6 +56,8 @@ import {
   mysqlApplicationEnvironment,
   mysqlHistorySql,
   mysqlMigrationFailureMessage,
+  mysqlBaselineHistoryFiles,
+  mysqlCandidateHistoryFile,
   mysqlRestorePlanFromPolicy,
   readMysqlBaselineMigrations,
   readMysqlBaselineRecords,
@@ -114,6 +123,16 @@ const container = createMysqlContainer({
 });
 const receipts = createMysqlDirtyReceipts(dirtyPath, engine);
 const historySql = mysqlHistorySql(engine);
+/** The configured tool format; Rehearsal writes its history table beside its own. */
+const tool: MysqlToolKind | null = mysqlConfig.migrationFormat?.kind ?? null;
+const readInventory = (directory: URL) =>
+  readMysqlMigrationInventory(directory, mysqlConfig.migrationFormat, engine);
+const formatName = (kind: MysqlToolKind | null) =>
+  kind === "prisma"
+    ? "Prisma Migrate"
+    : kind === "drizzle"
+      ? "Drizzle Kit"
+      : "plain SQL";
 
 /** The client's error code, SQLSTATE and line; its message may hold row values. */
 const clientFailure = (step: string, stderr: string): Error => {
@@ -203,6 +222,11 @@ const readActive = (expected?: BaselineManifest) =>
         throw new Error(
           `The active ${label} baseline was made with a different sql_mode or collation than config.${engine.id} sets. Restore the setting or recreate the baseline, then retry.`,
         );
+      const made = baseline.migrationFormat?.kind;
+      if ((made === "prisma" || made === "drizzle" ? made : null) !== tool)
+        throw new Error(
+          `The active ${label} baseline holds ${formatName(made === "prisma" || made === "drizzle" ? made : null)} migrations, but config.${engine.id} reads ${formatName(tool)} migrations. Recreate the baseline, then retry.`,
+        );
     },
   });
 
@@ -233,13 +257,25 @@ const failedMigration = (
   kind: "baseline" | "candidate",
 ): Error => new Error(mysqlMigrationFailureMessage(outcome, kind, engine));
 
-const baselineHistory = (baseline: BaselineManifest) =>
-  Object.keys(baseline.migrations)
-    .sort()
-    .map((filename) => ({
-      filename,
-      sha256: baseline.migrations[filename]!.sha256,
-    }));
+const baselineHistory = mysqlBaselineHistoryFiles;
+
+/** The tool's own rows must list exactly what Rehearsal's history holds. */
+const checkToolHistory = async (
+  baseline: BaselineManifest,
+  candidates: readonly AnyMigrationFileEntry[],
+  applied: number,
+) => {
+  if (tool === null) return;
+  checkMysqlToolHistory({
+    kind: tool,
+    lines: await queryLines(mysqlToolHistorySql(tool)),
+    applied: [
+      ...baselineHistory(baseline),
+      ...candidates.slice(0, applied).map(mysqlCandidateHistoryFile),
+    ],
+    engine,
+  });
+};
 
 const resetRuntime = async (expected?: BaselineManifest) => {
   const active = await readActive(expected);
@@ -247,6 +283,7 @@ const resetRuntime = async (expected?: BaselineManifest) => {
     policy: active.manifest,
     baseline: active.baseline,
     engine,
+    tool,
   });
   assertDocker();
   await removeRuntime();
@@ -266,6 +303,7 @@ const resetRuntime = async (expected?: BaselineManifest) => {
         run: runMigrationSql,
         receipts,
         engine,
+        tool,
       });
       if (replay.status === "failed") throw failedMigration(replay, "baseline");
       const restored = await restoreMysqlBaseline({
@@ -329,6 +367,7 @@ const refuseDirty = async () => {
 const verifyRuntime = async () => {
   const { baseline } = await readActive();
   const plan = await readCandidateMigrationPlan({
+    readInventory,
     baseline,
     migrationDirectory,
   });
@@ -340,6 +379,7 @@ const verifyRuntime = async () => {
     candidates: plan.candidates,
     engine,
   });
+  await checkToolHistory(baseline, plan.candidates, applied);
   console.log(
     `Verified Rehearsal runtime ${baseline.generationId}: immutable baseline and migration history are valid with ${formatCount(applied, "applied candidate migration")}. Runtime rows may differ from the baseline until the next reset.`,
   );
@@ -348,6 +388,7 @@ const verifyRuntime = async () => {
 const migrateRuntime = async () => {
   const { baseline } = await readActive();
   const plan = await readCandidateMigrationPlan({
+    readInventory,
     baseline,
     migrationDirectory,
   });
@@ -360,6 +401,7 @@ const migrateRuntime = async () => {
     candidates: plan.candidates,
     engine,
   });
+  await checkToolHistory(baseline, plan.candidates, applied);
   const pending = await Promise.all(
     plan.candidates
       .slice(applied)
@@ -370,6 +412,7 @@ const migrateRuntime = async () => {
     run: runMigrationSql,
     receipts,
     engine,
+    tool,
   });
   if (outcome.status === "failed") throw failedMigration(outcome, "candidate");
   if (
@@ -383,6 +426,7 @@ const migrateRuntime = async () => {
     throw new Error(
       `Applied ${label} migration history does not match the confirmed candidates.`,
     );
+  await checkToolHistory(baseline, plan.candidates, plan.candidates.length);
   await writeCandidateMigrationReceipt({
     path: candidateReceiptPath,
     target: engine.id,
@@ -410,6 +454,7 @@ await runRuntimeLifecycle({
     status: async () => {
       const baseline = await verifyActiveBaseline({ artifactRoot });
       const plan = await readCandidateMigrationPlan({
+        readInventory,
         baseline,
         migrationDirectory,
       });
@@ -432,6 +477,7 @@ await runRuntimeLifecycle({
     candidates: async () => {
       const baseline = await verifyActiveBaseline({ artifactRoot });
       const plan = await readCandidateMigrationPlan({
+        readInventory,
         baseline,
         migrationDirectory,
       });

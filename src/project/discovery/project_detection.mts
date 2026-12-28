@@ -81,6 +81,18 @@ export interface DetectedProject {
    * Turso database, which Rehearsal never reads; absent otherwise.
    */
   remoteSqliteConfig?: string;
+  /**
+   * Prisma migrations of a `mysql` provider schema, or Drizzle migrations of a
+   * `mysql` dialect config, for `setup --target=mysql` or `--target=mariadb`.
+   */
+  mysqlMigrationFormat?: DetectedMysqlMigrationFormat;
+}
+
+export interface DetectedMysqlMigrationFormat {
+  readonly kind: "prisma" | "drizzle";
+  readonly migrationDirectory: string;
+  /** The files that name the provider or dialect and the folder. */
+  readonly evidence: readonly string[];
 }
 
 /**
@@ -261,6 +273,7 @@ const inspectOrmTools = async (
     postgresqlTools.push("prisma");
   let drizzleMigrationDirectory: string | null = null;
   let drizzleDialect: string | null = null;
+  let drizzleMysql: { config: string; folder: string } | null = null;
   let drizzleSqlite: {
     readonly config: string;
     readonly d1: boolean;
@@ -285,17 +298,39 @@ const inspectOrmTools = async (
       config.match(/\bout\s*:\s*["'`]([^"'`]+)["'`]/u)?.[1] ?? "drizzle",
     );
     if (out && (await hasPath(out))) drizzleMigrationDirectory = out;
+    if (dialect === "mysql" && drizzleMigrationDirectory)
+      drizzleMysql = { config: name, folder: drizzleMigrationDirectory };
     break;
   }
+  const prismaFolderExists = await hasPath(prismaFolder);
+  // MariaDB projects name Prisma's mysql provider and Drizzle's mysql dialect too.
+  const mysqlMigrationFormat: DetectedMysqlMigrationFormat | null =
+    provider === "mysql" && prismaFolderExists
+      ? {
+          kind: "prisma",
+          migrationDirectory: prismaFolder,
+          evidence: [
+            schemaPath,
+            ...(prismaFacts?.migrationDirectory && prismaConfig
+              ? [prismaConfig]
+              : []),
+          ],
+        }
+      : drizzleMysql
+        ? {
+            kind: "drizzle",
+            migrationDirectory: drizzleMysql.folder,
+            evidence: [drizzleMysql.config],
+          }
+        : null;
   return {
+    mysqlMigrationFormat,
     sqliteTools,
     postgresqlTools,
     prismaSqliteDatabases: sqliteDatabases,
     prismaProvider: provider ?? null,
     drizzleDialect,
-    prismaMigrationDirectory: (await hasPath(prismaFolder))
-      ? prismaFolder
-      : null,
+    prismaMigrationDirectory: prismaFolderExists ? prismaFolder : null,
     drizzleMigrationDirectory,
     drizzleSqlite,
     prismaSqlite:
@@ -509,5 +544,8 @@ export const inspectDetectedProject = async ({
       ...(await detectMigrationFormats(root)),
     ],
     ...(drizzle?.database.remote ? { remoteSqliteConfig: drizzle.config } : {}),
+    ...(tools.mysqlMigrationFormat
+      ? { mysqlMigrationFormat: tools.mysqlMigrationFormat }
+      : {}),
   };
 };

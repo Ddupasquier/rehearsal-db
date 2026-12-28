@@ -119,3 +119,91 @@ describe.each([
     });
   });
 });
+
+const loadWritten = async (root) => {
+  const path = join(root, "rehearsal.config.mjs");
+  const written = await readFile(path, "utf8");
+  await writeFile(
+    path,
+    written.replace(
+      '"@rehearsal-db/core"',
+      JSON.stringify(configurationModuleUrl),
+    ),
+  );
+  return { written, loaded: await loadRehearsalConfig({ projectRoot: root }) };
+};
+
+describe.each(["mysql", "mariadb"])(
+  "setup --target=%s with tool migrations",
+  (target) => {
+    it("writes migrationFormat prisma for a mysql provider schema", async () => {
+      const root = await makeProject();
+      await mkdir(join(root, "prisma/migrations/20260101000000_init"), {
+        recursive: true,
+      });
+      await writeFile(
+        join(root, "prisma/schema.prisma"),
+        'datasource db {\n  provider = "mysql"\n}\n',
+      );
+      await writeFile(
+        join(root, "prisma/migrations/migration_lock.toml"),
+        'provider = "mysql"\n',
+      );
+      await writeFile(
+        join(root, "prisma/migrations/20260101000000_init/migration.sql"),
+        "CREATE TABLE a (id INT);\n",
+      );
+      await applyRehearsalSetup(
+        await planRehearsalSetup({ projectRoot: root, target }),
+      );
+      const { written, loaded } = await loadWritten(root);
+      expect(written).toContain(
+        "Detected Prisma migrations from prisma/schema.prisma.",
+      );
+      expect(loaded.config.mysql).toMatchObject({
+        engine: target,
+        migrationDirectory: "prisma/migrations",
+        migrationFormat: { kind: "prisma" },
+      });
+    });
+
+    it("writes migrationFormat drizzle for a mysql dialect config", async () => {
+      const root = await makeProject();
+      await mkdir(join(root, "drizzle/meta"), { recursive: true });
+      await writeFile(
+        join(root, "drizzle.config.ts"),
+        'export default { dialect: "mysql", out: "./drizzle", schema: "./src/schema.ts" };\n',
+      );
+      await writeFile(
+        join(root, "drizzle/meta/_journal.json"),
+        JSON.stringify({
+          version: "7",
+          dialect: "mysql",
+          entries: [
+            {
+              idx: 0,
+              when: 1767225600000,
+              tag: "0000_init",
+              breakpoints: true,
+            },
+          ],
+        }),
+      );
+      await writeFile(
+        join(root, "drizzle/0000_init.sql"),
+        "CREATE TABLE a (id INT);\n",
+      );
+      await applyRehearsalSetup(
+        await planRehearsalSetup({ projectRoot: root, target }),
+      );
+      const { written, loaded } = await loadWritten(root);
+      expect(written).toContain(
+        "Detected Drizzle migrations from drizzle.config.ts.",
+      );
+      expect(loaded.config.mysql).toMatchObject({
+        migrationDirectory: "drizzle",
+        migrationFormat: { kind: "drizzle" },
+      });
+    });
+  },
+);

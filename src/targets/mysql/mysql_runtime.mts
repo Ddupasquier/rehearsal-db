@@ -12,9 +12,18 @@ import { createInterface } from "node:readline";
 import type { BaselineManifest } from "../../baseline/artifact.mjs";
 import type { RuntimeSanitizationPolicy } from "../../baseline/sanitization_policy.mjs";
 import type { AnyMigrationFileEntry } from "../../runtime/migrations/migration_identity.mjs";
-import { MYSQL_PLAIN_SQL_FILE, mysqlHistoryTable } from "./mysql_plain_sql.mjs";
+import {
+  MYSQL_MIGRATION_FILENAME,
+  MYSQL_PLAIN_SQL_FILE,
+  mysqlHistoryTable,
+} from "./mysql_plain_sql.mjs";
 import { MYSQL_ENGINE } from "./mysql_server.mjs";
 import type { MysqlEngine } from "./mysql_server.mjs";
+import {
+  mysqlToolHistoryTable,
+  type MysqlToolHistoryFile,
+  type MysqlToolKind,
+} from "./mysql_tool_history.mjs";
 import {
   migrationFailureDiagnostic,
   renderMigrationFailureDiagnostic,
@@ -38,12 +47,18 @@ export const mysqlRestorePlanFromPolicy = ({
   policy,
   baseline,
   engine = MYSQL_ENGINE,
+  tool = null,
 }: {
   policy: RuntimeSanitizationPolicy;
   baseline: BaselineManifest;
   engine?: MysqlEngine;
+  /** The tool whose history table the replay wrote; its rows are never restored. */
+  tool?: MysqlToolKind | null;
 }): MysqlRestorePlan => ({
-  ownTables: [mysqlHistoryTable(engine.id)],
+  ownTables: [
+    mysqlHistoryTable(engine.id),
+    ...(tool === null ? [] : [mysqlToolHistoryTable(tool)]),
+  ],
   tables: policy.tables.map((table) => {
     if ((table.schema ?? "public") !== "public")
       throw new Error(
@@ -92,6 +107,65 @@ export async function* readMysqlBaselineRecords(
 const sha256 = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
 
+/**
+ * Each baseline file's version: its source history entry, in order, whose name the
+ * file must end with. Prisma folders and Drizzle tags don't hold the version in a
+ * form Rehearsal parses, so the history is the record.
+ */
+const baselineVersions = (
+  baseline: BaselineManifest,
+  filenames: readonly string[],
+): readonly string[] => {
+  const history = baseline.sourceMigrationHistory;
+  if (history === undefined)
+    return filenames.map((filename) => {
+      const match = MYSQL_PLAIN_SQL_FILE.exec(filename);
+      if (!match)
+        throw new Error(
+          `The baseline's migration ${filename} has no version; recreate the baseline.`,
+        );
+      return match[1]!;
+    });
+  if (history.length !== filenames.length)
+    throw new Error(
+      "The baseline's migration history and files differ; recreate the baseline.",
+    );
+  return filenames.map((filename, index) => {
+    const entry = history[index]!;
+    if (!filename.endsWith(`${entry.name}.sql`))
+      throw new Error(
+        `The baseline's migration ${filename} doesn't match its history entry; recreate the baseline.`,
+      );
+    return entry.version;
+  });
+};
+
+/** The baseline's files in apply order, with the version and digest each was recorded with. */
+export const mysqlBaselineHistoryFiles = (
+  baseline: BaselineManifest,
+): readonly MysqlToolHistoryFile[] => {
+  const filenames = Object.keys(baseline.migrations).sort();
+  const versions = baselineVersions(baseline, filenames);
+  return filenames.map((filename, index) => ({
+    filename,
+    version: versions[index]!,
+    sha256: baseline.migrations[filename]!.sha256,
+  }));
+};
+
+/** A reviewed candidate as a history entry. MySQL and MariaDB read SQL files only. */
+export const mysqlCandidateHistoryFile = (
+  entry: AnyMigrationFileEntry,
+): MysqlToolHistoryFile => {
+  if (!("version" in entry) || typeof entry.version !== "string")
+    throw new Error(`Migration ${entry.filename} isn't a SQL file migration.`);
+  return {
+    filename: entry.filename,
+    version: entry.version,
+    sha256: entry.fileSha256,
+  };
+};
+
 /** The baseline's copied migration files, checked against its manifest. */
 export const readMysqlBaselineMigrations = async ({
   migrationsDirectory,
@@ -104,30 +178,39 @@ export const readMysqlBaselineMigrations = async ({
   const present = (await readdir(migrationsDirectory)).sort();
   if (present.join("\n") !== expected.join("\n"))
     throw new Error("The baseline's migration files differ from its manifest.");
+  const versions = baselineVersions(baseline, expected);
   return Promise.all(
-    expected.map(async (filename) => {
+    expected.map(async (filename, index) => {
       const bytes = await readFile(join(migrationsDirectory, filename));
       if (sha256(bytes) !== baseline.migrations[filename]!.sha256)
         throw new Error(
           `The baseline's migration ${filename} changed after the baseline was made.`,
         );
-      return { filename, sql: bytes.toString("utf8"), sha256: sha256(bytes) };
+      return {
+        filename,
+        version: versions[index]!,
+        sql: bytes.toString("utf8"),
+        sha256: sha256(bytes),
+      };
     }),
   );
 };
 
-/** A project migration file as the apply loop takes it. */
+/** A project migration file as the apply loop takes it; Prisma's SQL is in its folder. */
 export const readMysqlCandidate = async (
   directory: string,
   entry: AnyMigrationFileEntry,
 ): Promise<MysqlMigrationFile> => {
-  const bytes = await readFile(join(directory, entry.filename));
+  const { version } = mysqlCandidateHistoryFile(entry);
+  const source = "source" in entry ? entry.source : undefined;
+  const bytes = await readFile(join(directory, source ?? entry.filename));
   if (sha256(bytes) !== entry.fileSha256)
     throw new Error(
       `Migration ${entry.filename} changed after it was reviewed; run candidates again.`,
     );
   return {
     filename: entry.filename,
+    version,
     sql: bytes.toString("utf8"),
     sha256: entry.fileSha256,
   };
@@ -180,7 +263,7 @@ export const createMysqlDirtyReceipts = (
     try {
       const value = JSON.parse(await readFile(path, "utf8"));
       return typeof value?.filename === "string" &&
-        MYSQL_PLAIN_SQL_FILE.test(value.filename)
+        MYSQL_MIGRATION_FILENAME.test(value.filename)
         ? value.filename
         : "an unreadable receipt";
     } catch (error) {

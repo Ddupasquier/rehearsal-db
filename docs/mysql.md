@@ -1,14 +1,15 @@
 # Test MySQL migrations before you deploy
 
-This walkthrough is for projects that keep their database changes as plain `.sql` files
-and run MySQL 8.4. Rehearsal starts a private MySQL database in Docker on your computer,
+This walkthrough is for projects that keep their database changes as plain `.sql` files,
+or as Prisma Migrate or Drizzle Kit migrations, and run MySQL 8.4. Rehearsal starts a private MySQL database in Docker on your computer,
 loads safe sample data into it, applies your new migrations and runs your tests. Core
 rejects hosted targets. Check that your app and tests also use
 [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 MySQL support needs the first Core release after 2.19.0. So does MariaDB 11.8, which is
-its own target with the same steps; [MariaDB](#mariadb) lists what differs. Migration
-tools on MySQL and MariaDB (Prisma, Drizzle, Knex, TypeORM) come later. See
+its own target with the same steps; [MariaDB](#mariadb) lists what differs.
+[Prisma and Drizzle migrations](#prisma-and-drizzle-migrations) need the first Core
+release after 2.20.0. Knex and TypeORM come later; see
 [what isn't supported yet](#not-supported-yet).
 
 ## A failure an empty database hides
@@ -86,7 +87,8 @@ runtime: {
 
 | Setting              | What it does                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `migrationDirectory` | The folder of plain SQL files, applied in name order.                                                                                                  |
+| `migrationDirectory` | The folder of plain SQL files, applied in name order, or of your Prisma or Drizzle migrations.                                                         |
+| `migrationFormat`    | `{ kind: "prisma" }` or `{ kind: "drizzle" }` for [Prisma and Drizzle migrations](#prisma-and-drizzle-migrations). Leave it out for plain SQL files.   |
 | `runtimeWorkdir`     | Rehearsal's private working folder. It must be `runtime` inside `baseline.artifactDirectory`.                                                          |
 | `database`           | The one database your app uses. Lowercase letters, digits and underscores, up to 32 characters; not `mysql`, `sys` or a schema MySQL keeps for itself. |
 | `user`               | The account your app connects as. It has rights on that one database only, and it can't be `root`.                                                     |
@@ -193,6 +195,53 @@ baseline's own rows can't be loaded, for example because a row names a parent th
 in the baseline, `reset` names the table and the foreign key, removes the sandbox and asks
 you to fix the records and create the baseline again.
 
+## Prisma and Drizzle migrations
+
+From the first Core release after 2.20.0, Rehearsal also reads the migrations Prisma
+Migrate and Drizzle Kit write for MySQL, on MySQL and on MariaDB. Rehearsal applies
+their SQL itself, and neither tool runs. It also writes each tool's own history rows,
+so `prisma migrate deploy` or Drizzle's `migrate()` pointed at the sandbox finds nothing
+left to apply.
+
+Set `migrationFormat` beside `migrationDirectory`. `setup --target=mysql` writes both
+when your Prisma schema names the `mysql` provider, or your `drizzle.config.*` names the
+`mysql` dialect:
+
+```js
+mysql: {
+  migrationDirectory: "prisma/migrations",
+  migrationFormat: { kind: "prisma" },
+  // ...
+},
+```
+
+- **Prisma Migrate.** Each folder in the migrations folder is one migration, applied in
+  name order, with its SQL in `migration.sql`. `migration_lock.toml` must name
+  `provider = "mysql"`, which MariaDB projects use too. The folder numbers need the same
+  number of digits, as `prisma migrate dev` writes them. Each applied folder gets a
+  `_prisma_migrations` row whose checksum is the SHA-256 of its `migration.sql`.
+- **Drizzle Kit.** `meta/_journal.json` lists the migrations and must name the `mysql`
+  dialect. Each `<tag>.sql` file is sent one section at a time, split at
+  `--> statement-breakpoint`, as drizzle-orm's migrator sends it, and a failure is
+  reported at its line in the file. Each applied file gets an `__drizzle_migrations` row
+  with the file's SHA-256 and the journal's `when`. The tags must sort in journal order,
+  as drizzle-kit's default number prefix keeps them, and the files must be UTF-8.
+- **The migration ledger.** List each migration as Rehearsal names it. For Prisma, the
+  version is the folder's number, padded to 14 digits, and the name is the rest of the
+  folder name: `20260101000000_init` is version `20260101000000`, name `init`. For
+  Drizzle, the version is the journal entry's `when`, padded to 14 digits, and the name
+  is its tag: `0000_init` with `when` 1767225600000 is version `01767225600000`, name
+  `0000_init`.
+- **Sample data.** Leave `_prisma_migrations` and `__drizzle_migrations` out of your
+  privacy policy and sample rows. Rehearsal writes those rows itself on every reset.
+- **One statement per section.** Drizzle's migrator sends each section as one
+  statement, so a section that holds two fails there. Rehearsal runs both, so keep each
+  statement in its own section, as `drizzle-kit generate` does.
+
+A failed file gets no history row in either table, and the sandbox refuses further
+migrations until `rehearsal reset`. A baseline records which format it was made with,
+and a rehearsal refuses one made with another.
+
 ## Good to know
 
 - Rehearsal runs the pinned image without pulling it and publishes the database only on
@@ -260,7 +309,9 @@ MariaDB project.
 
 ## Not supported yet
 
-- Migration tools on MySQL and MariaDB.
+- Knex and TypeORM on MySQL and MariaDB, and the Prisma and Drizzle commands themselves:
+  Rehearsal applies their migration files, but `prisma migrate dev`, `db push` and
+  `drizzle-kit push` don't run.
 - `baseline draft`, and preparing a baseline from a production source (`preparation`).
 - Runtime and identity policies, project runtime adapters, the restore cache and
   measured capacity admission.
@@ -275,6 +326,8 @@ MariaDB project.
 - [MariaDB 11.8 changes and improvements](https://mariadb.com/docs/release-notes/community-server/11.8/what-is-mariadb-118)
 - [MariaDB SQL_MODE](https://mariadb.com/docs/server/server-management/variables-and-modes/sql_mode)
 - [The `mariadb` Docker image](https://hub.docker.com/_/mariadb)
+- [Prisma Migrate: migration histories](https://www.prisma.io/docs/orm/prisma-migrate/understanding-prisma-migrate/migration-histories)
+- [Drizzle Kit migrations](https://orm.drizzle.team/docs/migrations)
 - [Get Docker](https://docs.docker.com/get-started/get-docker/)
 
 ## Rehearsal reference

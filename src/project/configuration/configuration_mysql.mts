@@ -3,6 +3,7 @@
  * records. `config.mysql` and `config.mariadb` take the same keys; either becomes the
  * one normalized `mysql` block, which names its engine.
  */
+import { normalizeMysqlMigrationFormat } from "./configuration_migration_format.mjs";
 import { assertRelativePath } from "./configuration_validation.mjs";
 import type { PlainObject } from "./configuration_validation.mjs";
 import {
@@ -64,6 +65,10 @@ export const normalizeMysqlConfiguration = (
   } catch (error) {
     throw settingError(path, error);
   }
+  const migrationFormat = normalizeMysqlMigrationFormat(
+    mysql.migrationFormat,
+    engine.id,
+  );
   return Object.freeze({
     /** Which engine of the MySQL family this block runs. */
     engine: engine.id,
@@ -71,6 +76,7 @@ export const normalizeMysqlConfiguration = (
       mysql.migrationDirectory,
       `${path}.migrationDirectory`,
     ),
+    ...(migrationFormat ? { migrationFormat } : {}),
     runtimeWorkdir: assertRelativePath(
       mysql.runtimeWorkdir ?? ".rehearsal/runtime",
       `${path}.runtimeWorkdir`,

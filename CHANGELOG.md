@@ -7,6 +7,20 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Added
 
+- MySQL and MariaDB projects can rehearse Prisma Migrate and Drizzle Kit migrations
+  with `migrationFormat: { kind: "prisma" }` or `{ kind: "drizzle" }` in the `mysql`
+  or `mariadb` block. Rehearsal applies their SQL itself, with no tool binary, and
+  writes each tool's own history: `_prisma_migrations` rows with the SHA-256 of each
+  folder's `migration.sql`, or `__drizzle_migrations` rows with each file's SHA-256 and
+  the journal's `when`, so the tool finds nothing left to apply. Drizzle files are sent
+  one section at a time and a failure is reported at its line in the file. Before any
+  SQL, a Prisma lock that names another provider, a Drizzle journal without the `mysql`
+  dialect, folders or tags that don't sort in the tool's order, an empty Drizzle section
+  and a Drizzle file that isn't UTF-8 are refused. `setup --target=mysql` and
+  `--target=mariadb` write the setting for a `mysql` provider schema or a `mysql`
+  dialect config. A baseline records the format, and a rehearsal refuses one made with
+  another. See
+  [Prisma and Drizzle migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#prisma-and-drizzle-migrations).
 - MySQL 8.4 projects can rehearse plain SQL migrations with `runtime.target: "mysql"`
   and a `mysql` block. Rehearsal runs one disposable container per project from the
   official `mysql:8.4` image, pinned by digest and never pulled, published only on
