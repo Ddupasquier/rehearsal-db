@@ -838,7 +838,7 @@ with compatible SQLite, plus `lsof` and `ps`.
 
 ### MySQL
 
-From the first release after 2.19.0, `runtime.target: "mysql"` and a `mysql` block run plain SQL
+From Core 2.20.0, `runtime.target: "mysql"` and a `mysql` block run plain SQL
 migrations on a disposable MySQL 8.4 container. Rehearsal never infers MySQL from a
 project's files: `setup --target=mysql`, or choosing MySQL in the guide, drafts the
 block with `CHECK` comments.
@@ -884,7 +884,7 @@ recovery.
 
 ### MariaDB
 
-From the first release after 2.19.0, `runtime.target: "mariadb"` and a `mariadb` block
+From Core 2.20.0, `runtime.target: "mariadb"` and a `mariadb` block
 run plain SQL migrations on a disposable MariaDB 11.8 container. MariaDB is its own
 target, not a MySQL alias: Rehearsal never infers it from a project's files, and a
 baseline made on one engine is refused by the other. `setup --target=mariadb`, or

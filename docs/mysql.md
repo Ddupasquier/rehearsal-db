@@ -6,7 +6,7 @@ loads safe sample data into it, applies your new migrations and runs your tests.
 rejects hosted targets. Check that your app and tests also use
 [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
-MySQL support needs the first Core release after 2.19.0. So does MariaDB 11.8, which is
+MySQL support needs Core 2.20.0 or later. So does MariaDB 11.8, which is
 its own target with the same steps; [MariaDB](#mariadb) lists what differs.
 [Prisma and Drizzle migrations](#prisma-and-drizzle-migrations) need the first Core
 release after 2.20.0. Knex and TypeORM come later; see

@@ -21,6 +21,11 @@ a Changelog, and published versions follow Semantic Versioning.
   dialect config. A baseline records the format, and a rehearsal refuses one made with
   another. See
   [Prisma and Drizzle migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#prisma-and-drizzle-migrations).
+
+## [2.20.0] - 2026-12-28
+
+### Added
+
 - MySQL 8.4 projects can rehearse plain SQL migrations with `runtime.target: "mysql"`
   and a `mysql` block. Rehearsal runs one disposable container per project from the
   official `mysql:8.4` image, pinned by digest and never pulled, published only on
