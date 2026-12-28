@@ -44,6 +44,7 @@ import {
   isDraftable,
 } from "../../baseline/producers/draft_choices.mjs";
 import { REHEARSAL_VERSION } from "../../shared/diagnostics.mjs";
+import { formatCount } from "../../shared/human_output.mjs";
 import {
   isMysqlFamilyTarget,
   requireContainerTarget,
@@ -978,7 +979,7 @@ export const runRehearsalDoctor = async (
           );
         }
         const policy = validateRuntimeSanitizationPolicy(JSON.parse(source));
-        return `${policy.tables.length} table classifications reviewed through ${describeMigrationCutoff(policy.migrationCutoff)}`;
+        return `${formatCount(policy.tables.length, "table classification")} reviewed through ${describeMigrationCutoff(policy.migrationCutoff)}`;
       },
       remediation:
         "Complete every REVIEW REQUIRED decision, remove draft only after review, and retry.",
@@ -1101,7 +1102,7 @@ export const runRehearsalDoctor = async (
           const baseline = await verifyActiveBaseline({
             artifactRoot: paths.artifactDirectory,
           });
-          return `${baseline.generationId}; ${baseline.rowCount} rows; checksums verified`;
+          return `${baseline.generationId}; ${formatCount(baseline.rowCount, "row")}; checksums verified`;
         } catch (error) {
           if (!isMissingBaseline(error, doctorPaths)) throw error;
           baselineMissing = true;
@@ -1140,7 +1141,7 @@ export const runRehearsalDoctor = async (
       label: "Migration history",
       run: async () => {
         const plan = await buildRehearsalPlan(options);
-        return `${plan.migrations.representedCount} represented; ${plan.migrations.candidateCount} candidates; digest ${plan.migrations.candidateSha256}`;
+        return `${plan.migrations.representedCount} represented; ${formatCount(plan.migrations.candidateCount, "candidate")}; digest ${plan.migrations.candidateSha256}`;
       },
       remediation:
         "Restore the exact migration prefix or create a new reviewed baseline.",
