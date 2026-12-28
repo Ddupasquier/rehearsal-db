@@ -9,11 +9,15 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-export const knexFixture = async () => {
+/** The exact driver version Knex is qualified with, by driver package. */
+const DRIVER_VERSIONS = { pg: "8.23.1", mysql2: "3.25.0" };
+/** `pg` in the result is the driver's folder, whichever driver was asked for. */
+export const knexFixture = async ({ driver = "pg" } = {}) => {
+  const driverVersion = DRIVER_VERSIONS[driver];
   const root = await mkdtemp(join(tmpdir(), "knex-fixture-")),
     directory = join(root, "migrations"),
     knex = join(root, "node_modules/knex"),
-    pg = join(root, "node_modules/pg");
+    pg = join(root, `node_modules/${driver}`);
   for (const path of [directory, knex, pg])
     await mkdir(path, { recursive: true });
   await writeFile(
@@ -22,13 +26,13 @@ export const knexFixture = async () => {
       name: "knex",
       version: "3.3.0",
       main: "knex.js",
-      dependencies: { pg: "8.23.1" },
+      dependencies: { [driver]: driverVersion },
     }),
   );
   await writeFile(join(knex, "knex.js"), "throw Error('MUST_NOT_EXECUTE_SDK')");
   await writeFile(
     join(pg, "package.json"),
-    JSON.stringify({ name: "pg", version: "8.23.1", main: "index.js" }),
+    JSON.stringify({ name: driver, version: driverVersion, main: "index.js" }),
   );
   await writeFile(join(pg, "index.js"), "throw Error('MUST_NOT_EXECUTE_PG')");
   for (const name of ["001_initial.cjs", "002_index.cjs"])
@@ -44,10 +48,10 @@ export const knexFixture = async () => {
   const tool = {
     kind: "knex",
     version: "3.3.0",
-    driver: "pg",
-    driverVersion: "8.23.1",
+    driver,
+    driverVersion,
     packageDirectory: "node_modules/knex",
-    driverPackageDirectory: "node_modules/pg",
+    driverPackageDirectory: `node_modules/${driver}`,
   };
   return { root, directory, knex, pg, tool };
 };
@@ -66,7 +70,11 @@ export const removeKnexFixture = async (root) => {
   await rm(root, { recursive: true, force: true });
 };
 
-export const configureKnexFixture = async (f) => {
+/** `target` is the database the project rehearses on: PostgreSQL unless named. */
+export const configureKnexFixture = async (
+  f,
+  { target = "postgresql" } = {},
+) => {
   const { pathToFileURL } = await import("node:url");
   const { loadRehearsalConfig } =
     await import("../../dist/src/project/configuration.mjs");
@@ -104,9 +112,13 @@ export const configureKnexFixture = async (f) => {
   const configuration = pathToFileURL(
     join(process.cwd(), "dist/src/index.mjs"),
   ).href;
+  const database =
+    target === "postgresql"
+      ? `postgresql:{migrationDirectory:'migrations',runtimeWorkdir:'.rehearsal/runtime',image:'postgres:17-alpine',database:'postgres',user:'postgres',migrationTool:${JSON.stringify(f.tool)}}`
+      : `${target}:{migrationDirectory:'migrations',migrationTool:${JSON.stringify(f.tool)}}`;
   await writeFile(
     join(f.root, "rehearsal.config.mjs"),
-    `import {defineRehearsalConfig} from ${JSON.stringify(configuration)};export default defineRehearsalConfig({schemaVersion:1,project:{name:'knex-fixture'},postgresql:{migrationDirectory:'migrations',runtimeWorkdir:'.rehearsal/runtime',image:'postgres:17-alpine',database:'postgres',user:'postgres',migrationTool:${JSON.stringify(f.tool)}},baseline:{artifactDirectory:'.rehearsal',sanitizationPolicy:'policy.json'},application:{startCommand:'node never-start.mjs',proofCommand:'node never-proof.mjs'},runtime:{target:'postgresql',applicationUrl:'http://127.0.0.1:5275',projectId:'knex-fixture',databasePort:59422}});`,
+    `import {defineRehearsalConfig} from ${JSON.stringify(configuration)};export default defineRehearsalConfig({schemaVersion:1,project:{name:'knex-fixture'},${database},baseline:{artifactDirectory:'.rehearsal',sanitizationPolicy:'policy.json'},application:{startCommand:'node never-start.mjs',proofCommand:'node never-proof.mjs'},runtime:{target:'${target}',applicationUrl:'http://127.0.0.1:5275',projectId:'knex-fixture',databasePort:59422}});`,
   );
   const loaded = await loadRehearsalConfig({ projectRoot: f.root });
   await createKnexBaseline({

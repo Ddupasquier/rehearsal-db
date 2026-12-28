@@ -6,7 +6,7 @@ import {
 import { readDrizzleMigrationInventory } from "./drizzle/drizzle_history.mjs";
 import { inspectDrizzleToolchain } from "./drizzle/drizzle_toolchain.mjs";
 import { drizzleMigrationFiles } from "../migration_identity.mjs";
-/** Select native inventory only through explicit reviewed PostgreSQL configuration. */
+/** Select native inventory only through explicit reviewed configuration. */
 import type { loadRehearsalConfig } from "../../../project/configuration.mjs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -109,6 +109,32 @@ export const readConfiguredMigrationSource = async (
     return { entries, binding: null };
   }
   // config.mysql holds the MySQL-family block for both MySQL and MariaDB.
+  const mysqlTool = loaded.config.mysql?.migrationTool;
+  if (loaded.config.mysql && mysqlTool) {
+    const profile = isolatedToolProfile(
+      mysqlTool.kind,
+      loaded.config.mysql.engine,
+    );
+    if (inventoryReader !== readMigrationFileInventory)
+      throw unsupportedSqlAnalysis(
+        `SQL Insights/impact does not execute or analyze native ${profile.label} JavaScript.`,
+      );
+    const [inventory, toolchain] = await Promise.all([
+      profile.readInventory(directory),
+      profile.inspectToolchain({
+        projectRoot: loaded.projectRoot,
+        tool: mysqlTool,
+      }),
+    ]);
+    return {
+      entries: inventory.entries,
+      binding: profile.binding({
+        tool: mysqlTool,
+        codeFiles: inventory.files,
+        toolchainSha256: toolchain.sha256,
+      }),
+    };
+  }
   const mysqlFormat = loaded.config.mysql?.migrationFormat;
   if (loaded.config.mysql && mysqlFormat) {
     const engine = mysqlEngine(loaded.config.mysql.engine);

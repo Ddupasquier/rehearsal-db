@@ -1,9 +1,11 @@
 /**
  * Knex and TypeORM migrations are project JavaScript, so both run only in the
  * isolated worker and share one baseline, restore and plan shape. This is the one
- * place that says which history, toolchain and binding each of them uses.
+ * place that says which history, toolchain and binding each of them uses on each
+ * database.
  */
 import type {
+  AnyIsolatedMigrationTool,
   IsolatedMigrationTool,
   NativeMigrationTool,
 } from "../../../project/configuration/configuration_migration_tool.mjs";
@@ -20,6 +22,10 @@ import {
   verifyKnexBaselineHistory,
   type KnexBaselineHistory,
 } from "./knex/knex_baseline_contract.mjs";
+import {
+  KNEX_MYSQL_LEDGER_SQL,
+  parseKnexMysqlLedgerOutput,
+} from "./knex/knex_mysql_history.mjs";
 import { inspectKnexToolchain } from "./knex/knex_toolchain.mjs";
 import { KNEX_WORKER_POLICY_SHA256 } from "./knex/knex_isolation_contract.mjs";
 import {
@@ -45,6 +51,8 @@ import {
 } from "./native_migration_contract.mjs";
 
 export type IsolatedToolKind = IsolatedMigrationTool["kind"];
+/** The databases an isolated tool is qualified for. */
+export type IsolatedProvider = "postgresql" | "mysql" | "mariadb";
 export type IsolatedMigrationEntry = KnexMigrationEntry | TypeormMigrationEntry;
 export type IsolatedMigrationBinding =
   KnexMigrationBinding | TypeormMigrationBinding;
@@ -68,12 +76,16 @@ export interface IsolatedToolchain {
 
 export interface IsolatedToolProfile {
   readonly kind: IsolatedToolKind;
+  /** The database the ledger query, toolchain and binding below are for. */
+  readonly provider: IsolatedProvider;
   /** The tool's name in messages. */
   readonly label: "Knex" | "TypeORM";
-  readonly formatVersion: 5 | 8;
+  readonly formatVersion: 5 | 8 | 10;
   readonly historyKey: "knexHistory" | "typeormHistory";
   readonly ledgerSql: string;
   readonly ledgerTable: string;
+  /** What the ledger query printed, as the rows `normalizeLedger` takes. */
+  ledgerRows(output: string): unknown;
   readonly isolationPolicySha256: string;
   /** A top-level migration module in the baseline bundle. */
   readonly migrationFile: RegExp;
@@ -96,23 +108,28 @@ export interface IsolatedToolProfile {
   }): IsolatedBaselineHistory;
   inspectToolchain(options: {
     projectRoot: string;
-    tool: IsolatedMigrationTool;
+    tool: AnyIsolatedMigrationTool;
     onBytes?: (path: string, bytes: Buffer) => Promise<void> | void;
   }): Promise<IsolatedToolchain>;
   binding(options: {
-    tool: IsolatedMigrationTool;
+    tool: AnyIsolatedMigrationTool;
     codeFiles: readonly IsolatedCodeFile[];
     toolchainSha256: string;
   }): IsolatedMigrationBinding;
 }
 
+/** A PostgreSQL ledger query prints one JSON array. */
+const jsonLedgerRows = (output: string): unknown => JSON.parse(output);
+
 const KNEX: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
   kind: "knex",
+  provider: "postgresql",
   label: "Knex",
   formatVersion: 5,
   historyKey: "knexHistory",
   ledgerSql: KNEX_LEDGER_SQL,
   ledgerTable: "public.knex_migrations",
+  ledgerRows: jsonLedgerRows,
   isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
   migrationFile: /^[A-Za-z0-9][A-Za-z0-9_-]{0,185}\.cjs$/u,
   readInventory: readKnexMigrationInventory,
@@ -125,7 +142,7 @@ const KNEX: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
   parseIdentity: parseKnexMigrationIdentity,
   verifyBaselineHistory: verifyKnexBaselineHistory,
   inspectToolchain: ({ projectRoot, tool, onBytes }) => {
-    if (tool.kind !== "knex") throw mismatch();
+    if (tool.kind !== "knex" || tool.driver === "mysql2") throw mismatch();
     return inspectKnexToolchain({
       projectRoot,
       tool,
@@ -133,7 +150,7 @@ const KNEX: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
     });
   },
   binding: ({ tool, codeFiles, toolchainSha256 }) => {
-    if (tool.kind !== "knex") throw mismatch();
+    if (tool.kind !== "knex" || tool.driver === "mysql2") throw mismatch();
     return parseNativeMigrationBinding({
       schemaVersion: 1,
       kind: "knex",
@@ -153,13 +170,59 @@ const KNEX: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
   },
 });
 
+/**
+ * Knex on MySQL or MariaDB: the same code bundle, names and ledger checks as on
+ * PostgreSQL, with `mysql2` as the driver and the ledger read through the engine's
+ * own client.
+ */
+const knexMysqlProfile = (provider: "mysql" | "mariadb"): IsolatedToolProfile =>
+  Object.freeze<IsolatedToolProfile>({
+    ...KNEX,
+    provider,
+    formatVersion: 10,
+    ledgerSql: KNEX_MYSQL_LEDGER_SQL,
+    ledgerTable: "knex_migrations",
+    ledgerRows: parseKnexMysqlLedgerOutput,
+    inspectToolchain: ({ projectRoot, tool, onBytes }) => {
+      if (tool.kind !== "knex" || tool.driver !== "mysql2") throw mismatch();
+      return inspectKnexToolchain({
+        projectRoot,
+        tool,
+        ...(onBytes ? { onBytes } : {}),
+      });
+    },
+    binding: ({ tool, codeFiles, toolchainSha256 }) => {
+      if (tool.kind !== "knex" || tool.driver !== "mysql2") throw mismatch();
+      return parseNativeMigrationBinding({
+        schemaVersion: 1,
+        kind: "knex",
+        version: "3.3.0",
+        driver: "mysql2",
+        driverVersion: "3.25.0",
+        provider,
+        bundleSha256: createHash("sha256")
+          .update(JSON.stringify(codeFiles))
+          .digest("hex"),
+        codeFiles,
+        toolchainSha256,
+        isolationPolicySha256: KNEX_WORKER_POLICY_SHA256,
+        historicalFileChecksums: "unavailable",
+        ledger: { table: "knex_migrations" },
+      }) as KnexMigrationBinding;
+    },
+  });
+const KNEX_MYSQL = knexMysqlProfile("mysql"),
+  KNEX_MARIADB = knexMysqlProfile("mariadb");
+
 const TYPEORM: IsolatedToolProfile = Object.freeze<IsolatedToolProfile>({
   kind: "typeorm",
+  provider: "postgresql",
   label: "TypeORM",
   formatVersion: 8,
   historyKey: "typeormHistory",
   ledgerSql: TYPEORM_LEDGER_SQL,
   ledgerTable: "public.migrations",
+  ledgerRows: jsonLedgerRows,
   isolationPolicySha256: TYPEORM_WORKER_POLICY_SHA256,
   migrationFile: TYPEORM_MIGRATION_FILE,
   readInventory: readTypeormMigrationInventory,
@@ -200,15 +263,36 @@ export const isIsolatedMigrationTool = (
 export const isIsolatedToolKind = (kind: unknown): kind is IsolatedToolKind =>
   kind === "knex" || kind === "typeorm";
 
+/**
+ * The profile of one tool on one database, PostgreSQL unless named. Code that reads
+ * only a baseline's code bundle and history may use any database's profile for the
+ * tool: those members are the same on each.
+ */
 export const isolatedToolProfile = (
   kind: IsolatedToolKind,
-): IsolatedToolProfile => (kind === "knex" ? KNEX : TYPEORM);
+  provider: IsolatedProvider = "postgresql",
+): IsolatedToolProfile => {
+  if (provider === "postgresql") return kind === "knex" ? KNEX : TYPEORM;
+  if (kind === "knex" && provider === "mysql") return KNEX_MYSQL;
+  if (kind === "knex" && provider === "mariadb") return KNEX_MARIADB;
+  throw new Error(
+    "This isolated migration tool is not qualified for the selected database.",
+  );
+};
 
-/** The isolated tool a baseline format version belongs to, if any. */
+/**
+ * The isolated tool a baseline format version belongs to, if any: 5 and 10 are Knex,
+ * on PostgreSQL and on MySQL or MariaDB, and 8 is TypeORM. A format does not say which
+ * of MySQL and MariaDB, so only what every database shares is returned.
+ */
 export const isolatedToolForFormat = (
   formatVersion: unknown,
-): IsolatedToolProfile | null =>
-  formatVersion === 5 ? KNEX : formatVersion === 8 ? TYPEORM : null;
+): Pick<IsolatedToolProfile, "kind" | "label" | "historyKey"> | null =>
+  formatVersion === 5 || formatVersion === 10
+    ? KNEX
+    : formatVersion === 8
+      ? TYPEORM
+      : null;
 
 /**
  * The code files a baseline through the included migrations keeps: those modules,

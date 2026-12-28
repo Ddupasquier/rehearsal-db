@@ -214,7 +214,7 @@ export const createPostgresqlMigrationRuntime = ({
     await verifyKnexTarget();
     let rows: unknown;
     try {
-      rows = JSON.parse(
+      rows = isolated.profile.ledgerRows(
         runKnexRestrictedSql({
           cwd: loaded.projectRoot,
           credentials: currentKnexSqlCredentials(),

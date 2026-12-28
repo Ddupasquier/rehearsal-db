@@ -19,14 +19,25 @@ const roots = [];
 afterEach(async () => {
   for (const root of roots.splice(0)) await removeKnexFixture(root);
 });
-const fixture = async () => {
-  const f = await knexFixture();
+const fixture = async (target = "postgresql") => {
+  const f = await knexFixture(
+    target === "postgresql" ? {} : { driver: "mysql2" },
+  );
   roots.push(f.root);
-  const configured = await configureKnexFixture(f),
+  const configured = await configureKnexFixture(f, { target }),
     bin = join(f.root, "deny-bin"),
     trace = join(f.root, "engine-executed");
   await mkdir(bin);
-  for (const name of ["docker", "colima", "psql", "knex", "supabase", "open"]) {
+  for (const name of [
+    "docker",
+    "colima",
+    "psql",
+    "mysql",
+    "mariadb",
+    "knex",
+    "supabase",
+    "open",
+  ]) {
     const path = join(bin, name);
     await writeFile(
       path,
@@ -85,6 +96,52 @@ it("public CLI returns only exact reviewed native code references for represente
   }
   await expect(access(f.trace)).rejects.toThrow();
 });
+it.each(["mysql", "mariadb"])(
+  "public CLI returns the same reviewed references for a Knex project on %s, and refuses stale ones",
+  async (target) => {
+    const f = await fixture(target);
+    expect(f.loaded.config.runtime.target).toBe(target);
+    expect(f.loaded.config.mysql.migrationTool.driver).toBe("mysql2");
+    expect(f.plan.targets[0].entries.map((row) => row.filename)).toEqual([
+      "001_initial.cjs",
+      "002_index.cjs",
+      "003_pending.cjs",
+    ]);
+    for (const row of [
+      f.plan.targets[0].entries[0],
+      f.plan.targets[0].entries[2],
+    ]) {
+      const result = invoke(f, row);
+      expect(result.status).toBe(0);
+      expect(result.output.data).toMatchObject({
+        schemaVersion: 2,
+        evidence: "reviewed_source_input",
+        target: "primary",
+        nativeIdentity: row.nativeIdentity,
+        filename: row.filename,
+        sha256: row.sha256,
+        workspaceRelativePath: `migrations/${row.filename}`,
+        line: null,
+        column: null,
+      });
+      expect(JSON.stringify(result.output)).not.toContain(
+        "PRIVATE_SOURCE_CANARY",
+      );
+    }
+    for (const extra of [
+      { "source-sha256": "0".repeat(64) },
+      { "candidate-sha256": "0".repeat(64) },
+      {
+        "native-identity": JSON.stringify({
+          kind: "typeorm",
+          name: "Pending1700000000003",
+        }),
+      },
+    ])
+      expect(invoke(f, undefined, extra).status).not.toBe(0);
+    await expect(access(f.trace)).rejects.toThrow();
+  },
+);
 it("public CLI refuses stale identity, file digest, whole-plan consent and caller paths with no engine contact", async () => {
   const f = await fixture();
   for (const extra of [

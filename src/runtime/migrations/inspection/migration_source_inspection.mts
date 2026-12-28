@@ -101,7 +101,10 @@ export const inspectMigrationSource = async (
   if (
     !target ||
     !inspection ||
-    target.config.postgresql?.migrationTool?.kind !== identity.kind ||
+    (
+      target.config.postgresql?.migrationTool ??
+      target.config.mysql?.migrationTool
+    )?.kind !== identity.kind ||
     inspection.migrationTool?.kind !== identity.kind
   )
     throw invalid();

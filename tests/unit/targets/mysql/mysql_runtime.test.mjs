@@ -18,6 +18,7 @@ import {
   managerMigrationFailure,
 } from "../../../../dist/src/cli/runtime/manager_failure.mjs";
 import { readManagerMigrationFailure } from "../../../../dist/src/runtime/migrations/migration_failure.mjs";
+import { MARIADB_ENGINE } from "../../../../dist/src/targets/mysql/mysql_server.mjs";
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const directories = [];
@@ -74,6 +75,29 @@ describe("MySQL restore plan from a privacy policy", () => {
         { name: "sessions", columns: [], rows: 0 },
       ],
     });
+  });
+
+  it("takes a tool's own ledger tables in place of Rehearsal's history table", () => {
+    const ledgerTables = ["knex_migrations", "knex_migrations_lock"];
+    const plan = mysqlRestorePlanFromPolicy({
+      policy,
+      baseline: { tableCounts: { accounts: 3 } },
+      ledgerTables,
+    });
+    expect(plan.ownTables).toEqual(ledgerTables);
+    expect(plan.tables.map(({ name }) => name)).toEqual([
+      "accounts",
+      "sessions",
+    ]);
+    // Rehearsal's own history table is not expected beside them on either engine.
+    expect(
+      mysqlRestorePlanFromPolicy({
+        policy,
+        baseline: { tableCounts: { accounts: 3 } },
+        engine: MARIADB_ENGINE,
+        ledgerTables,
+      }).ownTables,
+    ).toEqual(ledgerTables);
   });
 
   it("refuses a schema-qualified table and a table the baseline doesn't count", () => {

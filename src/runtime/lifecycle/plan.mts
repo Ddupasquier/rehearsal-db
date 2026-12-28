@@ -857,7 +857,8 @@ export const runRehearsalDoctor = async (
         engineUnavailable?.remediation ??
         "Review the detected local engine options, select your intended Docker context, and start that engine explicitly. No automatic engine switch or data migration occurs.",
     },
-    ...(config.postgresql?.migrationTool?.kind === "knex"
+    ...((config.postgresql?.migrationTool ?? config.mysql?.migrationTool)
+      ?.kind === "knex"
       ? [
           {
             id: "knex-worker-isolation",
@@ -887,20 +888,14 @@ export const runRehearsalDoctor = async (
           },
         ]
       : []),
-    ...(config.postgresql?.migrationTool
-      ? [
-          {
-            id: "migration-toolchain",
-            label: "Migration tool install",
-            run: () =>
-              checkMigrationToolchain({
-                projectRoot,
-                tool: config.postgresql!.migrationTool!,
-              }),
-            remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
-          },
-        ]
-      : []),
+    ...[config.postgresql?.migrationTool ?? config.mysql?.migrationTool]
+      .filter((tool) => tool !== undefined)
+      .map((tool) => ({
+        id: "migration-toolchain",
+        label: "Migration tool install",
+        run: () => checkMigrationToolchain({ projectRoot, tool }),
+        remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
+      })),
     {
       id: "paths",
       label: "Project-owned paths",

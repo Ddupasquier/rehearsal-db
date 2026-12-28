@@ -2,7 +2,10 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { createCleanProcessEnvironment } from "../../../../../dist/src/shared/process_environment.mjs";
-import { KNEX_WORKER_PROGRAMS } from "../../../../../dist/src/targets/native/knex/knex_worker_programs.mjs";
+import {
+  KNEX_MYSQL_WORKER_PROGRAMS,
+  KNEX_WORKER_PROGRAMS,
+} from "../../../../../dist/src/targets/native/knex/knex_worker_programs.mjs";
 import {
   TYPEORM_WORKER_DIRECTORY_KEYS,
   TYPEORM_WORKER_PROGRAMS,
@@ -85,6 +88,7 @@ it("gives each tool its programs, package folders, connection name and workspace
     driverPackageDirectory: "node_modules/pg",
   };
   expect(isolatedWorkerSpec({ ...pinned, kind: "typeorm" })).toEqual({
+    protocol: "postgresql",
     programs: TYPEORM_WORKER_PROGRAMS,
     directories: {
       typeormDirectory: "/sdk/node_modules/typeorm",
@@ -101,9 +105,31 @@ it("gives each tool its programs, package folders, connection name and workspace
       packageDirectory: "node_modules/knex",
     }),
   ).toEqual({
+    protocol: "postgresql",
     programs: KNEX_WORKER_PROGRAMS,
     directories: { knexDirectory: "/sdk/node_modules/knex" },
     applicationName: "rehearsal-knex-worker",
     workspacePrefix: ".knex-worker-",
   });
+});
+
+it("gives Knex with mysql2 the programs that speak the MySQL protocol", () => {
+  expect(
+    isolatedWorkerSpec({
+      kind: "knex",
+      version: "3.3.0",
+      driver: "mysql2",
+      driverVersion: "3.25.0",
+      packageDirectory: "tools/node_modules/knex",
+      driverPackageDirectory: "tools/node_modules/mysql2",
+    }),
+  ).toEqual({
+    protocol: "mysql",
+    programs: KNEX_MYSQL_WORKER_PROGRAMS,
+    // Knex resolves mysql2 from its own folder, so only Knex's is named.
+    directories: { knexDirectory: "/sdk/tools/node_modules/knex" },
+    applicationName: "rehearsal-knex-worker",
+    workspacePrefix: ".knex-worker-",
+  });
+  expect(KNEX_MYSQL_WORKER_PROGRAMS).not.toEqual(KNEX_WORKER_PROGRAMS);
 });

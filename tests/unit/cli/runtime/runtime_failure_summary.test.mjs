@@ -285,6 +285,20 @@ describe("a Knex project folder the Docker engine cannot see", () => {
     );
   });
 
+  it("names the tool a MySQL or MariaDB project pins, from its own block", () => {
+    const onMysql = (kind) =>
+      knexUnsharedFolderFailure(failure("engine-folder-unshared"), {
+        projectRoot: "/Volumes/External/app",
+        config: { postgresql: null, mysql: { migrationTool: { kind } } },
+      }).message;
+    expect(onMysql("knex")).toBe(
+      "The Docker engine cannot see /Volumes/External/app, so the isolated Knex worker could not mount this project's migrations. No worker was created.",
+    );
+    expect(onMysql("typeorm")).toBe(
+      "The Docker engine cannot see /Volumes/External/app, so the isolated TypeORM worker could not mount this project's migrations. No worker was created.",
+    );
+  });
+
   it("adds nothing for other Knex failures or when there is none", () => {
     for (const reason of [
       "unclassified",

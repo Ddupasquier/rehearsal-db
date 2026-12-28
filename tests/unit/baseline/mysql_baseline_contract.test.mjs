@@ -16,11 +16,16 @@ import {
   verifyActiveBaseline,
 } from "../../../dist/src/baseline/artifact.mjs";
 import {
+  isMysqlBaselineFormat,
   mysqlBaselineShapeIsConsistent,
   parseMysqlBaselineEngine,
   refuseMysqlBaseline,
+  requireMysqlBaselineFor,
 } from "../../../dist/src/baseline/mysql_baseline_contract.mjs";
-import { MYSQL_DEFAULT_SQL_MODE } from "../../../dist/src/targets/mysql/mysql_server.mjs";
+import {
+  MARIADB_DEFAULT_SQL_MODE,
+  MYSQL_DEFAULT_SQL_MODE,
+} from "../../../dist/src/targets/mysql/mysql_server.mjs";
 
 const engine = {
   engine: "mysql",
@@ -153,7 +158,7 @@ describe("MySQL baseline format 9", () => {
     await expect(
       create(root, { mysql: { ...engine, sqlMode: "NOT_A_MODE" } }),
     ).rejects.toThrow(
-      "A MySQL or MariaDB baseline carries only SQL migrations (plain, Prisma or Drizzle files)",
+      "A MySQL or MariaDB baseline carries SQL migrations (plain, Prisma or Drizzle files) or Knex migrations made for its engine, and rows, with a valid engine block.",
     );
   });
 
@@ -223,5 +228,105 @@ describe("MySQL baseline format 9", () => {
     expect(() =>
       refuseMysqlBaseline({ formatVersion: 2 }, "Supabase"),
     ).not.toThrow();
+  });
+});
+
+describe("MySQL and MariaDB baseline format 10", () => {
+  const mariadb = {
+    engine: "mariadb",
+    version: "11.8",
+    sqlMode: MARIADB_DEFAULT_SQL_MODE,
+    collation: "utf8mb4_uca1400_ai_ci",
+  };
+  const knex = (provider) => ({ kind: "knex", driver: "mysql2", provider });
+  const base = {
+    formatVersion: 10,
+    mysql: engine,
+    nativeMigrations: knex("mysql"),
+    storageAssets: {},
+    files: { "sanitized-data.ndjson": {} },
+  };
+
+  it("holds Knex migrations bound to mysql2 and to the engine of its own block", () => {
+    expect(mysqlBaselineShapeIsConsistent(base)).toBe(true);
+    expect(
+      mysqlBaselineShapeIsConsistent({
+        ...base,
+        mysql: mariadb,
+        nativeMigrations: knex("mariadb"),
+      }),
+    ).toBe(true);
+    for (const changed of [
+      { nativeMigrations: undefined },
+      { nativeMigrations: knex("mariadb") },
+      { nativeMigrations: knex("postgresql") },
+      { nativeMigrations: { ...knex("mysql"), driver: "pg" } },
+      { nativeMigrations: { ...knex("mysql"), kind: "typeorm" } },
+      { nativeMigrations: [knex("mysql")] },
+      { mysql: mariadb },
+      { mysql: undefined },
+      { mysql: { ...engine, sqlMode: "NOT_A_MODE" } },
+      { migrationFormat: { kind: "prisma" } },
+      { migrationFormat: { kind: "drizzle" } },
+      { migrationFormat: null },
+      { storageAssets: { a: {} } },
+      { files: { ...base.files, "production-schema.sql": {} } },
+    ])
+      expect([
+        changed,
+        mysqlBaselineShapeIsConsistent({ ...base, ...changed }),
+      ]).toEqual([changed, false]);
+  });
+
+  it("keeps a mysql2 binding out of every other format", () => {
+    // SQL files and project code are different baselines on the same engine.
+    expect(mysqlBaselineShapeIsConsistent({ ...base, formatVersion: 9 })).toBe(
+      false,
+    );
+    const postgresql = {
+      formatVersion: 5,
+      nativeMigrations: { kind: "knex", driver: "pg", provider: "postgresql" },
+    };
+    expect(mysqlBaselineShapeIsConsistent(postgresql)).toBe(true);
+    expect(
+      mysqlBaselineShapeIsConsistent({
+        ...postgresql,
+        nativeMigrations: knex("mysql"),
+      }),
+    ).toBe(false);
+    expect(
+      mysqlBaselineShapeIsConsistent({ ...postgresql, mysql: engine }),
+    ).toBe(false);
+  });
+
+  it("is a MySQL-family baseline to every target", () => {
+    expect([9, 10].map(isMysqlBaselineFormat)).toEqual([true, true]);
+    expect([1, 5, 8, 11, "10", null].map(isMysqlBaselineFormat)).toEqual(
+      Array(6).fill(false),
+    );
+    expect(() =>
+      refuseMysqlBaseline({ formatVersion: 10, mysql: engine }, "PostgreSQL"),
+    ).toThrow(
+      "The active baseline was made for MySQL; the PostgreSQL target can't restore it.",
+    );
+    expect(() =>
+      refuseMysqlBaseline({ formatVersion: 10, mysql: mariadb }, "Supabase"),
+    ).toThrow(
+      "The active baseline was made for MariaDB; the Supabase target can't restore it.",
+    );
+    expect(
+      requireMysqlBaselineFor({ formatVersion: 10, mysql: engine }, "mysql"),
+    ).toEqual(engine);
+    expect(
+      requireMysqlBaselineFor({ formatVersion: 10, mysql: mariadb }, "mariadb"),
+    ).toEqual(mariadb);
+    expect(() =>
+      requireMysqlBaselineFor({ formatVersion: 10, mysql: engine }, "mariadb"),
+    ).toThrow(
+      "The active baseline was made for MySQL; the MariaDB target can't restore it.",
+    );
+    expect(() =>
+      requireMysqlBaselineFor({ formatVersion: 5 }, "mysql"),
+    ).toThrow("The active baseline wasn't made for MySQL.");
   });
 });

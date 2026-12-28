@@ -1,7 +1,8 @@
 /**
  * A Knex or TypeORM baseline keeps the migrations its ledger records as applied,
  * plus every support file. A TypeORM module's top-level source maps and declarations
- * go with it: a pending module's stay out with the module.
+ * go with it: a pending module's stay out with the module. On MySQL or MariaDB the
+ * baseline also records the engine and the server settings its rows were made under.
  */
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -11,6 +12,7 @@ import {
   isolatedBaselineFiles,
   isolatedToolProfile,
 } from "../../runtime/migrations/native/isolated_migration_tools.mjs";
+import { mysqlEngine } from "../../targets/mysql/mysql_server.mjs";
 import {
   createAndActivateBaseline,
   createBaselineGenerationId,
@@ -35,17 +37,19 @@ export const createIsolatedBaseline = async ({
   expectedTables: string[];
   assets: BaselineStorageAsset[];
 }) => {
-  const tool = loaded.config.postgresql?.migrationTool;
-  const label = tool?.kind === "typeorm" ? "TypeORM" : "Knex";
-  if (
-    !isIsolatedMigrationTool(tool) ||
-    assets.length ||
-    loaded.config.preparation
-  )
+  // config.mysql holds the MySQL-family block for both MySQL and MariaDB.
+  const mysql = loaded.config.mysql;
+  const engine = mysql ? mysqlEngine(mysql.engine) : null;
+  const postgresqlTool = loaded.config.postgresql?.migrationTool;
+  const tool =
+    mysql?.migrationTool ??
+    (isIsolatedMigrationTool(postgresqlTool) ? postgresqlTool : undefined);
+  const label = postgresqlTool?.kind === "typeorm" ? "TypeORM" : "Knex";
+  if (!tool || assets.length || loaded.config.preparation)
     throw new Error(
-      `${label} baseline requires reviewed PostgreSQL records and native ledger; hosted preparation/Storage are unsupported.`,
+      `${label} baseline requires reviewed ${engine?.label ?? "PostgreSQL"} records and native ledger; hosted preparation/Storage are unsupported.`,
     );
-  const profile = isolatedToolProfile(tool.kind);
+  const profile = isolatedToolProfile(tool.kind, engine?.id ?? "postgresql");
   const contents = new Map<string, Buffer>();
   const inventory = await profile.readInventory(
     pathToFileURL(`${loaded.paths.migrationDirectory}/`),
@@ -114,6 +118,16 @@ export const createIsolatedBaseline = async ({
         .update(policyBytes)
         .digest("hex"),
       nativeMigrations: binding,
+      ...(mysql && engine
+        ? {
+            mysql: {
+              engine: engine.id,
+              version: engine.version,
+              sqlMode: mysql.sqlMode,
+              collation: mysql.collation,
+            },
+          }
+        : {}),
       [profile.historyKey]: {
         schemaVersion: 1,
         entries: applied,

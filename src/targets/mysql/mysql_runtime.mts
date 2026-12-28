@@ -48,14 +48,20 @@ export const mysqlRestorePlanFromPolicy = ({
   baseline,
   engine = MYSQL_ENGINE,
   tool = null,
+  ledgerTables,
 }: {
   policy: RuntimeSanitizationPolicy;
   baseline: BaselineManifest;
   engine?: MysqlEngine;
   /** The tool whose history table the replay wrote; its rows are never restored. */
   tool?: MysqlToolKind | null;
+  /**
+   * The tables a tool that runs its own migrations keeps its ledger in. Rehearsal
+   * writes no history table of its own beside them.
+   */
+  ledgerTables?: readonly string[];
 }): MysqlRestorePlan => ({
-  ownTables: [
+  ownTables: ledgerTables ?? [
     mysqlHistoryTable(engine.id),
     ...(tool === null ? [] : [mysqlToolHistoryTable(tool)]),
   ],

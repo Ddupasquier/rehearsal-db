@@ -39,10 +39,11 @@ const receipt = (engine = "mysql") => ({
   engine,
   account: `rehearsal_knex_${"a".repeat(16)}`,
   database: "my_app",
+  // MySQL's server_uuid; on MariaDB the container, whose id outlives a restart.
   serverIdentity:
     engine === "mysql"
       ? "05b19659-0295-11f2-a0a4-fe0041bd4745"
-      : "pa2XYrxBFQour08FAW946z9fwEo=",
+      : "c".repeat(64),
 });
 const unverified = /account ownership is unverified/u;
 
@@ -85,6 +86,10 @@ it("refuses to write or read a receipt that is not exactly a receipt", async () 
     { ...receipt(), database: "my-app" },
     { ...receipt(), serverIdentity: mariadb.serverIdentity },
     { ...mariadb, serverIdentity: receipt().serverIdentity },
+    // MariaDB's server_uid changes with each restart, so it is no receipt's name.
+    { ...mariadb, serverIdentity: "pa2XYrxBFQour08FAW946z9fwEo=" },
+    { ...mariadb, serverIdentity: "C".repeat(64) },
+    { ...mariadb, serverIdentity: "c".repeat(63) },
     { ...receipt(), engine: "postgresql" },
     (({ database: _dropped, ...rest }) => rest)(receipt()),
   ]) {

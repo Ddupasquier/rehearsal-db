@@ -11,7 +11,11 @@ import {
   MysqlTransportError,
   runMysqlCommand,
 } from "../../../../dist/src/targets/mysql/mysql_process.mjs";
-import { mysqlEnvironmentFile } from "../../../../dist/src/targets/mysql/mysql_server.mjs";
+import {
+  MARIADB_ENGINE,
+  MYSQL_ENGINE,
+  mysqlEnvironmentFile,
+} from "../../../../dist/src/targets/mysql/mysql_server.mjs";
 
 const projectId = "shop";
 const containerId = "c".repeat(64);
@@ -23,6 +27,27 @@ const credentials = {
 };
 const ok = (stdout = "") => ({ status: 0, signal: null, stdout, stderr: "" });
 const failed = () => ({ status: 1, signal: null, stdout: "", stderr: "" });
+const imageId = `sha256:${"e".repeat(64)}`;
+const labelled = { labels: { "com.rehearsal-db.project": projectId } };
+/** What Docker reports of the sandbox's container, as a native tool's target. */
+const targetProjection = (running) => ({
+  id: containerId,
+  running,
+  image: MYSQL_ENGINE.image,
+  imageId,
+  ports: {
+    "3306/tcp": [{ HostIp: "127.0.0.1", HostPort: "33061" }],
+    "33060/tcp": null,
+  },
+  mounts: [
+    {
+      Type: "volume",
+      Name: "shop-mysql-data",
+      Destination: "/var/lib/mysql",
+      RW: true,
+    },
+  ],
+});
 
 /** A small Docker: one container and one volume, labelled or not. */
 const fakeDocker = ({
@@ -31,6 +56,9 @@ const fakeDocker = ({
   readiness = ["0"],
   ping = [true],
   exitsWhileStarting = false,
+  /** Changes what Docker reports of the container as a target, or replaces it. */
+  target = (projection) => projection,
+  imageInspect = () => ok(`${imageId}\n`),
 } = {}) => {
   const state = { container, volume, calls: [], environmentAtRun: null };
   const readyAnswers = [...readiness];
@@ -47,8 +75,15 @@ const fakeDocker = ({
     if (first === "container" && second === "inspect") {
       if (args[3] === "{{json .Config.Labels}}")
         return ok(JSON.stringify(state.container.labels));
+      if (args[3].startsWith('{"id":')) {
+        const reported = target(targetProjection(state.container.running));
+        return typeof reported === "string"
+          ? ok(reported)
+          : ok(JSON.stringify(reported));
+      }
       return ok(String(state.container.running));
     }
+    if (first === "image" && second === "inspect") return imageInspect();
     if (first === "volume" && second === "inspect") {
       if (args[3] === "{{json .Labels}}")
         return ok(JSON.stringify(state.volume.labels));
@@ -265,6 +300,147 @@ describe("MySQL sandbox container", () => {
     await expect(container.stop()).rejects.toThrow("ownership");
     await expect(container.remove()).rejects.toThrow("ownership");
     expect(docker.state.container).not.toBeNull();
+  });
+
+  describe("as the target a native tool may reach", () => {
+    const running = (options = {}) =>
+      fakeDocker({
+        container: { ...labelled, running: true },
+        volume: labelled,
+        ...options,
+      });
+    const BINDING =
+      "Native MySQL execution requires the exact running owned container, image, loopback port and data-volume binding; no fallback was attempted.";
+
+    it("returns the id of its own running container, proven by image, port and volume", async () => {
+      const docker = running();
+      await expect(sandbox(docker).assertOwnedTarget()).resolves.toBe(
+        containerId,
+      );
+      const inspections = docker.state.calls.filter(
+        (args) => args[1] === "inspect",
+      );
+      expect(inspections.at(-2)).toEqual([
+        "container",
+        "inspect",
+        "--format",
+        '{"id":{{json .Id}},"running":{{json .State.Running}},"image":{{json .Config.Image}},"imageId":{{json .Image}},"ports":{{json .NetworkSettings.Ports}},"mounts":{{json .Mounts}}}',
+        containerId,
+      ]);
+      expect(inspections.at(-1)).toEqual([
+        "image",
+        "inspect",
+        "--format",
+        "{{.Id}}",
+        MYSQL_ENGINE.image,
+      ]);
+      // Nothing is started, stopped, created or removed to find out.
+      expect(
+        docker.state.calls.every((args) => ["ls", "inspect"].includes(args[1])),
+      ).toBe(true);
+    });
+
+    it("refuses when the container or its volume is not there, naming the engine", async () => {
+      for (const docker of [
+        fakeDocker(),
+        fakeDocker({ container: { ...labelled, running: true } }),
+        fakeDocker({ volume: labelled }),
+      ])
+        await expect(sandbox(docker).assertOwnedTarget()).rejects.toThrow(
+          "Native MySQL resources are unconfirmed.",
+        );
+      await expect(
+        sandbox(fakeDocker(), { engine: MARIADB_ENGINE }).assertOwnedTarget(),
+      ).rejects.toThrow("Native MariaDB resources are unconfirmed.");
+    });
+
+    it("refuses another project's container or volume under the sandbox's names", async () => {
+      const foreign = { labels: { "com.rehearsal-db.project": "other" } };
+      for (const docker of [
+        fakeDocker({
+          container: { ...foreign, running: true },
+          volume: labelled,
+        }),
+        fakeDocker({
+          container: { ...labelled, running: true },
+          volume: foreign,
+        }),
+      ]) {
+        await expect(sandbox(docker).assertOwnedTarget()).rejects.toThrow();
+        expect(docker.state.calls.some((args) => args[0] === "image")).toBe(
+          false,
+        );
+      }
+    });
+
+    it.each([
+      ["a stopped container", (x) => ({ ...x, running: false })],
+      ["another container's id", (x) => ({ ...x, id: "d".repeat(64) })],
+      ["another image", (x) => ({ ...x, image: "mysql:8.4" })],
+      [
+        "an image that resolves elsewhere",
+        (x) => ({ ...x, imageId: `sha256:${"f".repeat(64)}` }),
+      ],
+      [
+        "a port open to the network",
+        (x) => ({
+          ...x,
+          ports: { "3306/tcp": [{ HostIp: "0.0.0.0", HostPort: "33061" }] },
+        }),
+      ],
+      [
+        "another host port",
+        (x) => ({
+          ...x,
+          ports: { "3306/tcp": [{ HostIp: "127.0.0.1", HostPort: "3306" }] },
+        }),
+      ],
+      [
+        "PostgreSQL's port",
+        (x) => ({ ...x, ports: { "5432/tcp": x.ports["3306/tcp"] } }),
+      ],
+      [
+        "another volume",
+        (x) => ({ ...x, mounts: [{ ...x.mounts[0], Name: "other-data" }] }),
+      ],
+      [
+        "a second mount",
+        (x) => ({
+          ...x,
+          mounts: [...x.mounts, { Type: "bind", Destination: "/host" }],
+        }),
+      ],
+      [
+        "a volume mounted elsewhere",
+        (x) => ({
+          ...x,
+          mounts: [{ ...x.mounts[0], Destination: "/var/lib/postgresql/data" }],
+        }),
+      ],
+      ["an answer that is not JSON", () => "PRIVATE_OUTPUT"],
+      ["no answer", () => ""],
+    ])("refuses %s", async (_name, target) => {
+      const error = await sandbox(running({ target }))
+        .assertOwnedTarget()
+        .catch((caught) => caught);
+      expect(error.message).toBe(BINDING);
+    });
+
+    it("refuses when Docker gives the pinned image no id, and keeps a lost transport what it is", async () => {
+      await expect(
+        sandbox(running({ imageInspect: () => ok("") })).assertOwnedTarget(),
+      ).rejects.toThrow(BINDING);
+      const lost = new MysqlTransportError();
+      await expect(
+        sandbox(
+          running({
+            imageInspect: () => {
+              throw lost;
+            },
+          }),
+        ).assertOwnedTarget(),
+      ).rejects.toBe(lost);
+    });
   });
 
   it("refuses to stop or resume a sandbox that is gone", async () => {
