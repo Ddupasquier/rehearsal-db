@@ -105,10 +105,16 @@ export interface RehearsalConfig {
   };
   /**
    * MySQL 8.4 LTS in one disposable container from the pinned official image. Plain
-   * timestamped SQL files only; `sqlMode` and `collation` are recorded in baselines.
+   * timestamped SQL files, or Prisma Migrate or Drizzle Kit files with
+   * `migrationFormat`; `sqlMode` and `collation` are recorded in baselines.
    */
   mysql?: {
     migrationDirectory: string;
+    /**
+     * Prisma Migrate folders or a Drizzle Kit journal that Rehearsal applies itself,
+     * writing the tool's own history rows. Leave it out for plain SQL files.
+     */
+    migrationFormat?: import("./configuration_migration_format.mjs").MysqlMigrationFormat;
     runtimeWorkdir?: string;
     /** Default `app`. */
     database?: string;
@@ -127,6 +133,8 @@ export interface RehearsalConfig {
    */
   mariadb?: {
     migrationDirectory: string;
+    /** As for `mysql`: Prisma Migrate or Drizzle Kit files, or plain SQL when left out. */
+    migrationFormat?: import("./configuration_migration_format.mjs").MysqlMigrationFormat;
     runtimeWorkdir?: string;
     /** Default `app`. */
     database?: string;

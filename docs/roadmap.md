@@ -14,7 +14,8 @@ Check [releases and updates](updating.md) before relying on a feature in your pr
 
 ### Next
 
-Support migration tools on MySQL and MariaDB, after the plain SQL support in Core 2.20.0.
+Support migration tools on MySQL and MariaDB. Prisma Migrate and Drizzle Kit files come in
+the first Core release after 2.20.0, and Knex and TypeORM follow.
 
 ### Longer term
 

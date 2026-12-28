@@ -136,6 +136,32 @@ export const normalizeSqliteMigrationFormat = (
 };
 
 /**
+ * The formats a MySQL or MariaDB rehearsal reads so far: Prisma Migrate folders and
+ * Drizzle Kit journals, applied by Rehearsal with each tool's own history table.
+ */
+export type MysqlMigrationFormat =
+  PrismaSqliteMigrationFormat | DrizzleSqliteMigrationFormat;
+
+export const normalizeMysqlMigrationFormat = (
+  value: unknown,
+  block: "mysql" | "mariadb",
+): MysqlMigrationFormat | null => {
+  if (value === undefined) return null;
+  const path = `config.${block}.migrationFormat`;
+  const format = assertPlainObject(value, path);
+  assertKnownKeys(format, ["kind"], path);
+  if (format.kind === "d1")
+    throw new Error(
+      `${path}.kind "d1" is for SQLite only: Cloudflare D1 runs on SQLite.`,
+    );
+  if (format.kind !== "prisma" && format.kind !== "drizzle")
+    throw new Error(
+      `${path}.kind must be "prisma" or "drizzle", the formats Rehearsal reads for ${block === "mariadb" ? "MariaDB" : "MySQL"} so far. Leave migrationFormat out for plain SQL files.`,
+    );
+  return Object.freeze({ kind: format.kind });
+};
+
+/**
  * The `migrationTool` or `migrationFormat` field of `config.postgresql`. A pinned
  * tool and a format Rehearsal applies itself exclude each other.
  */

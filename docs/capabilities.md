@@ -59,20 +59,20 @@ Look for these in your project:
 
 ### Every combination
 
-Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase, MySQL and MariaDB use plain SQL files, and SQLite plain SQL, dbmate, Flyway, Cloudflare D1, Drizzle Kit or Prisma Migrate files.
+Prisma, Drizzle, Knex, TypeORM, dbmate, golang-migrate and Flyway work with PostgreSQL. Supabase uses plain SQL files, MySQL and MariaDB plain SQL, Prisma Migrate or Drizzle Kit files, and SQLite plain SQL, dbmate, Flyway, Cloudflare D1, Drizzle Kit or Prisma Migrate files.
 
-| Migrations written with          | PostgreSQL                       | Supabase                   | SQLite                                     | MySQL                   | MariaDB                         |
-| -------------------------------- | -------------------------------- | -------------------------- | ------------------------------------------ | ----------------------- | ------------------------------- |
-| Plain SQL files                  | [Walkthrough](postgresql.md)     | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md)                   | [Walkthrough](mysql.md) | [Walkthrough](mysql.md#mariadb) |
-| Prisma Migrate 7.10.1            | [Walkthrough](prisma-7.md)       | Not supported              | [Walkthrough](prisma-7.md#sqlite-projects) | Not supported           | Not supported                   |
-| Prisma 8.0.0-rc.25               | [Walkthrough](prisma-8.md)       | Not supported              | Not supported                              | Not supported           | Not supported                   |
-| Drizzle Kit 0.31.11              | [Walkthrough](drizzle.md)        | Not supported              | [Walkthrough](drizzle.md#sqlite-projects)  | Not supported           | Not supported                   |
-| Knex 3.3.0                       | [Walkthrough](knex.md)           | Not supported              | Not supported                              | Not supported           | Not supported                   |
-| TypeORM 1.1.4 and 0.3.31         | [Walkthrough](typeorm.md)        | Not supported              | Not supported                              | Not supported           | Not supported                   |
-| dbmate 2.39.0 files              | [Walkthrough](dbmate.md)         | Not supported              | [Walkthrough](dbmate.md#sqlite-projects)   | Not supported           | Not supported                   |
-| golang-migrate 4.20.1 files      | [Walkthrough](golang-migrate.md) | Not supported              | Not supported                              | Not supported           | Not supported                   |
-| Flyway 13.15.0 files             | [Walkthrough](flyway.md)         | Not supported              | [Walkthrough](flyway.md#sqlite-projects)   | Not supported           | Not supported                   |
-| Cloudflare D1 (wrangler 4.177.0) | Not supported                    | Not supported              | [Walkthrough](d1.md)                       | Not supported           | Not supported                   |
+| Migrations written with          | PostgreSQL                       | Supabase                   | SQLite                                     | MySQL                                                 | MariaDB                                               |
+| -------------------------------- | -------------------------------- | -------------------------- | ------------------------------------------ | ----------------------------------------------------- | ----------------------------------------------------- |
+| Plain SQL files                  | [Walkthrough](postgresql.md)     | [Walkthrough](supabase.md) | [Walkthrough](sqlite.md)                   | [Walkthrough](mysql.md)                               | [Walkthrough](mysql.md#mariadb)                       |
+| Prisma Migrate 7.10.1            | [Walkthrough](prisma-7.md)       | Not supported              | [Walkthrough](prisma-7.md#sqlite-projects) | [Walkthrough](mysql.md#prisma-and-drizzle-migrations) | [Walkthrough](mysql.md#prisma-and-drizzle-migrations) |
+| Prisma 8.0.0-rc.25               | [Walkthrough](prisma-8.md)       | Not supported              | Not supported                              | Not supported                                         | Not supported                                         |
+| Drizzle Kit 0.31.11              | [Walkthrough](drizzle.md)        | Not supported              | [Walkthrough](drizzle.md#sqlite-projects)  | [Walkthrough](mysql.md#prisma-and-drizzle-migrations) | [Walkthrough](mysql.md#prisma-and-drizzle-migrations) |
+| Knex 3.3.0                       | [Walkthrough](knex.md)           | Not supported              | Not supported                              | Not supported                                         | Not supported                                         |
+| TypeORM 1.1.4 and 0.3.31         | [Walkthrough](typeorm.md)        | Not supported              | Not supported                              | Not supported                                         | Not supported                                         |
+| dbmate 2.39.0 files              | [Walkthrough](dbmate.md)         | Not supported              | [Walkthrough](dbmate.md#sqlite-projects)   | Not supported                                         | Not supported                                         |
+| golang-migrate 4.20.1 files      | [Walkthrough](golang-migrate.md) | Not supported              | Not supported                              | Not supported                                         | Not supported                                         |
+| Flyway 13.15.0 files             | [Walkthrough](flyway.md)         | Not supported              | [Walkthrough](flyway.md#sqlite-projects)   | Not supported                                         | Not supported                                         |
+| Cloudflare D1 (wrangler 4.177.0) | Not supported                    | Not supported              | [Walkthrough](d1.md)                       | Not supported                                         | Not supported                                         |
 
 MongoDB, Microsoft SQL Server and other databases aren't supported yet. A hosted database address is
 never a rehearsal target.
@@ -100,7 +100,7 @@ Core and Starter have independent versions and distribution channels. Each entry
 
 | Component            | Version    | Official distribution and notes                                                                                                                                                   |
 | -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core CLI             | **2.19.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.19.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.19.0)                             |
+| Core CLI             | **2.20.0** | [npm](https://www.npmjs.com/package/@rehearsal-db/core/v/2.20.0) · [GitHub release](https://github.com/Ddupasquier/rehearsal-db/releases/tag/v2.20.0)                             |
 | Free VS Code Starter | **1.4.5**  | [Marketplace](https://marketplace.visualstudio.com/items?itemName=rehearsal-db.rehearsal-db) · [GitHub VSIX](https://github.com/Ddupasquier/rehearsal-vscode/releases/tag/v1.4.5) |
 
 Core is MIT-licensed. Included Starter features are free indefinitely for personal and
@@ -181,27 +181,27 @@ inspection is read-only, updates never force a reload and Starter has no telemet
 
 ## Supported environments and toolchains
 
-| Area                                    | Walkthrough and exact limits                                                                                                                                               |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node and local platforms                | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
-| PostgreSQL                              | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
-| Supabase                                | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
-| SQLite                                  | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
-| MySQL · 8.4 LTS, plain SQL              | [MySQL walkthrough](mysql.md) · [configuration](configuration.md#mysql) · [what isn't supported yet](mysql.md#not-supported-yet)                                           |
-| MariaDB · 11.8 LTS, plain SQL           | [MariaDB section](mysql.md#mariadb) · [configuration](configuration.md#mariadb) · [what isn't supported yet](mysql.md#not-supported-yet)                                   |
-| Prisma Migrate 7.10.1                   | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
-| Prisma 8 RC · 8.0.0-rc.25               | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
-| Drizzle PostgreSQL                      | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
-| Prisma Migrate SQLite · 7.10.1          | [SQLite projects](prisma-7.md#sqlite-projects) · [folders, foreign keys and history table](configuration.md#prisma-migrate-with-sqlite)                                    |
-| Drizzle SQLite · drizzle-orm 0.45.4     | [SQLite projects](drizzle.md#sqlite-projects) · [journal, sections and history table](configuration.md#drizzle-with-sqlite)                                                |
-| Knex PostgreSQL · 3.3.0                 | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
-| TypeORM PostgreSQL · 1.1.4 and 0.3.31   | [TypeORM walkthrough](typeorm.md) · [compiled JavaScript, exact pins and limits](configuration.md#native-typeorm-migrations)                                               |
-| dbmate PostgreSQL and SQLite · 2.39.0   | [dbmate walkthrough](dbmate.md) · [file rules, transactions and history table](configuration.md#dbmate-migrations) · [SQLite](configuration.md#dbmate-with-sqlite)         |
-| golang-migrate PostgreSQL · 4.20.1      | [golang-migrate walkthrough](golang-migrate.md) · [file rules and history row](configuration.md#golang-migrate-migrations)                                                 |
-| Flyway PostgreSQL and SQLite · 13.15.0  | [Flyway walkthrough](flyway.md) · [file rules, transactions and history table](configuration.md#flyway-migrations) · [SQLite](configuration.md#flyway-with-sqlite)         |
-| Cloudflare D1 SQLite · wrangler 4.177.0 | [D1 walkthrough](d1.md) · [file rules and history table](configuration.md#cloudflare-d1-migrations)                                                                        |
-| Package managers                        | npm, pnpm, Bun and Yarn, except Yarn Plug'n'Play: [package managers](configuration.md#package-managers)                                                                    |
-| Desktop editor and VM controls          | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
+| Area                                                          | Walkthrough and exact limits                                                                                                                                               |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node and local platforms                                      | Node 22/24/26; macOS/Linux and the WSL 2 preview. See [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) for exact hosts and versions |
+| PostgreSQL                                                    | [PostgreSQL walkthrough](postgresql.md) · [configuration](configuration.md#database-runtime)                                                                               |
+| Supabase                                                      | [Supabase walkthrough](supabase.md) · [authentication](configuration.md#supabase-authentication)                                                                           |
+| SQLite                                                        | [SQLite requirements and scope](sqlite.md): separate native binding, file and memory-supervision limits                                                                    |
+| MySQL · 8.4 LTS, plain SQL, Prisma Migrate and Drizzle Kit    | [MySQL walkthrough](mysql.md) · [configuration](configuration.md#mysql) · [what isn't supported yet](mysql.md#not-supported-yet)                                           |
+| MariaDB · 11.8 LTS, plain SQL, Prisma Migrate and Drizzle Kit | [MariaDB section](mysql.md#mariadb) · [configuration](configuration.md#mariadb) · [what isn't supported yet](mysql.md#not-supported-yet)                                   |
+| Prisma Migrate 7.10.1                                         | [Prisma 7 walkthrough](prisma-7.md) · [configuration](configuration.md#native-prisma-migrations)                                                                           |
+| Prisma 8 RC · 8.0.0-rc.25                                     | [Prisma 8 walkthrough](prisma-8.md) · [compiled graphs and qualified host scope](configuration.md#native-prisma-8-migrations)                                              |
+| Drizzle PostgreSQL                                            | [Drizzle walkthrough](drizzle.md) · [versions and constraints](configuration.md#native-drizzle-migrations)                                                                 |
+| Prisma Migrate SQLite · 7.10.1                                | [SQLite projects](prisma-7.md#sqlite-projects) · [folders, foreign keys and history table](configuration.md#prisma-migrate-with-sqlite)                                    |
+| Drizzle SQLite · drizzle-orm 0.45.4                           | [SQLite projects](drizzle.md#sqlite-projects) · [journal, sections and history table](configuration.md#drizzle-with-sqlite)                                                |
+| Knex PostgreSQL · 3.3.0                                       | [Knex walkthrough](knex.md) · [isolated worker, exact pins and limits](configuration.md#native-knex-migrations)                                                            |
+| TypeORM PostgreSQL · 1.1.4 and 0.3.31                         | [TypeORM walkthrough](typeorm.md) · [compiled JavaScript, exact pins and limits](configuration.md#native-typeorm-migrations)                                               |
+| dbmate PostgreSQL and SQLite · 2.39.0                         | [dbmate walkthrough](dbmate.md) · [file rules, transactions and history table](configuration.md#dbmate-migrations) · [SQLite](configuration.md#dbmate-with-sqlite)         |
+| golang-migrate PostgreSQL · 4.20.1                            | [golang-migrate walkthrough](golang-migrate.md) · [file rules and history row](configuration.md#golang-migrate-migrations)                                                 |
+| Flyway PostgreSQL and SQLite · 13.15.0                        | [Flyway walkthrough](flyway.md) · [file rules, transactions and history table](configuration.md#flyway-migrations) · [SQLite](configuration.md#flyway-with-sqlite)         |
+| Cloudflare D1 SQLite · wrangler 4.177.0                       | [D1 walkthrough](d1.md) · [file rules and history table](configuration.md#cloudflare-d1-migrations)                                                                        |
+| Package managers                                              | npm, pnpm, Bun and Yarn, except Yarn Plug'n'Play: [package managers](configuration.md#package-managers)                                                                    |
+| Desktop editor and VM controls                                | [Compatibility](https://github.com/Ddupasquier/rehearsal-db/blob/main/COMPATIBILITY.md) and [Runtime lifecycle](runtime-lifecycle.md)                                      |
 
 General platform support does not qualify every native SDK or binding. Use an older
 release's bundled documentation when its behavior differs.

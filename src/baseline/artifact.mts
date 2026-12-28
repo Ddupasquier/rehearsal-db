@@ -55,7 +55,10 @@ import {
 } from "../runtime/migrations/native/native_migration_contract.mjs";
 
 import type { MigrationCutoff } from "../runtime/migrations/migration_identity.mjs";
-import type { MigrationFormat } from "../project/configuration/configuration_migration_format.mjs";
+import type {
+  MigrationFormat,
+  MysqlMigrationFormat,
+} from "../project/configuration/configuration_migration_format.mjs";
 import {
   readDrizzleMigrationInventory,
   type DrizzleMigrationEntry,
@@ -92,8 +95,11 @@ export interface BaselineStorageAsset {
 
 export interface BaselineMetadata extends Record<string, unknown> {
   readonly nativeMigrations?: NativeMigrationBinding;
-  /** The tool format whose SQL files the baseline holds, under the tool's own names. */
-  readonly migrationFormat?: MigrationFormat;
+  /**
+   * The tool format whose SQL files the baseline holds, under the tool's own names.
+   * Prisma and Drizzle appear only on MySQL and MariaDB baselines (format 9).
+   */
+  readonly migrationFormat?: MigrationFormat | MysqlMigrationFormat;
   readonly migrationCutoff: MigrationCutoff;
   readonly migrationHistorySha256: string;
   readonly sanitizationPolicySha256: string;
@@ -215,11 +221,24 @@ const sqlMigrationNames = (format: BaselineMetadata["migrationFormat"]) =>
           expected: "VYYYYMMDDHHMMSS__description.sql",
           example: "V20260101000000__create_widgets.sql",
         }
-      : {
-          pattern: migrationNamePattern,
-          expected: "YYYYMMDDHHMMSS_name.sql",
-          example: "20260101000000_create_widgets.sql",
-        };
+      : // Rehearsal names a Prisma migration after its folder, and a Drizzle one after its tag.
+        format?.kind === "prisma"
+        ? {
+            pattern: /^\d{1,14}_[A-Za-z0-9_-]{1,180}\.sql$/u,
+            expected: "<number>_<name>.sql, after the migration's folder",
+            example: "20260101000000_create_widgets.sql",
+          }
+        : format?.kind === "drizzle"
+          ? {
+              pattern: /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}\.sql$/u,
+              expected: "<tag>.sql, after the journal entry's tag",
+              example: "0000_create_widgets.sql",
+            }
+          : {
+              pattern: migrationNamePattern,
+              expected: "YYYYMMDDHHMMSS_name.sql",
+              example: "20260101000000_create_widgets.sql",
+            };
 const sqlMigrationNamePattern = (format: BaselineMetadata["migrationFormat"]) =>
   sqlMigrationNames(format).pattern;
 const unsupportedBaselineMigrationName = (
@@ -229,7 +248,10 @@ const unsupportedBaselineMigrationName = (
   new RehearsalError({
     category: "migration_verification_failure",
     code: "MIGRATION_NAME_UNSUPPORTED",
-    message: `A baseline cannot include the migration ${JSON.stringify(filename)}: after its 14-digit version, a SQL migration name may use only letters, digits, underscores and hyphens.`,
+    message:
+      format?.kind === "prisma" || format?.kind === "drizzle"
+        ? `A baseline cannot include the migration ${JSON.stringify(filename)}: a ${format.kind === "prisma" ? "Prisma folder" : "Drizzle tag"} name may use only letters, digits, underscores and hyphens.`
+        : `A baseline cannot include the migration ${JSON.stringify(filename)}: after its 14-digit version, a SQL migration name may use only letters, digits, underscores and hyphens.`,
     expected: sqlMigrationNames(format).expected,
     actual: filename,
     refused: "No baseline was created and the active baseline is unchanged.",
@@ -939,7 +961,7 @@ export const createAndActivateBaseline = async ({
     };
     if (!mysqlBaselineShapeIsConsistent(manifest))
       throw new Error(
-        "A MySQL or MariaDB baseline carries only plain SQL migrations and rows, with a valid engine block.",
+        "A MySQL or MariaDB baseline carries only SQL migrations (plain, Prisma or Drizzle files) and rows, with a valid engine block.",
       );
     await writeImmutableFile(
       join(buildDirectory, "baseline-manifest.json"),

@@ -386,6 +386,7 @@ describe("MariaDB rows", () => {
 describe("MariaDB migrations", () => {
   const file = {
     filename: "20260101000000_create.sql",
+    version: "20260101000000",
     sql: "CREATE TABLE t (id INT);",
     sha256: digest,
   };

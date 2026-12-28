@@ -50,10 +50,17 @@ export const parseMysqlBaselineEngine = (
   });
 };
 
+/** The SQL file formats a format 9 baseline may hold besides plain SQL. */
+const isMysqlToolFormat = (value: unknown) =>
+  isRecord(value) &&
+  Object.keys(value).join(",") === "kind" &&
+  (value.kind === "prisma" || value.kind === "drizzle");
+
 /**
  * True when a manifest's format and engine block agree: format 9 exactly when an
  * engine block is present, and such a baseline carries no native tool, schema
- * snapshot or Storage assets.
+ * snapshot or Storage assets, and names Prisma or Drizzle files or none. Only a
+ * format 9 baseline names those two: elsewhere they are native tools.
  */
 export const mysqlBaselineShapeIsConsistent = (manifest: {
   readonly formatVersion: unknown;
@@ -61,10 +68,16 @@ export const mysqlBaselineShapeIsConsistent = (manifest: {
   readonly nativeMigrations?: unknown;
   readonly storageAssets?: unknown;
   readonly files?: unknown;
+  readonly migrationFormat?: unknown;
 }): boolean => {
   const isMysql = manifest.formatVersion === MYSQL_BASELINE_FORMAT_VERSION;
   if (isMysql !== (manifest.mysql !== undefined)) return false;
-  if (!isMysql) return true;
+  if (!isMysql) return !isMysqlToolFormat(manifest.migrationFormat);
+  if (
+    manifest.migrationFormat !== undefined &&
+    !isMysqlToolFormat(manifest.migrationFormat)
+  )
+    return false;
   try {
     parseMysqlBaselineEngine(manifest.mysql);
   } catch {

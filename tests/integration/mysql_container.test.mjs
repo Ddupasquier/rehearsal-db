@@ -3,7 +3,7 @@
 // that engine's pinned image; the test never pulls.
 import { afterAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -32,6 +32,10 @@ import {
   generateMysqlCredentials,
 } from "../../dist/src/targets/mysql/mysql_container.mjs";
 import { runMysqlCommand } from "../../dist/src/targets/mysql/mysql_process.mjs";
+import {
+  checkMysqlToolHistory,
+  mysqlToolHistorySql,
+} from "../../dist/src/targets/mysql/mysql_tool_history.mjs";
 import {
   decodeMysqlRow,
   mysqlForeignKeyViolationsSql,
@@ -241,11 +245,13 @@ for (const profile of PROFILES) {
         files: [
           {
             filename: "20260101000000_create_users.sql",
+            version: "20260101000000",
             sql: "CREATE TABLE users (id BIGINT PRIMARY KEY AUTO_INCREMENT, email VARCHAR(255) NOT NULL UNIQUE);\nINSERT INTO users (email) VALUES ('a@example.test');\n",
             sha256: digest,
           },
           {
             filename: "20260102000000_orders.sql",
+            version: "20260102000000",
             sql: "CREATE TABLE orders (id BIGINT PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES users (id));\nALTER TABLE users ADD COLUMN nickname VARCHAR(40);\nALTER TABLE users ADD COLUMN broken NOT_A_TYPE;\n",
             sha256: digest,
           },
@@ -398,6 +404,83 @@ for (const profile of PROFILES) {
       expect(await query(`${mysqlForeignKeyViolationsSql(orders)};`)).toEqual([
         "0",
       ]);
+    }, 120_000);
+
+    it("writes Prisma's and Drizzle's own history tables and rows", async () => {
+      const sha = (text) => createHash("sha256").update(text).digest("hex");
+      const receipts = {
+        read: async () => null,
+        write: async () => undefined,
+        clear: async () => undefined,
+      };
+      const cases = [
+        {
+          kind: "prisma",
+          schema: "tool_prisma",
+          table: "_prisma_migrations",
+          file: {
+            filename: "20260101000000_init.sql",
+            version: "20260101000000",
+            sql: "CREATE TABLE books (id INT PRIMARY KEY, title VARCHAR(80) NOT NULL);\n",
+          },
+          columns: [
+            "id",
+            "checksum",
+            "finished_at",
+            "migration_name",
+            "logs",
+            "rolled_back_at",
+            "started_at",
+            "applied_steps_count",
+          ],
+        },
+        {
+          kind: "drizzle",
+          schema: "tool_drizzle",
+          table: "__drizzle_migrations",
+          file: {
+            filename: "0000_init.sql",
+            version: "01767225600000",
+            sql: "CREATE TABLE books (id INT PRIMARY KEY);\n--> statement-breakpoint\nCREATE INDEX books_id ON books (id);\n",
+          },
+          columns: ["id", "hash", "created_at"],
+        },
+      ];
+      for (const { kind, schema, table, file, columns } of cases) {
+        await query(`CREATE DATABASE ${schema};`);
+        // Each format gets its own database, so the history tables start empty.
+        const inSchema = (sql) => run(`USE ${schema};\n${sql}`);
+        const lines = async (sql) => {
+          const result = await inSchema(sql);
+          if (result.status !== 0) throw new Error(result.stderr);
+          return result.stdout.trimEnd().split("\n");
+        };
+        const applied = { ...file, sha256: sha(file.sql) };
+        expect(
+          await applyMysqlPlainSql({
+            receipts,
+            run: inSchema,
+            engine,
+            tool: kind,
+            files: [applied],
+          }),
+        ).toEqual({ status: "applied", applied: [file.filename] });
+        checkMysqlToolHistory({
+          kind,
+          lines: await lines(mysqlToolHistorySql(kind)),
+          applied: [applied],
+          engine,
+        });
+        expect(
+          await lines(
+            `SELECT column_name FROM information_schema.columns WHERE table_schema = '${schema}' AND table_name = '${table}' ORDER BY ordinal_position;`,
+          ),
+        ).toEqual(columns);
+        expect(
+          await lines(`SELECT filename FROM \`${historyTable}\`;`),
+        ).toEqual([file.filename]);
+        await query(`DROP DATABASE ${schema};`);
+      }
     }, 120_000);
   });
 

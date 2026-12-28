@@ -85,6 +85,53 @@ describe("MySQL baseline format 9", () => {
     expect(summary).toMatchObject({ formatVersion: 9, active: true });
   });
 
+  it.each([
+    ["prisma", "20260101000000_create_accounts.sql"],
+    ["drizzle", "0000_create_accounts.sql"],
+  ])(
+    "holds %s files under the tool's own names and verifies them",
+    async (kind, filename) => {
+      const root = await artifactRoot();
+      const manifest = await createAndActivateBaseline({
+        artifactRoot: root,
+        generationId: createBaselineGenerationId(),
+        metadata: { ...metadata, mysql: engine, migrationFormat: { kind } },
+        expectedTables: ["accounts"],
+        records: [{ table: "accounts", row: { id: "1" } }],
+        migrationFiles: [
+          {
+            filename,
+            content: "CREATE TABLE accounts (id BIGINT PRIMARY KEY);\n",
+          },
+        ],
+      });
+      expect(manifest).toMatchObject({
+        formatVersion: 9,
+        migrationFormat: { kind },
+      });
+      expect(Object.keys(manifest.migrations)).toEqual([filename]);
+      expect(
+        (await verifyActiveBaseline({ artifactRoot: root })).migrationFormat,
+      ).toEqual({ kind });
+    },
+  );
+
+  it("refuses a Drizzle tag in a plain SQL baseline", async () => {
+    const root = await artifactRoot();
+    await expect(
+      createAndActivateBaseline({
+        artifactRoot: root,
+        generationId: createBaselineGenerationId(),
+        metadata: { ...metadata, mysql: engine },
+        expectedTables: ["accounts"],
+        records: [{ table: "accounts", row: { id: "1" } }],
+        migrationFiles: [
+          { filename: "0000_create_accounts.sql", content: "SELECT 1;\n" },
+        ],
+      }),
+    ).rejects.toThrow(/after its 14-digit version/u);
+  });
+
   it("keeps plain PostgreSQL baselines at format 1", async () => {
     const root = await artifactRoot();
     const manifest = await createAndActivateBaseline({
@@ -106,7 +153,7 @@ describe("MySQL baseline format 9", () => {
     await expect(
       create(root, { mysql: { ...engine, sqlMode: "NOT_A_MODE" } }),
     ).rejects.toThrow(
-      "A MySQL or MariaDB baseline carries only plain SQL migrations",
+      "A MySQL or MariaDB baseline carries only SQL migrations (plain, Prisma or Drizzle files)",
     );
   });
 

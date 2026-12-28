@@ -23,6 +23,8 @@ import { readPrismaMigrationInventory } from "./prisma/prisma_history.mjs";
 import { inspectPrismaToolchain } from "./prisma/prisma_toolchain.mjs";
 import { parseNativeMigrationBinding } from "./native_migration_contract.mjs";
 import { RehearsalError } from "../../../shared/diagnostics.mjs";
+import { readMysqlMigrationInventory } from "../../../targets/mysql/mysql_migration_inventory.mjs";
+import { mysqlEngine } from "../../../targets/mysql/mysql_server.mjs";
 type LoadedRehearsalConfig = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
 /**
@@ -105,6 +107,24 @@ export const readConfiguredMigrationSource = async (
     });
     assertDbmateMigrations(files);
     return { entries, binding: null };
+  }
+  // config.mysql holds the MySQL-family block for both MySQL and MariaDB.
+  const mysqlFormat = loaded.config.mysql?.migrationFormat;
+  if (loaded.config.mysql && mysqlFormat) {
+    const engine = mysqlEngine(loaded.config.mysql.engine);
+    // Prisma folders and Drizzle journals are read by their layout, not by file name.
+    if (inventoryReader !== readMigrationFileInventory)
+      throw unsupportedSqlAnalysis(
+        `Optional SQL Insights/impact analysis doesn't read ${mysqlFormat.kind === "prisma" ? "Prisma" : "Drizzle"} migrations on ${engine.label} yet. Use the rehearsal instead.`,
+      );
+    return {
+      entries: await readMysqlMigrationInventory(
+        directory,
+        mysqlFormat,
+        engine,
+      ),
+      binding: null,
+    };
   }
   if (!tool)
     return { entries: await inventoryReader(directory), binding: null };

@@ -172,6 +172,7 @@ export const validateConfigurationSchema = (
         "sqlMode",
         "collation",
         "bufferPoolMiB",
+        "migrationFormat",
       ],
       `config.${runtimeTarget}`,
     );

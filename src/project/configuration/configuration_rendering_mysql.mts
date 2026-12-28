@@ -19,6 +19,20 @@ export const renderDetectedMysqlConfig = (
   } = {},
 ): string => {
   const engine = mysqlEngine(engineId);
+  const format = detected.mysqlMigrationFormat;
+  // Prisma and Drizzle keep their files under their own names; Rehearsal applies the SQL.
+  const migrations = format
+    ? [
+        format.kind === "prisma"
+          ? `// Detected Prisma migrations from ${format.evidence.join(" and ")}. Rehearsal applies each folder's migration.sql itself, as prisma migrate deploy does, and writes Prisma's own _prisma_migrations rows.`
+          : `// Detected Drizzle migrations from ${format.evidence.join(" and ")}. Rehearsal applies each section of their SQL itself, as drizzle-orm's migrator does, and writes Drizzle's own __drizzle_migrations rows.`,
+        `migrationDirectory: ${JSON.stringify(format.migrationDirectory)},`,
+        `migrationFormat: { kind: ${JSON.stringify(format.kind)} },`,
+      ]
+    : [
+        "// CHECK: plain SQL files named YYYYMMDDHHMMSS_name.sql, applied in order.",
+        `migrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
+      ];
   const blocked = [
     "DATABASE_URL",
     ...(engine.id === "mariadb"
@@ -54,8 +68,7 @@ export default defineRehearsalConfig({
 
 	// Disposable ${engine.label} ${engine.version} settings. The pinned ${engine.id}:${engine.version} image must already exist locally.
 	${engine.id}: {
-		// CHECK: plain SQL files named YYYYMMDDHHMMSS_name.sql, applied in order.
-		migrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},
+${migrations.map((line) => `\t\t${line}`).join("\n")}
 		runtimeWorkdir: ".rehearsal/runtime",
 		database: "app",
 		user: "rehearsal",
