@@ -667,6 +667,20 @@ Unix socket relays native pg traffic while genuine Knex runs in a separate child
 fixed destination and PostgreSQL startup/session verification. No migration is
 imported on the host, translated, unlocked or repaired.
 
+The same worker can also speak the wire protocol MySQL and MariaDB share. Its MySQL
+programs listen on the worker's own loopback interface instead of a Unix socket: a
+MySQL driver treats a socket path as an already secure transport and would send the
+password itself, and a worker without a network has no other interface.
+`knex_mysql_protocol.mts` and `knex_mysql_broker.mts` own that transport on the host.
+The server's greeting names the session. One handshake response is let through, and
+only for the restricted account, its database and the server's authentication method,
+under no program name but the worker's own, with TLS, compression, local file loading
+and multiple statements refused. After it, only the commands a migration driver sends
+are relayed.
+These servers have no cancel request, so the caller ends a session that is still open
+and proves it gone. `runKnexWorker` picks the broker from its `wire` option, which
+defaults to PostgreSQL; no MySQL or MariaDB target selects the other one yet.
+
 `knex_restricted_role.mts` owns least-privilege database access and cleanup;
 `knex_role_receipt.mts` binds a private role OID to project, cluster and database.
 No PUBLIC/app ACL correction or name-only role adoption is allowed.

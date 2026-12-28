@@ -31,8 +31,10 @@ import {
   decodeKnexFrames,
   encodeKnexFrame,
   KNEX_WORKER_LIMITS,
+  type KnexFrameKind,
 } from "../../../runtime/migrations/native/knex/knex_worker_protocol.mjs";
 import { createKnexPgBroker } from "../../../runtime/migrations/native/knex/knex_pg_broker.mjs";
+import { createKnexMysqlBroker } from "../../../runtime/migrations/native/knex/knex_mysql_broker.mjs";
 import { bindOwnedProcessCancellation } from "../../../shared/owned_process.mjs";
 const failure = (stage: KnexFailureStage) =>
   markKnexFailure(
@@ -41,6 +43,8 @@ const failure = (stage: KnexFailureStage) =>
     ),
     { phase: "worker", stage, reason: "execution-unconfirmed" },
   );
+/** The database protocol the worker's one connection speaks, and so its broker. */
+export type IsolatedWorkerWire = "postgresql" | "mysql" | "mariadb";
 export const runKnexWorker = async ({
   projectRoot,
   workspace,
@@ -49,6 +53,7 @@ export const runKnexWorker = async ({
   directories: toolDirectories,
   programs = KNEX_WORKER_PROGRAMS,
   applicationName = "rehearsal-knex-worker",
+  wire = "postgresql",
   credentials,
   port,
   signal,
@@ -66,10 +71,16 @@ export const runKnexWorker = async ({
   directories?: Readonly<Record<string, string>>;
   programs?: IsolatedWorkerPrograms;
   applicationName?: string;
+  /** The programs must be the ones written for the same protocol. */
+  wire?: IsolatedWorkerWire;
   credentials: { user: string; password: string; database: string };
   port: number;
   signal: AbortSignal;
   assertOwnedTarget: () => string;
+  /**
+   * Proves a session the worker opened is gone: a PostgreSQL backend process, or a
+   * MySQL or MariaDB connection, which this also has to end when it is still open.
+   */
   assertBackendGone: (pid: number) => Promise<void>;
   observeFailure?: (observation: KnexWorkerFailureObservation) => void;
   executionDeadlineExceeded?: () => boolean;
@@ -91,6 +102,7 @@ export const runKnexWorker = async ({
       const directories =
         toolDirectories ?? (knexDirectory ? { knexDirectory } : {});
       if (
+        !["postgresql", "mysql", "mariadb"].includes(wire) ||
         !workspace.startsWith("/") ||
         /[,:\r\n\0]/u.test(workspace) ||
         (knexDirectory !== undefined) === (toolDirectories !== undefined) ||
@@ -312,15 +324,20 @@ export const runKnexWorker = async ({
             ),
           );
         };
-        const broker = createKnexPgBroker({
+        const transport = {
           port,
           user: credentials.user,
           database: credentials.database,
           assertOwnedTarget,
           signal,
           applicationName,
-          send: (kind, bytes) => write(encodeKnexFrame(kind, bytes)),
-        });
+          send: (kind: KnexFrameKind, bytes: Buffer) =>
+            write(encodeKnexFrame(kind, bytes)),
+        };
+        const broker =
+          wire === "postgresql"
+            ? createKnexPgBroker(transport)
+            : createKnexMysqlBroker({ ...transport, engine: wire });
         let logBytes = 0,
           result: number | null = null,
           protocolFailure: unknown,

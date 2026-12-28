@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import {
   KNEX_WORKER_FAILURE_OBSERVATION_PREFIX,
   KNEX_WORKER_REPORTED_CATEGORIES,
+  classifyKnexMysqlWorkerReportedFailure,
   classifyKnexWorkerReportedFailure,
   createKnexWorkerFailureObservation,
   createKnexWorkerHintCollector,
@@ -54,6 +55,65 @@ it("never retains arbitrary error names/codes or reads their messages", () => {
     },
   ])
     expect(classifyKnexWorkerReportedFailure(error)).toBe(0);
+});
+it.each([
+  [{ code: "ECONNREFUSED", errno: -111 }, "connection-refused"],
+  [{ code: "PROTOCOL_CONNECTION_LOST" }, "connection-closed"],
+  [{ code: "ETIMEDOUT" }, "connection-timeout"],
+  [{ errno: 1045, sqlState: "28000" }, "authentication"],
+  [{ errno: 1044, sqlState: "42000" }, "permission"],
+  [{ errno: 1142, sqlState: "42000" }, "permission"],
+  [{ errno: 1317, sqlState: "70100" }, "query-canceled"],
+  [{ errno: 1205, sqlState: "HY000" }, "lock"],
+  [{ errno: 1213, sqlState: "40001" }, "lock"],
+  [{ errno: 1050, sqlState: "42S01" }, "duplicate-object"],
+  [{ errno: 1061, sqlState: "42000" }, "duplicate-object"],
+  [{ errno: 1146, sqlState: "42S02" }, "missing-object"],
+  [{ errno: 1049, sqlState: "42000" }, "missing-object"],
+  [{ errno: 1062, sqlState: "23000" }, "constraint"],
+  [{ errno: 3819, sqlState: "HY000" }, "constraint"],
+  // MariaDB reports a failed check as 4025, a number MySQL uses for something else.
+  [{ errno: 4025, sqlState: "23000" }, "constraint"],
+  [{ name: "KnexTimeoutError" }, "pool"],
+])(
+  "projects the untrusted MySQL or MariaDB error %j to only %s",
+  (fields, category) => {
+    const error = {
+      ...fields,
+      get message() {
+        throw Error("PRIVATE_MESSAGE");
+      },
+      get sqlMessage() {
+        throw Error("PRIVATE_MESSAGE");
+      },
+    };
+    expect(
+      KNEX_WORKER_REPORTED_CATEGORIES[
+        classifyKnexMysqlWorkerReportedFailure(error)
+      ],
+    ).toBe(category);
+  },
+);
+it("leaves error numbers the two servers assign differently, and anything arbitrary, unclassified", () => {
+  for (const error of [
+    null,
+    "PRIVATE",
+    { errno: 4025, sqlState: "HY000" },
+    { errno: 4151, sqlState: "HY000" },
+    { errno: "1142" },
+    { errno: 1142.5 },
+    { code: "PRIVATE_SQL_PASSWORD" },
+    { code: "__proto__" },
+    { sqlState: "__proto__" },
+    { sqlState: "42000" },
+    { errno: 1064, sqlState: "42000" },
+    {
+      get errno() {
+        throw Error("PRIVATE");
+      },
+    },
+  ])
+    expect(classifyKnexMysqlWorkerReportedFailure(error)).toBe(0);
 });
 
 it("bounds split child hints and keeps the first failure when teardown also fails", () => {

@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   record: null,
   stdout: null,
   brokerFailure: null,
+  brokers: [],
   pendingWrite: false,
   writeCallback: null,
   stderr: null,
@@ -74,8 +75,9 @@ vi.mock(
     const actual = await original();
     return {
       ...actual,
-      createKnexPgBroker: (...args) =>
-        state.brokerFailure
+      createKnexPgBroker: (...args) => {
+        state.brokers.push({ protocol: "postgresql", options: args[0] });
+        return state.brokerFailure
           ? {
               accept: async () => {
                 if (state.brokerFailure === "accept")
@@ -90,11 +92,28 @@ vi.mock(
                   throw Error("PRIVATE_BROKER_CANARY");
               },
             }
-          : actual.createKnexPgBroker(...args),
+          : actual.createKnexPgBroker(...args);
+      },
     };
   },
 );
-import { KNEX_WORKER_PROGRAMS } from "../../../../../dist/src/targets/native/knex/knex_worker_programs.mjs";
+vi.mock(
+  "../../../../../dist/src/runtime/migrations/native/knex/knex_mysql_broker.mjs",
+  async (original) => {
+    const actual = await original();
+    return {
+      ...actual,
+      createKnexMysqlBroker: (...args) => {
+        state.brokers.push({ protocol: "mysql", options: args[0] });
+        return actual.createKnexMysqlBroker(...args);
+      },
+    };
+  },
+);
+import {
+  KNEX_MYSQL_WORKER_PROGRAMS,
+  KNEX_WORKER_PROGRAMS,
+} from "../../../../../dist/src/targets/native/knex/knex_worker_programs.mjs";
 import { TYPEORM_WORKER_PROGRAMS } from "../../../../../dist/src/targets/native/typeorm/typeorm_worker_programs.mjs";
 import { runKnexWorker } from "../../../../../dist/src/targets/native/knex/knex_worker_process.mjs";
 import { KNEX_WORKER_BOOTSTRAP_SOURCE } from "../../../../../dist/src/targets/native/knex/knex_worker_bootstrap.mjs";
@@ -125,6 +144,7 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   state.fake = state.foreign = false;
   state.operations = [];
+  state.brokers = [];
   state.onSpawn = null;
   state.stdout =
     state.brokerFailure =
@@ -317,6 +337,53 @@ it.skipIf(process.platform === "win32")(
     ]);
   },
 );
+it.skipIf(process.platform === "win32")(
+  "gives a MySQL or MariaDB worker that protocol's broker and keeps PostgreSQL's as the default",
+  async () => {
+    for (const wire of ["mysql", "mariadb"]) {
+      const f = await fixture("complete", KNEX_MYSQL_WORKER_PROGRAMS);
+      const result = await runKnexWorker({
+        ...f.options,
+        credentials: { ...f.options.credentials, database: "app" },
+        programs: KNEX_MYSQL_WORKER_PROGRAMS,
+        wire,
+      });
+      expect(result).toMatchObject({
+        status: "completed",
+        workerRemoved: true,
+      });
+      expect(state.brokers.map((broker) => broker.protocol)).toEqual(["mysql"]);
+      expect(state.brokers[0].options).toMatchObject({
+        engine: wire,
+        port: 59422,
+        user: "rehearsal_knex_0123456789abcdef",
+        database: "app",
+        applicationName: "rehearsal-knex-worker",
+      });
+      expect(await initialization(f)).toMatchObject({
+        knexDirectory: "/sdk/node_modules/knex",
+        database: "app",
+      });
+      state.brokers = [];
+    }
+    const f = await fixture();
+    await runKnexWorker(f.options);
+    expect(state.brokers.map((broker) => broker.protocol)).toEqual([
+      "postgresql",
+    ]);
+    expect(state.brokers[0].options).not.toHaveProperty("engine");
+  },
+);
+it("refuses a protocol it has no broker for before creating a worker", async () => {
+  for (const wire of ["sqlite", "", "postgres", null]) {
+    const f = await fixture();
+    await expect(runKnexWorker({ ...f.options, wire })).rejects.toThrow(
+      /withheld/,
+    );
+    expect(state.operations.some((x) => x[0] === "create")).toBe(false);
+    expect(state.brokers).toEqual([]);
+  }
+});
 it("refuses package folders outside the SDK mount, or both forms at once, before creating a worker", async () => {
   for (const change of [
     { directories: { typeormDirectory: "/inputs/typeorm" } },

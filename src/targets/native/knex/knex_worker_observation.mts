@@ -112,6 +112,73 @@ export function classifyKnexWorkerReportedFailure(error: unknown): number {
     return 0;
   }
 }
+/**
+ * The same categories for a MySQL or MariaDB driver error, copied into that child.
+ * SQLSTATE classes and the error numbers both servers share are read; numbers the two
+ * servers assign differently are left unclassified.
+ */
+export function classifyKnexMysqlWorkerReportedFailure(error: unknown): number {
+  try {
+    if (!error || typeof error !== "object") return 0;
+    const value = error as {
+      code?: unknown;
+      errno?: unknown;
+      name?: unknown;
+      sqlState?: unknown;
+    };
+    const codes: Record<string, number> = {
+      ECONNREFUSED: 1,
+      ECONNRESET: 2,
+      EPIPE: 2,
+      PROTOCOL_CONNECTION_LOST: 2,
+      ETIMEDOUT: 3,
+    };
+    if (typeof value.code === "string" && Object.hasOwn(codes, value.code))
+      return codes[value.code]!;
+    const numbers: Record<string, number> = {
+      1044: 5,
+      1142: 5,
+      1143: 5,
+      1227: 5,
+      1370: 5,
+      3024: 6,
+      1205: 7,
+      1007: 8,
+      1061: 8,
+      1304: 8,
+      1359: 8,
+      1049: 9,
+      1091: 9,
+      1305: 9,
+      1360: 9,
+      3819: 11,
+    };
+    if (
+      Number.isSafeInteger(value.errno) &&
+      Object.hasOwn(numbers, String(value.errno))
+    )
+      return numbers[String(value.errno)]!;
+    const states: Record<string, number> = {
+      "28000": 4,
+      "70100": 6,
+      "40001": 7,
+      "42S01": 8,
+      "42S21": 8,
+      "42S02": 9,
+      "42S12": 9,
+      "42S22": 9,
+      "23000": 11,
+    };
+    if (
+      typeof value.sqlState === "string" &&
+      Object.hasOwn(states, value.sqlState)
+    )
+      return states[value.sqlState]!;
+    return value.name === "KnexTimeoutError" ? 10 : 0;
+  } catch {
+    return 0;
+  }
+}
 /** At most eight fixed pairs, including split chunks; first reported failure wins. */
 export function createKnexWorkerHintCollector() {
   let count = 0,
