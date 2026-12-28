@@ -261,8 +261,16 @@ export const inspectBaselineInputFiles = async ({
     projectRoot,
     ...(configPath === undefined ? {} : { configPath }),
   });
+  const postgresqlTool = loaded.config.postgresql?.migrationTool;
+  const mysqlTool = loaded.config.mysql?.migrationTool;
+  // Project JavaScript run in the isolated worker, on whichever database.
+  const isolated = mysqlTool
+    ? isolatedToolProfile(mysqlTool.kind, loaded.config.mysql?.engine)
+    : isIsolatedMigrationTool(postgresqlTool)
+      ? isolatedToolProfile(postgresqlTool.kind)
+      : null;
   if (
-    loaded.config.postgresql?.migrationTool &&
+    (postgresqlTool || mysqlTool) &&
     (assetsPath || loaded.config.preparation)
   )
     throw new Error(
@@ -332,14 +340,11 @@ export const inspectBaselineInputFiles = async ({
       source.entries.length,
     );
     migrationHistory = source.entries;
-  } else if (isIsolatedMigrationTool(loaded.config.postgresql?.migrationTool)) {
-    const profile = isolatedToolProfile(
-      loaded.config.postgresql.migrationTool.kind,
-    );
-    const inventory = await profile.readInventory(
+  } else if (isolated) {
+    const inventory = await isolated.readInventory(
       pathToFileURL(`${loaded.paths.migrationDirectory}/`),
     );
-    const history = profile.verifyLedger({
+    const history = isolated.verifyLedger({
       rows: ledgerRows,
       entries: inventory.entries,
     });

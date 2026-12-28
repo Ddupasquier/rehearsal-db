@@ -4,6 +4,7 @@
  * one normalized `mysql` block, which names its engine.
  */
 import { normalizeMysqlMigrationFormat } from "./configuration_migration_format.mjs";
+import { normalizeMysqlMigrationTool } from "./configuration_migration_tool.mjs";
 import { assertRelativePath } from "./configuration_validation.mjs";
 import type { PlainObject } from "./configuration_validation.mjs";
 import {
@@ -65,6 +66,14 @@ export const normalizeMysqlConfiguration = (
   } catch (error) {
     throw settingError(path, error);
   }
+  if (mysql.migrationTool !== undefined && mysql.migrationFormat !== undefined)
+    throw new Error(
+      `${path} sets both migrationTool and migrationFormat. Keep migrationTool for a pinned tool that Rehearsal runs, or migrationFormat for SQL files Rehearsal applies itself.`,
+    );
+  const migrationTool = normalizeMysqlMigrationTool(
+    mysql.migrationTool,
+    engine.id,
+  );
   const migrationFormat = normalizeMysqlMigrationFormat(
     mysql.migrationFormat,
     engine.id,
@@ -76,6 +85,7 @@ export const normalizeMysqlConfiguration = (
       mysql.migrationDirectory,
       `${path}.migrationDirectory`,
     ),
+    ...(migrationTool ? { migrationTool } : {}),
     ...(migrationFormat ? { migrationFormat } : {}),
     runtimeWorkdir: assertRelativePath(
       mysql.runtimeWorkdir ?? ".rehearsal/runtime",

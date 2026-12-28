@@ -70,11 +70,29 @@ const install = async (knex = {}) => {
     "throw Error('MUST_NOT_EXECUTE_PG')",
   );
 };
-const outcome = () =>
-  checkMigrationToolchain({ projectRoot: root, tool }).then(
+const outcome = (configured = tool) =>
+  checkMigrationToolchain({ projectRoot: root, tool: configured }).then(
     (detail) => ({ detail }),
     (error) => ({ detail: error.message, remediation: error.remediation }),
   );
+/** Knex as a MySQL or MariaDB project pins it, and npm's layout for mysql2@3.25.0. */
+const mysqlTool = {
+  ...tool,
+  driver: "mysql2",
+  driverVersion: "3.25.0",
+  driverPackageDirectory: "node_modules/mysql2",
+};
+const installMysql2 = async () => {
+  await install({ peerDependencies: { mysql2: "^3" } });
+  await write(
+    join(root, "node_modules/mysql2/package.json"),
+    JSON.stringify({ name: "mysql2", version: "3.25.0", main: "index.js" }),
+  );
+  await write(
+    join(root, "node_modules/mysql2/index.js"),
+    "throw Error('MUST_NOT_EXECUTE_MYSQL2')",
+  );
+};
 
 describe("the migration tool install check", () => {
   it("passes an install a run accepts, without loading tool code", async () => {
@@ -116,6 +134,19 @@ describe("the migration tool install check", () => {
       detail:
         "Isolated Knex requires exact regular project-local Knex 3.3.0 and its resolved pg 8.23.1 dependency closure; no code, install or fallback was attempted.",
       remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
+    });
+  });
+
+  it("names the driver a MySQL or MariaDB project pins, installed or not", async () => {
+    expect(await outcome(mysqlTool)).toEqual({
+      detail:
+        "Isolated Knex requires exact regular project-local Knex 3.3.0 and its resolved mysql2 3.25.0 dependency closure; no code, install or fallback was attempted.",
+      remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
+    });
+    await installMysql2();
+    expect(await outcome(mysqlTool)).toEqual({
+      detail:
+        "Knex 3.3.0 and mysql2 3.25.0 are installed in the project and verified; no tool code was loaded",
     });
   });
 });
@@ -187,4 +218,47 @@ describe("doctor", () => {
     configure(null);
     expect(await toolchainCheck()).toBeUndefined();
   });
+
+  it.each(["mysql", "mariadb"])(
+    "checks the pinned Knex install and its worker for a %s project too",
+    async (target) => {
+      const loaded = await configure(null)();
+      const { postgresql: _postgresql, ...config } = loaded.config;
+      boundary.load.mockResolvedValue({
+        ...loaded,
+        config: {
+          ...config,
+          runtime: { ...config.runtime, target },
+          postgresql: null,
+          mysql: {
+            engine: target,
+            migrationDirectory: "migrations",
+            runtimeWorkdir: ".rehearsal/runtime",
+            database: "app",
+            user: "rehearsal",
+            sqlMode: "",
+            collation: "utf8mb4_general_ci",
+            bufferPoolMiB: 128,
+            migrationTool: mysqlTool,
+          },
+        },
+      });
+      const failing = await runRehearsalDoctor({ projectRoot: root });
+      const find = (report, id) =>
+        report.checks.find((entry) => entry.id === id);
+      expect(find(failing, "migration-toolchain")).toMatchObject({
+        label: "Migration tool install",
+        status: "fail",
+        remediation: MIGRATION_TOOLCHAIN_REMEDIATION,
+      });
+      expect(find(failing, "knex-worker-isolation")).toBeDefined();
+      await installMysql2();
+      const passing = await runRehearsalDoctor({ projectRoot: root });
+      expect(find(passing, "migration-toolchain")).toMatchObject({
+        status: "pass",
+        detail:
+          "Knex 3.3.0 and mysql2 3.25.0 are installed in the project and verified; no tool code was loaded",
+      });
+    },
+  );
 });

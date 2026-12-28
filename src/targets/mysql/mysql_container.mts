@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createOwnedDockerResources } from "../docker_owned_resources.mjs";
+import { requirePrismaTargetBinding } from "../native/prisma_target_binding.mjs";
 import { withOwnedRuntimeRollback } from "../../runtime/lifecycle/lifecycle_engine.mjs";
 import {
   MYSQL_ENGINE,
@@ -160,6 +161,55 @@ export const createMysqlContainer = ({
   };
 
   /**
+   * Prove the running container is this project's own, made from the pinned image,
+   * with its loopback port and its one data volume, and return its id. A migration
+   * tool that runs project code reaches the server only after this.
+   */
+  const assertOwnedTarget = async (): Promise<string> => {
+    const owned = await resources.assertOwnedResource(
+      "container",
+      names.container,
+    );
+    if (
+      !owned ||
+      !(await resources.assertOwnedResource("volume", names.volume))
+    )
+      throw new Error(`Native ${label} resources are unconfirmed.`);
+    const inspect = async (args: readonly string[]) =>
+      (await runCommand("docker", args, { capture: true, purpose: "metadata" }))
+        .stdout;
+    try {
+      const value: unknown = JSON.parse(
+        await inspect([
+          "container",
+          "inspect",
+          "--format",
+          '{"id":{{json .Id}},"running":{{json .State.Running}},"image":{{json .Config.Image}},"imageId":{{json .Image}},"ports":{{json .NetworkSettings.Ports}},"mounts":{{json .Mounts}}}',
+          owned,
+        ]),
+      );
+      const imageId = (
+        await inspect(["image", "inspect", "--format", "{{.Id}}", image])
+      ).trim();
+      if ((value as { id?: unknown } | null)?.id !== owned) throw new Error();
+      return requirePrismaTargetBinding(value, {
+        image,
+        imageId,
+        volume: names.volume,
+        port,
+        containerPort: "3306/tcp",
+        dataDirectory: "/var/lib/mysql",
+      });
+    } catch (error) {
+      // A lost transport or a cancellation keeps its own meaning.
+      if (error instanceof AggregateError) throw error;
+      throw new Error(
+        `Native ${label} execution requires the exact running owned container, image, loopback port and data-volume binding; no fallback was attempted.`,
+      );
+    }
+  };
+
+  /**
    * Create the labelled volume and container and start the server. Refuses when either
    * resource already exists: a fresh start follows removal. On any failure the owned
    * resources are removed; the environment file is always deleted.
@@ -248,6 +298,7 @@ export const createMysqlContainer = ({
     isServing,
     waitUntilServing,
     query,
+    assertOwnedTarget,
     remove: resources.removeResources,
   };
 };

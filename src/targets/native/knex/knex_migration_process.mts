@@ -16,19 +16,33 @@ import { pathToFileURL } from "node:url";
 import {
   isolatedToolProfile,
   type IsolatedMigrationEntry,
+  type IsolatedProvider,
 } from "../../../runtime/migrations/native/isolated_migration_tools.mjs";
 import {
   parseNativeMigrationBinding,
   type NativeMigrationBinding,
 } from "../../../runtime/migrations/native/native_migration_contract.mjs";
-import type { IsolatedMigrationTool } from "../../../project/configuration/configuration_migration_tool.mjs";
+import type {
+  AnyIsolatedMigrationTool,
+  IsolatedMigrationTool,
+  MysqlMigrationTool,
+} from "../../../project/configuration/configuration_migration_tool.mjs";
+import type { MysqlEngineId } from "../../mysql/mysql_server.mjs";
 import { isolatedWorkerSpec } from "../isolated_worker_tools.mjs";
 import {
   getOperationCancellationSignal,
   throwIfOperationCancelled,
 } from "../../../shared/cancellation.mjs";
 import { assertKnexWorkerPrograms } from "./knex_worker_programs.mjs";
-import { runKnexWorker } from "./knex_worker_process.mjs";
+import {
+  runKnexWorker,
+  type IsolatedWorkerWire,
+} from "./knex_worker_process.mjs";
+import {
+  endKnexMysqlAccountSession,
+  withKnexMysqlRestrictedAccount,
+} from "./knex_mysql_account.mjs";
+import { KNEX_MYSQL_DATABASE_NAME } from "./knex_mysql_account_receipt.mjs";
 import { renderKnexWorkerFailureObservation } from "./knex_worker_observation.mjs";
 import {
   withKnexRestrictedRole,
@@ -42,33 +56,57 @@ const fail = (stage: KnexFailureStage) =>
     ),
     { phase: "preparation", stage, reason: "guard-refused" },
   );
-export const deployIsolatedMigrations = async ({
-  projectRoot,
-  tool,
-  directory,
-  runtimeWorkdir,
-  projectId,
-  entries,
-  binding,
-  databaseUrl,
-  runSql,
-  assertOwnedTarget,
-  assertExpectedBaseline,
-}: {
+interface WorkerCredentials {
+  readonly user: string;
+  readonly password: string;
+  readonly database: string;
+}
+/** What a deploy needs from the one database it migrates. */
+interface DeployDatabase {
+  readonly wire: IsolatedWorkerWire;
+  readonly database: string;
+  /** The loopback port the sandbox publishes. */
+  readonly port: number;
+  /** Hold the restricted worker account for the work, and close it afterwards. */
+  withWorkerAccount<T>(
+    work: (credentials: WorkerCredentials) => Promise<T>,
+  ): Promise<T>;
+  /**
+   * Whether a session the worker opened is gone. MySQL and MariaDB keep a session
+   * whose statement is still running, so there it is ended first.
+   */
+  sessionIsGone(id: number, user: string): boolean | Promise<boolean>;
+}
+interface DeployOptions {
   projectRoot: string;
-  tool: IsolatedMigrationTool;
   directory: string;
   runtimeWorkdir: string;
   projectId: string;
   entries: readonly IsolatedMigrationEntry[];
   binding: NativeMigrationBinding;
-  databaseUrl: string;
-  runSql: (sql: string) => string;
   assertOwnedTarget: () => string;
   assertExpectedBaseline: () => Promise<void>;
+}
+const deployIsolated = async ({
+  projectRoot,
+  tool,
+  provider,
+  directory,
+  runtimeWorkdir,
+  projectId,
+  entries,
+  binding,
+  connect,
+  assertOwnedTarget,
+  assertExpectedBaseline,
+}: DeployOptions & {
+  tool: AnyIsolatedMigrationTool;
+  provider: IsolatedProvider;
+  /** The database's connection details and account, or null when they are unusable. */
+  connect: () => DeployDatabase | null;
 }) => {
   let failureStage: KnexFailureStage = "admission";
-  const profile = isolatedToolProfile(tool.kind),
+  const profile = isolatedToolProfile(tool.kind, provider),
     worker = isolatedWorkerSpec(tool);
   return withKnexFailureBoundary(
     () => ({
@@ -81,22 +119,17 @@ export const deployIsolatedMigrations = async ({
       failureStage = "input-binding";
       const bound = parseNativeMigrationBinding(binding);
       if (
+        (bound.kind !== "knex" && bound.kind !== "typeorm") ||
         bound.kind !== tool.kind ||
+        bound.provider !== profile.provider ||
         bound.isolationPolicySha256 !== profile.isolationPolicySha256
       )
         throw fail(failureStage);
-      let url: URL;
-      try {
-        url = new URL(databaseUrl);
-      } catch {
-        throw fail(failureStage);
-      }
+      const database = connect();
+      // The programs must be the ones written for the protocol the broker speaks.
       if (
-        url.protocol !== "postgresql:" ||
-        url.hostname !== "127.0.0.1" ||
-        !url.password ||
-        !/^\/[A-Za-z_][A-Za-z0-9_]{0,62}$/u.test(url.pathname) ||
-        !/^\d{4,5}$/u.test(url.port)
+        !database ||
+        (database.wire === "postgresql") !== (worker.protocol === "postgresql")
       )
         throw fail(failureStage);
       failureStage = "admission";
@@ -202,13 +235,8 @@ export const deployIsolatedMigrations = async ({
           runtimeWorkdir,
         });
         failureStage = "execution";
-        const workerReceipt = await withKnexRestrictedRole({
-          projectId,
-          runtimeWorkdir,
-          database: url.pathname.slice(1),
-          runSql,
-          assertOwnedTarget,
-          work: async (credentials) => {
+        const workerReceipt = await database.withWorkerAccount(
+          async (credentials) => {
             if (assertOwnedTarget() !== target) throw fail(failureStage);
             currentKnexSqlRemainingMs();
             if (performance.now() >= executionDeadline)
@@ -221,8 +249,9 @@ export const deployIsolatedMigrations = async ({
                 directories: worker.directories,
                 programs: worker.programs,
                 applicationName: worker.applicationName,
+                wire: database.wire,
                 credentials,
-                port: Number(url.port),
+                port: database.port,
                 signal,
                 executionDeadlineExceeded: () =>
                   deadline.signal.aborted ||
@@ -236,15 +265,12 @@ export const deployIsolatedMigrations = async ({
                   if (frame) console.error("\n" + frame);
                 },
                 assertOwnedTarget,
-                assertBackendGone: async (pid) => {
+                assertBackendGone: async (id) => {
                   if (
                     assertOwnedTarget() !== target ||
-                    !Number.isSafeInteger(pid) ||
-                    pid <= 0 ||
-                    pid > 2147483647 ||
-                    runSql(
-                      `select pg_catalog.count(*)::text from pg_catalog.pg_stat_activity where pid=${pid} and usename='${credentials.user}';`,
-                    ).trim() !== "0"
+                    !Number.isSafeInteger(id) ||
+                    id <= 0 ||
+                    !(await database.sessionIsGone(id, credentials.user))
                   )
                     throw fail(failureStage);
                 },
@@ -254,7 +280,7 @@ export const deployIsolatedMigrations = async ({
               throw error;
             }
           },
-        });
+        );
         await assertSource(directory);
         await assertSource(roots[0]!);
         await assertKnexWorkerPrograms(workspace, worker.programs);
@@ -294,3 +320,111 @@ export const deployIsolatedMigrations = async ({
     },
   );
 };
+
+/** Run reviewed Knex or TypeORM migrations against the owned PostgreSQL sandbox. */
+export const deployIsolatedMigrations = ({
+  tool,
+  databaseUrl,
+  runSql,
+  ...options
+}: DeployOptions & {
+  tool: IsolatedMigrationTool;
+  databaseUrl: string;
+  runSql: (sql: string) => string;
+}) =>
+  deployIsolated({
+    ...options,
+    tool,
+    provider: "postgresql",
+    connect: () => {
+      let url: URL;
+      try {
+        url = new URL(databaseUrl);
+      } catch {
+        return null;
+      }
+      if (
+        url.protocol !== "postgresql:" ||
+        url.hostname !== "127.0.0.1" ||
+        !url.password ||
+        !/^\/[A-Za-z_][A-Za-z0-9_]{0,62}$/u.test(url.pathname) ||
+        !/^\d{4,5}$/u.test(url.port)
+      )
+        return null;
+      const database = url.pathname.slice(1);
+      return {
+        wire: "postgresql",
+        database,
+        port: Number(url.port),
+        withWorkerAccount: (work) =>
+          withKnexRestrictedRole({
+            projectId: options.projectId,
+            runtimeWorkdir: options.runtimeWorkdir,
+            database,
+            runSql,
+            assertOwnedTarget: options.assertOwnedTarget,
+            work,
+          }),
+        sessionIsGone: (pid, user) =>
+          pid <= 2147483647 &&
+          runSql(
+            `select pg_catalog.count(*)::text from pg_catalog.pg_stat_activity where pid=${pid} and usename='${user}';`,
+          ).trim() === "0",
+      };
+    },
+  });
+
+/**
+ * Run reviewed Knex migrations against the owned MySQL or MariaDB sandbox. The worker
+ * signs in as the project's restricted account, which this holds for the run.
+ */
+export const deployIsolatedMysqlMigrations = ({
+  tool,
+  engine,
+  database,
+  port,
+  runAdministratorSql,
+  ...options
+}: DeployOptions & {
+  tool: MysqlMigrationTool;
+  engine: MysqlEngineId;
+  database: string;
+  /** The loopback port the sandbox publishes. */
+  port: number;
+  /** Run a script as the server's administrator with no database selected. */
+  runAdministratorSql: (sql: string) => Promise<string>;
+}) =>
+  deployIsolated({
+    ...options,
+    tool,
+    provider: engine,
+    connect: () =>
+      (engine !== "mysql" && engine !== "mariadb") ||
+      !KNEX_MYSQL_DATABASE_NAME.test(database) ||
+      !Number.isSafeInteger(port) ||
+      port < 1024 ||
+      port > 65535
+        ? null
+        : {
+            wire: engine,
+            database,
+            port,
+            withWorkerAccount: (work) =>
+              withKnexMysqlRestrictedAccount({
+                engine,
+                projectId: options.projectId,
+                phase: "worker",
+                database,
+                runtimeWorkdir: options.runtimeWorkdir,
+                runSql: runAdministratorSql,
+                assertOwnedTarget: options.assertOwnedTarget,
+                work,
+              }),
+            sessionIsGone: (sessionId) =>
+              endKnexMysqlAccountSession({
+                projectId: options.projectId,
+                sessionId,
+                runSql: runAdministratorSql,
+              }),
+          },
+  });

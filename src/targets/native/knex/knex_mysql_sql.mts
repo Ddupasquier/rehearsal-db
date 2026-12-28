@@ -18,6 +18,7 @@ import {
   type MysqlCommandRunner,
 } from "../../mysql/mysql_process.mjs";
 import { mysqlEngine, type MysqlEngineId } from "../../mysql/mysql_server.mjs";
+import type { OwnedProcessResult } from "../../../shared/owned_process.mjs";
 import {
   KNEX_MYSQL_ACCOUNT_NAME,
   KNEX_MYSQL_DATABASE_NAME,
@@ -163,25 +164,38 @@ export const knexMysqlRestrictedInvocation = ({
   };
 };
 
-/** Run one bounded script as the restricted account; inside a phase, within its time. */
-export const runKnexMysqlRestrictedSql = async ({
+interface RestrictedDispatch {
+  readonly runCommand: MysqlCommandRunner;
+  readonly engine: MysqlEngineId;
+  readonly credentials: KnexSqlCredentials;
+  readonly assertOwnedTarget: () => string | Promise<string>;
+}
+
+/** One client session as the restricted account; inside a phase, within its time. */
+const dispatchRestricted = ({
   runCommand,
   engine,
   credentials,
   assertOwnedTarget,
   sql,
-}: {
-  readonly runCommand: MysqlCommandRunner;
-  readonly engine: MysqlEngineId;
-  readonly credentials: KnexSqlCredentials;
-  readonly assertOwnedTarget: () => string | Promise<string>;
-  readonly sql: string;
-}): Promise<string> =>
+  purpose,
+  maximumBytes,
+  accepts,
+}: RestrictedDispatch & {
+  readonly sql: string | AsyncIterable<string>;
+  readonly purpose: "metadata" | "sql" | "restore";
+  /** The largest script accepted, when the script is one bounded string. */
+  readonly maximumBytes?: number;
+  readonly accepts: (result: OwnedProcessResult) => boolean;
+}): Promise<OwnedProcessResult> =>
   withKnexFailureBoundary(
     { phase: currentKnexFailurePhase(), stage: "sql", reason: "unclassified" },
     async () => {
       throwIfOperationCancelled();
-      if (Buffer.byteLength(sql) > KNEX_MYSQL_SQL_MAXIMUM_BYTES)
+      if (
+        maximumBytes !== undefined &&
+        (typeof sql !== "string" || Buffer.byteLength(sql) > maximumBytes)
+      )
         throw refused();
       const containerId = await assertOwnedTarget();
       const invocation = knexMysqlRestrictedInvocation({
@@ -190,25 +204,73 @@ export const runKnexMysqlRestrictedSql = async ({
         credentials,
       });
       const signal = currentKnexSqlSignal();
-      const result = await runCommand("docker", invocation.args, {
-        input: sql,
-        capture: true,
-        allowFailure: true,
-        purpose: "metadata",
-        environment: invocation.environment,
-        timeoutMilliseconds: signal
-          ? Math.min(
-              MYSQL_COMMAND_BUDGETS.metadata,
-              currentKnexSqlRemainingMs(),
-            )
-          : MYSQL_COMMAND_BUDGETS.metadata,
-        ...(signal ? { signal } : {}),
-      });
+      let result: OwnedProcessResult;
+      try {
+        result = await runCommand("docker", invocation.args, {
+          input: sql,
+          capture: true,
+          allowFailure: true,
+          purpose,
+          environment: invocation.environment,
+          timeoutMilliseconds: signal
+            ? Math.min(
+                MYSQL_COMMAND_BUDGETS[purpose],
+                currentKnexSqlRemainingMs(),
+              )
+            : MYSQL_COMMAND_BUDGETS[purpose],
+          ...(signal ? { signal } : {}),
+        });
+      } catch (error) {
+        // A client the phase's deadline stopped is that deadline, not a lost transport.
+        if (signal) currentKnexSqlRemainingMs();
+        throw error;
+      }
       throwIfOperationCancelled();
       if (signal) currentKnexSqlRemainingMs();
-      if (result.status !== 0 || (await assertOwnedTarget()) !== containerId)
+      if (!accepts(result) || (await assertOwnedTarget()) !== containerId)
         throw refused();
       if (signal) currentKnexSqlRemainingMs();
-      return result.stdout;
+      return result;
     },
   );
+
+/**
+ * Run one bounded script as the restricted account and return what it printed. A
+ * failed script is refused with its output withheld. `sql` allows more time and
+ * output than `metadata`, for a result that grows with the project.
+ */
+export const runKnexMysqlRestrictedSql = async ({
+  sql,
+  purpose = "metadata",
+  ...dispatch
+}: RestrictedDispatch & {
+  readonly sql: string;
+  readonly purpose?: "metadata" | "sql";
+}): Promise<string> =>
+  (
+    await dispatchRestricted({
+      ...dispatch,
+      sql,
+      purpose,
+      maximumBytes: KNEX_MYSQL_SQL_MAXIMUM_BYTES,
+      accepts: (result) => result.status === 0,
+    })
+  ).stdout;
+
+/**
+ * Run SQL as the restricted account inside a phase and return the client's own
+ * result, so the caller can report its error code. A stream keeps a whole restore in
+ * one session; the phase's remaining time bounds it.
+ */
+export const runKnexMysqlRestrictedClient = async ({
+  sql,
+  purpose,
+  ...dispatch
+}: RestrictedDispatch & {
+  readonly sql: string | AsyncIterable<string>;
+  readonly purpose: "sql" | "restore";
+}): Promise<OwnedProcessResult> => {
+  // Outside a phase nothing would bound the session or prove the account is held.
+  currentKnexSqlRemainingMs();
+  return dispatchRestricted({ ...dispatch, sql, purpose, accepts: () => true });
+};

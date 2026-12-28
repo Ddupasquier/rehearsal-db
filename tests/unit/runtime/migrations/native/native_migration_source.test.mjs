@@ -33,4 +33,28 @@ describe("SQL analysis of native migration tools", () => {
       expect(error.message).toMatch(message);
     },
   );
+
+  it.each(["mysql", "mariadb"])(
+    "refuses Knex on %s the same way, before any read",
+    async (engine) => {
+      const error = await readConfiguredMigrationSource(
+        {
+          projectRoot: "/nonexistent/project",
+          paths: { migrationDirectory: "/nonexistent/project/migrations" },
+          config: {
+            postgresql: null,
+            mysql: { engine, migrationTool: { kind: "knex" } },
+          },
+        },
+        sqlAnalysisReader,
+      ).catch((caught) => caught);
+      expect(error).toBeInstanceOf(RehearsalError);
+      expect(error).toMatchObject({
+        category: "configuration_invalid",
+        code: "CONFIGURATION_INVALID",
+        message:
+          "SQL Insights/impact does not execute or analyze native Knex JavaScript.",
+      });
+    },
+  );
 });

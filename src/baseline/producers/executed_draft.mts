@@ -345,7 +345,7 @@ const isolatedHistory = async (
             let rows: readonly unknown[];
             try {
               rows = profile.verifyLedger({
-                rows: JSON.parse(target.runSql(profile.ledgerSql)),
+                rows: profile.ledgerRows(target.runSql(profile.ledgerSql)),
                 entries: copy.entries,
               });
             } catch {

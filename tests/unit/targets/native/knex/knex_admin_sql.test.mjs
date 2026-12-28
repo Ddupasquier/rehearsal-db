@@ -147,6 +147,32 @@ it("confirms only the exact verified running container id", () => {
   ).toThrow(/no longer running/);
 });
 
+it.each([
+  [undefined, "PostgreSQL"],
+  ["MySQL", "MySQL"],
+  ["MariaDB", "MariaDB"],
+])("names the database whose container stopped (%s)", (database, label) => {
+  const containerId = "a".repeat(64);
+  state.stdout = `"${containerId}" false`;
+  expect(() =>
+    confirmKnexContainer({
+      cwd: "/owned/project",
+      containerId,
+      ...(database ? { database } : {}),
+    }),
+  ).toThrow(
+    `The verified Knex ${label} container is no longer running; no SQL was dispatched.`,
+  );
+  state.stdout = `"${containerId}" true`;
+  expect(() =>
+    confirmKnexContainer({
+      cwd: "/owned/project",
+      containerId,
+      ...(database ? { database } : {}),
+    }),
+  ).not.toThrow();
+});
+
 it("pins catalog-only startup independently of ambient PostgreSQL startup options", () => {
   const before = process.env.PGOPTIONS;
   process.env.PGOPTIONS =

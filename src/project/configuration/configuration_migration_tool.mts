@@ -48,8 +48,25 @@ export interface TypeormMigrationTool {
   readonly packageDirectory: string;
   readonly driverPackageDirectory: string;
 }
+/**
+ * Knex on MySQL or MariaDB. Knex's `mysql2` client serves both engines; the block the
+ * tool is configured under names the engine.
+ */
+export interface KnexMysqlMigrationTool {
+  readonly kind: "knex";
+  readonly version: "3.3.0";
+  readonly driver: "mysql2";
+  readonly driverVersion: "3.25.0";
+  readonly packageDirectory: string;
+  readonly driverPackageDirectory: string;
+}
+/** The pinned tools `config.mysql` or `config.mariadb` may select. */
+export type MysqlMigrationTool = KnexMysqlMigrationTool;
 /** Native tools whose migrations are project code, run only in the isolated worker. */
 export type IsolatedMigrationTool = KnexMigrationTool | TypeormMigrationTool;
+/** An isolated tool on any database it is qualified for. */
+export type AnyIsolatedMigrationTool =
+  IsolatedMigrationTool | MysqlMigrationTool;
 export type NativeMigrationTool =
   | PrismaMigrationTool
   | Prisma8MigrationTool
@@ -77,6 +94,63 @@ const confinedPackagePath = (value: unknown, label: string, tool: string) => {
       `${tool} requires a confined explicit package path outside personal notes.`,
     );
   return path;
+};
+/**
+ * The `migrationTool` of `config.mysql` or `config.mariadb`. Prisma and Drizzle files
+ * are applied by Rehearsal there, so they belong in `migrationFormat`.
+ */
+export const normalizeMysqlMigrationTool = (
+  value: unknown,
+  block: "mysql" | "mariadb",
+): MysqlMigrationTool | null => {
+  if (value === undefined) return null;
+  const path = `config.${block}.migrationTool`;
+  const label = block === "mariadb" ? "MariaDB" : "MySQL";
+  const tool = assertPlainObject(value, path);
+  if (tool.kind === "prisma" || tool.kind === "drizzle")
+    throw new Error(
+      `${path}.kind ${JSON.stringify(tool.kind)} is not a tool Rehearsal runs on ${label}: it applies ${tool.kind === "prisma" ? "Prisma Migrate" : "Drizzle Kit"} files itself. Set config.${block}.migrationFormat: { kind: ${JSON.stringify(tool.kind)} } instead.`,
+    );
+  if (tool.kind !== "knex")
+    throw new Error(
+      `${path}.kind must be "knex", the tool Rehearsal runs on ${label} so far.`,
+    );
+  assertKnownKeys(
+    tool,
+    [
+      "kind",
+      "version",
+      "driver",
+      "driverVersion",
+      "packageDirectory",
+      "driverPackageDirectory",
+    ],
+    path,
+  );
+  if (
+    tool.version !== "3.3.0" ||
+    tool.driver !== "mysql2" ||
+    tool.driverVersion !== "3.25.0"
+  )
+    throw new Error(
+      `Isolated Knex requires exact Knex 3.3.0 and mysql2 3.25.0 / ${label}.`,
+    );
+  return Object.freeze({
+    kind: "knex",
+    version: "3.3.0",
+    driver: "mysql2",
+    driverVersion: "3.25.0",
+    packageDirectory: confinedPackagePath(
+      tool.packageDirectory,
+      "migrationTool.packageDirectory",
+      "Knex",
+    ),
+    driverPackageDirectory: confinedPackagePath(
+      tool.driverPackageDirectory,
+      "migrationTool.driverPackageDirectory",
+      "Knex",
+    ),
+  });
 };
 export const normalizeMigrationTool = (
   value: unknown,

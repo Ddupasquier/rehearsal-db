@@ -6,7 +6,10 @@
  * is installed, and no tool code is loaded.
  */
 
-import type { NativeMigrationTool } from "../../project/configuration/configuration_migration_tool.mjs";
+import type {
+  MysqlMigrationTool,
+  NativeMigrationTool,
+} from "../../project/configuration/configuration_migration_tool.mjs";
 import { inspectDrizzleToolchain } from "../migrations/native/drizzle/drizzle_toolchain.mjs";
 import { inspectKnexToolchain } from "../migrations/native/knex/knex_toolchain.mjs";
 import { inspectTypeormToolchain } from "../migrations/native/typeorm/typeorm_toolchain.mjs";
@@ -15,8 +18,11 @@ import { inspectPrisma8Toolchain } from "../migrations/native/prisma8/prisma8_to
 import { RehearsalError } from "../../shared/diagnostics.mjs";
 import { DoctorCheckFailure } from "./doctor_command_checks.mjs";
 
+/** A pinned tool on any database it is configured for. */
+type ConfiguredMigrationTool = NativeMigrationTool | MysqlMigrationTool;
+
 /** What the check verifies for each tool, in the configured versions. */
-const describe = (tool: NativeMigrationTool): string => {
+const describe = (tool: ConfiguredMigrationTool): string => {
   switch (tool.kind) {
     case "prisma":
       return `Prisma ${tool.version} and its schema engine`;
@@ -25,13 +31,13 @@ const describe = (tool: NativeMigrationTool): string => {
     case "drizzle":
       return `Drizzle Kit ${tool.kitVersion}, Drizzle ORM ${tool.ormVersion} and pg ${tool.driverVersion}`;
     case "knex":
-      return `Knex ${tool.version} and pg ${tool.driverVersion}`;
+      return `Knex ${tool.version} and ${tool.driver} ${tool.driverVersion}`;
     case "typeorm":
       return `TypeORM ${tool.version} and pg ${tool.driverVersion}`;
   }
 };
 
-const verify = async (projectRoot: string, tool: NativeMigrationTool) => {
+const verify = async (projectRoot: string, tool: ConfiguredMigrationTool) => {
   switch (tool.kind) {
     case "prisma":
       return inspectPrismaToolchain({
@@ -58,7 +64,7 @@ export const checkMigrationToolchain = async ({
   tool,
 }: {
   readonly projectRoot: string;
-  readonly tool: NativeMigrationTool;
+  readonly tool: ConfiguredMigrationTool;
 }): Promise<string> => {
   try {
     await verify(projectRoot, tool);

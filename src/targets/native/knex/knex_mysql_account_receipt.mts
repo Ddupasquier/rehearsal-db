@@ -1,8 +1,8 @@
 /**
  * Purpose: The private record that the restricted account in a MySQL or MariaDB
  * sandbox is the one this runtime created: its project, engine, account, database and
- * the server instance it was created in. It holds no password. An account found
- * without its receipt is never adopted.
+ * the place it was created in. It holds no password. An account found without its
+ * receipt is never adopted.
  */
 import { isolatedWorkerLabel } from "../../../runtime/migrations/native/isolated_worker_label.mjs";
 import type { MysqlEngineId } from "../../mysql/mysql_server.mjs";
@@ -22,14 +22,18 @@ export interface KnexMysqlAccountReceipt {
 }
 
 /**
- * What each server calls itself: MySQL's `server_uuid` and MariaDB's `server_uid`.
- * Both are made with the data directory and kept in it.
+ * What the receipt names as the place its account was created in. MySQL's
+ * `server_uuid` is made with the data directory and kept in it. MariaDB has no such
+ * name: its `server_uid` is a hash of the network card's address and the server's
+ * port, and a container that is stopped and started again gets another address. So
+ * on MariaDB the receipt names the container, whose id and one data volume are fixed
+ * when it is created.
  */
 export const KNEX_MYSQL_SERVER_IDENTITY: Readonly<
   Record<MysqlEngineId, RegExp>
 > = Object.freeze({
   mysql: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
-  mariadb: /^[A-Za-z0-9+/]{27}=$/u,
+  mariadb: /^[a-f0-9]{64}$/u,
 });
 export const KNEX_MYSQL_ACCOUNT_NAME = /^rehearsal_knex_[a-f0-9]{16}$/u;
 export const KNEX_MYSQL_DATABASE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/u;

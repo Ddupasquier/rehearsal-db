@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { normalizeMigrationTool } from "../../../../dist/src/project/configuration/configuration_migration_tool.mjs";
+import {
+  normalizeMigrationTool,
+  normalizeMysqlMigrationTool,
+} from "../../../../dist/src/project/configuration/configuration_migration_tool.mjs";
 const selected = () => ({
   kind: "prisma",
   version: "7.10.1",
@@ -161,4 +164,104 @@ it("adds compiled Prisma 8 separately and preserves the exact Prisma 7 selection
     { command: "execute-project-code" },
   ])
     expect(() => normalizeMigrationTool({ ...tool, ...patch })).toThrow();
+});
+
+const mysqlKnex = () => ({
+  kind: "knex",
+  version: "3.3.0",
+  driver: "mysql2",
+  driverVersion: "3.25.0",
+  packageDirectory: "node_modules/knex",
+  driverPackageDirectory: "node_modules/mysql2",
+});
+it.each([
+  ["mysql", "MySQL"],
+  ["mariadb", "MariaDB"],
+])(
+  "takes exact Knex 3.3.0 with mysql2 3.25.0 under config.%s and nothing looser",
+  (block, label) => {
+    expect(normalizeMysqlMigrationTool(undefined, block)).toBeNull();
+    const input = mysqlKnex();
+    const tool = normalizeMysqlMigrationTool(input, block);
+    expect(tool).toEqual(mysqlKnex());
+    expect(Object.isFrozen(tool)).toBe(true);
+    input.version = "9.9.9";
+    expect(tool.version).toBe("3.3.0");
+    for (const changed of [
+      { version: "^3.3.0" },
+      { version: "3.2.0" },
+      { driver: "pg" },
+      { driver: "mysql" },
+      { driverVersion: "3.25.1" },
+      { driverVersion: "8.23.1" },
+    ])
+      expect(() =>
+        normalizeMysqlMigrationTool({ ...mysqlKnex(), ...changed }, block),
+      ).toThrow(
+        `Isolated Knex requires exact Knex 3.3.0 and mysql2 3.25.0 / ${label}.`,
+      );
+    for (const changed of [
+      { packageDirectory: "notes/private" },
+      { packageDirectory: "node_modules/.hidden/knex" },
+      { driverPackageDirectory: "node_modules/my sql2" },
+    ])
+      expect(() =>
+        normalizeMysqlMigrationTool({ ...mysqlKnex(), ...changed }, block),
+      ).toThrow(
+        "Knex requires a confined explicit package path outside personal notes.",
+      );
+    for (const changed of [
+      { packageDirectory: "../foreign" },
+      { packageDirectory: "node_modules/.bin/../../knex" },
+      { packageDirectory: "/absolute/knex" },
+      { driverPackageDirectory: undefined },
+      { driverPackageDirectory: "" },
+    ])
+      expect(() =>
+        normalizeMysqlMigrationTool({ ...mysqlKnex(), ...changed }, block),
+      ).toThrow();
+    for (const key of ["command", "image", "knexfile", "connection"])
+      expect(() =>
+        normalizeMysqlMigrationTool({ ...mysqlKnex(), [key]: "x" }, block),
+      ).toThrow(
+        `Unknown Rehearsal configuration property: config.${block}.migrationTool.${key}.`,
+      );
+  },
+);
+it("sends Prisma and Drizzle to migrationFormat and names the one tool it runs there", () => {
+  expect(() =>
+    normalizeMysqlMigrationTool(
+      {
+        kind: "prisma",
+        version: "7.10.1",
+        packageDirectory: "node_modules/prisma",
+      },
+      "mysql",
+    ),
+  ).toThrow(
+    'config.mysql.migrationTool.kind "prisma" is not a tool Rehearsal runs on MySQL: it applies Prisma Migrate files itself. Set config.mysql.migrationFormat: { kind: "prisma" } instead.',
+  );
+  expect(() =>
+    normalizeMysqlMigrationTool({ kind: "drizzle" }, "mariadb"),
+  ).toThrow(
+    'config.mariadb.migrationTool.kind "drizzle" is not a tool Rehearsal runs on MariaDB: it applies Drizzle Kit files itself. Set config.mariadb.migrationFormat: { kind: "drizzle" } instead.',
+  );
+  for (const kind of ["typeorm", "prisma8", "Knex", "", undefined])
+    expect(() =>
+      normalizeMysqlMigrationTool({ ...mysqlKnex(), kind }, "mysql"),
+    ).toThrow(
+      'config.mysql.migrationTool.kind must be "knex", the tool Rehearsal runs on MySQL so far.',
+    );
+  expect(() =>
+    normalizeMysqlMigrationTool({ ...mysqlKnex(), kind: "typeorm" }, "mariadb"),
+  ).toThrow(
+    'config.mariadb.migrationTool.kind must be "knex", the tool Rehearsal runs on MariaDB so far.',
+  );
+  for (const value of [null, false, "knex", []])
+    expect(() => normalizeMysqlMigrationTool(value, "mysql")).toThrow(
+      "config.mysql.migrationTool",
+    );
+});
+it("keeps the PostgreSQL selection closed to mysql2", () => {
+  expect(() => normalizeMigrationTool(mysqlKnex())).toThrow();
 });

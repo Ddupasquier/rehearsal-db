@@ -107,7 +107,7 @@ export interface BaselineMetadata extends Record<string, unknown> {
   readonly prisma8History?: Prisma8BaselineHistory;
   readonly knexHistory?: KnexBaselineHistory;
   readonly typeormHistory?: TypeormBaselineHistory;
-  /** Present exactly on MySQL baselines (format 9). */
+  /** Present exactly on MySQL and MariaDB baselines (formats 9 and 10). */
   readonly mysql?: MysqlBaselineEngine;
   readonly drizzleHistory?: Readonly<{
     schemaVersion: 1;
@@ -133,7 +133,7 @@ interface StorageAssetReceipt extends ContentReceipt {
 }
 
 export interface BaselineManifest extends BaselineMetadata {
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10;
   readonly generationId: string;
   readonly rowCount: number;
   readonly tableCounts: Readonly<Record<string, number>>;
@@ -163,7 +163,7 @@ export interface BaselineGenerationSummary {
   readonly generationId: string;
   readonly createdAt: string | null;
   readonly active: boolean;
-  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9;
+  readonly formatVersion: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10;
   readonly rowCount: number;
   readonly tableCount: number;
   readonly migrationCount: number;
@@ -931,7 +931,9 @@ export const createAndActivateBaseline = async ({
     const manifest: BaselineManifest = {
       ...metadata,
       formatVersion: metadata.mysql
-        ? 9
+        ? nativeBinding?.kind === "knex"
+          ? 10
+          : 9
         : nativeBinding?.kind === "prisma8"
           ? 7
           : nativeBinding?.kind === "knex"
@@ -961,7 +963,7 @@ export const createAndActivateBaseline = async ({
     };
     if (!mysqlBaselineShapeIsConsistent(manifest))
       throw new Error(
-        "A MySQL or MariaDB baseline carries only SQL migrations (plain, Prisma or Drizzle files) and rows, with a valid engine block.",
+        "A MySQL or MariaDB baseline carries SQL migrations (plain, Prisma or Drizzle files) or Knex migrations made for its engine, and rows, with a valid engine block.",
       );
     await writeImmutableFile(
       join(buildDirectory, "baseline-manifest.json"),
@@ -1152,11 +1154,11 @@ export const inspectBaselineGenerations = async ({
     );
     if (
       manifest.generationId !== entry.name ||
-      ![1, 2, 3, 4, 5, 7, 8, 9].includes(manifest.formatVersion) ||
+      ![1, 2, 3, 4, 5, 7, 8, 9, 10].includes(manifest.formatVersion) ||
       !mysqlBaselineShapeIsConsistent(manifest) ||
-      [3, 4, 5, 7, 8].includes(manifest.formatVersion) !==
+      [3, 4, 5, 7, 8, 10].includes(manifest.formatVersion) !==
         (manifest.nativeMigrations !== undefined) ||
-      (manifest.formatVersion === 5) !==
+      [5, 10].includes(manifest.formatVersion) !==
         (manifest.nativeMigrations?.kind === "knex") ||
       (manifest.formatVersion === 8) !==
         (manifest.nativeMigrations?.kind === "typeorm") ||
@@ -1170,7 +1172,7 @@ export const inspectBaselineGenerations = async ({
       !isObject(manifest.migrations) ||
       !isObject(manifest.storageAssets) ||
       (typeof manifest.migrationCutoff !== "string" &&
-        ![4, 5, 7, 8].includes(manifest.formatVersion))
+        ![4, 5, 7, 8, 10].includes(manifest.formatVersion))
     ) {
       throw new Error(
         `Rehearsal baseline generation ${entry.name} has an invalid manifest.`,
@@ -1210,11 +1212,11 @@ export const verifyActiveBaseline = async ({
   const { generationDirectory } = paths;
   const manifest = parseManifest(await readFile(paths.manifestPath, "utf8"));
   if (
-    ![1, 2, 3, 4, 5, 7, 8, 9].includes(manifest.formatVersion) ||
+    ![1, 2, 3, 4, 5, 7, 8, 9, 10].includes(manifest.formatVersion) ||
     !mysqlBaselineShapeIsConsistent(manifest) ||
-    [3, 4, 5, 7, 8].includes(manifest.formatVersion) !==
+    [3, 4, 5, 7, 8, 10].includes(manifest.formatVersion) !==
       (manifest.nativeMigrations !== undefined) ||
-    (manifest.formatVersion === 5) !==
+    [5, 10].includes(manifest.formatVersion) !==
       (manifest.nativeMigrations?.kind === "knex") ||
     (manifest.formatVersion === 8) !==
       (manifest.nativeMigrations?.kind === "typeorm") ||

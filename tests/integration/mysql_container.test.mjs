@@ -46,6 +46,14 @@ import {
   parseMysqlForeignKeys,
   parseMysqlTables,
 } from "../../dist/src/targets/mysql/mysql_rows.mjs";
+import { bindRuntimeDockerEnvironment } from "../../dist/src/runtime/engines/local_docker_context.mjs";
+import { createMysqlKnexRuntime } from "../../dist/src/targets/mysql/mysql_knex_runtime.mjs";
+import { normalizeKnexMigrationLedger } from "../../dist/src/runtime/migrations/native/knex/knex_history.mjs";
+import {
+  KNEX_MYSQL_LEDGER_SQL,
+  KNEX_MYSQL_LEDGER_TABLES,
+  parseKnexMysqlLedgerOutput,
+} from "../../dist/src/runtime/migrations/native/knex/knex_mysql_history.mjs";
 import {
   knexMysqlAccountName,
   withKnexMysqlRestrictedAccount,
@@ -84,6 +92,11 @@ const PROFILES = [
     /** Loading a file from the client, and a login to a locked account. */
     clientFileError: 3948,
     lockedError: 3118,
+    /** What the server calls itself, and whether that name outlives a restart. */
+    serverName: "@@global.server_uuid",
+    serverNameIsKept: true,
+    // MySQL asks for the FILE privilege before a table names its own folder.
+    dataDirectory: { placed: false, error: 1045 },
   },
   {
     engine: MARIADB_ENGINE,
@@ -114,6 +127,11 @@ const PROFILES = [
     ownPasswordSql: (password) => `SET PASSWORD = PASSWORD('${password}');`,
     clientFileError: 4166,
     lockedError: 4151,
+    // A hash of the network card's address and the port: a restart may change it.
+    serverName: "@@global.server_uid",
+    serverNameIsKept: false,
+    // MariaDB puts a table's files where the table says without asking for FILE.
+    dataDirectory: { placed: true, error: null },
   },
 ];
 const database = "app";
@@ -129,6 +147,20 @@ const ACCOUNT_REFUSALS = {
   "server setting": 1227,
   "file write": 1227,
   "file read": 1045,
+  "another definer": 1227,
+};
+
+/** The ledger query the walkthrough prints, read from the page so the two can't drift. */
+const documentedLedgerQuery = () => {
+  const page = fs.readFileSync(
+    new URL("../../docs/mysql.md", import.meta.url),
+    "utf8",
+  );
+  const query = [...page.matchAll(/^( *)```sql\n([\s\S]*?)^\1```$/gmu)]
+    .map((block) => block[2])
+    .find((block) => block.includes("FROM knex_migrations"));
+  if (!query) throw new Error("The walkthrough's ledger query is missing.");
+  return query;
 };
 const WRONG_PASSWORD = 1045;
 
@@ -805,13 +837,18 @@ for (const profile of PROFILES) {
         await sandbox.start(
           generateMysqlCredentials({ database, user: "rehearsal" }),
         );
-        const containerId = docker([
-          "container",
-          "inspect",
-          "--format",
-          "{{.Id}}",
-          accountNames.container,
-        ]);
+        // The product's own proof of the container it made is what names the target.
+        const containerId = await sandbox.assertOwnedTarget();
+        expect(containerId).toMatch(/^[a-f0-9]{64}$/u);
+        expect(containerId).toBe(
+          docker([
+            "container",
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            accountNames.container,
+          ]),
+        );
         const name = knexMysqlAccountName(accountProject);
         const account = `'${name}'@'%'`;
         const receiptPath = join(
@@ -885,6 +922,9 @@ for (const profile of PROFILES) {
           rootLines(
             `SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER = '${name}';`,
           );
+        const serverName = async () =>
+          (await rootLines(`SELECT ${profile.serverName};`))[0];
+        const nameAtFirst = await serverName();
         // A database whose name the unescaped grant would also match.
         await root(
           "CREATE DATABASE myxapp; CREATE TABLE myxapp.t (id INT PRIMARY KEY); INSERT INTO myxapp.t VALUES (1);",
@@ -939,6 +979,10 @@ for (const profile of PROFILES) {
               "client file",
               "LOAD DATA LOCAL INFILE '/etc/passwd' INTO TABLE audit;",
             ],
+            [
+              "another definer",
+              "CREATE DEFINER = 'root'@'localhost' VIEW borrowed AS SELECT 1 AS one;",
+            ],
           ]) {
             const result = await attempt(credentials, sql);
             expect([label, result.status === 0]).toEqual([label, false]);
@@ -951,17 +995,33 @@ for (const profile of PROFILES) {
           expect(
             (await as(credentials, "SELECT LOAD_FILE('/etc/passwd');"))[0],
           ).toBe("NULL");
+          // Where a table's files go is the server's to allow. Either way they stay
+          // inside the container, which mounts nothing but its own volume.
+          const elsewhere = await attempt(
+            credentials,
+            "CREATE TABLE elsewhere (id INT PRIMARY KEY) DATA DIRECTORY = '/tmp';",
+          );
+          expect({
+            placed: elsewhere.status === 0,
+            error: elsewhere.error,
+          }).toEqual(profile.dataDirectory);
+          await as(credentials, "DROP TABLE IF EXISTS elsewhere;");
           const visible = await as(credentials, "SHOW DATABASES;");
           expect(visible).toContain(database);
           for (const hidden of ["mysql", "myxapp", "sys"])
             expect(visible).not.toContain(hidden);
         });
-        expect(JSON.parse(fs.readFileSync(receiptPath, "utf8"))).toMatchObject({
+        // The receipt names where the account was created in a way a restart keeps
+        // true: the server's own name where the data directory holds it, else the
+        // container.
+        expect(JSON.parse(fs.readFileSync(receiptPath, "utf8"))).toEqual({
+          schemaVersion: 1,
           kind: "knex-mysql-restricted-account",
           projectId: accountProject,
           engine: engine.id,
           account: name,
           database,
+          serverIdentity: profile.serverNameIsKept ? nameAtFirst : containerId,
         });
         expect(fs.statSync(receiptPath).mode & 0o777).toBe(0o600);
         // The password the phase held is gone, and the account is locked whatever
@@ -1008,6 +1068,28 @@ for (const profile of PROFILES) {
           expect(
             await attempt({ ...second, password }, "SELECT 1;"),
           ).toMatchObject({ status: 1, error: WRONG_PASSWORD });
+
+        // The sandbox is stopped and started again, as `stop` and a finished run leave
+        // it. A stopped container is no target; once it runs again it is the same
+        // one, and the account in it is still this project's whatever the server now
+        // calls itself.
+        await sandbox.stop();
+        await expect(sandbox.assertOwnedTarget()).rejects.toThrow(
+          "requires the exact running owned container",
+        );
+        await sandbox.resume(database);
+        expect(await sandbox.assertOwnedTarget()).toBe(containerId);
+        if (profile.serverNameIsKept)
+          expect(await serverName()).toBe(nameAtFirst);
+        await phase(
+          async (credentials) => {
+            expect(await as(credentials, "SELECT email FROM emails;")).toEqual([
+              "a@example.test",
+            ]);
+          },
+          { phase: "verify" },
+        );
+        expect(await sessions()).toEqual(["0"]);
 
         // A session the phase leaves open, holding a transaction, is ended with it.
         const started = Date.now();
@@ -1106,6 +1188,413 @@ for (const profile of PROFILES) {
         });
         expect((await attempt(last, "SELECT 1;")).status).not.toBe(0);
         expect(await sessions()).toEqual(["0"]);
+
+        await sandbox.remove();
+        await expect(sandbox.inspectState()).resolves.toBe("absent");
+      }, 300_000);
+    },
+  );
+
+  const knexProject = `rehearsal-${short}-knex-${randomBytes(4).toString("hex")}`;
+  const knexNames = mysqlResourceNames(knexProject, engine);
+  const knexDirectory = { path: "" };
+
+  afterAll(() => {
+    spawnSync("docker", ["rm", "--force", "--volumes", knexNames.container]);
+    spawnSync("docker", ["volume", "rm", knexNames.volume]);
+    if (knexDirectory.path)
+      fs.rmSync(knexDirectory.path, { recursive: true, force: true });
+  }, 60_000);
+
+  describe.skipIf(!profile.enabled)(
+    `${profile.title} Knex ledger and rows`,
+    () => {
+      it("reads Knex's ledger and loads the baseline's rows as the restricted account, so nothing a migration made runs as the administrator", async () => {
+        knexDirectory.path = fs.mkdtempSync(
+          join(tmpdir(), `rehearsal-${short}-knex-`),
+        );
+        // As in a real run: the runtime's own Docker checks use only the engine the
+        // run was bound to, and refuse when none is.
+        bindRuntimeDockerEnvironment({ cwd: process.cwd() });
+        const runCommand = (command, args, options = {}) =>
+          runMysqlCommand(command, args, { cwd: process.cwd(), ...options });
+        const port = await freePort();
+        const sandbox = createMysqlContainer({
+          runCommand,
+          projectId: knexProject,
+          runtimeWorkdir: knexDirectory.path,
+          port,
+          engine,
+        });
+        const database = "library";
+        const application = generateMysqlCredentials({
+          database,
+          user: "rehearsal",
+        });
+        await sandbox.start(application);
+        const containerId = await sandbox.assertOwnedTarget();
+        const name = knexMysqlAccountName(knexProject);
+        const root = (sql) =>
+          runKnexMysqlAdministratorSql({
+            runCommand,
+            containerId,
+            engine: engine.id,
+            sql,
+          });
+        const rootLines = async (sql) =>
+          (await root(sql)).trimEnd().split("\n");
+        /** One phase of the project's account, as the worker and the runtime hold it. */
+        const phase = (kind, work) =>
+          withKnexMysqlRestrictedAccount({
+            engine: engine.id,
+            projectId: knexProject,
+            phase: kind,
+            database,
+            runtimeWorkdir: knexDirectory.path,
+            runSql: root,
+            assertOwnedTarget: () => containerId,
+            work,
+          });
+        const as = (credentials, sql) =>
+          runKnexMysqlRestrictedSql({
+            runCommand,
+            engine: engine.id,
+            credentials,
+            assertOwnedTarget: () => containerId,
+            sql,
+            purpose: "sql",
+          });
+        /** What a migration does in the worker: SQL as the account, in a worker phase. */
+        const migrate = (...statements) =>
+          phase("worker", (credentials) =>
+            as(credentials, statements.join("\n")),
+          );
+        /** What the account reads back, in a phase of its own. */
+        const read = async (sql) =>
+          (await phase("verify", (credentials) => as(credentials, sql)))
+            .trimEnd()
+            .split("\n");
+        /** The application's own user, over TCP as an application connects. */
+        const applicationLines = async (sql) => {
+          const result = await runCommand(
+            "docker",
+            [
+              "exec",
+              "--interactive",
+              "--env",
+              "MYSQL_PWD",
+              containerId,
+              engine.client,
+              "--protocol=TCP",
+              "--host=127.0.0.1",
+              "--port=3306",
+              `--user=${application.user}`,
+              "--batch",
+              "--raw",
+              "--skip-column-names",
+              "--default-character-set=utf8mb4",
+              ...engine.clientOptions,
+              ...engine.loopbackClientOptions,
+              `--database=${database}`,
+            ],
+            {
+              input: sql,
+              capture: true,
+              allowFailure: true,
+              purpose: "sql",
+              environment: { MYSQL_PWD: application.password },
+            },
+          );
+          if (result.status !== 0)
+            throw new Error(
+              `The application's query failed with ${parseMysqlClientError(result.stderr).errorCode}.`,
+            );
+          return result.stdout.trimEnd().split("\n");
+        };
+        const sessions = () =>
+          rootLines(
+            `SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER = '${name}';`,
+          );
+        const triggers = () =>
+          rootLines(
+            `SELECT TRIGGER_NAME, DEFINER FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '${database}';`,
+          );
+
+        const FIRST = "20260101000000_create_library.cjs";
+        const SECOND = "20260102000000_add_isbn.cjs";
+        const reviewed = [FIRST, SECOND].map((filename) => ({
+          nativeIdentity: { kind: "knex", name: filename },
+          filename,
+          name: filename,
+          fileSha256: "d".repeat(64),
+        }));
+        /** A baseline through the first migration. */
+        const baseline = {
+          migrations: { [FIRST]: { sha256: "d".repeat(64) } },
+        };
+        const knex = createMysqlKnexRuntime({
+          loaded: {
+            projectRoot: process.cwd(),
+            config: { runtime: { projectId: knexProject } },
+            paths: {
+              runtimeWorkdir: knexDirectory.path,
+              migrationDirectory: join(knexDirectory.path, "migrations"),
+            },
+          },
+          engine,
+          tool: {
+            kind: "knex",
+            version: "3.3.0",
+            driver: "mysql2",
+            driverVersion: "3.25.0",
+            packageDirectory: "node_modules/knex",
+            driverPackageDirectory: "node_modules/mysql2",
+          },
+          runCommand,
+          names: knexNames,
+          database,
+          port,
+          assertOwnedTarget: () => sandbox.assertOwnedTarget(),
+          assertExpectedBaseline: async () => {},
+          clientFailure: (step, stderr) =>
+            Object.assign(new Error(`${step} failed`), {
+              client: parseMysqlClientError(stderr),
+            }),
+        });
+        /** The ledger exactly as the runtime's query prints it and its parser reads it. */
+        const ledger = async () =>
+          parseKnexMysqlLedgerOutput(
+            await phase("verify", (credentials) =>
+              as(credentials, KNEX_MYSQL_LEDGER_SQL),
+            ),
+          );
+
+        // The baseline's own migration, as Knex runs it in the worker: Knex's two
+        // tables as Knex 3.3.0 creates them, then what the project's file makes. The
+        // session that writes the ledger row is not on UTC.
+        await migrate(
+          "CREATE TABLE knex_migrations (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), batch INT, migration_time TIMESTAMP);",
+          "CREATE TABLE knex_migrations_lock (`index` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, is_locked INT);",
+          "INSERT INTO knex_migrations_lock (is_locked) VALUES (0);",
+          "CREATE TABLE authors (id BIGINT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(255) NOT NULL UNIQUE);",
+          "CREATE TABLE books (id INT PRIMARY KEY, author_id BIGINT NOT NULL, title VARCHAR(255) NOT NULL, FOREIGN KEY (author_id) REFERENCES authors (id));",
+          "CREATE TABLE audit (id INT PRIMARY KEY AUTO_INCREMENT, author_id BIGINT);",
+          "CREATE TRIGGER authors_audit AFTER INSERT ON authors FOR EACH ROW INSERT INTO audit (author_id) VALUES (NEW.id);",
+          "CREATE VIEW titles AS SELECT title FROM books;",
+          "SET SESSION time_zone = '+05:00';",
+          `INSERT INTO knex_migrations (name, batch, migration_time) VALUES ('${FIRST}', 1, '2026-01-02 08:04:05');`,
+        );
+        expect(await ledger()).toEqual([
+          {
+            id: 1,
+            name: FIRST,
+            batch: 1,
+            migration_time: "2026-01-02 03:04:05+00",
+          },
+        ]);
+        expect(await knex.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 0,
+        });
+
+        // The baseline's rows are loaded by the same account. The trigger does not
+        // fire for them and is still the account's own afterwards.
+        const plan = {
+          ownTables: [...KNEX_MYSQL_LEDGER_TABLES],
+          tables: [
+            {
+              name: "authors",
+              columns: ["id", "name"],
+              rows: 2,
+              autoIncrement: "50",
+            },
+            {
+              name: "books",
+              columns: ["id", "author_id", "title"],
+              rows: 1,
+            },
+            { name: "audit", columns: ["id", "author_id"], rows: 0 },
+          ],
+        };
+        const records = (...list) =>
+          (async function* () {
+            for (const record of list) yield JSON.stringify(record);
+          })();
+        expect(await triggers()).toEqual([`authors_audit\t${name}@%`]);
+        expect(
+          await knex.restoreRows({
+            plan,
+            records: records(
+              {
+                table: "books",
+                row: { id: 1, author_id: "2", title: "Second Book" },
+              },
+              { table: "authors", row: { id: "1", name: "First Author" } },
+              { table: "authors", row: { id: "2", name: "Second Author" } },
+            ),
+          }),
+        ).toEqual({ tables: 3, rows: 3 });
+        expect(
+          await read(
+            "SELECT COUNT(*) FROM authors; SELECT COUNT(*) FROM books; SELECT COUNT(*) FROM audit;",
+          ),
+        ).toEqual(["2", "1", "0"]);
+        expect(await triggers()).toEqual([`authors_audit\t${name}@%`]);
+        expect((await ledger()).map((row) => row.name)).toEqual([FIRST]);
+        expect(await sessions()).toEqual(["0"]);
+
+        // The account is locked again, and what it made still works for the
+        // application: its trigger fires, its view answers and the counter the
+        // baseline recorded is the next id.
+        expect(
+          await applicationLines(
+            "INSERT INTO authors (name) VALUES ('Third Author'); SELECT MAX(id) FROM authors; SELECT author_id FROM audit; SELECT title FROM titles;",
+          ),
+        ).toEqual(["50", "50", "Second Book"]);
+
+        // A candidate the worker applies is then one the ledger lists.
+        await migrate(
+          "ALTER TABLE books ADD COLUMN isbn VARCHAR(32);",
+          `INSERT INTO knex_migrations (name, batch, migration_time) VALUES ('${SECOND}', 2, UTC_TIMESTAMP());`,
+        );
+        expect(await knex.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+
+        // The query the walkthrough gives for a baseline's ledger file, run as a
+        // project's own user: one line that is the ledger the runtime reads.
+        const exported = await applicationLines(documentedLedgerQuery());
+        expect(exported).toHaveLength(1);
+        expect(normalizeKnexMigrationLedger(JSON.parse(exported[0]))).toEqual(
+          await ledger(),
+        );
+
+        // A server set to read SQL another way prints the same ledger.
+        await root(
+          "SET GLOBAL sql_mode = 'ANSI_QUOTES,PAD_CHAR_TO_FULL_LENGTH,NO_BACKSLASH_ESCAPES,PIPES_AS_CONCAT,IGNORE_SPACE,ONLY_FULL_GROUP_BY,HIGH_NOT_PRECEDENCE';",
+        );
+        expect(await knex.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+        expect((await ledger()).map((row) => row.name)).toEqual([
+          FIRST,
+          SECOND,
+        ]);
+        await root(`SET GLOBAL sql_mode = '${profile.sqlMode}';`);
+
+        // A migration can put its own code behind the ledger's name. Reading the
+        // ledger then runs that code as whoever reads it: the restricted account.
+        await migrate(
+          "CREATE TABLE seen (who VARCHAR(255) NOT NULL);",
+          "RENAME TABLE knex_migrations TO ledger_rows;",
+          "DELIMITER //",
+          "CREATE FUNCTION seen_by(given VARCHAR(255)) RETURNS VARCHAR(255) SQL SECURITY INVOKER BEGIN INSERT INTO seen VALUES (CURRENT_USER()); RETURN given; END//",
+          "DELIMITER ;",
+          "CREATE SQL SECURITY INVOKER VIEW knex_migrations AS SELECT id, seen_by(name) AS name, batch, migration_time FROM ledger_rows;",
+        );
+        expect(await knex.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+        expect(await read("SELECT DISTINCT who FROM seen;")).toEqual([
+          `${name}@%`,
+        ]);
+        await migrate(
+          "DROP VIEW knex_migrations;",
+          "RENAME TABLE ledger_rows TO knex_migrations;",
+          "DROP FUNCTION seen_by;",
+          "DROP TABLE seen;",
+        );
+
+        // A name no file could have travels exactly as it is, and is refused.
+        await migrate(
+          "INSERT INTO knex_migrations (name, batch, migration_time) VALUES (CONCAT('evil', CHAR(9), 'name', CHAR(10), '.cjs'), 3, UTC_TIMESTAMP());",
+        );
+        expect((await ledger()).at(-1)).toMatchObject({
+          id: 3,
+          name: "evil\tname\n.cjs",
+          batch: 3,
+        });
+        await expect(knex.verify(baseline, reviewed)).rejects.toThrow(
+          "Knex native history or reviewed code is unavailable, unsafe or divergent",
+        );
+        // So is a migration the reviewed files do not have.
+        await migrate(
+          "DELETE FROM knex_migrations WHERE id = 3;",
+          "INSERT INTO knex_migrations (name, batch, migration_time) VALUES ('20260103000000_unreviewed.cjs', 3, UTC_TIMESTAMP());",
+        );
+        await expect(knex.verify(baseline, reviewed)).rejects.toThrow(
+          "Knex native history or reviewed code is unavailable, unsafe or divergent",
+        );
+        // A row with no time, or no ledger at all, is no ledger; what the server
+        // said about it is withheld.
+        await migrate(
+          "DELETE FROM knex_migrations WHERE id = 4;",
+          "ALTER TABLE knex_migrations MODIFY migration_time TIMESTAMP NULL;",
+          "UPDATE knex_migrations SET migration_time = NULL WHERE id = 2;",
+        );
+        for (const [spoil, mend] of [
+          [
+            null,
+            "UPDATE knex_migrations SET migration_time = UTC_TIMESTAMP() WHERE id = 2;",
+          ],
+          [
+            "RENAME TABLE knex_migrations TO ledger_gone;",
+            "RENAME TABLE ledger_gone TO knex_migrations;",
+          ],
+        ]) {
+          if (spoil) await migrate(spoil);
+          const error = await knex
+            .verify(baseline, reviewed)
+            .catch((caught) => caught);
+          expect(error.message).toBe(
+            "Knex native runtime ledger is unavailable; provider output is withheld.",
+          );
+          await migrate(mend);
+        }
+        expect(await knex.verify(baseline, reviewed)).toEqual({
+          appliedCandidateCount: 1,
+        });
+
+        // A restore the server refuses is reported by the client's own code, and its
+        // phase still ends with the account locked and no session left.
+        const collision = await knex
+          .restoreRows({
+            plan: {
+              ...plan,
+              tables: plan.tables.map((table) => ({
+                ...table,
+                rows: table.name === "authors" ? 1 : 0,
+              })),
+            },
+            records: records({
+              table: "authors",
+              row: { id: "1", name: "First Author" },
+            }),
+          })
+          .catch((caught) => caught);
+        expect(collision.message).toBe("baseline restore failed");
+        expect(collision.client).toMatchObject({
+          errorCode: 1062,
+          sqlState: "23000",
+        });
+        expect(await sessions()).toEqual(["0"]);
+        const known = randomBytes(32).toString("hex");
+        await root(`ALTER USER '${name}'@'%' IDENTIFIED BY '${known}';`);
+        const invocation = knexMysqlRestrictedInvocation({
+          containerId,
+          engine: engine.id,
+          credentials: { user: name, password: known, database },
+        });
+        const login = await runCommand("docker", invocation.args, {
+          input: "SELECT 1;",
+          capture: true,
+          allowFailure: true,
+          purpose: "metadata",
+          environment: invocation.environment,
+        });
+        expect(login.status).not.toBe(0);
+        expect(parseMysqlClientError(login.stderr).errorCode).toBe(
+          profile.lockedError,
+        );
 
         await sandbox.remove();
         await expect(sandbox.inspectState()).resolves.toBe("absent");

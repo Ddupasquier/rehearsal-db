@@ -52,9 +52,12 @@ export const runKnexDockerCommand = ({
 export const confirmKnexContainer = ({
   cwd,
   containerId,
+  database = "PostgreSQL",
 }: {
   cwd: string;
   containerId: string;
+  /** The database's display name, for the refusal. */
+  database?: "PostgreSQL" | "MySQL" | "MariaDB";
 }): void => {
   const docker = scopedKnexDocker();
   let output = "";
@@ -78,7 +81,7 @@ export const confirmKnexContainer = ({
   }
   if (output.trim() !== `${JSON.stringify(containerId)} true`)
     throw new Error(
-      `The verified ${isolatedWorkerLabel()} PostgreSQL container is no longer running; no SQL was dispatched.`,
+      `The verified ${isolatedWorkerLabel()} ${database} container is no longer running; no SQL was dispatched.`,
     );
 };
 export const runKnexAdminSql = ({

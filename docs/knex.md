@@ -6,6 +6,10 @@ driver. Knex migrations are JavaScript, so Rehearsal runs them with Knex's own
 private PostgreSQL database. Rehearsal loads safe sample data into that database first,
 then runs your tests.
 
+Using Knex with MySQL or MariaDB and the `mysql2` driver? The same worker runs your
+migrations there from the first Core release after 2.20.0, with different setup steps:
+see [Knex migrations on MySQL and MariaDB](mysql.md#knex-migrations).
+
 ## A failure an empty database hides
 
 Say a counter was created as `bigint` and a migration narrows it to a regular integer:
@@ -165,6 +169,9 @@ different: it runs as an ordinary command in your project.
 - Not included: `down` migrations, automatic unlocking or repair, and risky-SQL warnings
   for JavaScript.
 - Tested on PostgreSQL 17 and Ubuntu 24.04 x64.
+- On MySQL and MariaDB a failed migration isn't rolled back, and setup and baselines
+  work differently. [Knex migrations on MySQL and MariaDB](mysql.md#knex-migrations)
+  lists what changes.
 - The [GitHub Action](ci.md) rehearses Knex pull requests from Core 2.11.0. Pull the
   worker image in your workflow before the Rehearsal step.
 

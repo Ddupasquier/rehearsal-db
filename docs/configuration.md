@@ -876,6 +876,10 @@ From the first release after 2.20.0, `migrationFormat` reads Prisma Migrate fold
 dbmate, golang-migrate, Flyway and D1 are refused. See
 [Prisma and Drizzle migrations](mysql.md#prisma-and-drizzle-migrations).
 
+From the same release, `migrationTool` runs a project's own Knex migrations instead,
+with exact Knex 3.3.0 and mysql2 3.25.0 in the isolated worker. It can't be set together
+with `migrationFormat`. See [Knex on MySQL and MariaDB](#knex-on-mysql-and-mariadb).
+
 `runtime.apiPort`, `runtime.studioPort`, `preparation`, `runtimePolicy`,
 `identityPolicy`, `application.runtimeAdapter`, `resources.restoreCache` and
 `resources.capacityAdmission` are refused for MySQL. See the
@@ -914,7 +918,8 @@ MariaDB 11.8 modes; the modes that switch MariaDB's parser to another dialect, s
 `mariadb:11.8` digest the [MariaDB section](mysql.md#mariadb) names; it has no setting.
 The same settings as for MySQL are refused. `migrationFormat` reads Prisma and Drizzle
 migrations as it does for MySQL: MariaDB projects name Prisma's `mysql` provider and
-Drizzle's `mysql` dialect.
+Drizzle's `mysql` dialect. `migrationTool` runs Knex migrations as it does for MySQL,
+with the same mysql2 driver.
 
 ### Migration tool detection
 
@@ -950,7 +955,9 @@ is installed at the exact version Rehearsal supports, in a layout a run accepts 
 [package managers](#package-managers)). Otherwise setup leaves `migrationTool`
 commented out with a CHECK note that names the missing, unsupported or mismatched
 packages, and it never chooses between several tools. Supabase
-projects keep `supabase/migrations`; these tools run only with the PostgreSQL target.
+projects keep `supabase/migrations`. Detection drafts these tools for the PostgreSQL
+target only: for Knex on MySQL or MariaDB, write the
+[`migrationTool` block](#knex-on-mysql-and-mariadb) yourself.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
 `prisma/migrations/migration_lock.toml` and `drizzle.config.*` as text, and the `name`
@@ -1349,7 +1356,9 @@ not qualify other SDK/host combinations.
 
 `rehearsalContracts.knexMigrations: 1` identifies the versioned Knex integration,
 available in Core 2.10.0 and later. Select exact local
-Knex 3.3.0 and its actually resolved pg 8.23.1 installation explicitly:
+Knex 3.3.0 and its actually resolved pg 8.23.1 installation explicitly. MySQL and
+MariaDB projects pin mysql2 instead; see
+[Knex on MySQL and MariaDB](#knex-on-mysql-and-mariadb) for what differs there.
 
 ```ts
 postgresql: {
@@ -1365,9 +1374,9 @@ postgresql: {
 },
 ```
 
-Only PostgreSQL's default `public.knex_migrations` and its native lock are supported.
-Keep migration modules as flat, confined ASCII `.cjs` filenames in native filename
-order. Nested support files are part of the reviewed code bundle. Dotfiles,
+On PostgreSQL, only the default `public.knex_migrations` and its native lock are
+supported. Keep migration modules as flat, confined ASCII `.cjs` filenames in native
+filename order. Nested support files are part of the reviewed code bundle. Dotfiles,
 `notes`, `node_modules`, package manifests, symlinks and escaping paths inside that
 code root are refused. Inventory is limited to 10,000 migrations, 16,000 total
 entries, depth 16, 8 MiB per file and 64 MiB total. The complete SDK dependency
@@ -1466,6 +1475,72 @@ writes. Optional capacity admission includes an additional 256 MiB worker and on
 container. JavaScript receives no static SQL Insights or statement-failure attribution.
 Independent real SDK, database, cancellation and adversarial isolation acceptance
 remain required before support is advertised.
+
+#### Knex on MySQL and MariaDB
+
+From the first release after 2.20.0, the `mysql` and `mariadb` blocks take the same
+tool with the mysql2 driver, which serves both engines:
+
+```ts
+mysql: {
+  migrationDirectory: "migrations",
+  migrationTool: {
+    kind: "knex",
+    version: "3.3.0",
+    driver: "mysql2",
+    driverVersion: "3.25.0",
+    packageDirectory: "node_modules/knex",
+    driverPackageDirectory: "node_modules/mysql2",
+  },
+},
+```
+
+Exact Knex 3.3.0 and mysql2 3.25.0 are required, and `migrationTool` excludes
+`migrationFormat`. Setup doesn't detect or draft this block yet. The migration
+inventory rules, the worker image and its isolation controls, the unavailable
+historical checksums and the `{kind:"knex",name:"FILE.cjs"}` cutoff are the ones
+described above. These parts differ:
+
+- **Knex's configuration is fixed.** The worker runs `knex.migrate.latest()` with the
+  `mysql2` client, one pooled connection, the default `knex_migrations` and
+  `knex_migrations_lock` tables and `.cjs` files only. No knexfile is read, so none of
+  the project's connection options apply.
+- **Transport.** The worker has no network. Its Knex connects to the worker's own
+  loopback interface, and a bounded relay on the host carries that one session to the
+  ownership-proven sandbox. The relay lets one handshake through, for the restricted
+  account and its database only, and refuses TLS, compression, local file loading and
+  multiple statements. The worker never receives the administrator's or the
+  application's password.
+- **One restricted account.** `rehearsal_knex_<hash>` runs migration code, reads Knex's
+  ledger and loads the baseline's rows, one phase at a time. It holds every privilege on
+  the sandbox's one database and nothing else. A private receipt in `runtimeWorkdir`
+  binds it to the project, the engine, the database and the place it was created in,
+  and an account without its receipt is never adopted. Each phase opens the account
+  under a fresh password, then locks it, ends its sessions and checks the result. The
+  application keeps its own account and password.
+- **The administrator never reads or writes what migrations made.** Its connection
+  selects no database and changes only the restricted account. A view, trigger or
+  routine left by a migration therefore never runs with administrator rights, during
+  the ledger read or the row restore.
+- **Definers.** Views, triggers, routines and events a migration creates have the
+  restricted account as their `DEFINER`, and they keep working for the application
+  while the account is locked. Naming another account as `DEFINER` is refused by the
+  server with error 1227.
+- **Failures.** These engines commit DDL statement by statement, so a failed batch
+  leaves its earlier statements and migrations applied. Rehearsal stops the container
+  and keeps the volume and a failure receipt. `start`, `verify` and `migrate` refuse
+  until `reset` recreates the sandbox; `run` resets first.
+- **Deadlines.** The worker run, the verification phase, which reads the ledger, and
+  the row restore phase have 120 seconds each. The 900 seconds a plain SQL restore gets
+  don't apply, which bounds how many rows a Knex baseline can hold.
+- **Baselines.** `baseline create --records --ledger` makes
+  [format 10](baselines.md#mysql-baseline-format) from the rows of the source's
+  `knex_migrations` table; `baseline draft` isn't available for these targets. See the
+  [walkthrough](mysql.md#the-baseline-for-a-knex-project).
+
+TypeScript or ES module migrations, a custom migration source or table name, `down`,
+automatic unlock or repair, and SQL Insights for JavaScript aren't included, as on
+PostgreSQL. Tested on MySQL 8.4 and MariaDB 11.8, with the pinned images, on macOS.
 
 ### Native TypeORM migrations
 

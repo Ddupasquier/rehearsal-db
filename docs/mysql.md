@@ -1,16 +1,16 @@
 # Test MySQL migrations before you deploy
 
 This walkthrough is for projects that keep their database changes as plain `.sql` files,
-or as Prisma Migrate or Drizzle Kit migrations, and run MySQL 8.4. Rehearsal starts a private MySQL database in Docker on your computer,
+or as Prisma Migrate, Drizzle Kit or Knex migrations, and run MySQL 8.4. Rehearsal starts a private MySQL database in Docker on your computer,
 loads safe sample data into it, applies your new migrations and runs your tests. Core
 rejects hosted targets. Check that your app and tests also use
 [local settings](troubleshooting.md#the-local-application-loads-a-hosted-value-from-env).
 
 MySQL support needs Core 2.20.0 or later. So does MariaDB 11.8, which is
 its own target with the same steps; [MariaDB](#mariadb) lists what differs.
-[Prisma and Drizzle migrations](#prisma-and-drizzle-migrations) need the first Core
-release after 2.20.0. Knex and TypeORM come later; see
-[what isn't supported yet](#not-supported-yet).
+[Prisma and Drizzle migrations](#prisma-and-drizzle-migrations) and
+[Knex migrations](#knex-migrations) need the first Core release after 2.20.0. TypeORM
+comes later; see [what isn't supported yet](#not-supported-yet).
 
 ## A failure an empty database hides
 
@@ -87,8 +87,9 @@ runtime: {
 
 | Setting              | What it does                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `migrationDirectory` | The folder of plain SQL files, applied in name order, or of your Prisma or Drizzle migrations.                                                         |
+| `migrationDirectory` | The folder of plain SQL files, applied in name order, or of your Prisma, Drizzle or Knex migrations.                                                   |
 | `migrationFormat`    | `{ kind: "prisma" }` or `{ kind: "drizzle" }` for [Prisma and Drizzle migrations](#prisma-and-drizzle-migrations). Leave it out for plain SQL files.   |
+| `migrationTool`      | The Knex and mysql2 packages your project installs, for [Knex migrations](#knex-migrations). It can't be set together with `migrationFormat`.          |
 | `runtimeWorkdir`     | Rehearsal's private working folder. It must be `runtime` inside `baseline.artifactDirectory`.                                                          |
 | `database`           | The one database your app uses. Lowercase letters, digits and underscores, up to 32 characters; not `mysql`, `sys` or a schema MySQL keeps for itself. |
 | `user`               | The account your app connects as. It has rights on that one database only, and it can't be `root`.                                                     |
@@ -242,6 +243,138 @@ A failed file gets no history row in either table, and the sandbox refuses furth
 migrations until `rehearsal reset`. A baseline records which format it was made with,
 and a rehearsal refuses one made with another.
 
+## Knex migrations
+
+From the first Core release after 2.20.0, Rehearsal also rehearses Knex migrations on
+MySQL and on MariaDB. Knex migrations are JavaScript, so Rehearsal doesn't apply them
+itself. Knex's own `migrate.latest()` runs them inside a locked-down Docker container
+that can reach only Rehearsal's private database. The [Knex walkthrough](knex.md)
+describes that worker; this section covers what differs on MySQL and MariaDB.
+
+You need Node.js, Docker and the database image [as above](#what-you-need), plus:
+
+- **The worker's Node.js image**, downloaded once:
+
+  ```bash
+  docker pull node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
+  ```
+
+- **These exact packages installed in your project**: `knex` 3.3.0 and `mysql2` 3.25.0.
+  Knex's `mysql2` client serves MariaDB too.
+- **Your migrations as `.cjs` files** directly in one folder, with plain ASCII names, and
+  Knex's default `knex_migrations` table.
+- **macOS, Linux or WSL 2.**
+
+`setup` doesn't write the Knex settings for MySQL or MariaDB yet. Add `migrationTool`
+to the block yourself, and point `migrationDirectory` at the folder of `.cjs` files:
+
+```js
+mysql: {
+  migrationDirectory: "migrations",
+  migrationTool: {
+    kind: "knex",
+    version: "3.3.0",
+    driver: "mysql2",
+    driverVersion: "3.25.0",
+    packageDirectory: "node_modules/knex",
+    driverPackageDirectory: "node_modules/mysql2",
+  },
+  // ...
+},
+```
+
+A MariaDB project puts the same `migrationTool` in its `mariadb` block.
+
+### The baseline for a Knex project
+
+Write the rows and the privacy policy as in
+[step 3](#3-write-your-sample-data). Three things differ:
+
+- **The cutoff.** The policy's `migrationCutoff` names the newest migration your real
+  database already has, by file name:
+
+  ```json
+  "migrationCutoff": { "kind": "knex", "name": "20260101000000_create_library.cjs" }
+  ```
+
+- **The migration ledger.** It is the rows of your real database's `knex_migrations`
+  table, through the cutoff's migration, as one JSON array:
+
+  ```json
+  [
+    {
+      "id": 1,
+      "name": "20260101000000_create_library.cjs",
+      "batch": 1,
+      "migration_time": "2026-01-01 00:00:00+00"
+    }
+  ]
+  ```
+
+  This query prints that array, with its times in UTC. Run it with the client options
+  `--batch --raw --skip-column-names` and save what it prints as the ledger file:
+
+  ```sql
+  SET SESSION time_zone = '+00:00';
+  SET SESSION group_concat_max_len = 16777216;
+  SELECT CONCAT('[', GROUP_CONCAT(JSON_OBJECT('id', id, 'name', name, 'batch', batch,
+    'migration_time', DATE_FORMAT(migration_time, '%Y-%m-%d %H:%i:%s+00'))
+    ORDER BY id SEPARATOR ','), ']')
+  FROM knex_migrations;
+  ```
+
+- **Knex's own tables.** Leave `knex_migrations` and `knex_migrations_lock` out of your
+  privacy policy and sample rows. Knex fills them when Rehearsal replays the baseline's
+  migrations.
+
+Knex records no checksum of the files it applied. A baseline locks the migration files
+as they are today, so it can't prove which code ran in the past, and `baseline create`
+says so.
+
+### What a rehearsal does with Knex
+
+A reset replays the baseline's own copies of its migrations with Knex in the worker,
+then loads your sample rows. A run then applies the waiting migrations the same way and
+checks that `knex_migrations` lists exactly the files you confirmed.
+
+- **Knex's settings are fixed.** Rehearsal never loads your `knexfile`. The worker runs
+  Knex with the `mysql2` client, one connection, the `knex_migrations` table and the
+  `.cjs` files in `migrationDirectory`. Connection options from your `knexfile`, such
+  as `multipleStatements`, `timezone` or `charset`, don't apply. A `knex.raw()` call
+  that holds two statements fails, as it does with mysql2's own defaults.
+- **Migrations run as their own account.** Rehearsal creates one account for migration
+  code, with every privilege on the sandbox's one database and nothing else. It opens
+  the account for each step and locks it afterwards. The account can't see another
+  database, create accounts, change server settings or read and write server files, so
+  a migration that needs administrator rights fails; there's no fallback that grants
+  them.
+- **Views, triggers and routines belong to that account.** A migration that names
+  another account as `DEFINER` is refused by the server with error 1227. What the
+  account created keeps working for your app after the account is locked.
+- **The administrator never touches what migrations made.** The same account reads
+  `knex_migrations` and loads the sample rows, so a view, trigger or function a
+  migration left behind never runs with the administrator's rights.
+- **Time limits.** Each step gets up to 120 seconds: replaying the baseline's
+  migrations, loading the sample rows, and applying the waiting migrations, all of them
+  together. Sample rows that take longer to load are refused with a message that says
+  so.
+
+### When a Knex migration fails
+
+Knex wraps the waiting migrations in a transaction, but MySQL and MariaDB commit every
+`CREATE`, `ALTER` and `DROP` as it runs. The migrations and statements before the error
+stay applied, and the result doesn't name a file:
+
+```text
+Rehearsal stopped: The local Rehearsal run operation did not complete.
+Actual: Error: The confirmed candidate native migration failed (Knex migrate, exit 1). SQL, credentials and provider output are withheld.
+```
+
+Rehearsal stops the sandbox and keeps its data. `start`, `verify` and `migrate` refuse
+it until `rehearsal reset` recreates it from the baseline. `rehearsal run` resets first,
+so after fixing the migration you can run again. Rehearsal never retries a migration,
+unlocks Knex's lock table or runs `down`.
+
 ## Good to know
 
 - Rehearsal runs the pinned image without pulling it and publishes the database only on
@@ -309,9 +442,11 @@ MariaDB project.
 
 ## Not supported yet
 
-- Knex and TypeORM on MySQL and MariaDB, and the Prisma and Drizzle commands themselves:
+- TypeORM on MySQL and MariaDB, and the Prisma and Drizzle commands themselves:
   Rehearsal applies their migration files, but `prisma migrate dev`, `db push` and
   `drizzle-kit push` don't run.
+- For Knex: writing the settings with `setup`, TypeScript or ES module migrations, a
+  custom table name or migration source, and `down` migrations.
 - `baseline draft`, and preparing a baseline from a production source (`preparation`).
 - Runtime and identity policies, project runtime adapters, the restore cache and
   measured capacity admission.
@@ -328,11 +463,13 @@ MariaDB project.
 - [The `mariadb` Docker image](https://hub.docker.com/_/mariadb)
 - [Prisma Migrate: migration histories](https://www.prisma.io/docs/orm/prisma-migrate/understanding-prisma-migrate/migration-histories)
 - [Drizzle Kit migrations](https://orm.drizzle.team/docs/migrations)
+- [Knex migrations](https://knexjs.org/guide/migrations.html)
 - [Get Docker](https://docs.docker.com/get-started/get-docker/)
 
 ## Rehearsal reference
 
 - [Configuration: database runtime](configuration.md#mysql) and [MariaDB](configuration.md#mariadb)
+- [Knex configuration, isolation and limits](configuration.md#knex-on-mysql-and-mariadb)
 - [Baselines](baselines.md)
 - [Run results](commands.md#run-results)
 

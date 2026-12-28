@@ -100,7 +100,14 @@ const SETTINGS = ["eventScheduler", "localInfile"];
 const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
 interface AccountProfile {
+  /** What the running server calls itself, and the shape of that name. */
   readonly serverIdentitySql: string;
+  readonly serverIdentity: RegExp;
+  /**
+   * Whether that name outlives a restart. Where it doesn't, the receipt names the
+   * container the account was created in.
+   */
+  readonly serverIdentityIsKept: boolean;
   /** The password plugin the engine gives a new account, and its lock column's values. */
   readonly plugin: string;
   readonly locked: string;
@@ -116,6 +123,8 @@ const PROFILES: Readonly<Record<MysqlEngineId, AccountProfile>> = Object.freeze(
   {
     mysql: {
       serverIdentitySql: "@@global.server_uuid",
+      serverIdentity: KNEX_MYSQL_SERVER_IDENTITY.mysql,
+      serverIdentityIsKept: true,
       plugin: "caching_sha2_password",
       locked: "Y",
       unlocked: "N",
@@ -131,7 +140,11 @@ const PROFILES: Readonly<Record<MysqlEngineId, AccountProfile>> = Object.freeze(
       ],
     },
     mariadb: {
+      // A hash of the network card's address and the port: the same for as long as
+      // the server runs, and another one once its container has been restarted.
       serverIdentitySql: "@@global.server_uid",
+      serverIdentity: /^[A-Za-z0-9+/]{27}=$/u,
+      serverIdentityIsKept: false,
       plugin: "mysql_native_password",
       locked: "1",
       unlocked: "0",
@@ -221,6 +234,53 @@ const parseSessions = (output: string): string[] | null => {
   return sessions;
 };
 
+const defaultPause = (milliseconds: number) =>
+  new Promise<void>((done) => setTimeout(done, milliseconds));
+
+/**
+ * End one session of the project's restricted account when the server still lists it,
+ * and say whether it has left the list. Both engines keep a session whose statement
+ * is still running after its client has gone. Only that account's sessions are looked
+ * at, so no other session can be named.
+ */
+export const endKnexMysqlAccountSession = async ({
+  projectId,
+  sessionId,
+  runSql,
+  pause = defaultPause,
+}: {
+  projectId: string;
+  /** The connection id the server gave in its greeting: an unsigned 32-bit number. */
+  sessionId: number;
+  /** Run a script as the server's administrator with no database selected. */
+  runSql: (sql: string) => Promise<string>;
+  pause?: (milliseconds: number) => Promise<void>;
+}): Promise<boolean> => {
+  if (
+    !Number.isSafeInteger(sessionId) ||
+    sessionId <= 0 ||
+    sessionId > 0xffff_ffff
+  )
+    return false;
+  const name = knexMysqlAccountName(projectId),
+    id = String(sessionId),
+    until = performance.now() + KNEX_MYSQL_SESSION_END_MILLISECONDS;
+  for (;;) {
+    const listed = parseSessions(
+      await runSql(`SET SESSION sql_mode='';\n${sessionsSql(name)}`),
+    );
+    if (!listed) return false;
+    if (!listed.includes(id)) return true;
+    if (performance.now() >= until) return false;
+    try {
+      await runSql(`KILL ${id};`);
+    } catch {
+      // A session that ended by itself fails the statement; the next list decides.
+    }
+    await pause(100);
+  }
+};
+
 /** Null for anything but the exact rows the script asks for. */
 const parseObservation = (
   output: string,
@@ -241,7 +301,7 @@ const parseObservation = (
       if (
         fields.length !== 2 ||
         serverIdentity !== null ||
-        !KNEX_MYSQL_SERVER_IDENTITY[engine].test(first)
+        !profile.serverIdentity.test(first)
       )
         return null;
       serverIdentity = first;
@@ -364,8 +424,7 @@ export const withKnexMysqlRestrictedAccount = async <T,>({
   assertOwnedTarget,
   verifyTarget,
   work,
-  pause = (milliseconds: number) =>
-    new Promise<void>((done) => setTimeout(done, milliseconds)),
+  pause = defaultPause,
 }: {
   engine: MysqlEngineId;
   projectId: string;
@@ -489,6 +548,11 @@ export const withKnexMysqlRestrictedAccount = async <T,>({
       proofStage = "identity";
       const before = await observe();
       const exists = before.accounts.length > 0;
+      // Where the account lives, in a form that is still true after a restart.
+      const createdIn = PROFILES[engine].serverIdentityIsKept
+        ? before.serverIdentity
+        : identity;
+      if (!KNEX_MYSQL_SERVER_IDENTITY[engine].test(createdIn)) throw refused();
       const owned: KnexMysqlAccountReceipt = {
         schemaVersion: 1,
         kind: "knex-mysql-restricted-account",
@@ -496,7 +560,7 @@ export const withKnexMysqlRestrictedAccount = async <T,>({
         engine,
         account: name,
         database,
-        serverIdentity: before.serverIdentity,
+        serverIdentity: createdIn,
       };
       const isOwned = (found: KnexMysqlAccountReceipt | null) =>
         found !== null && JSON.stringify(found) === JSON.stringify(owned);

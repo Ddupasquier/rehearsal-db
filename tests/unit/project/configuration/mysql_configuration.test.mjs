@@ -101,6 +101,57 @@ describe("MySQL 8.4 configuration", () => {
     );
   });
 
+  const knexTool = () => ({
+    kind: "knex",
+    version: "3.3.0",
+    driver: "mysql2",
+    driverVersion: "3.25.0",
+    packageDirectory: "node_modules/knex",
+    driverPackageDirectory: "node_modules/mysql2",
+  });
+  const mariadbFixture = () => {
+    const { mysql, ...rest } = fixture();
+    return {
+      ...rest,
+      runtime: { ...rest.runtime, target: "mariadb" },
+      mariadb: mysql,
+    };
+  };
+
+  it.each([
+    ["mysql", fixture],
+    ["mariadb", mariadbFixture],
+  ])(
+    "keeps a pinned Knex migrationTool in the %s block, beside no migrationFormat",
+    (block, make) => {
+      const c = make();
+      expect(normalizeRehearsalConfig(c).mysql).not.toHaveProperty(
+        "migrationTool",
+      );
+      c[block].migrationTool = knexTool();
+      const normalized = normalizeRehearsalConfig(c);
+      expect(normalized.mysql.engine).toBe(block);
+      expect(normalized.mysql.migrationTool).toEqual(knexTool());
+      expect(Object.isFrozen(normalized.mysql.migrationTool)).toBe(true);
+      expect(normalized.mysql).not.toHaveProperty("migrationFormat");
+      expect(normalized.postgresql).toBeNull();
+
+      c[block].migrationFormat = { kind: "prisma" };
+      expect(() => normalizeRehearsalConfig(c)).toThrow(
+        `config.${block} sets both migrationTool and migrationFormat. Keep migrationTool for a pinned tool that Rehearsal runs, or migrationFormat for SQL files Rehearsal applies itself.`,
+      );
+      delete c[block].migrationFormat;
+      c[block].migrationTool = { ...knexTool(), driver: "pg" };
+      expect(() => normalizeRehearsalConfig(c)).toThrow(
+        "Isolated Knex requires exact Knex 3.3.0 and mysql2 3.25.0",
+      );
+      c[block].migrationTool = { kind: "prisma" };
+      expect(() => normalizeRehearsalConfig(c)).toThrow(
+        `Set config.${block}.migrationFormat: { kind: "prisma" } instead.`,
+      );
+    },
+  );
+
   it("keeps project IDs short enough for the volume name", () => {
     const c = fixture();
     c.runtime.projectId = "a".repeat(52);

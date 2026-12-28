@@ -252,6 +252,58 @@ const makeKnexProject = async () => {
     },
   };
 };
+// The same Knex project on MySQL or MariaDB: mysql2 as the driver, under that block.
+const makeMysqlKnexProject = async (target) => {
+  const { root, options } = await makeKnexProject();
+  const configPath = join(root, "rehearsal.config.mjs");
+  const { postgresql, ...config } = JSON.parse(
+    (await readFile(configPath, "utf8")).slice("export default ".length, -2),
+  );
+  await writeFile(
+    configPath,
+    "export default " +
+      JSON.stringify({
+        ...config,
+        [target]: {
+          migrationDirectory: postgresql.migrationDirectory,
+          migrationTool: {
+            ...postgresql.migrationTool,
+            driver: "mysql2",
+            driverVersion: "3.25.0",
+            driverPackageDirectory: "node_modules/mysql2",
+          },
+        },
+        runtime: { ...config.runtime, target },
+      }) +
+      ";\n",
+  );
+  for (const dir of [
+    "node_modules/knex/lib/dialects/mysql2",
+    "node_modules/mysql2",
+  ])
+    await mkdir(join(root, dir), { recursive: true });
+  const body = "throw new Error('PRIVATE_KNEX_MUST_NOT_EXECUTE');\n";
+  for (const [file, text] of Object.entries({
+    "node_modules/knex/lib/dialects/mysql2/index.js": body,
+    "node_modules/mysql2/package.json": JSON.stringify({
+      name: "mysql2",
+      version: "3.25.0",
+      main: "index.js",
+    }),
+    "node_modules/mysql2/index.js": body,
+    // The time as the documented ledger export prints it.
+    "rehearsal/migration-ledger.json": JSON.stringify([
+      {
+        id: 3,
+        name: "001_widgets.cjs",
+        batch: 2,
+        migration_time: "2026-10-26 00:00:00+00",
+      },
+    ]),
+  }))
+    await writeFile(join(root, file), text);
+  return { root, options };
+};
 afterEach(async () => {
   for (const root of roots.splice(0)) {
     await makeTreeWritable(root);
@@ -308,6 +360,114 @@ describe("baseline preparation", () => {
     expect(manifest.formatVersion).toBe(5);
     await expect(stat(engineAudit)).rejects.toMatchObject({ code: "ENOENT" });
     expect(manifest.migrationCutoff).toEqual(inspected.migrationCutoff);
+  });
+  it.each(["mysql", "mariadb"])(
+    "preflights Knex on %s and creates format 10 through the public CLI, with no module run and no engine contacted",
+    async (target) => {
+      const { root, options } = await makeMysqlKnexProject(target);
+      await writeFile(
+        join(root, "knex/migrations/002_pending.cjs"),
+        "throw Error('PRIVATE_KNEX_MUST_NOT_EXECUTE');",
+      );
+      const inspected = await inspectBaselineInputFiles(options);
+      expect(inspected.migrationCount).toBe(1);
+      expect(inspected.migrationHistory.map((entry) => entry.filename)).toEqual(
+        ["001_widgets.cjs"],
+      );
+      expect(inspected.migrationCutoff).toEqual({
+        kind: "knex",
+        name: "001_widgets.cjs",
+      });
+      const bin = join(root, "denied-tools");
+      await mkdir(bin);
+      const engineAudit = join(root, "engine-audit");
+      for (const name of ["docker", "colima", "mysql", "mariadb"])
+        await writeFile(
+          join(bin, name),
+          '#!/bin/sh\nprintf called > "$REHEARSAL_KNEX_ENGINE_AUDIT"\nexit 91\n',
+          { mode: 0o700 },
+        );
+      const result = await execute(
+        process.execPath,
+        [
+          cliPath,
+          "baseline",
+          "create",
+          "--records=" + options.recordsPath,
+          "--ledger=" + options.ledgerPath,
+          "--json",
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            PATH: bin + ":" + process.env.PATH,
+            REHEARSAL_KNEX_ENGINE_AUDIT: engineAudit,
+          },
+        },
+      );
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        status: "success",
+        data: { rowCount: 2, migrationCount: 1 },
+      });
+      expect(result.stdout).not.toContain("PRIVATE_KNEX_MUST_NOT_EXECUTE");
+      const manifest = await verifyActiveBaseline({
+        artifactRoot: join(root, ".rehearsal"),
+      });
+      expect(manifest.formatVersion).toBe(10);
+      expect(manifest.mysql.engine).toBe(target);
+      expect(manifest.nativeMigrations).toMatchObject({
+        kind: "knex",
+        driver: "mysql2",
+        driverVersion: "3.25.0",
+        provider: target,
+      });
+      expect(Object.keys(manifest.migrations)).toEqual(["001_widgets.cjs"]);
+      expect(manifest.migrationCutoff).toEqual(inspected.migrationCutoff);
+      await expect(stat(engineAudit)).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+  it("refuses Storage assets and other producers' ledgers for Knex on MySQL before any write", async () => {
+    const { root, options } = await makeMysqlKnexProject("mysql");
+    await expect(
+      inspectBaselineInputFiles({
+        ...options,
+        assetsPath: "rehearsal/storage-assets.json",
+      }),
+    ).rejects.toThrow(
+      "Native baseline preparation requires reviewed local records and ledger without hosted preparation or Storage assets.",
+    );
+    for (const ledger of [
+      [
+        {
+          version: "20261001000000",
+          name: "create_widgets",
+          statements: ["create table widgets(id bigint)"],
+        },
+      ],
+      [
+        {
+          migration_name: "20261001000000_create_widgets",
+          checksum: "a".repeat(64),
+          finished_at: "2026-10-26T00:00:00Z",
+          rolled_back_at: null,
+        },
+      ],
+      [
+        {
+          id: 3,
+          name: "001_widgets.cjs",
+          batch: 2,
+          migration_time: "0000-00-00 00:00:00+00",
+        },
+      ],
+    ]) {
+      await writeFile(join(root, options.ledgerPath), JSON.stringify(ledger));
+      await expect(inspectBaselineInputFiles(options)).rejects.toThrow();
+    }
+    await expect(stat(join(root, ".rehearsal"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
   });
   it("leaves a Knex migration the ledger has not applied out of the baseline through the public CLI", async () => {
     const { root, options } = await makeKnexProject();

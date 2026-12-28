@@ -21,6 +21,18 @@ a Changelog, and published versions follow Semantic Versioning.
   dialect config. A baseline records the format, and a rehearsal refuses one made with
   another. See
   [Prisma and Drizzle migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#prisma-and-drizzle-migrations).
+- MySQL and MariaDB projects can rehearse their own Knex migrations with a
+  `migrationTool` block for Knex 3.3.0 and mysql2 3.25.0 in the `mysql` or `mariadb`
+  block. Knex's `migrate.latest()` runs them in the isolated worker, which has no
+  network and reaches only the sandbox, signed in as an account that holds rights on
+  the sandbox's one database and nothing else. The same account reads `knex_migrations`
+  and loads the baseline's rows, so nothing a migration created runs with administrator
+  rights. Rehearsal never loads the project's knexfile. These engines can't roll a
+  failed migration back, so a failed run keeps the sandbox stopped until `reset`, and
+  `run` resets first. The baseline, format 10, is made with `baseline create` from
+  sample rows and the rows of the source's `knex_migrations` table; `setup` doesn't
+  write the block yet. See
+  [Knex migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#knex-migrations).
 
 ## [2.20.0] - 2026-12-28
 

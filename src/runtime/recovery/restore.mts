@@ -427,7 +427,8 @@ export const assertBaselineMigrationHistory = ({
     }
     return;
   }
-  // Format 5 (Knex) and 8 (TypeORM): project code run only in the isolated worker.
+  // Formats 5 and 10 (Knex) and 8 (TypeORM): project code run only in the isolated
+  // worker. The driver and provider say which database the code was reviewed for.
   const isolated = isolatedToolForFormat(baselineManifest.formatVersion);
   if (isolated) {
     const label = isolated.label;
@@ -439,7 +440,9 @@ export const assertBaselineMigrationHistory = ({
       bound.kind !== isolated.kind ||
       nativeMigrations?.kind !== bound.kind ||
       bound.version !== nativeMigrations.version ||
+      bound.driver !== nativeMigrations.driver ||
       bound.driverVersion !== nativeMigrations.driverVersion ||
+      bound.provider !== nativeMigrations.provider ||
       bound.isolationPolicySha256 !== nativeMigrations.isolationPolicySha256
     )
       throw new Error(

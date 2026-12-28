@@ -24,16 +24,20 @@ const containerRows = (text: string) => {
     return { id: parts[0]!, name: parts[1]! };
   });
 };
+/** The database's display name in a recovery message. */
+type KnexRecoveryDatabase = "PostgreSQL" | "MySQL" | "MariaDB";
 export const stopKnexPostgresqlShell = ({
   containerName,
   projectId,
   endpoint,
   run,
+  database = "PostgreSQL",
 }: {
   containerName: string;
   projectId: string;
   endpoint: string | undefined;
   run: (args: readonly string[]) => string;
+  database?: KnexRecoveryDatabase;
 }) => {
   try {
     if (!endpoint) throw new Error();
@@ -69,7 +73,7 @@ export const stopKnexPostgresqlShell = ({
     run(["--host", endpoint, "stop", "--time", "10", id]);
   } catch {
     throw new Error(
-      "Exact owned PostgreSQL shutdown could not be established; data and worker evidence were retained.",
+      `Exact owned ${database} shutdown could not be established; data and worker evidence were retained.`,
     );
   }
 };
@@ -129,13 +133,18 @@ export const assertKnexFirstStartResourcesAbsent = ({
 export const retainKnexResetFailure = async ({
   runtimeWorkdir,
   baselineGenerationId,
+  candidateSha256,
   migrationTool,
   stopOwnedContainer,
+  database = "PostgreSQL",
 }: {
   runtimeWorkdir: string;
   baselineGenerationId: string;
+  /** The confirmed candidates a failed migrate was running; a reset has none. */
+  candidateSha256?: string;
   migrationTool: NativeMigrationBinding | undefined;
   stopOwnedContainer: () => Promise<void> | void;
+  database?: KnexRecoveryDatabase;
 }) =>
   withOperationCancellationShield(async () => {
     const failures: Error[] = [];
@@ -146,6 +155,7 @@ export const retainKnexResetFailure = async ({
           schemaVersion: 1,
           state: "failed_or_interrupted",
           baselineGenerationId,
+          ...(candidateSha256 === undefined ? {} : { candidateSha256 }),
           migrationTool,
           recovery: "retained-volume-review-required",
         }) + "\n",
@@ -163,7 +173,7 @@ export const retainKnexResetFailure = async ({
     } catch {
       failures.push(
         new Error(
-          "Owned PostgreSQL shell shutdown is unconfirmed; its data and worker evidence remain retained.",
+          `Owned ${database} shell shutdown is unconfirmed; its data and worker evidence remain retained.`,
         ),
       );
     }
@@ -180,12 +190,14 @@ export const createKnexFailureRecovery = ({
   volumeName,
   projectId,
   run,
+  database = "PostgreSQL",
 }: {
   runtimeWorkdir: string;
   containerName: string;
   volumeName: string;
   projectId: string;
   run: (args: readonly string[]) => string;
+  database?: KnexRecoveryDatabase;
 }) => ({
   assertFirstStartAbsent: () =>
     assertKnexFirstStartResourcesAbsent({
@@ -194,17 +206,26 @@ export const createKnexFailureRecovery = ({
       endpoint: runtimeDockerEnvironment().DOCKER_HOST,
       run,
     }),
-  retain: (baseline: BaselineManifest) =>
+  retain: (
+    baseline: BaselineManifest,
+    candidates?: {
+      readonly candidateSha256: string;
+      readonly nativeMigrations: NativeMigrationBinding | null;
+    },
+  ) =>
     retainKnexResetFailure({
       runtimeWorkdir,
       baselineGenerationId: baseline.generationId,
-      migrationTool: baseline.nativeMigrations,
+      ...(candidates ? { candidateSha256: candidates.candidateSha256 } : {}),
+      migrationTool: candidates?.nativeMigrations ?? baseline.nativeMigrations,
+      database,
       stopOwnedContainer: () =>
         stopKnexPostgresqlShell({
           containerName,
           projectId,
           endpoint: runtimeDockerEnvironment().DOCKER_HOST,
           run,
+          database,
         }),
     }),
 });

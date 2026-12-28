@@ -1,9 +1,11 @@
 /**
- * Purpose: The engine block a MySQL or MariaDB baseline (format 9) carries. Such a
- * baseline holds migration SQL and rows typed for its engine, so it records the engine,
- * its release line and the server settings that change what its migrations accept.
- * Cores before format 9 refuse it; the PostgreSQL and Supabase targets refuse it by
- * name, and the MySQL and MariaDB targets each refuse the other's.
+ * Purpose: The engine block a MySQL or MariaDB baseline carries, and the two formats
+ * such a baseline takes: 9 holds SQL migrations, and 10 holds Knex migration code
+ * with its native binding and history. Either holds rows typed for its engine, so it
+ * records the engine, its release line and the server settings that change what its
+ * migrations accept. A Core that doesn't know a format refuses it; the PostgreSQL and
+ * Supabase targets refuse both by name, and the MySQL and MariaDB targets each refuse
+ * the other's.
  */
 import {
   assertMysqlServerSettings,
@@ -11,7 +13,15 @@ import {
 } from "../targets/mysql/mysql_server.mjs";
 import type { MysqlEngineId } from "../targets/mysql/mysql_server.mjs";
 
+/** SQL migrations: plain files, or Prisma Migrate or Drizzle Kit files. */
 export const MYSQL_BASELINE_FORMAT_VERSION = 9 as const;
+/** Knex migration code, run only in the isolated worker. */
+export const MYSQL_KNEX_BASELINE_FORMAT_VERSION = 10 as const;
+
+/** Whether a format version is one a MySQL or MariaDB baseline takes. */
+export const isMysqlBaselineFormat = (formatVersion: unknown): boolean =>
+  formatVersion === MYSQL_BASELINE_FORMAT_VERSION ||
+  formatVersion === MYSQL_KNEX_BASELINE_FORMAT_VERSION;
 
 export interface MysqlBaselineEngine {
   readonly engine: MysqlEngineId;
@@ -56,11 +66,20 @@ const isMysqlToolFormat = (value: unknown) =>
   Object.keys(value).join(",") === "kind" &&
   (value.kind === "prisma" || value.kind === "drizzle");
 
+/** A Knex binding made for the engine: `mysql2`, and the engine as its provider. */
+const isKnexBindingFor = (value: unknown, engine: MysqlEngineId): boolean =>
+  isRecord(value) &&
+  value.kind === "knex" &&
+  value.driver === "mysql2" &&
+  value.provider === engine;
+
 /**
- * True when a manifest's format and engine block agree: format 9 exactly when an
- * engine block is present, and such a baseline carries no native tool, schema
- * snapshot or Storage assets, and names Prisma or Drizzle files or none. Only a
- * format 9 baseline names those two: elsewhere they are native tools.
+ * True when a manifest's format and engine block agree: format 9 or 10 exactly when
+ * an engine block is present, and such a baseline carries no schema snapshot or
+ * Storage assets. Format 9 carries no native tool and names Prisma or Drizzle files
+ * or none; only a format 9 baseline names those two, since elsewhere they are native
+ * tools. Format 10 carries a Knex binding made for the same engine and names no file
+ * format. The binding itself is parsed where every native binding is.
  */
 export const mysqlBaselineShapeIsConsistent = (manifest: {
   readonly formatVersion: unknown;
@@ -70,21 +89,32 @@ export const mysqlBaselineShapeIsConsistent = (manifest: {
   readonly files?: unknown;
   readonly migrationFormat?: unknown;
 }): boolean => {
-  const isMysql = manifest.formatVersion === MYSQL_BASELINE_FORMAT_VERSION;
+  const isMysql = isMysqlBaselineFormat(manifest.formatVersion);
   if (isMysql !== (manifest.mysql !== undefined)) return false;
-  if (!isMysql) return !isMysqlToolFormat(manifest.migrationFormat);
-  if (
-    manifest.migrationFormat !== undefined &&
-    !isMysqlToolFormat(manifest.migrationFormat)
-  )
-    return false;
+  if (!isMysql)
+    return (
+      !isMysqlToolFormat(manifest.migrationFormat) &&
+      !(
+        isRecord(manifest.nativeMigrations) &&
+        manifest.nativeMigrations.driver === "mysql2"
+      )
+    );
+  let engine: MysqlBaselineEngine;
   try {
-    parseMysqlBaselineEngine(manifest.mysql);
+    engine = parseMysqlBaselineEngine(manifest.mysql);
   } catch {
     return false;
   }
+  if (
+    manifest.formatVersion === MYSQL_KNEX_BASELINE_FORMAT_VERSION
+      ? manifest.migrationFormat !== undefined ||
+        !isKnexBindingFor(manifest.nativeMigrations, engine.engine)
+      : manifest.nativeMigrations !== undefined ||
+        (manifest.migrationFormat !== undefined &&
+          !isMysqlToolFormat(manifest.migrationFormat))
+  )
+    return false;
   return (
-    manifest.nativeMigrations === undefined &&
     isRecord(manifest.storageAssets) &&
     Object.keys(manifest.storageAssets).length === 0 &&
     isRecord(manifest.files) &&
@@ -92,7 +122,7 @@ export const mysqlBaselineShapeIsConsistent = (manifest: {
   );
 };
 
-/** The engine a format 9 baseline was made for, for naming it in a refusal. */
+/** The engine a MySQL-family baseline was made for, for naming it in a refusal. */
 const madeFor = (manifest: { readonly mysql?: unknown }): string =>
   isRecord(manifest.mysql) && manifest.mysql.engine === "mariadb"
     ? "MariaDB"
@@ -103,22 +133,22 @@ export const refuseMysqlBaseline = (
   manifest: { readonly formatVersion: unknown; readonly mysql?: unknown },
   target: "PostgreSQL" | "Supabase",
 ): void => {
-  if (manifest.formatVersion === MYSQL_BASELINE_FORMAT_VERSION)
+  if (isMysqlBaselineFormat(manifest.formatVersion))
     throw new Error(
       `The active baseline was made for ${madeFor(manifest)}; the ${target} target can't restore it. Create a baseline for this target, then retry.`,
     );
 };
 
 /**
- * For the MySQL and MariaDB targets: the baseline must be format 9 and made for the
- * same engine. Returns its engine block.
+ * For the MySQL and MariaDB targets: the baseline must be format 9 or 10 and made for
+ * the same engine. Returns its engine block.
  */
 export const requireMysqlBaselineFor = (
   manifest: { readonly formatVersion: unknown; readonly mysql?: unknown },
   engine: MysqlEngineId,
 ): MysqlBaselineEngine => {
   const label = mysqlEngine(engine).label;
-  if (manifest.formatVersion !== MYSQL_BASELINE_FORMAT_VERSION)
+  if (!isMysqlBaselineFormat(manifest.formatVersion))
     throw new Error(
       `The active baseline wasn't made for ${label}. Create one for this project with rehearsal baseline create, then retry.`,
     );

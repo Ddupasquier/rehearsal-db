@@ -487,6 +487,15 @@ further migrations, and only `reset`, which recreates the database from the base
 clears it. Nothing is retried in place. Migration tools (Prisma, Drizzle, Knex,
 TypeORM) follow plain SQL, each with its own history table, as on PostgreSQL.
 
+**Knex migrations.** A project's own Knex migrations are code, so `migrationTool`
+sends them through the [isolated worker](#isolated-native-knex-migrations) instead of
+this loop, on either engine. Knex's `knex_migrations` is then the only ledger: there is
+no Rehearsal history table and no dirty receipt. A failed or interrupted worker run
+can't be rolled back either, so the driver writes `native-migration-failure.json`, stops
+the container and refuses `start`, `verify` and `migrate` until `reset`. On this path
+root never reads or writes the sandbox's database: the restricted migration account
+reads the ledger and loads the baseline's rows as well. Such a baseline is format 10.
+
 **Baselines and restore.** Records are the same NDJSON as PostgreSQL's. Rehearsal
 replays the ledger's migrations on an empty database, then loads the rows in one client
 session with `FOREIGN_KEY_CHECKS=0`, and checks every foreign key afterwards with a query
@@ -679,7 +688,7 @@ and multiple statements refused. After it, only the commands a migration driver 
 are relayed.
 These servers have no cancel request, so the caller ends a session that is still open
 and proves it gone. `runKnexWorker` picks the broker from its `wire` option, which
-defaults to PostgreSQL; no MySQL or MariaDB target selects the other one yet.
+defaults to PostgreSQL; `deployIsolatedMysqlMigrations` selects the other one.
 
 `knex_restricted_role.mts` owns least-privilege database access and cleanup;
 `knex_role_receipt.mts` binds a private role OID to project, cluster and database.
@@ -699,8 +708,12 @@ verification phases one at a time. It holds every privilege on the sandbox's one
 database, with the `_` of the name escaped so the grant matches no sibling database,
 and nothing else: no global, table, column or routine privilege, no role and no
 proxy. `knex_mysql_account_receipt.mts` binds the account to its project, engine,
-database and server identity in a private write-once file (`knex_private_record.mts`
-holds the owner-only file rules). The receipt is written before the account is
+database and the place it was created in, in a private write-once file
+(`knex_private_record.mts` holds the owner-only file rules). On MySQL that place is
+the server's `server_uuid`, which its data directory keeps. MariaDB's `server_uid` is
+a hash of the network card's address and the port, so it changes when a container is
+stopped and started; there the receipt names the container, whose id and one data
+volume are fixed when it is created. The receipt is written before the account is
 created, so a first phase that stops early is finished by the next one; an account
 without its receipt is never adopted. The account is created locked. A phase opens
 it under a fresh password and, whatever happened, locks it again under a password
@@ -715,8 +728,34 @@ and an empty `sql_mode` of its own; it reads the server's tables and changes onl
 this account, so it never resolves or runs anything a migration made. The account's
 own uses TCP and runs everything that reads or writes what migrations own; its
 password reaches the client through the `docker` client's environment, never an
-argument. `knex_phase_scope.mts` carries the open phase for both engines. No MySQL
-or MariaDB target selects this path yet.
+argument. `knex_phase_scope.mts` carries the open phase for both engines.
+
+`targets/mysql/mysql_knex_runtime.mts` is what the MySQL driver calls when
+`migrationTool` is set, on either engine. `isolated_migration_tools.mts` gives it the
+tool's profile for that engine: baseline format 10, the mysql2 toolchain, and the ledger
+query and parser of `knex_mysql_history.mts`. The engine's client prints rows as
+tab-separated text, so the query prints each name as hex and each time in UTC, under a
+session `sql_mode` and time zone of its own, and one line that isn't exactly a row
+refuses the whole ledger. `deployIsolatedMysqlMigrations` in
+`knex_migration_process.mts` shares its staging, rechecks and worker call with the
+PostgreSQL deploy, and adds the account's worker phase and the MySQL wire. Each phase
+starts with the driver's full ownership proof of the container; everything inside the
+phase then confirms that this exact container id is still running. The row restore is
+`mysql_restore.mts` with the phase's client in place of root's, inside one phase.
+
+Root stays out of the database because of what a migration may leave there. A view
+under the ledger's name that calls an `SQL SECURITY INVOKER` function runs as whoever
+reads it, and a trigger body recreated after the row load would be defined by whoever
+recreates it. Read or restored by root, both would run migration code with the
+administrator's rights, so the restricted account does both and root's connection
+selects no database. Views, triggers and routines therefore carry the account as their
+definer and keep working for the application user while the account is locked; the
+server refuses another definer. MariaDB places a table's files where its
+`DATA DIRECTORY` option says without the `FILE` privilege MySQL asks for, which
+reaches no further than the container: it mounts nothing but its own volume.
+`knex_failure_recovery.mts` keeps a failed or interrupted run for both database
+families: it writes the failure receipt and stops the container, and removes nothing
+before `reset`.
 
 `postgresql_restore.mts` builds the COPY stream for the shared restore runner. For Knex it
 uses the separate restore role, temporarily granted only PostgreSQL 17 `SET` permission

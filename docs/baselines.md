@@ -272,6 +272,9 @@ data-dependent migration behavior may differ from its original production run. E
 format 5 instead of treating JavaScript as SQL. A source version does not establish
 execution qualification; review the exact published release for its verified scope.
 
+Knex on MySQL or MariaDB keeps the same cutoff and `knexHistory` in
+[format 10](#mysql-baseline-format), with the engine's own block.
+
 ## Native TypeORM format
 
 The isolated [TypeORM integration](configuration.md#native-typeorm-migrations), which
@@ -300,8 +303,22 @@ unknown format instead of restoring MySQL rows into PostgreSQL. The MySQL target
 a MariaDB baseline and the MariaDB target a MySQL one, by name: make a baseline on the
 engine the project runs.
 
+From the first Core release after 2.20.0, a baseline of
+[Knex migrations](mysql.md#knex-migrations) on either engine uses format 10. It carries
+the same `mysql` block, a Knex binding that names the mysql2 driver and the engine, and
+the `knexHistory` of the [native Knex format](#native-knex-format): the ordered
+migration entries, every reviewed code receipt and the source ledger's `id`, `name`,
+`batch` and `migration_time`. Its cutoff is `{kind:"knex",name:"FILE.cjs"}`, and its
+rows never include `knex_migrations` or `knex_migrations_lock`. A binding made for one
+engine is refused on the other, and Core 2.20.0 and older refuse format 10 instead of
+treating JavaScript as SQL. A project's target refuses a baseline that holds another
+kind of migrations than its configuration reads: recreate the baseline after moving
+between plain SQL, Prisma or Drizzle files and Knex.
+
 Reset replays the baseline's own copies of its migrations on an empty database, then
-loads the rows with foreign-key checks off and unique checks on. Neither engine can
+loads the rows with foreign-key checks off and unique checks on. With Knex, the isolated
+worker replays them, and the restricted migration account loads the rows; the
+administrator doesn't touch what the migrations made. Neither engine can
 switch triggers off, so they are dropped for the load, recreated in their original order
 under their own `sql_mode`, and their definitions are compared afterwards. Every
 foreign key and each table's row count are checked after the load. `AUTO_INCREMENT`

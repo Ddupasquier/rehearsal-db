@@ -10,6 +10,7 @@ import {
   knexMysqlAdministratorArguments,
   knexMysqlRestrictedInvocation,
   runKnexMysqlAdministratorSql,
+  runKnexMysqlRestrictedClient,
   runKnexMysqlRestrictedSql,
 } from "../../../../../dist/src/targets/native/knex/knex_mysql_sql.mjs";
 import { runKnexPhaseScope } from "../../../../../dist/src/targets/native/knex/knex_phase_scope.mjs";
@@ -343,5 +344,168 @@ describe("restricted SQL", () => {
     );
     expect(error.message).toBe("phase ended");
     expect(readKnexFailure(error)?.primary).toMatchObject({ phase: "verify" });
+  });
+
+  it("gives a result that grows with the project the sql budget, as one bounded script still", async () => {
+    const { calls, runCommand } = runner(ok("rows\n"));
+    expect(
+      await runKnexMysqlRestrictedSql(options(runCommand, { purpose: "sql" })),
+    ).toBe("rows\n");
+    expect(calls[0].options).toMatchObject({
+      purpose: "sql",
+      timeoutMilliseconds: MYSQL_COMMAND_BUDGETS.sql,
+    });
+    const big = runner();
+    await expect(
+      runKnexMysqlRestrictedSql(
+        options(big.runCommand, {
+          purpose: "sql",
+          sql: "x".repeat(KNEX_MYSQL_SQL_MAXIMUM_BYTES + 1),
+        }),
+      ),
+    ).rejects.toThrow(/could not be verified/u);
+    expect(big.calls).toHaveLength(0);
+  });
+
+  describe("the phase's own client", () => {
+    const client = (runCommand, overrides = {}) =>
+      options(runCommand, { purpose: "sql", ...overrides });
+    const failed = {
+      status: 1,
+      signal: null,
+      stdout: "",
+      stderr: "ERROR 1062 (23000) at line 3: Duplicate entry 'PRIVATE_VALUE'",
+    };
+
+    it("is refused outside a phase, where nothing bounds it or holds the account", async () => {
+      const { calls, runCommand } = runner();
+      for (const purpose of ["sql", "restore"])
+        await expect(
+          runKnexMysqlRestrictedClient(client(runCommand, { purpose })),
+        ).rejects.toThrow("Restricted Knex phase required.");
+      expect(calls).toHaveLength(0);
+    });
+
+    it("returns the client's own result, failed or not, for the caller to name its error", async () => {
+      const held = scope();
+      const { calls, runCommand } = runner(ok("1\t2\n"), failed);
+      const result = await runKnexPhaseScope(held.value, async () => [
+        await runKnexMysqlRestrictedClient(client(runCommand)),
+        await runKnexMysqlRestrictedClient(client(runCommand)),
+      ]);
+      expect(result).toEqual([ok("1\t2\n"), failed]);
+      expect(calls).toHaveLength(2);
+      expect(calls[0].options).toMatchObject({
+        input: "select 'PRIVATE_INPUT';",
+        capture: true,
+        allowFailure: true,
+        purpose: "sql",
+        environment: { MYSQL_PWD: credentials.password },
+        signal: held.controller.signal,
+      });
+      expect(calls[0].args.join(" ")).not.toContain("PRIVATE_INPUT");
+    });
+
+    it("streams a whole restore in one session, bounded by what is left of the phase", async () => {
+      let now = 50_000;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      const held = scope({ phase: "restore", deadline: now + 90_000 });
+      const statements = (async function* () {
+        yield "INSERT INTO t VALUES (1);";
+      })();
+      const { calls, runCommand } = runner(ok(), ok());
+      await runKnexPhaseScope(held.value, async () => {
+        await runKnexMysqlRestrictedClient(
+          client(runCommand, { sql: statements, purpose: "restore" }),
+        );
+        // A string of any length is one session too: only the phase bounds it.
+        await runKnexMysqlRestrictedClient(
+          client(runCommand, {
+            sql: "x".repeat(KNEX_MYSQL_SQL_MAXIMUM_BYTES + 1),
+            purpose: "restore",
+          }),
+        );
+      });
+      expect(calls).toHaveLength(2);
+      expect(calls[0].options.input).toBe(statements);
+      expect(calls[0].options.purpose).toBe("restore");
+      // The restore budget is longer than any phase.
+      expect(MYSQL_COMMAND_BUDGETS.restore).toBeGreaterThan(90_000);
+      expect(calls[0].options.timeoutMilliseconds).toBe(90_000);
+      // A query inside the same phase gets what is left, up to the sql budget.
+      const short = scope({ phase: "restore", deadline: now + 3_000 });
+      const later = runner(ok());
+      await runKnexPhaseScope(short.value, () =>
+        runKnexMysqlRestrictedClient(client(later.runCommand)),
+      );
+      expect(later.calls[0].options.timeoutMilliseconds).toBe(3_000);
+    });
+
+    it("refuses a result from a target that changed, and dispatches nothing past the deadline", async () => {
+      const held = scope();
+      const { runCommand } = runner(ok("PRIVATE_ROW\n"));
+      let asked = 0;
+      const changed = await caught(
+        runKnexPhaseScope(held.value, () =>
+          runKnexMysqlRestrictedClient(
+            client(runCommand, {
+              assertOwnedTarget: () => (asked++ ? "d".repeat(64) : containerId),
+            }),
+          ),
+        ),
+      );
+      expect(changed.message).toMatch(/could not be verified/u);
+      expect(changed.message).not.toContain("PRIVATE");
+
+      let now = 10_000;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      const ended = scope({ deadline: now - 1 });
+      const late = runner();
+      const error = await caught(
+        runKnexPhaseScope(ended.value, () =>
+          runKnexMysqlRestrictedClient(client(late.runCommand)),
+        ),
+      );
+      expect(late.calls).toHaveLength(0);
+      expect(readKnexFailure(error)?.primary).toMatchObject({
+        phase: "verify",
+        reason: "deadline",
+      });
+    });
+
+    it("names the phase's deadline when that is what stopped the client, not a lost transport", async () => {
+      let now = 10_000;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      const held = scope({ phase: "restore", deadline: now + 4_000 });
+      const stopped = await caught(
+        runKnexPhaseScope(held.value, () =>
+          runKnexMysqlRestrictedClient(
+            client(
+              async () => {
+                now += 4_001;
+                throw new MysqlTransportError();
+              },
+              { purpose: "restore" },
+            ),
+          ),
+        ),
+      );
+      expect(stopped).not.toBeInstanceOf(MysqlTransportError);
+      expect(readKnexFailure(stopped)?.primary).toMatchObject({
+        phase: "restore",
+        reason: "deadline",
+      });
+      // With time left, a lost transport stays what it is.
+      const lost = await caught(
+        runKnexPhaseScope(scope({ deadline: now + 4_000 }).value, () =>
+          runKnexMysqlRestrictedClient(
+            client(async () => {
+              throw new MysqlTransportError();
+            }),
+          ),
+        ),
+      );
+      expect(lost).toBeInstanceOf(MysqlTransportError);
+    });
   });
 });

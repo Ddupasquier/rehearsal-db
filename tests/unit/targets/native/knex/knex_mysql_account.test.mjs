@@ -12,6 +12,7 @@ import {
 } from "../../../../../dist/src/shared/cancellation.mjs";
 import {
   KNEX_MYSQL_SESSION_END_MILLISECONDS,
+  endKnexMysqlAccountSession,
   knexMysqlAccountName,
   withKnexMysqlRestrictedAccount,
 } from "../../../../../dist/src/targets/native/knex/knex_mysql_account.mjs";
@@ -77,6 +78,12 @@ const database = "my_app";
 const name = knexMysqlAccountName(projectId);
 const containerId = "c".repeat(64);
 const HEX = "[a-f0-9]{64}";
+/**
+ * Where a receipt says its account was created: MySQL's server_uuid, which its data
+ * directory keeps, and on MariaDB the container, because a restart changes server_uid.
+ */
+const receiptIdentity = (engine) =>
+  engine === "mariadb" ? containerId : ENGINES.mysql.serverIdentity;
 
 const roots = [];
 afterEach(async () => {
@@ -288,7 +295,7 @@ describe.each(["mysql", "mariadb"])("restricted %s account", (engine) => {
       engine,
       account: name,
       database,
-      serverIdentity: f.profile.serverIdentity,
+      serverIdentity: receiptIdentity(engine),
     });
     expect(() => currentKnexSqlCredentials()).toThrow(/phase authentication/u);
   });
@@ -391,6 +398,58 @@ it("adopts an account only with its own receipt", async () => {
   const moved = await afterFirstPhase();
   moved.state.serverIdentity = "25b19659-0295-11f2-a0a4-fe0041bd4745";
   expect((await caught(run(moved))).message).toContain("stage=receipt");
+});
+
+describe("where a MariaDB receipt says its account was created", () => {
+  it("names the container, so a server that was stopped and started keeps its account", async () => {
+    const f = await afterFirstPhase("mariadb");
+    // The restarted server answers under another server_uid.
+    f.state.serverIdentity = "qb3XYrxBFQour08FAW946z9fwEo=";
+    expect(await run(f)).toBe("done");
+    expect(f.state.statements).toEqual(["unlock", "lock"]);
+  });
+
+  it("does not adopt an account from another container, even under the same server_uid", async () => {
+    const f = await afterFirstPhase("mariadb");
+    f.state.target = "d".repeat(64);
+    expect((await caught(run(f))).message).toContain("stage=receipt");
+    expect(f.state.statements).toEqual([]);
+  });
+
+  it("refuses a target that is not named by a container id, and claims nothing", async () => {
+    for (const target of ["shop-mariadb", "C".repeat(64), "c".repeat(63), ""]) {
+      const f = await fixture("mariadb");
+      f.state.target = target;
+      expect((await caught(run(f))).message).toContain("stage=identity");
+      expect(f.state.statements).toEqual([]);
+      await expect(readFile(f.receiptPath, "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    }
+  });
+
+  it("still refuses a server that answers under another name while a phase is open", async () => {
+    const f = await afterFirstPhase("mariadb");
+    const error = await caught(
+      run(f, async () => {
+        f.state.serverIdentity = "qb3XYrxBFQour08FAW946z9fwEo=";
+      }),
+    );
+    expect(error).toBeInstanceOf(AggregateError);
+    expect(error.errors[0].message).toContain("stage=postcondition");
+    expect(f.state.statements).toEqual(["unlock"]);
+  });
+
+  it("keeps MySQL's receipt on the server's own name, whichever container id is given", async () => {
+    const f = await afterFirstPhase("mysql");
+    f.state.target = "d".repeat(64);
+    expect(await run(f)).toBe("done");
+    f.state.target = "not-a-container-id";
+    expect(await run(f)).toBe("done");
+    expect(
+      JSON.parse(await readFile(f.receiptPath, "utf8")).serverIdentity,
+    ).toBe(ENGINES.mysql.serverIdentity);
+  });
 });
 
 it("finishes a first phase that stopped before it created or granted the account", async () => {
@@ -940,4 +999,139 @@ it("keeps passwords out of every message", async () => {
   expect(told).not.toContain(password);
   expect(told).not.toContain("PRIVATE");
   expect(told).not.toMatch(/[a-f0-9]{64}/u);
+});
+
+describe("ending one session the worker left open", () => {
+  const LIST = `SET SESSION sql_mode='';\nSELECT 'session', ID FROM information_schema.PROCESSLIST WHERE USER = '${name}';`;
+  /** A server that lists the account's sessions and ends one when it is asked to. */
+  const server = (
+    sessions,
+    onKill = (id) => {
+      sessions.splice(sessions.indexOf(id), 1);
+    },
+  ) => {
+    const scripts = [];
+    return {
+      scripts,
+      runSql: async (sql) => {
+        scripts.push(sql);
+        if (sql === LIST)
+          return sessions.map((id) => `session\t${id}\n`).join("");
+        const [, id] = /^KILL ([1-9][0-9]*);$/u.exec(sql) ?? [];
+        if (!id) throw new Error("A script nothing asked for");
+        return onKill(id) ?? "";
+      },
+    };
+  };
+  const end = (f, sessionId, pause = async () => {}) =>
+    endKnexMysqlAccountSession({
+      projectId,
+      sessionId,
+      runSql: f.runSql,
+      pause,
+    });
+
+  it("says a session the server no longer lists is gone, and ends nothing", async () => {
+    const f = server(["41"]);
+    expect(await end(f, 7)).toBe(true);
+    expect(f.scripts).toEqual([LIST]);
+  });
+
+  it("ends a listed session, leaves the account's others alone and confirms it left the list", async () => {
+    const sessions = ["41", "42"];
+    const f = server(sessions);
+    const pauses = [];
+    expect(
+      await end(f, 41, async (milliseconds) => {
+        pauses.push(milliseconds);
+      }),
+    ).toBe(true);
+    expect(f.scripts).toEqual([LIST, "KILL 41;", LIST]);
+    expect(sessions).toEqual(["42"]);
+    expect(pauses).toEqual([100]);
+  });
+
+  it("takes the largest connection id a server gives", async () => {
+    const f = server(["4294967295"]);
+    expect(await end(f, 4294967295)).toBe(true);
+    expect(f.scripts).toEqual([LIST, "KILL 4294967295;", LIST]);
+  });
+
+  it("lists again when the session ends by itself and its kill fails", async () => {
+    const sessions = ["41"];
+    const f = server(sessions, () => {
+      sessions.length = 0;
+      throw new Error("ERROR 1094 (HY000): Unknown thread id: 41");
+    });
+    expect(await end(f, 41)).toBe(true);
+    expect(f.scripts).toEqual([LIST, "KILL 41;", LIST]);
+  });
+
+  it("gives up after its bound when the session will not end", async () => {
+    let now = 1_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const f = server(["41"], () => "");
+    let pauses = 0;
+    expect(
+      await end(f, 41, async (milliseconds) => {
+        pauses++;
+        now += milliseconds + KNEX_MYSQL_SESSION_END_MILLISECONDS / 4;
+      }),
+    ).toBe(false);
+    expect(pauses).toBe(4);
+    expect(f.scripts.filter((sql) => sql === "KILL 41;")).toHaveLength(4);
+    expect(f.scripts.at(-1)).toBe(LIST);
+  });
+
+  it.each([
+    [0],
+    [-41],
+    [1.5],
+    [Number.NaN],
+    [4294967296],
+    [Number.POSITIVE_INFINITY],
+    ["41"],
+    [undefined],
+  ])("refuses a session id of %s without sending any SQL", async (id) => {
+    const f = server(["41"]);
+    expect(await end(f, id)).toBe(false);
+    expect(f.scripts).toEqual([]);
+  });
+
+  it.each([
+    ["a row under another tag", "other\t41\n"],
+    ["a row with no id", "session\n"],
+    ["a row with more than an id", "session\t41\t42\n"],
+    ["an id that is not a number", "session\t41; DROP DATABASE my_app\n"],
+    ["an id that starts with zero", "session\t041\n"],
+    ["a warning before the rows", "Warning: Using a password\nsession\t41\n"],
+  ])("says no to %s in the list, and ends nothing", async (_, listed) => {
+    const scripts = [];
+    expect(
+      await endKnexMysqlAccountSession({
+        projectId,
+        sessionId: 41,
+        runSql: async (sql) => {
+          scripts.push(sql);
+          return listed;
+        },
+        pause: async () => {},
+      }),
+    ).toBe(false);
+    expect(scripts).toEqual([LIST]);
+  });
+
+  it("hands on a list the administrator could not run", async () => {
+    const failure = new AggregateError([], "The MySQL command was lost.");
+    await expect(
+      endKnexMysqlAccountSession({
+        projectId,
+        sessionId: 41,
+        runSql: async () => {
+          throw failure;
+        },
+        pause: async () => {},
+      }),
+    ).rejects.toBe(failure);
+  });
 });

@@ -46,6 +46,7 @@ const readinessFacts = async (planOptions: PlanOptions) => {
         database: config.runtime.target,
         migrationTool:
           config.postgresql?.migrationTool?.kind ??
+          config.mysql?.migrationTool?.kind ??
           (config.postgresql?.migrationFormat
             ? `${config.postgresql.migrationFormat.kind === "flyway" ? "Flyway" : config.postgresql.migrationFormat.kind} SQL files`
             : config.sqlite?.migrationFormat
