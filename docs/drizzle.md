@@ -234,11 +234,16 @@ one, `setup` leaves `sourceDatabase` for you to set.
 [D1 walkthrough](d1.md) instead.
 
 Tested with files from drizzle-kit 0.31.11 and the libsql migrator of drizzle-orm 0.45.4
-with `@libsql/client` 0.18.0, on macOS and Node.js 24. The better-sqlite3 setting
-follows the better-sqlite3 migrator of drizzle-orm 0.45.4 and better-sqlite3 13.2.0,
-which opens a database with foreign keys on. It is checked against SQLite's own foreign
-key rules and hasn't been compared with a run of that driver yet. See
-[Drizzle with SQLite](configuration.md#drizzle-with-sqlite) for the exact rules.
+with `@libsql/client` 0.18.0, on macOS and Node.js 24. The better-sqlite3 setting was
+compared there with the better-sqlite3 migrator of drizzle-orm 0.45.4 and better-sqlite3
+13.2.0, which opens a database with foreign keys on. A rehearsal ended with the same
+schema, rows and history the driver wrote, and so did a table rebuild whose
+`ON DELETE cascade` and `set null` rows the driver deleted or cleared. Where the driver
+stopped at a rebuild's `DROP TABLE`, or refused to commit one because of a deferred
+foreign key, the rehearsal failed for the same reason. `ON DELETE restrict` and
+`set default` are checked against SQLite's own foreign key rules, not against a run of
+the driver. See [Drizzle with SQLite](configuration.md#drizzle-with-sqlite) for the
+exact rules.
 
 ## Official documentation
 
