@@ -10,7 +10,7 @@ MySQL support needs Core 2.20.0 or later. So does MariaDB 11.8, which is
 its own target with the same steps; [MariaDB](#mariadb) lists what differs.
 [Prisma and Drizzle migrations](#prisma-and-drizzle-migrations),
 [Knex migrations](#knex-migrations) and [TypeORM migrations](#typeorm-migrations) need
-the first Core release after 2.20.0.
+Core 2.21.0 or later.
 
 ## A failure an empty database hides
 
@@ -192,7 +192,7 @@ result.
 
 Each migration file gets up to 120 seconds, and with Drizzle Kit each section of a file
 does. A file still running then is stopped, the run fails, and the sandbox is marked as
-holding part of it, the same as a failed file. From the first Core release after 2.20.0,
+holding part of it, the same as a failed file. From Core 2.21.0,
 the failure names the file and the budget:
 
 ```text
@@ -211,7 +211,7 @@ and asks you to fix the records and create the baseline again.
 
 ## Prisma and Drizzle migrations
 
-From the first Core release after 2.20.0, Rehearsal also reads the migrations Prisma
+From Core 2.21.0, Rehearsal also reads the migrations Prisma
 Migrate and Drizzle Kit write for MySQL, on MySQL and on MariaDB. Rehearsal applies
 their SQL itself, and neither tool runs. It also writes each tool's own history rows,
 so `prisma migrate deploy` or Drizzle's `migrate()` pointed at the sandbox finds nothing
@@ -258,7 +258,7 @@ and a rehearsal refuses one made with another.
 
 ## Knex migrations
 
-From the first Core release after 2.20.0, Rehearsal also rehearses Knex migrations on
+From Core 2.21.0, Rehearsal also rehearses Knex migrations on
 MySQL and on MariaDB. Knex migrations are JavaScript, so Rehearsal doesn't apply them
 itself. Knex's own `migrate.latest()` runs them inside a locked-down Docker container
 that can reach only Rehearsal's private database. The [Knex walkthrough](knex.md)
@@ -390,7 +390,7 @@ unlocks Knex's lock table or runs `down`.
 
 ## TypeORM migrations
 
-From the first Core release after 2.20.0, Rehearsal also rehearses TypeORM migrations on
+From Core 2.21.0, Rehearsal also rehearses TypeORM migrations on
 MySQL and on MariaDB. TypeORM migrations are classes your build compiles to JavaScript,
 so Rehearsal doesn't apply them itself. TypeORM's own `runMigrations()` runs the built
 files inside a locked-down Docker container that can reach only Rehearsal's private

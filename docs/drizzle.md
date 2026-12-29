@@ -209,7 +209,7 @@ What a SQLite rehearsal checks:
     inside the migration's transaction. A rebuild of a table other rows refer to then
     stops at its `DROP TABLE`. When the foreign key says `ON DELETE cascade`, the rebuild
     deletes those rows instead, and with `ON DELETE set null` it clears their keys. To
-    rehearse your migrations this way, add the driver:
+    rehearse your migrations this way, add the driver, which needs Core 2.21.0 or later:
 
     ```js
     migrationFormat: { kind: "drizzle", driver: "better-sqlite3" },

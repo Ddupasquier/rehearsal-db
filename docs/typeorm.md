@@ -9,7 +9,7 @@ loads safe sample data into that database first, then runs your tests.
 TypeORM support needs Core 2.18.0 or later.
 
 Using TypeORM with MySQL or MariaDB and the `mysql2` driver? The same worker runs your
-migrations there from the first Core release after 2.20.0, with different setup steps:
+migrations there from Core 2.21.0, with different setup steps:
 see [TypeORM migrations on MySQL and MariaDB](mysql.md#typeorm-migrations).
 
 ## A failure an empty database hides

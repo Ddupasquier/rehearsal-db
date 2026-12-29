@@ -328,7 +328,7 @@ sandbox arbitrary trusted migration code. Shared engine-selection guards retain 
 existing short synchronous metadata probes; they do not perform SQL or remove resources.
 Project-owned adapters retain the separately documented [synchronous callback](adapters.md).
 
-From the first Core release after 2.20.0, a plain SQL, dbmate, golang-migrate or Flyway
+From Core 2.21.0, a plain SQL, dbmate, golang-migrate or Flyway
 migration file on PostgreSQL, or a plain SQL, Prisma Migrate or Drizzle Kit file on MySQL
 or MariaDB, that is still running when its 120-second budget ends is reported as that
 file's failure. The message names the file and the budget, such as

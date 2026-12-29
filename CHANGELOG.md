@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.21.0] - 2026-12-29
+
 ### Added
 
 - MySQL and MariaDB projects can rehearse Prisma Migrate and Drizzle Kit migrations

@@ -9,6 +9,27 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.21.0
+
+Core 2.21.0 rehearses migration tools on MySQL 8.4 and MariaDB 11.8. For Prisma Migrate
+and Drizzle Kit files, set `migrationFormat: { kind: "prisma" }` or `{ kind: "drizzle" }`
+in the `mysql` or `mariadb` block, or let `setup --target=mysql` or `--target=mariadb`
+write it: Rehearsal applies their SQL itself and writes each tool's own history rows.
+For Knex 3.3.0 and TypeORM 1.1.4 or 0.3.31, each with mysql2 3.25.0, add a
+`migrationTool` block yourself: the tool's own runner applies the migrations in the
+isolated Docker worker, signed in as an account that holds rights on the sandbox's one
+database only. Their baselines use formats 10 and 11, which Core 2.20.0 and older
+refuse, and `baseline draft` doesn't work on these engines yet; see the
+[MySQL walkthrough](mysql.md#prisma-and-drizzle-migrations). On SQLite,
+`migrationFormat: { kind: "drizzle", driver: "better-sqlite3" }` keeps foreign keys on
+while Drizzle files run, as that driver does; without `driver`, nothing changes. See
+[Drizzle](drizzle.md#sqlite-projects). A migration file still running when its 120-second
+budget ends is now reported as that file's failure, by name. `run` exits 6 for it where
+it exited 9 before, so update a script that reads that exit code; see
+[Troubleshooting](troubleshooting.md#a-migration-ran-past-its-120-second-budget). Existing
+configuration and baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.20.0
 
 Core 2.20.0 adds two databases: MySQL 8.4 LTS and MariaDB 11.8 LTS, each with plain SQL

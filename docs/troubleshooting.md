@@ -294,7 +294,7 @@ to practice safely on synthetic data.
 A migration file that Rehearsal applies itself gets up to 120 seconds: plain SQL,
 dbmate, golang-migrate and Flyway files on PostgreSQL, and plain SQL, Prisma Migrate and
 Drizzle Kit files on MySQL and MariaDB. A file still running then is stopped, and from
-the first Core release after 2.20.0 the failure names it:
+Core 2.21.0 the failure names it:
 
 ```text
 Rehearsal stopped: 20260201000000_backfill_totals.sql ran past its 120-second budget and was stopped (migration 1 of 1 for primary).

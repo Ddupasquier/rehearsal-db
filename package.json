@@ -1,6 +1,6 @@
 {
   "name": "@rehearsal-db/core",
-  "version": "2.20.0",
+  "version": "2.21.0",
   "private": false,
   "description": "Rehearsal: test database migrations before you deploy. Rehearses PostgreSQL, Supabase, SQLite, MySQL and MariaDB migrations, written in SQL, Prisma, Drizzle or Knex, against reviewed local data.",
   "repository": {

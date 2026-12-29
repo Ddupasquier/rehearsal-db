@@ -869,7 +869,7 @@ and collation, and a rehearsal refuses a server that differs. The image is the p
 `mysql:8.4` digest the [MySQL walkthrough](mysql.md#what-you-need) names; it has no
 setting.
 
-From the first release after 2.20.0, `migrationFormat` reads Prisma Migrate folders
+From Core 2.21.0, `migrationFormat` reads Prisma Migrate folders
 (`{ kind: "prisma" }`) or Drizzle Kit files (`{ kind: "drizzle" }`) in
 `migrationDirectory`. Rehearsal applies their SQL itself and writes the tool's own
 `_prisma_migrations` or `__drizzle_migrations` rows. Leave it out for plain SQL files;
@@ -1033,7 +1033,7 @@ a CHECK note that gives the reason. A configuration with `driver: "d1-http"`, or
 project wrangler configures for D1, gets the [D1 settings](#cloudflare-d1-migrations)
 instead, because wrangler applies those files.
 
-From the first release after 2.20.0, setup also chooses the
+From Core 2.21.0, setup also chooses the
 [driver](#drizzle-with-sqlite) for a configuration that sets `dialect: "sqlite"` and no
 `driver` of its own, where `drizzle-kit migrate` uses `@libsql/client` when it is
 installed and `better-sqlite3` otherwise. When `package.json` lists `better-sqlite3` and
@@ -1491,7 +1491,7 @@ remain required before support is advertised.
 
 #### Knex on MySQL and MariaDB
 
-From the first release after 2.20.0, the `mysql` and `mariadb` blocks take the same
+From Core 2.21.0, the `mysql` and `mariadb` blocks take the same
 tool with the mysql2 driver, which serves both engines:
 
 ```ts
@@ -1628,7 +1628,7 @@ support is advertised.
 
 #### TypeORM on MySQL and MariaDB
 
-From the first release after 2.20.0, the `mysql` and `mariadb` blocks take the same
+From Core 2.21.0, the `mysql` and `mariadb` blocks take the same
 tool with the mysql2 driver:
 
 ```ts
@@ -1990,7 +1990,7 @@ transaction statements, stay refused. Unlike the libsql migrator, Rehearsal runs
 `foreign-key-check` when a row refers to a row that doesn't exist, naming the file;
 libsql would record that migration and leave the broken reference behind.
 
-From the first release after 2.20.0, `driver: "better-sqlite3"` follows drizzle-orm's
+From Core 2.21.0, `driver: "better-sqlite3"` follows drizzle-orm's
 better-sqlite3 migrator instead, which `drizzle-kit migrate` uses when `@libsql/client`
 isn't installed:
 
