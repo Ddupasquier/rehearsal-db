@@ -289,6 +289,34 @@ your disposable sandbox edits. A warning that cleanup could not be confirmed req
 review before retrying. Follow the [break-and-fix tutorial](tutorial.md#5-break-a-migration-on-existing-data)
 to practice safely on synthetic data.
 
+## A migration ran past its 120-second budget
+
+A migration file that Rehearsal applies itself gets up to 120 seconds: plain SQL,
+dbmate, golang-migrate and Flyway files on PostgreSQL, and plain SQL, Prisma Migrate and
+Drizzle Kit files on MySQL and MariaDB. A file still running then is stopped, and from
+the first Core release after 2.20.0 the failure names it:
+
+```text
+Rehearsal stopped: 20260201000000_backfill_totals.sql ran past its 120-second budget and was stopped (migration 1 of 1 for primary).
+```
+
+The database reported no error, so there is no SQLSTATE and nothing more to see with
+`--debug`. Check the file for statements that run for a long time, such as a backfill
+over every row. On MySQL and MariaDB also check for a statement that waits on a lock,
+for example while your application is connected to the sandbox; a PostgreSQL session
+gives up on a lock after 10 seconds and reports that as its own error. If the file
+normally finishes quickly, the container engine may be short of memory or CPU:
+`docker stats --no-stream` shows what is using it.
+
+Then run again. `rehearsal run` recreates the sandbox from the baseline first. Before
+`rehearsal migrate`, run `rehearsal reset`: MySQL and MariaDB keep the statements that
+ran before the file was stopped, and the sandbox refuses further migrations until it is
+recreated. The failure is a candidate migration failure (exit 6), or an invalid baseline
+(exit 4) when one of the baseline's own files ran out of time. The budget can't be
+changed. Core 2.20.0 and older report the same stop as a local command that failed or
+was interrupted, and `run` exits 9. Migrations that Prisma, Drizzle Kit, Knex or TypeORM
+applies itself have a separate 120-second limit for the whole step, which names no file.
+
 ## Doctor says Git tracks or does not ignore `.rehearsal`
 
 `.rehearsal` holds local data copies that must never be committed. If Git already tracks

@@ -7,6 +7,7 @@ import {
   checkMysqlHistory,
   createMysqlDirtyReceipts,
   mysqlApplicationEnvironment,
+  mysqlMigrationBudgetMessage,
   mysqlMigrationFailureMessage,
   mysqlRestorePlanFromPolicy,
   readMysqlBaselineMigrations,
@@ -18,6 +19,9 @@ import {
   managerMigrationFailure,
 } from "../../../../dist/src/cli/runtime/manager_failure.mjs";
 import { readManagerMigrationFailure } from "../../../../dist/src/runtime/migrations/migration_failure.mjs";
+import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
+import { summarizeRuntimeManagerFailure } from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
+import { MysqlTransportError } from "../../../../dist/src/targets/mysql/mysql_process.mjs";
 import { MARIADB_ENGINE } from "../../../../dist/src/targets/mysql/mysql_server.mjs";
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
@@ -408,5 +412,173 @@ describe("MySQL migration failures", () => {
     expect(baseline).toContain(
       "MySQL error unknown: the baseline can't be replayed, so the sandbox was removed.",
     );
+  });
+});
+
+describe("MySQL migrations stopped at their time budget", () => {
+  const slow = "20260101000300_slow_candidate.sql";
+  const stopped = {
+    status: "stopped",
+    applied: [],
+    filename: slow,
+    budgetMilliseconds: 120_000,
+    partialStateRetained: true,
+  };
+  const confirmed = [
+    { filename: "20260101000200_add_tags.sql", sha256: "a".repeat(64) },
+    { filename: slow, sha256: "b".repeat(64) },
+  ];
+  /** The CLI's category for what the manager printed, as runtime_commands derives it. */
+  const category = (action, output) => {
+    const concise = summarizeRuntimeManagerFailure(output);
+    return classifyManagerFailure({
+      action,
+      output: concise,
+      inferredCategory: normalizeRehearsalError(new Error(concise)).category,
+    });
+  };
+
+  it("names the file and the budget, and is the candidate's failure for run and migrate alike", () => {
+    const output = `Error: ${mysqlMigrationBudgetMessage(stopped, "candidate")}`;
+    expect(output.split("\n")[0]).toBe(
+      "Error: The confirmed candidate MySQL migration ran past its 120-second budget and was stopped. SQL and provider output are withheld.",
+    );
+    expect(output).toContain(
+      `MySQL keeps each statement that ran before the file was stopped, so the sandbox may hold part of ${slow}. Further migrations are refused until rehearsal reset recreates the sandbox from the baseline.`,
+    );
+    for (const action of ["run", "migrate"])
+      expect(category(action, output)).toBe("migration_candidate_failure");
+    const failure = managerMigrationFailure({
+      output,
+      action: "run",
+      category: "migration_candidate_failure",
+      target: "primary",
+      candidates: confirmed,
+      debug: false,
+    });
+    expect(failure.message).toBe(
+      `${slow} ran past its 120-second budget and was stopped (migration 2 of 2 for primary).`,
+    );
+    expect(failure.context).toEqual({
+      migrationTimeout: { schemaVersion: 1, budgetSeconds: 120 },
+      failedMigration: {
+        target: "primary",
+        filename: slow,
+        sha256: "b".repeat(64),
+        position: 2,
+        count: 2,
+        statement: null,
+        line: null,
+      },
+    });
+    expect(failure.suggestions).toEqual([
+      `Check ${slow} for a statement that runs for a long time or waits on a lock.`,
+      "Then review the new candidate set with rehearsal candidates and run rehearsal run again. MySQL kept the statements that ran before the file was stopped; the next run recreates the sandbox from the baseline.",
+      "If it normally finishes quickly, the container engine may be short of memory or CPU. Run docker stats --no-stream to see what is using it.",
+    ]);
+    expect(failure.debugLines).toEqual([]);
+  });
+
+  it("tells migrate to reset first, names MariaDB, and keeps a file outside the confirmed list unplaced", () => {
+    const failure = managerMigrationFailure({
+      output: mysqlMigrationBudgetMessage(stopped, "candidate", MARIADB_ENGINE),
+      action: "migrate",
+      category: "migration_candidate_failure",
+      target: "orders",
+      candidates: confirmed.slice(0, 1),
+      debug: true,
+    });
+    expect(failure.message).toBe(
+      `${slow} ran past its 120-second budget and was stopped (candidate for orders).`,
+    );
+    expect(failure.context.failedMigration).toMatchObject({
+      target: "orders",
+      sha256: null,
+      position: null,
+      count: null,
+    });
+    expect(failure.suggestions[1]).toBe(
+      "Then run rehearsal reset: MariaDB kept the statements that ran before the file was stopped, and the sandbox refuses further migrations until it is recreated. Review the new candidate set with rehearsal candidates, then run rehearsal migrate again.",
+    );
+  });
+
+  it("is an invalid baseline when the baseline's own file ran out of time", () => {
+    const output = mysqlMigrationBudgetMessage(stopped, "baseline");
+    expect(output).toContain(
+      "The baseline can't be replayed, so the sandbox was removed.",
+    );
+    expect(category("reset", `Error: ${output}`)).toBe("baseline_invalid");
+    const failure = managerMigrationFailure({
+      output,
+      action: "reset",
+      category: "baseline_invalid",
+      target: "primary",
+      candidates: confirmed,
+      debug: false,
+    });
+    expect(failure.message).toBe(
+      `${slow} ran past its 120-second budget and was stopped (baseline for primary).`,
+    );
+    // A baseline file is never one of the confirmed candidates, whatever its name.
+    expect(failure.context.failedMigration).toMatchObject({
+      sha256: null,
+      position: null,
+      count: null,
+    });
+    expect(failure.suggestions).toEqual([
+      `Check ${slow} for a statement that runs for a long time or waits on a lock.`,
+      "If it normally finishes quickly, the container engine may be short of memory or CPU. Run docker stats --no-stream to see what is using it.",
+    ]);
+  });
+
+  it("names no file when the name can't be reported, and still names the budget", () => {
+    const failure = managerMigrationFailure({
+      output: mysqlMigrationBudgetMessage(
+        { ...stopped, filename: "20260101000300_slow%candidate.sql" },
+        "candidate",
+      ),
+      action: "run",
+      category: "migration_candidate_failure",
+      target: "primary",
+      candidates: confirmed,
+      debug: false,
+    });
+    expect(failure.message).toBe(
+      "The local Rehearsal run operation did not complete. A candidate migration file ran past its 120-second budget and was stopped.",
+    );
+    expect(failure.context).toEqual({
+      migrationTimeout: { schemaVersion: 1, budgetSeconds: 120 },
+    });
+    expect(failure.suggestions[0]).toBe(
+      "Check the candidate migrations for a statement that runs for a long time or waits on a lock.",
+    );
+  });
+
+  it("leaves a lost transport what it was: a runtime dependency for run, with no file named", () => {
+    // What Node prints when the driver's transport error goes uncaught.
+    const output = [
+      "file:///package/dist/src/targets/mysql/mysql_process.mjs:112",
+      "          throw new MysqlTransportError();",
+      "                ^",
+      "",
+      `MysqlTransportError: ${new MysqlTransportError().message}`,
+      "    at runMysqlCommand (file:///package/dist/src/targets/mysql/mysql_process.mjs:112:17)",
+      "    at async migrateRuntime (file:///package/dist/src/targets/mysql.mjs:560:19) {",
+      "  [errors]: []",
+      "}",
+      "",
+      "Node.js v24.0.0",
+    ].join("\n");
+    expect(category("run", output)).toBe("runtime_dependency_failure");
+    expect(
+      managerMigrationFailure({
+        output,
+        action: "run",
+        category: "runtime_dependency_failure",
+        target: "primary",
+        candidates: confirmed,
+        debug: false,
+      }),
+    ).toBeUndefined();
   });
 });

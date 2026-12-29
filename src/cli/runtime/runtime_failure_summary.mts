@@ -95,6 +95,12 @@ export const summarizeRuntimeManagerFailure = (output: string): string => {
       line,
     ),
   );
+  // A file stopped at its time budget: the one line says everything that is known.
+  const stopped = lines.findIndex((line) =>
+    /^Error: The (?:confirmed candidate|baseline) (?:PostgreSQL|MySQL|MariaDB) migration ran past its [1-9]\d{0,4}-second budget and was stopped\. SQL and provider output are withheld\.$/u.test(
+      line,
+    ),
+  );
   const rollbackFailed =
     /The runtime operation failed and its owned runtime could not be removed automatically\./u.test(
       output,
@@ -117,13 +123,15 @@ export const summarizeRuntimeManagerFailure = (output: string): string => {
               ? [renderMigrationFailureDiagnostic(migrationDiagnostic)]
               : []),
           ]
-        : rollbackFailed
-          ? [
-              "Error: The operation failed; the original cause could not be safely summarized.",
-            ]
-          : failure >= 0
-            ? lines.slice(failure, failure + 8)
-            : lines.slice(-8);
+        : stopped >= 0
+          ? [lines[stopped]!]
+          : rollbackFailed
+            ? [
+                "Error: The operation failed; the original cause could not be safely summarized.",
+              ]
+            : failure >= 0
+              ? lines.slice(failure, failure + 8)
+              : lines.slice(-8);
   if (startup >= 0)
     selected.push(...runtimePortFailureGuidance(selected.join("\n")));
   if (rollbackFailed)

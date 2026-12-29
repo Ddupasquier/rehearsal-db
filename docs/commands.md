@@ -769,6 +769,18 @@ category, exit and cleanup warning while retaining the original fixed migration
 diagnosis. A diagnosis is not borrowed from a cleanup error, and is not evidence that
 cleanup completed.
 
+From the first Core release after 2.20.0, a migration file that is still running when
+its [120-second budget](runtime-lifecycle.md#postgresql-command-bounds) ends supplies
+`error.context.migrationTimeout` instead of `migrationFailure`, because the database
+reported no error: schema version `1` and `budgetSeconds`. The category is
+`migration_candidate_failure` (exit `6`), or `baseline_invalid` (exit `4`) for one of
+the baseline's own files, and the `MANAGER_RUN_FAILED` / `MANAGER_MIGRATE_FAILED` codes
+are unchanged. `error.context.failedMigration` names the file as above, with `statement`
+and `line` both `null`. The first suggestion names the file to check. This covers plain
+SQL, dbmate, golang-migrate and Flyway files on PostgreSQL, and plain SQL, Prisma Migrate
+and Drizzle Kit files on MySQL and MariaDB. Core 2.20.0 and older report it as a failed
+local command: `runtime_dependency_failure` (exit `9`) from `run`.
+
 When PostgreSQL submits one known migration file, the diagnostic may include a closed
 `source` object: schema version `1`, `kind` (`baseline` or `candidate`), `filename`,
 `sha256`, nullable `workspaceRelativePath`, `line: null`, `column: null`, and

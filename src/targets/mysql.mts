@@ -64,6 +64,7 @@ import {
   createMysqlDirtyReceipts,
   mysqlApplicationEnvironment,
   mysqlHistorySql,
+  mysqlMigrationBudgetMessage,
   mysqlMigrationFailureMessage,
   mysqlBaselineHistoryFiles,
   mysqlCandidateHistoryFile,
@@ -300,10 +301,16 @@ const writeEnvironment = async (
   );
 };
 
+/** A file the server refused, or one still running when its time budget ended. */
 const failedMigration = (
-  outcome: Extract<MysqlPlainSqlOutcome, { status: "failed" }>,
+  outcome: Exclude<MysqlPlainSqlOutcome, { status: "applied" }>,
   kind: "baseline" | "candidate",
-): Error => new Error(mysqlMigrationFailureMessage(outcome, kind, engine));
+): Error =>
+  new Error(
+    outcome.status === "stopped"
+      ? mysqlMigrationBudgetMessage(outcome, kind, engine)
+      : mysqlMigrationFailureMessage(outcome, kind, engine),
+  );
 
 const baselineHistory = mysqlBaselineHistoryFiles;
 
@@ -340,7 +347,7 @@ const restoreWithSql = async (
     engine,
     tool,
   });
-  if (replay.status === "failed") throw failedMigration(replay, "baseline");
+  if (replay.status !== "applied") throw failedMigration(replay, "baseline");
   return restoreMysqlBaseline({
     database,
     plan,
@@ -566,7 +573,7 @@ const migrateRuntime = async () => {
     engine,
     tool,
   });
-  if (outcome.status === "failed") throw failedMigration(outcome, "candidate");
+  if (outcome.status !== "applied") throw failedMigration(outcome, "candidate");
   if (
     checkMysqlHistory({
       lines: await queryLines(historySql),

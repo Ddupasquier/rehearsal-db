@@ -149,6 +149,9 @@ rehearses exactly that list.
   computer (`127.0.0.1`). It creates a fresh random password in ignored files only you
   can read.
 - It manages only the container and volume it created for this project.
+- Each migration file gets up to 120 seconds. One still running then is stopped and the
+  run fails. See
+  [A migration ran past its 120-second budget](troubleshooting.md#a-migration-ran-past-its-120-second-budget).
 - Hosted database addresses and servers you run yourself are refused as rehearsal
   targets.
 - Optional warnings flag risky SQL, and read-only impact measurements need PostgreSQL 17

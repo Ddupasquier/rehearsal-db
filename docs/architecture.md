@@ -194,6 +194,14 @@ Ambiguous or unavailable evidence is still not inferred from candidate count.
 `cli/presentation/failure_output.mts` preserves the outer category and cleanup warning when a
 stack failure wraps the original migration error. It projects only a validated fixed
 diagnosis from at most four original-error wrappers, never cleanup siblings or causes.
+`shared/owned_process_deadline.mts` tells its caller when the deadline itself, not an
+interruption, ended a command. The PostgreSQL and MySQL command runners turn that into
+a budget error that is still a transport failure and reads like one, and only the code
+that sends a migration file's own SQL catches it. That code prints the fixed line
+`runtime/migrations/migration_time_budget.mts` owns, with the file's location frame,
+and the CLI reads it back as `error.context.migrationTimeout` and classifies it as the
+migration's failure. A slow history statement, a restore, a start and every other
+expired budget stay transport failures.
 Session caches never appear in the public parsed-flags type.
 Owned child output is decoded as UTF-8 independently for stdout and stderr, preserving
 characters split across pipe chunks. Byte counts and per-stream limits use the original

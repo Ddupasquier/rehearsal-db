@@ -285,7 +285,7 @@ export const renderMigrationProviderErrorFrame = (
   detail: MigrationProviderError,
 ): string => frame(PROVIDER_ERROR_FRAME, parseMigrationProviderError(detail));
 
-/** One complete frame, after Rehearsal's own failure header, or nothing. */
+/** One complete frame, after Rehearsal's own failure or time-budget header, or nothing. */
 const readFrame = <Value,>(
   output: string,
   prefix: string,
@@ -295,7 +295,7 @@ const readFrame = <Value,>(
     if (Buffer.byteLength(output) > MAXIMUM_STDERR) return undefined;
     const lines = output.split(/\r?\n/u).map((line) => line.trim());
     const header = lines.findIndex((line) =>
-      /^(?:Error:\s*)?The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase|MySQL|MariaDB) migration failed \(/u.test(
+      /^(?:Error:\s*)?The (?:confirmed candidate|baseline) (?:PostgreSQL|Supabase|MySQL|MariaDB) migration (?:failed \(|ran past its \d+-second budget )/u.test(
         line,
       ),
     );
