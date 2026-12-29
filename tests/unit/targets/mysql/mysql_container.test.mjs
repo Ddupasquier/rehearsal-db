@@ -8,6 +8,7 @@ import {
 } from "../../../../dist/src/targets/mysql/mysql_container.mjs";
 import {
   MYSQL_COMMAND_BUDGETS,
+  MysqlCommandBudgetError,
   MysqlTransportError,
   runMysqlCommand,
 } from "../../../../dist/src/targets/mysql/mysql_process.mjs";
@@ -493,6 +494,53 @@ describe("MySQL command transport", () => {
     await expect(
       run(ok(), { timeoutMilliseconds: MYSQL_COMMAND_BUDGETS.metadata + 1 }),
     ).rejects.toBeInstanceOf(MysqlTransportError);
+  });
+
+  it("names a client still running when its budget ended, and only that, as a budget error", async () => {
+    // The client ends only when it is stopped, as a signalled process does.
+    const stoppedClient = ({ signal }) =>
+      new Promise((resolve) =>
+        signal.addEventListener(
+          "abort",
+          () => resolve({ ...ok(), signal: "SIGTERM", status: null }),
+          { once: true },
+        ),
+      );
+    const expired = await runMysqlCommand("docker", ["exec"], {
+      cwd: process.cwd(),
+      purpose: "migration",
+      timeoutMilliseconds: 25,
+      runProcessImplementation: stoppedClient,
+    }).catch((error) => error);
+    expect(expired).toBeInstanceOf(MysqlCommandBudgetError);
+    expect(expired).toMatchObject({
+      name: "MysqlCommandBudgetError",
+      purpose: "migration",
+      budgetMilliseconds: 25,
+    });
+    // Still a transport failure with the same words: the server may yet finish.
+    expect(expired).toBeInstanceOf(MysqlTransportError);
+    expect(expired.message).toBe(new MysqlTransportError().message);
+
+    const interrupted = new AbortController();
+    const cancelled = runMysqlCommand("docker", ["exec"], {
+      cwd: process.cwd(),
+      purpose: "migration",
+      timeoutMilliseconds: 5_000,
+      signal: interrupted.signal,
+      runProcessImplementation: stoppedClient,
+    }).catch((error) => error);
+    interrupted.abort();
+    for (const other of [
+      await cancelled,
+      await run({ ...ok(), signal: "SIGKILL", status: null }).catch(
+        (error) => error,
+      ),
+      await run(failed()).catch((error) => error),
+    ]) {
+      expect(other).toBeInstanceOf(MysqlTransportError);
+      expect(other).not.toBeInstanceOf(MysqlCommandBudgetError);
+    }
   });
 
   it("gives the docker client a database client's password and no other variable", async () => {

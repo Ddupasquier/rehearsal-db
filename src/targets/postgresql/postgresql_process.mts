@@ -36,6 +36,7 @@ import {
   readPsqlFailureLine,
   readPsqlQueryLine,
 } from "../../runtime/migrations/migration_failure_location.mjs";
+import { renderMigrationTimeBudgetStop } from "../../runtime/migrations/migration_time_budget.mjs";
 import { golangMigrateUpScript } from "../../runtime/migrations/formats/golang_migrate_format.mjs";
 import {
   FlywayFormatError,
@@ -63,6 +64,22 @@ export class PostgresqlTransportError extends AggregateError {
 }
 export const postgresqlTransportFailure = () => new PostgresqlTransportError();
 
+/**
+ * The command was still running when its budget ended, and was stopped. The backend may
+ * still finish what it was sent, so this is no more a negative answer than any other
+ * transport failure, and it reads the same unless a caller names what ran out of time.
+ */
+export class PostgresqlCommandBudgetError extends PostgresqlTransportError {
+  readonly purpose: PostgresqlCommandPurpose;
+  readonly budgetMilliseconds: number;
+  constructor(purpose: PostgresqlCommandPurpose, budgetMilliseconds: number) {
+    super();
+    this.name = "PostgresqlCommandBudgetError";
+    this.purpose = purpose;
+    this.budgetMilliseconds = budgetMilliseconds;
+  }
+}
+
 /** One finite budget, including owned TERM/KILL retirement; cancellation remains observable. */
 export const withPostgresqlDeadline = async <T,>(
   purpose: PostgresqlCommandPurpose,
@@ -78,12 +95,21 @@ export const withPostgresqlDeadline = async <T,>(
     timeoutMilliseconds > POSTGRESQL_COMMAND_BUDGETS[purpose]
   )
     throw postgresqlTransportFailure();
+  let budgetEnded = false;
   try {
     return await withOwnedProcessDeadline(
-      { timeoutMilliseconds, ...(signal ? { signal } : {}) },
+      {
+        timeoutMilliseconds,
+        ...(signal ? { signal } : {}),
+        onExpired: () => {
+          budgetEnded = true;
+        },
+      },
       operation,
     );
   } catch (error) {
+    if (error instanceof AggregateError && budgetEnded)
+      throw new PostgresqlCommandBudgetError(purpose, timeoutMilliseconds);
     if (
       error instanceof AggregateError &&
       !(error instanceof PostgresqlTransportError)
@@ -323,7 +349,32 @@ export const runOwnedPostgresqlSql = async ({
       allowFailure: true,
       runProcessImplementation,
     },
-  );
+  ).catch((error: unknown) => {
+    // The file ran out of time; any other transport failure keeps its own report.
+    if (!(error instanceof PostgresqlCommandBudgetError)) throw error;
+    throw new Error(
+      [
+        renderMigrationTimeBudgetStop({
+          kind: migrationKind,
+          engine: "PostgreSQL",
+          budgetMilliseconds: error.budgetMilliseconds,
+        }),
+        ...migrationFailureFrames({
+          location:
+            migrationFilename !== undefined &&
+            isMigrationFailureFilename(migrationFilename)
+              ? {
+                  schemaVersion: 1,
+                  filename: migrationFilename,
+                  statement: null,
+                  line: null,
+                }
+              : undefined,
+          providerError: undefined,
+        }),
+      ].join("\n"),
+    );
+  });
   throwIfOperationCancelled();
   if (result.error) throw result.error;
   if (result.status !== 0) {

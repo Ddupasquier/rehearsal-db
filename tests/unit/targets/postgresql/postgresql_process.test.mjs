@@ -3,12 +3,19 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  POSTGRESQL_COMMAND_BUDGETS,
+  PostgresqlTransportError,
   runOwnedPostgresqlMigration,
   runOwnedPostgresqlSql,
 } from "../../../../dist/src/targets/postgresql/postgresql_process.mjs";
 import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import { runOwnedSupabaseMigration } from "../../../../dist/src/targets/supabase/supabase_process.mjs";
 import { readManagerMigrationFailure } from "../../../../dist/src/runtime/migrations/migration_failure.mjs";
+import { readMigrationTimeBudgetStop } from "../../../../dist/src/runtime/migrations/migration_time_budget.mjs";
+import {
+  classifyManagerFailure,
+  managerMigrationFailure,
+} from "../../../../dist/src/cli/runtime/manager_failure.mjs";
 import {
   readMigrationLocationFrame,
   readMigrationProviderErrorFrame,
@@ -333,6 +340,173 @@ describe("PostgreSQL migration failure boundary", () => {
       message: 'ERROR: syntax error at or near "SELEC" (SQLSTATE 42601)',
       token: "SELEC",
     });
+  });
+});
+
+describe("PostgreSQL migrations stopped at their time budget", () => {
+  const slow = "20261228000000_backfill_totals.sql";
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  /** psql that ends only when Rehearsal stops it, with the clock at the budget's end. */
+  const stopAtBudget = async (migrationKind, filename = slow) => {
+    vi.useFakeTimers();
+    const runProcessImplementation = vi.fn(
+      ({ signal }) =>
+        new Promise((resolve) =>
+          signal.addEventListener(
+            "abort",
+            () =>
+              resolve({
+                status: null,
+                signal: "SIGTERM",
+                stdout: "PRIVATE_ROW_CANARY",
+                stderr: "PRIVATE_SQL_CANARY",
+                stdoutByteCount: 18,
+                stderrByteCount: 18,
+              }),
+            { once: true },
+          ),
+        ),
+    );
+    const pending = runOwnedPostgresqlSql({
+      containerName: "synthetic-owned",
+      database: "postgres",
+      databaseUser: "postgres",
+      repositoryRoot: process.cwd(),
+      sql: "select pg_sleep(150); -- PRIVATE_SQL_CANARY",
+      migrationKind,
+      migrationFilename: filename,
+      runProcessImplementation,
+    }).catch((error) => error);
+    // One millisecond short of the budget nothing has been stopped.
+    await vi.advanceTimersByTimeAsync(POSTGRESQL_COMMAND_BUDGETS.migration - 1);
+    expect(runProcessImplementation.mock.calls[0][0].signal.aborted).toBe(
+      false,
+    );
+    await vi.advanceTimersByTimeAsync(1);
+    return pending;
+  };
+
+  it("names the file and the budget instead of a lost transport", async () => {
+    const failure = await stopAtBudget("candidate");
+    expect(failure).not.toBeInstanceOf(PostgresqlTransportError);
+    expect(failure.message.split("\n")[0]).toBe(
+      "The confirmed candidate PostgreSQL migration ran past its 120-second budget and was stopped. SQL and provider output are withheld.",
+    );
+    expect(failure.message).not.toContain("PRIVATE_");
+    const output = `Error: ${failure.message}`;
+    expect(readMigrationTimeBudgetStop(output)).toEqual({
+      kind: "candidate",
+      engine: "PostgreSQL",
+      seconds: 120,
+    });
+    expect(readMigrationLocationFrame(output)).toEqual({
+      schemaVersion: 1,
+      filename: slow,
+      statement: null,
+      line: null,
+    });
+    // The database reported no error, so no SQLSTATE diagnosis is claimed.
+    expect(readManagerMigrationFailure(output)).toBeUndefined();
+    expect(normalizeRehearsalError(failure).category).toBe(
+      "migration_candidate_failure",
+    );
+    for (const action of ["run", "migrate"]) {
+      expect(
+        classifyManagerFailure({
+          action,
+          output,
+          inferredCategory: "runtime_dependency_failure",
+        }),
+      ).toBe("migration_candidate_failure");
+      const reported = managerMigrationFailure({
+        output,
+        action,
+        category: "migration_candidate_failure",
+        target: "primary",
+        candidates: [{ filename: slow, sha256: "c".repeat(64) }],
+        debug: false,
+      });
+      expect(reported.message).toBe(
+        `${slow} ran past its 120-second budget and was stopped (migration 1 of 1 for primary).`,
+      );
+      expect(reported.context).toEqual({
+        migrationTimeout: { schemaVersion: 1, budgetSeconds: 120 },
+        failedMigration: {
+          target: "primary",
+          filename: slow,
+          sha256: "c".repeat(64),
+          position: 1,
+          count: 1,
+          statement: null,
+          line: null,
+        },
+      });
+      // A PostgreSQL session gives up on a lock after 10 seconds, long before this.
+      expect(reported.suggestions).toEqual([
+        `Check ${slow} for statements that run for a long time.`,
+        action === "run"
+          ? "Then review the new candidate set with rehearsal candidates and run rehearsal run again; it recreates the sandbox from the baseline first."
+          : "Then run rehearsal reset to recreate the sandbox from the baseline, review the new candidate set with rehearsal candidates, and run rehearsal migrate again.",
+        "If it normally finishes quickly, the container engine may be short of memory or CPU. Run docker stats --no-stream to see what is using it.",
+      ]);
+    }
+  });
+
+  it("is an invalid baseline when the baseline's own file ran out of time", async () => {
+    const failure = await stopAtBudget("baseline");
+    expect(failure.message.split("\n")[0]).toBe(
+      "The baseline PostgreSQL migration ran past its 120-second budget and was stopped. SQL and provider output are withheld.",
+    );
+    expect(normalizeRehearsalError(failure).category).toBe("baseline_invalid");
+    expect(
+      managerMigrationFailure({
+        output: failure.message,
+        action: "reset",
+        category: "baseline_invalid",
+        target: "primary",
+        candidates: undefined,
+        debug: false,
+      }).message,
+    ).toBe(
+      `${slow} ran past its 120-second budget and was stopped (baseline for primary).`,
+    );
+  });
+
+  it("names the budget without a file whose name can't be reported", async () => {
+    const failure = await stopAtBudget(
+      "candidate",
+      "20261228000000_backfill%totals.sql",
+    );
+    expect(failure.message).toBe(
+      "The confirmed candidate PostgreSQL migration ran past its 120-second budget and was stopped. SQL and provider output are withheld.",
+    );
+  });
+
+  it("leaves a psql that was killed or lost for another reason a transport failure", async () => {
+    const failure = await runOwnedPostgresqlSql({
+      containerName: "synthetic-owned",
+      database: "postgres",
+      databaseUser: "postgres",
+      repositoryRoot: process.cwd(),
+      sql: "select 1;",
+      migrationKind: "candidate",
+      migrationFilename: slow,
+      runProcessImplementation: async () => ({
+        status: null,
+        signal: "SIGKILL",
+        stdout: "",
+        stderr: "",
+        stdoutByteCount: 0,
+        stderrByteCount: 0,
+      }),
+    }).catch((error) => error);
+    expect(failure).toBeInstanceOf(PostgresqlTransportError);
+    expect(readMigrationTimeBudgetStop(failure.message)).toBeUndefined();
+    expect(normalizeRehearsalError(failure).category).toBe(
+      "runtime_dependency_failure",
+    );
   });
 });
 

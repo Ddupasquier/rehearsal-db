@@ -7,12 +7,15 @@
  * engines commit each DDL statement on their own, so a failed file can't be rolled back: a
  * dirty receipt is written before each file and cleared only after the file and its
  * history row succeed, and a sandbox with a receipt refuses further migrations until
- * reset recreates it. The SQL client and the receipt store are passed in, so this
- * module starts no process. See docs/architecture.md, "MySQL target".
+ * reset recreates it. A file still running when the client's time budget ends leaves its
+ * receipt the same way and is reported as stopped, not as a failed command. The SQL
+ * client and the receipt store are passed in, so this module starts no process. See
+ * docs/architecture.md, "MySQL target".
  */
 import { DRIZZLE_BREAKPOINT } from "../../runtime/migrations/formats/drizzle_sqlite_format.mjs";
 import { readProviderError } from "../../runtime/migrations/migration_failure_location.mjs";
 import type { MigrationProviderError } from "../../runtime/migrations/migration_failure_location.mjs";
+import { MysqlCommandBudgetError } from "./mysql_process.mjs";
 import { MYSQL_ENGINE } from "./mysql_server.mjs";
 import type { MysqlEngine, MysqlEngineId } from "./mysql_server.mjs";
 import {
@@ -97,6 +100,15 @@ export type MysqlPlainSqlOutcome =
       /** The client's first error line, bounded and redacted, for the private frame. */
       readonly providerError: MigrationProviderError | null;
       /** The server kept every statement of the file before the error. */
+      readonly partialStateRetained: true;
+    }
+  | {
+      /** The file was still running when the client's time budget ended. */
+      readonly status: "stopped";
+      readonly applied: readonly string[];
+      readonly filename: string;
+      readonly budgetMilliseconds: number;
+      /** The server kept what ran, and may still finish the statement it was sent. */
       readonly partialStateRetained: true;
     };
 
@@ -192,7 +204,20 @@ export const applyMysqlPlainSql = async ({
     await receipts.write(file.filename);
     const startedAt = now();
     for (const part of fileParts(file, tool)) {
-      const result = await run(part.sql);
+      let result: MysqlClientResult;
+      try {
+        result = await run(part.sql);
+      } catch (error) {
+        // Only the file's own SQL: a history statement that slow is the engine's fault.
+        if (!(error instanceof MysqlCommandBudgetError)) throw error;
+        return {
+          status: "stopped",
+          applied,
+          filename: file.filename,
+          budgetMilliseconds: error.budgetMilliseconds,
+          partialStateRetained: true,
+        };
+      }
       if (result.status === 0) continue;
       const error = parseMysqlClientError(result.stderr);
       return {

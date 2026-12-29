@@ -190,11 +190,24 @@ Rehearsal never retries a file or edits your SQL. The database's own error line,
 can hold values, is shown only with `--debug` and is otherwise kept in the private run
 result.
 
-Each migration file gets up to 120 seconds. A file still running then is stopped, the run
-fails, and the sandbox is marked as holding part of it, the same as a failed file. If the
-baseline's own rows can't be loaded, for example because a row names a parent that isn't
-in the baseline, `reset` names the table and the foreign key, removes the sandbox and asks
-you to fix the records and create the baseline again.
+Each migration file gets up to 120 seconds, and with Drizzle Kit each section of a file
+does. A file still running then is stopped, the run fails, and the sandbox is marked as
+holding part of it, the same as a failed file. From the first Core release after 2.20.0,
+the failure names the file and the budget:
+
+```text
+Rehearsal stopped: 20260201000000_backfill_totals.sql ran past its 120-second budget and was stopped (migration 1 of 1 for primary).
+```
+
+Check that file for a statement that runs for a long time or waits on a lock. The run
+exits 6, a candidate migration failure, like a file the database refused. If the file
+normally finishes quickly, the container engine may be short of memory or CPU, and
+`docker stats --no-stream` shows what is using it. Core 2.20.0 reports the same stop as
+a local command that failed or was interrupted, without naming the file.
+
+If the baseline's own rows can't be loaded, for example because a row names a parent that
+isn't in the baseline, `reset` names the table and the foreign key, removes the sandbox
+and asks you to fix the records and create the baseline again.
 
 ## Prisma and Drizzle migrations
 

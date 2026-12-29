@@ -970,3 +970,165 @@ process.exit(1);
     expect(failure.refused).toBeUndefined();
   });
 });
+
+describe("a migration stopped at its time budget", () => {
+  const slow = "20261228000000_backfill_totals.sql";
+  const confirmed = [
+    { filename: "20261201000000_create_accounts.sql", sha256: "a".repeat(64) },
+    { filename: slow, sha256: "c".repeat(64) },
+  ];
+  const dist = (path) =>
+    JSON.stringify(pathToFileURL(join(process.cwd(), "dist/src", path)).href);
+  /** A manager that fails the way the real one does: an error Node prints uncaught. */
+  const managers = {
+    mysql: `import { mysqlMigrationBudgetMessage } from ${dist("targets/mysql/mysql_runtime.mjs")};
+throw new Error(mysqlMigrationBudgetMessage({ status: "stopped", applied: [], filename: ${JSON.stringify(slow)}, budgetMilliseconds: 120000, partialStateRetained: true }, "candidate"));
+`,
+    postgresql: `import { renderMigrationTimeBudgetStop } from ${dist("runtime/migrations/migration_time_budget.mjs")};
+import { renderMigrationLocationFrame } from ${dist("runtime/migrations/migration_failure_location.mjs")};
+throw new Error([
+  renderMigrationTimeBudgetStop({ kind: "candidate", engine: "PostgreSQL", budgetMilliseconds: 120000 }),
+  renderMigrationLocationFrame({ schemaVersion: 1, filename: ${JSON.stringify(slow)}, statement: null, line: null }),
+].join("\\n"));
+`,
+    lostTransport: `import { MysqlTransportError } from ${dist("targets/mysql/mysql_process.mjs")};
+throw new MysqlTransportError();
+`,
+    rollbackFailed: `import { mysqlMigrationBudgetMessage } from ${dist("targets/mysql/mysql_runtime.mjs")};
+throw new AggregateError([
+  new Error(mysqlMigrationBudgetMessage({ status: "stopped", applied: [], filename: ${JSON.stringify(slow)}, budgetMilliseconds: 120000, partialStateRetained: true }, "candidate")),
+  new Error("PRIVATE_ROLLBACK_CANARY"),
+], "The runtime operation failed and its owned runtime could not be removed automatically.");
+`,
+  };
+  const fail = async (manager, action = "run") => {
+    const directory = await mkdtemp(join(tmpdir(), "rehearsal-time-budget-"));
+    await writeFile(join(directory, "manager.mjs"), managers[manager]);
+    await copyFile(
+      join(
+        process.cwd(),
+        "tests/fixtures/rehearsal-project/rehearsal.config.mjs",
+      ),
+      join(directory, "rehearsal.config.mjs"),
+    );
+    try {
+      await createRuntimeCommands({
+        packageRoot: directory,
+        projectRoot: directory,
+        managerPath: join(directory, "manager.mjs"),
+        getActivePackageFingerprint: () => null,
+        resolveEngineSelection: () => ({
+          context: "fixture-local",
+          endpoint: "unix:///fixture.sock",
+          identity: "a".repeat(64),
+          selectionSource: "default-context",
+        }),
+        inspectEngineCapacity: () => undefined,
+      }).runManager({
+        action,
+        flags: { json: true, plain: true },
+        configPath: "rehearsal.config.mjs",
+        candidates: confirmed,
+      });
+    } catch (error) {
+      return error;
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+    throw new Error("The manager was expected to fail.");
+  };
+  const resourceAdvice =
+    /resource shortage|increase Docker|rehearsal doctor|--debug/u;
+
+  it.each(["mysql", "postgresql"])(
+    "is the candidate's failure for a %s run: it names the file and the budget, not resources",
+    async (manager) => {
+      const failure = await fail(manager);
+      expect(failure.category).toBe("migration_candidate_failure");
+      expect(failure.exitCode).toBe(6);
+      expect(failure.code).toBe("MANAGER_RUN_FAILED");
+      expect(failure.message).toBe(
+        `${slow} ran past its 120-second budget and was stopped (migration 2 of 2 for primary).`,
+      );
+      expect(failure.context).toEqual({
+        action: "run",
+        target: "primary",
+        migrationTimeout: { schemaVersion: 1, budgetSeconds: 120 },
+        failedMigration: {
+          target: "primary",
+          filename: slow,
+          sha256: "c".repeat(64),
+          position: 2,
+          count: 2,
+          statement: null,
+          line: null,
+        },
+      });
+      expect(failure.suggestions).toHaveLength(3);
+      expect(failure.suggestions[0]).toBe(
+        manager === "mysql"
+          ? `Check ${slow} for a statement that runs for a long time or waits on a lock.`
+          : `Check ${slow} for statements that run for a long time.`,
+      );
+      expect(failure.suggestions[1]).toContain("rehearsal run again");
+      expect(failure.suggestions.join("\n")).not.toMatch(resourceAdvice);
+      expect(failure.refused).toBeUndefined();
+      // Node's stack and the manager's source line stay out of what is reported.
+      expect(failure.actual).toBe(
+        `Error: The confirmed candidate ${manager === "mysql" ? "MySQL" : "PostgreSQL"} migration ran past its 120-second budget and was stopped. SQL and provider output are withheld.`,
+      );
+      const human = renderCliFailureOutput(failure, []);
+      expect(human.exitCode).toBe(6);
+      expect(human.text.split("\n")[0]).toBe(
+        `Rehearsal stopped: ${slow} ran past its 120-second budget and was stopped (migration 2 of 2 for primary).`,
+      );
+      expect(human.text).toContain(
+        "Actual: The file was still running when its time budget ended, so the database reported no error.",
+      );
+      expect(human.text).not.toContain("Context:");
+      expect(human.text).not.toContain("Refused:");
+      expect(human.text).toContain("(migration_candidate_failure)");
+      const json = JSON.parse(renderCliFailureOutput(failure, ["--json"]).text);
+      expect(json.error.context.migrationTimeout).toEqual({
+        schemaVersion: 1,
+        budgetSeconds: 120,
+      });
+      expect(json.error.context.failedMigration.filename).toBe(slow);
+    },
+  );
+
+  it("tells migrate to reset first, with the same category", async () => {
+    const failure = await fail("mysql", "migrate");
+    expect(failure.category).toBe("migration_candidate_failure");
+    expect(failure.code).toBe("MANAGER_MIGRATE_FAILED");
+    expect(failure.suggestions[1]).toBe(
+      "Then run rehearsal reset: MySQL kept the statements that ran before the file was stopped, and the sandbox refuses further migrations until it is recreated. Review the new candidate set with rehearsal candidates, then run rehearsal migrate again.",
+    );
+  });
+
+  it("keeps the cleanup warning in the terminal view when the rollback failed too", async () => {
+    const failure = await fail("rollbackFailed");
+    expect(failure.category).toBe("migration_candidate_failure");
+    expect(failure.context.failedMigration.filename).toBe(slow);
+    const human = renderCliFailureOutput(failure, []).text;
+    expect(human).toContain(
+      "Owned rollback cleanup could not be confirmed. Resources may remain; inspect activity and status before retrying. No cleanup success is claimed.",
+    );
+    expect(human).not.toContain("PRIVATE_ROLLBACK_CANARY");
+    expect(JSON.stringify(serializeRehearsalError(failure))).not.toContain(
+      "PRIVATE_ROLLBACK_CANARY",
+    );
+  });
+
+  it("leaves a lost transport a runtime dependency failure with its resource advice", async () => {
+    const failure = await fail("lostTransport");
+    expect(failure.category).toBe("runtime_dependency_failure");
+    expect(failure.exitCode).toBe(9);
+    expect(failure.message).toBe(
+      "The local Rehearsal run operation did not complete.",
+    );
+    expect(failure.context).not.toHaveProperty("migrationTimeout");
+    expect(failure.context).not.toHaveProperty("failedMigration");
+    expect(failure.suggestions.join("\n")).toMatch(resourceAdvice);
+  });
+});

@@ -3,7 +3,10 @@ import {
   runPostgresqlCommand,
   postgresqlPsqlArguments,
   POSTGRESQL_COMMAND_BUDGETS,
+  PostgresqlCommandBudgetError,
+  PostgresqlTransportError,
   runPostgresqlAdapterSql,
+  withPostgresqlDeadline,
 } from "../../../../dist/src/targets/postgresql/postgresql_process.mjs";
 import { createPostgresqlResourceManagement } from "../../../../dist/src/targets/postgresql/postgresql_resources.mjs";
 import { inspectPostgresqlRuntimeStatus } from "../../../../dist/src/targets/postgresql/postgresql_status.mjs";
@@ -105,6 +108,87 @@ it("preserves cancellation on metadata commands and never treats it as absence",
   );
   setTimeout(() => controller.abort(), 40);
   await expect(pending).rejects.toThrow("transport failed or was interrupted");
+});
+it("names a command still running when its budget ended, and only that, as a budget error", async () => {
+  // The command ends only when it is stopped, as a signalled process does.
+  const stoppedCommand = ({ signal }) =>
+    new Promise((resolve) =>
+      signal.addEventListener(
+        "abort",
+        () => resolve(result({ signal: "SIGTERM", status: null })),
+        { once: true },
+      ),
+    );
+  const expired = await runPostgresqlCommand("synthetic", [], {
+    cwd: process.cwd(),
+    allowFailure: true,
+    purpose: "migration",
+    timeoutMilliseconds: 25,
+    runProcessImplementation: stoppedCommand,
+  }).catch((error) => error);
+  expect(expired).toBeInstanceOf(PostgresqlCommandBudgetError);
+  expect(expired).toMatchObject({
+    name: "PostgresqlCommandBudgetError",
+    purpose: "migration",
+    budgetMilliseconds: 25,
+  });
+  // Still a transport failure with the same words: the backend may yet finish.
+  expect(expired).toBeInstanceOf(PostgresqlTransportError);
+  expect(expired.message).toBe(new PostgresqlTransportError().message);
+
+  const interrupted = new AbortController();
+  const cancelled = runPostgresqlCommand("synthetic", [], {
+    cwd: process.cwd(),
+    allowFailure: true,
+    purpose: "migration",
+    timeoutMilliseconds: 5_000,
+    signal: interrupted.signal,
+    runProcessImplementation: stoppedCommand,
+  }).catch((error) => error);
+  interrupted.abort();
+  for (const other of [
+    await cancelled,
+    await runPostgresqlCommand("synthetic", [], {
+      cwd: process.cwd(),
+      allowFailure: true,
+      runProcessImplementation: async () =>
+        result({ signal: "SIGKILL", status: null }),
+    }).catch((error) => error),
+  ]) {
+    expect(other).toBeInstanceOf(PostgresqlTransportError);
+    expect(other).not.toBeInstanceOf(PostgresqlCommandBudgetError);
+  }
+});
+it("reports a nested command stopped by an outer budget as that outer budget", async () => {
+  // Readiness polls inside one startup budget; the poll itself did not run out of time.
+  let inner;
+  const outer = await withPostgresqlDeadline(
+    "startup",
+    async (signal) => {
+      inner = await runPostgresqlCommand("synthetic", [], {
+        cwd: process.cwd(),
+        allowFailure: true,
+        signal,
+        runProcessImplementation: ({ signal: active }) =>
+          new Promise((resolve) =>
+            active.addEventListener(
+              "abort",
+              () => resolve(result({ signal: "SIGTERM", status: null })),
+              { once: true },
+            ),
+          ),
+      }).catch((error) => error);
+      throw inner;
+    },
+    { timeoutMilliseconds: 25 },
+  ).catch((error) => error);
+  expect(inner).toBeInstanceOf(PostgresqlTransportError);
+  expect(inner).not.toBeInstanceOf(PostgresqlCommandBudgetError);
+  expect(outer).toMatchObject({
+    name: "PostgresqlCommandBudgetError",
+    purpose: "startup",
+    budgetMilliseconds: 25,
+  });
 });
 it("keeps server deadlines and psql startup files out of every built-in SQL lane", () => {
   for (const purpose of ["sql", "migration", "restore"]) {

@@ -12,6 +12,10 @@ import {
   readMigrationProviderErrorFrame,
   type MigrationProviderError,
 } from "../../runtime/migrations/migration_failure_location.mjs";
+import {
+  readMigrationTimeBudgetStop,
+  type MigrationTimeout,
+} from "../../runtime/migrations/migration_time_budget.mjs";
 import type { RuntimeAction } from "./runtime_stack_runner.mjs";
 
 const RUNTIME_STARTUP_FAILURE_PATTERN =
@@ -26,14 +30,16 @@ export const classifyManagerFailure = ({
   output: string;
   inferredCategory: RehearsalErrorCategory;
 }): RehearsalErrorCategory => {
+  // A file stopped at its time budget is the migration's failure, whichever action ran
+  // it, and never a missing runtime dependency.
   if (
-    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The baseline (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration (?:failed \(|ran past its \d+-second budget )/mu.test(
       output,
     )
   )
     return "baseline_invalid";
   if (
-    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration failed \(/mu.test(
+    /^(?:Error:\s*)?The confirmed candidate (?:PostgreSQL|Supabase|MySQL|MariaDB|native) migration (?:failed \(|ran past its \d+-second budget )/mu.test(
       output,
     )
   )
@@ -173,6 +179,97 @@ export const readManagerMigrationDetail = ({
 };
 
 /**
+ * A file that ran past its time budget: the file, the budget, and where to look. The
+ * database reported no error, so there is no SQLSTATE diagnostic and no `--debug` line.
+ * PostgreSQL sessions give up on a lock after 10 seconds, so only MySQL and MariaDB can
+ * spend the budget waiting on one.
+ */
+const managerMigrationTimeout = ({
+  output,
+  action,
+  target,
+  candidates,
+}: {
+  output: string;
+  action: string;
+  target: string;
+  candidates: ConfirmedMigrations | undefined;
+}):
+  | {
+      readonly message: string;
+      readonly context: Readonly<{
+        migrationTimeout: MigrationTimeout;
+        failedMigration?: FailedMigration;
+      }>;
+      readonly suggestions: readonly string[];
+      readonly debugLines: readonly string[];
+    }
+  | undefined => {
+  const stop = readMigrationTimeBudgetStop(output);
+  if (!stop) return undefined;
+  const baseline = stop.kind === "baseline";
+  const filename = readMigrationLocationFrame(output)?.filename;
+  const index =
+    baseline || filename === undefined
+      ? -1
+      : (candidates ?? []).findIndex((entry) => entry.filename === filename);
+  const confirmed = index >= 0 ? candidates![index] : undefined;
+  const budget = `${stop.seconds}-second budget`;
+  const subject =
+    filename ??
+    (baseline ? "the baseline's migrations" : "the candidate migrations");
+  const slow =
+    stop.engine === "PostgreSQL"
+      ? "statements that run for a long time"
+      : "a statement that runs for a long time or waits on a lock";
+  const kept = `${stop.engine} kept the statements that ran before the file was stopped`;
+  return {
+    message:
+      filename === undefined
+        ? `The local Rehearsal ${action} operation did not complete. A ${baseline ? "baseline" : "candidate"} migration file ran past its ${budget} and was stopped.`
+        : `${filename} ran past its ${budget} and was stopped (${
+            baseline
+              ? "baseline"
+              : confirmed
+                ? `migration ${index + 1} of ${candidates!.length}`
+                : "candidate"
+          } for ${target}).`,
+    context: {
+      migrationTimeout: { schemaVersion: 1, budgetSeconds: stop.seconds },
+      ...(filename === undefined
+        ? {}
+        : {
+            failedMigration: {
+              target,
+              filename,
+              sha256: confirmed?.sha256 ?? null,
+              position: confirmed ? index + 1 : null,
+              count: confirmed ? candidates!.length : null,
+              statement: null,
+              line: null,
+            },
+          }),
+    },
+    suggestions: [
+      `Check ${subject} for ${slow}.`,
+      ...(baseline
+        ? []
+        : [
+            stop.engine === "PostgreSQL"
+              ? action === "run"
+                ? "Then review the new candidate set with rehearsal candidates and run rehearsal run again; it recreates the sandbox from the baseline first."
+                : `Then run rehearsal reset to recreate the sandbox from the baseline, review the new candidate set with rehearsal candidates, and run rehearsal ${action} again.`
+              : action === "run"
+                ? `Then review the new candidate set with rehearsal candidates and run rehearsal run again. ${kept}; the next run recreates the sandbox from the baseline.`
+                : `Then run rehearsal reset: ${kept}, and the sandbox refuses further migrations until it is recreated. Review the new candidate set with rehearsal candidates, then run rehearsal ${action} again.`,
+          ]),
+      `If ${filename === undefined ? "the file" : "it"} normally finishes quickly, the container engine may be short of memory or CPU. Run docker stats --no-stream to see what is using it.`,
+    ],
+    debugLines: [],
+  };
+};
+
+/**
  * What a provider migration failure adds to the manager's error; nothing for other failures.
  * Its suggestions replace the general doctor and `--debug` advice, which does not lead to the file.
  */
@@ -186,14 +283,27 @@ export const managerMigrationFailure = ({
 }: Omit<Parameters<typeof readManagerMigrationDetail>[0], "diagnostic">):
   | {
       readonly message: string;
-      readonly context: Readonly<{
-        migrationFailure: MigrationFailureDiagnostic;
-        failedMigration?: FailedMigration;
-      }>;
+      readonly context: Readonly<
+        | {
+            migrationFailure: MigrationFailureDiagnostic;
+            failedMigration?: FailedMigration;
+          }
+        | {
+            migrationTimeout: MigrationTimeout;
+            failedMigration?: FailedMigration;
+          }
+      >;
       readonly suggestions: readonly string[];
       readonly debugLines: readonly string[];
     }
   | undefined => {
+  const stopped = managerMigrationTimeout({
+    output,
+    action,
+    target,
+    candidates,
+  });
+  if (stopped) return stopped;
   const diagnostic = readManagerMigrationFailure(output);
   if (!diagnostic) return undefined;
   const detail = readManagerMigrationDetail({

@@ -7,7 +7,12 @@ import {
   runtimePortFailureGuidance,
 } from "../../../../dist/src/cli/runtime/runtime_failure_summary.mjs";
 import { DOCKER_UNAVAILABLE_GUIDANCE } from "../../../../dist/src/runtime/engines/docker_availability.mjs";
-import { classifyManagerFailure } from "../../../../dist/src/cli/runtime/manager_failure.mjs";
+import {
+  classifyManagerFailure,
+  managerMigrationFailure,
+} from "../../../../dist/src/cli/runtime/manager_failure.mjs";
+import { renderMigrationTimeBudgetStop } from "../../../../dist/src/runtime/migrations/migration_time_budget.mjs";
+import { renderMigrationLocationFrame } from "../../../../dist/src/runtime/migrations/migration_failure_location.mjs";
 import { normalizeRehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 import {
   diagnoseMigrationFailure,
@@ -138,6 +143,59 @@ describe("runtime manager failure summary", () => {
           ? "baseline_invalid"
           : "migration_candidate_failure",
       );
+    }
+  });
+  it("keeps a migration stopped at its time budget, and its file, when the rollback fails too", () => {
+    const slow = "20261228000000_backfill_totals.sql";
+    for (const [kind, category] of [
+      ["candidate", "migration_candidate_failure"],
+      ["baseline", "baseline_invalid"],
+    ]) {
+      const stopped = [
+        renderMigrationTimeBudgetStop({
+          kind,
+          engine: "PostgreSQL",
+          budgetMilliseconds: 120_000,
+        }),
+        renderMigrationLocationFrame({
+          schemaVersion: 1,
+          filename: slow,
+          statement: null,
+          line: null,
+        }),
+      ].join("\n");
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `throw new AggregateError([new Error(${JSON.stringify(stopped)}),new Error("PRIVATE_ROLLBACK_CANARY")],"The runtime operation failed and its owned runtime could not be removed automatically.");`,
+        ],
+        { encoding: "utf8" },
+      );
+      const summary = summarizeRuntimeManagerFailure(result.stderr);
+      expect(summary.split("\n")).toEqual([
+        `Error: ${stopped.split("\n")[0]}`,
+        "Owned rollback cleanup could not be confirmed. Resources may remain; inspect activity and status before retrying. No cleanup success is claimed.",
+      ]);
+      expect(
+        classifyManagerFailure({
+          action: "run",
+          output: summary,
+          inferredCategory: normalizeRehearsalError(new Error(summary))
+            .category,
+        }),
+      ).toBe(category);
+      expect(
+        managerMigrationFailure({
+          output: result.stderr,
+          action: "run",
+          category,
+          target: "primary",
+          candidates: [{ filename: slow, sha256: "c".repeat(64) }],
+          debug: false,
+        }).context.failedMigration,
+      ).toMatchObject({ filename: slow });
     }
   });
   it("categorizes a failed native migration tool by its phase, not by its withheld-output note", () => {

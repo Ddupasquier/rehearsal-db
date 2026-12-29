@@ -11,6 +11,7 @@ import {
   parseMigrationFailureDiagnostic,
   type MigrationFailureDiagnostic,
 } from "../../runtime/migrations/migration_failure.mjs";
+import { parseMigrationTimeout } from "../../runtime/migrations/migration_time_budget.mjs";
 
 const aggregateMigrationFailure = (
   error: AggregateError,
@@ -109,6 +110,49 @@ const UNCLASSIFIED_EXPECTATION =
   "a safe, versioned, local-only Rehearsal operation";
 
 /**
+ * The terminal view of a migration stopped at its time budget. The first line names the
+ * file and the budget, and the database reported nothing, so Actual says only that, then
+ * any cleanup warning the summary kept, and the raw context is left out. JSON, the saved
+ * result and the diagnostic ID are unchanged.
+ */
+const humanMigrationTimeout = (
+  failure: RehearsalError,
+): { failure: RehearsalError; notes: readonly string[] } | undefined => {
+  const { context } = failure;
+  if (
+    context === null ||
+    typeof context !== "object" ||
+    Array.isArray(context) ||
+    !("migrationTimeout" in context)
+  )
+    return undefined;
+  try {
+    parseMigrationTimeout(context.migrationTimeout);
+  } catch {
+    return undefined;
+  }
+  return {
+    failure: new RehearsalError({
+      category: failure.category,
+      code: failure.code,
+      message: failure.message,
+      expected: failure.expected,
+      actual: [
+        "The file was still running when its time budget ended, so the database reported no error. The SQL and the database's own output are withheld.",
+        // The summary's first line is the manager's own; a warning may follow it.
+        ...(typeof failure.actual === "string"
+          ? failure.actual.split("\n").slice(1)
+          : []),
+      ].join("\n"),
+      ...(failure.refused === undefined ? {} : { refused: failure.refused }),
+      suggestions: failure.suggestions,
+      cause: failure.cause,
+    }),
+    notes: [],
+  };
+};
+
+/**
  * The terminal view of a database migration failure. The first line already names the
  * file and the cause, so Actual keeps only the database's code (and the cause when the
  * first line lacks it), and the encoded input frame, process byte counts and raw
@@ -124,7 +168,7 @@ const humanMigrationFailure = (
     Array.isArray(context) ||
     !("migrationFailure" in context)
   )
-    return undefined;
+    return humanMigrationTimeout(failure);
   let diagnostic: MigrationFailureDiagnostic;
   try {
     diagnostic = parseMigrationFailureDiagnostic(context.migrationFailure);

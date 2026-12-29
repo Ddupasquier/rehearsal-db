@@ -15,6 +15,11 @@ import {
   mysqlHistoryInsertSql,
   parseMysqlClientError,
 } from "../../../../dist/src/targets/mysql/mysql_plain_sql.mjs";
+import {
+  MYSQL_COMMAND_BUDGETS,
+  MysqlCommandBudgetError,
+  MysqlTransportError,
+} from "../../../../dist/src/targets/mysql/mysql_process.mjs";
 
 const digest = "a".repeat(64);
 const file = (filename, sql = "CREATE TABLE t (id INT);") => ({
@@ -281,6 +286,106 @@ describe("MySQL plain SQL", () => {
     expect(outcome.status).toBe("failed");
     expect(outcome.error.errorCode).toBe(1062);
     expect(receipts.current()).toBe("20260101000000_a.sql");
+  });
+
+  it("reports a file still running at its time budget as stopped and keeps its receipt", async () => {
+    const receipts = receiptStore();
+    const sent = [];
+    const outcome = await applyMysqlPlainSql({
+      files: [
+        file("20260101000000_a.sql"),
+        file("20260102000000_b.sql", "SELECT SLEEP(150);"),
+        file("20260103000000_c.sql"),
+      ],
+      receipts: receipts.store,
+      run: async (sql) => {
+        sent.push(sql);
+        if (sql.includes("SLEEP"))
+          throw new MysqlCommandBudgetError(
+            "migration",
+            MYSQL_COMMAND_BUDGETS.migration,
+          );
+        return { status: 0, stderr: "" };
+      },
+    });
+    expect(outcome).toEqual({
+      status: "stopped",
+      applied: ["20260101000000_a.sql"],
+      filename: "20260102000000_b.sql",
+      budgetMilliseconds: 120_000,
+      partialStateRetained: true,
+    });
+    // Nothing after the stopped file is sent, and its receipt refuses the sandbox.
+    expect(sent.at(-1)).toBe("SELECT SLEEP(150);");
+    expect(receipts.current()).toBe("20260102000000_b.sql");
+    await expect(
+      applyMysqlPlainSql({
+        files: [file("20260103000000_c.sql")],
+        receipts: receipts.store,
+        run: async () => ({ status: 0, stderr: "" }),
+      }),
+    ).rejects.toThrow(
+      /partly applied migration, 20260102000000_b\.sql; reset/u,
+    );
+  });
+
+  it("stops one Drizzle section at its budget and names the file", async () => {
+    const receipts = receiptStore();
+    const outcome = await applyMysqlPlainSql({
+      files: [
+        file(
+          "20260101000000_a.sql",
+          "CREATE TABLE t (id INT);\n--> statement-breakpoint\nSELECT SLEEP(150);",
+        ),
+      ],
+      receipts: receipts.store,
+      tool: "drizzle",
+      run: async (sql) => {
+        if (sql.includes("SLEEP"))
+          throw new MysqlCommandBudgetError("migration", 120_000);
+        return { status: 0, stderr: "" };
+      },
+    });
+    expect(outcome).toMatchObject({
+      status: "stopped",
+      filename: "20260101000000_a.sql",
+    });
+    expect(receipts.current()).toBe("20260101000000_a.sql");
+  });
+
+  it("leaves a lost transport, and a history statement that ran out of time, as transport failures", async () => {
+    const lost = new MysqlTransportError();
+    const receipts = receiptStore();
+    await expect(
+      applyMysqlPlainSql({
+        files: [file("20260101000000_a.sql")],
+        receipts: receipts.store,
+        run: async (sql) => {
+          if (sql.startsWith("CREATE TABLE t")) throw lost;
+          return { status: 0, stderr: "" };
+        },
+      }),
+    ).rejects.toBe(lost);
+    // The receipt still refuses the sandbox: nothing confirmed what the file did.
+    expect(receipts.current()).toBe("20260101000000_a.sql");
+
+    // The file's own SQL finished; only the engine can make these this slow.
+    for (const slow of [
+      "CREATE TABLE IF NOT EXISTS `_rehearsal_mysql_history`",
+      "INSERT INTO `_rehearsal_mysql_history`",
+    ]) {
+      const budget = new MysqlCommandBudgetError("migration", 120_000);
+      await expect(
+        applyMysqlPlainSql({
+          files: [file("20260101000000_a.sql")],
+          receipts: receiptStore().store,
+          run: async (sql) => {
+            if (sql.startsWith(slow)) throw budget;
+            return { status: 0, stderr: "" };
+          },
+        }),
+      ).rejects.toBe(budget);
+    }
   });
 
   it("refuses a dirty sandbox and badly ordered files before any SQL", async () => {

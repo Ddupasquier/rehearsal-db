@@ -1,7 +1,9 @@
 /**
  * Purpose: Run one `docker` command for the MySQL or MariaDB target in an interruptible,
  * owned process with a finite budget per purpose. A signalled, failed-to-spawn,
- * timed-out or overflowing client is a transport failure, never a negative answer.
+ * timed-out or overflowing client is a transport failure, never a negative answer. A
+ * client still running when its budget ends is the one transport failure with a known
+ * cause, so it has its own error class.
  */
 import {
   getOperationCancellationSignal,
@@ -31,6 +33,22 @@ export class MysqlTransportError extends AggregateError {
       "The local database command transport failed or was interrupted. Runtime state is unconfirmed; preserve its resources and recovery files before retrying. Provider output and command arguments are withheld.",
     );
     this.name = "MysqlTransportError";
+  }
+}
+
+/**
+ * The client was still running when its budget ended, and was stopped. The server may
+ * still finish what it was sent, so this is no more a negative answer than any other
+ * transport failure, and it reads the same unless a caller names what ran out of time.
+ */
+export class MysqlCommandBudgetError extends MysqlTransportError {
+  readonly purpose: MysqlCommandPurpose;
+  readonly budgetMilliseconds: number;
+  constructor(purpose: MysqlCommandPurpose, budgetMilliseconds: number) {
+    super();
+    this.name = "MysqlCommandBudgetError";
+    this.purpose = purpose;
+    this.budgetMilliseconds = budgetMilliseconds;
   }
 }
 
@@ -88,9 +106,16 @@ export const runMysqlCommand = async (
     (args[0] === "container" && ["rm", "start"].includes(args[1] ?? ""))
   )
     captureRuntimeStartupOwnership();
+  let budgetEnded = false;
   try {
     return await withOwnedProcessDeadline(
-      { timeoutMilliseconds, ...(signal ? { signal } : {}) },
+      {
+        timeoutMilliseconds,
+        ...(signal ? { signal } : {}),
+        onExpired: () => {
+          budgetEnded = true;
+        },
+      },
       async (activeSignal) => {
         let result: OwnedProcessResult;
         try {
@@ -126,6 +151,8 @@ export const runMysqlCommand = async (
       },
     );
   } catch (error) {
+    if (error instanceof AggregateError && budgetEnded)
+      throw new MysqlCommandBudgetError(purpose, timeoutMilliseconds);
     if (
       error instanceof AggregateError &&
       !(error instanceof MysqlTransportError)

@@ -33,6 +33,7 @@ import {
   migrationFailureFrames,
   providerErrorDetailRequested,
 } from "../../runtime/migrations/migration_failure_location.mjs";
+import { renderMigrationTimeBudgetStop } from "../../runtime/migrations/migration_time_budget.mjs";
 import type {
   MysqlDirtyReceipts,
   MysqlMigrationFile,
@@ -367,4 +368,36 @@ export const mysqlMigrationFailureMessage = (
     kind === "baseline"
       ? `${engine.label} error ${outcome.error.errorCode ?? "unknown"}: the baseline can't be replayed, so the sandbox was removed.`
       : `${engine.label} error ${outcome.error.errorCode ?? "unknown"}: ${engine.label} keeps each statement that ran before the error, so the sandbox now holds part of ${outcome.filename}. Further migrations are refused until rehearsal reset recreates the sandbox from the baseline.`,
+  ].join("\n");
+
+/**
+ * A file stopped at its time budget, in the fixed form the CLI reads: the line that
+ * names the budget and the file's location, then what the sandbox holds. There is no
+ * database error to report, and the server may still finish the statement it was sent.
+ */
+export const mysqlMigrationBudgetMessage = (
+  outcome: Extract<MysqlPlainSqlOutcome, { status: "stopped" }>,
+  kind: "baseline" | "candidate",
+  engine: MysqlEngine = MYSQL_ENGINE,
+): string =>
+  [
+    renderMigrationTimeBudgetStop({
+      kind,
+      engine: engine.label,
+      budgetMilliseconds: outcome.budgetMilliseconds,
+    }),
+    ...migrationFailureFrames({
+      location: isMigrationFailureFilename(outcome.filename)
+        ? {
+            schemaVersion: 1,
+            filename: outcome.filename,
+            statement: null,
+            line: null,
+          }
+        : undefined,
+      providerError: undefined,
+    }),
+    kind === "baseline"
+      ? "The baseline can't be replayed, so the sandbox was removed."
+      : `${engine.label} keeps each statement that ran before the file was stopped, so the sandbox may hold part of ${outcome.filename}. Further migrations are refused until rehearsal reset recreates the sandbox from the baseline.`,
   ].join("\n");

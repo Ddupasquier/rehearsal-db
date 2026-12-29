@@ -328,6 +328,22 @@ sandbox arbitrary trusted migration code. Shared engine-selection guards retain 
 existing short synchronous metadata probes; they do not perform SQL or remove resources.
 Project-owned adapters retain the separately documented [synchronous callback](adapters.md).
 
+From the first Core release after 2.20.0, a plain SQL, dbmate, golang-migrate or Flyway
+migration file on PostgreSQL, or a plain SQL, Prisma Migrate or Drizzle Kit file on MySQL
+or MariaDB, that is still running when its 120-second budget ends is reported as that
+file's failure. The message names the file and the budget, such as
+`20260201000000_backfill_totals.sql ran past its 120-second budget and was stopped
+(migration 1 of 1 for primary)`. `run` and `migrate` exit 6 (candidate migration failure),
+or 4 when one of the baseline's own files ran out of time, and the suggestions point at
+the file: statements that run for a long time, and on MySQL and MariaDB statements that
+wait on a lock, since a PostgreSQL session gives up on a lock after 10 seconds. What
+happens to the sandbox is the same as after a file the database refused: on MySQL and
+MariaDB it still holds part of the file and refuses further migrations until
+`rehearsal reset`. Stopping the client does not prove the database stopped the
+statement. Every other expired budget, and a client that is killed or lost for another
+reason, remains a transport failure: `run` reports it as a runtime dependency failure
+(exit 9). Core 2.20.0 and older report an expired migration budget that way too.
+
 The Supabase COPY restore uses the same owned streaming transport and 15-minute client
 bound, preserving its existing SQL prefix, Auth synthesis, cache and checked suffix.
 Its other provider lifecycle commands keep their existing separate implementation.

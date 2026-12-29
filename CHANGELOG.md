@@ -63,6 +63,18 @@ a Changelog, and published versions follow Semantic Versioning.
 - `doctor` writes a count of one in the singular: "1 table classification", "1 row"
   and "1 candidate". Before, its sanitization policy, baseline integrity and migration
   history lines kept the plural, as in "1 rows".
+- A migration file still running when its 120-second budget ends is reported as that
+  file's failure, on PostgreSQL, MySQL and MariaDB: "20260201000000_backfill_totals.sql
+  ran past its 120-second budget and was stopped (migration 1 of 1 for primary)". `run`
+  and `migrate` exit 6 (candidate migration failure), or 4 for one of the baseline's own
+  files, and the suggestions say to check the file for statements that run for a long
+  time or, on MySQL and MariaDB, wait on a lock. JSON output adds
+  `error.context.migrationTimeout` and names the file in `error.context.failedMigration`.
+  Before, `run` exited 9 (runtime dependency failure) and pointed at a resource shortage,
+  and `migrate` exited 6 without naming the file. What happens to the sandbox is
+  unchanged, and a client that is killed or lost for another reason is still a runtime
+  dependency failure. See
+  [A migration ran past its 120-second budget](https://ddupasquier.github.io/rehearsal-db/troubleshooting/#a-migration-ran-past-its-120-second-budget).
 
 ## [2.20.0] - 2026-12-28
 
