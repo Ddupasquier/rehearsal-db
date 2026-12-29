@@ -306,7 +306,7 @@ unknown format instead of restoring MySQL rows into PostgreSQL. The MySQL target
 a MariaDB baseline and the MariaDB target a MySQL one, by name: make a baseline on the
 engine the project runs.
 
-From the first Core release after 2.20.0, a baseline of
+From Core 2.21.0, a baseline of
 [Knex migrations](mysql.md#knex-migrations) on either engine uses format 10. It carries
 the same `mysql` block, a Knex binding that names the mysql2 driver and the engine, and
 the `knexHistory` of the [native Knex format](#native-knex-format): the ordered

@@ -7,7 +7,7 @@ private PostgreSQL database. Rehearsal loads safe sample data into that database
 then runs your tests.
 
 Using Knex with MySQL or MariaDB and the `mysql2` driver? The same worker runs your
-migrations there from the first Core release after 2.20.0, with different setup steps:
+migrations there from Core 2.21.0, with different setup steps:
 see [Knex migrations on MySQL and MariaDB](mysql.md#knex-migrations).
 
 ## A failure an empty database hides

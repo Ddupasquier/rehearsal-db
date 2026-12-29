@@ -769,7 +769,7 @@ category, exit and cleanup warning while retaining the original fixed migration
 diagnosis. A diagnosis is not borrowed from a cleanup error, and is not evidence that
 cleanup completed.
 
-From the first Core release after 2.20.0, a migration file that is still running when
+From Core 2.21.0, a migration file that is still running when
 its [120-second budget](runtime-lifecycle.md#postgresql-command-bounds) ends supplies
 `error.context.migrationTimeout` instead of `migrationFailure`, because the database
 reported no error: schema version `1` and `budgetSeconds`. The category is
