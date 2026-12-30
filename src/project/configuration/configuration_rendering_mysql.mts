@@ -5,6 +5,76 @@ import { mysqlEngine } from "../../targets/mysql/mysql_server.mjs";
 import type { MysqlEngineId } from "../../targets/mysql/mysql_server.mjs";
 
 const DOCS = "https://github.com/Ddupasquier/rehearsal-db/blob/main/docs";
+const TOOL_GUIDES = {
+  knex: `${DOCS}/mysql.md#knex-migrations`,
+  typeorm: `${DOCS}/mysql.md#typeorm-migrations`,
+} as const;
+const FORMAT_NAMES = { prisma: "Prisma", drizzle: "Drizzle" } as const;
+
+/**
+ * The migration lines of the engine's block, untabbed. One detected Prisma or
+ * Drizzle format is written as it is; one Knex or TypeORM tool is written active
+ * only when the supported versions are installed; with more than one nothing is
+ * guessed; otherwise plain SQL files are assumed.
+ */
+const mysqlMigrationLines = (detected: DetectedProject): string[] => {
+  const format = detected.mysqlMigrationFormat;
+  const tools = detected.mysqlMigrationTools ?? [];
+  const found = [
+    ...(format
+      ? [
+          {
+            name: FORMAT_NAMES[format.kind],
+            migrationDirectory: format.migrationDirectory,
+          },
+        ]
+      : []),
+    ...tools,
+  ];
+  if (found.length > 1)
+    return [
+      `// CHECK: found more than one migration tool: ${found.map(({ name, migrationDirectory }) => `${name} (${migrationDirectory})`).join(", ")}.`,
+      `// Keep the one this database uses and add its migrationTool or migrationFormat settings. Guide: ${DOCS}/mysql.md`,
+      `migrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
+    ];
+  // Prisma and Drizzle keep their files under their own names; Rehearsal applies the SQL.
+  if (format)
+    return [
+      format.kind === "prisma"
+        ? `// Detected Prisma migrations from ${format.evidence.join(" and ")}. Rehearsal applies each folder's migration.sql itself, as prisma migrate deploy does, and writes Prisma's own _prisma_migrations rows.`
+        : `// Detected Drizzle migrations from ${format.evidence.join(" and ")}. Rehearsal applies each section of their SQL itself, as drizzle-orm's migrator does, and writes Drizzle's own __drizzle_migrations rows.`,
+      `migrationDirectory: ${JSON.stringify(format.migrationDirectory)},`,
+      `migrationFormat: { kind: ${JSON.stringify(format.kind)} },`,
+    ];
+  const [tool] = tools;
+  if (!tool)
+    return [
+      "// CHECK: plain SQL files named YYYYMMDDHHMMSS_name.sql, applied in order.",
+      `migrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
+    ];
+  const guide = `Guide: ${TOOL_GUIDES[tool.kind]}`;
+  const comment = tool.problem === null ? "" : "// ";
+  return [
+    ...(tool.problem === null
+      ? [
+          `// Detected ${tool.name} with the supported versions installed. Rehearsal runs only these exact versions.`,
+          `// ${guide}`,
+        ]
+      : [
+          `// CHECK: this project appears to use ${tool.name}.`,
+          ...tool.problem
+            .split(/(?<=\.)\s+/u)
+            .map((sentence) => `// ${sentence}`),
+          `// After that, uncomment migrationTool. ${guide}`,
+        ]),
+    `migrationDirectory: ${JSON.stringify(tool.migrationDirectory)},`,
+    `${comment}migrationTool: {`,
+    ...Object.entries(tool.settings).map(
+      ([key, value]) => `${comment}\t${key}: ${JSON.stringify(value)},`,
+    ),
+    `${comment}},`,
+  ];
+};
 
 export const renderDetectedMysqlConfig = (
   detected: DetectedProject,
@@ -19,20 +89,7 @@ export const renderDetectedMysqlConfig = (
   } = {},
 ): string => {
   const engine = mysqlEngine(engineId);
-  const format = detected.mysqlMigrationFormat;
-  // Prisma and Drizzle keep their files under their own names; Rehearsal applies the SQL.
-  const migrations = format
-    ? [
-        format.kind === "prisma"
-          ? `// Detected Prisma migrations from ${format.evidence.join(" and ")}. Rehearsal applies each folder's migration.sql itself, as prisma migrate deploy does, and writes Prisma's own _prisma_migrations rows.`
-          : `// Detected Drizzle migrations from ${format.evidence.join(" and ")}. Rehearsal applies each section of their SQL itself, as drizzle-orm's migrator does, and writes Drizzle's own __drizzle_migrations rows.`,
-        `migrationDirectory: ${JSON.stringify(format.migrationDirectory)},`,
-        `migrationFormat: { kind: ${JSON.stringify(format.kind)} },`,
-      ]
-    : [
-        "// CHECK: plain SQL files named YYYYMMDDHHMMSS_name.sql, applied in order.",
-        `migrationDirectory: ${JSON.stringify(detected.postgresqlMigrationDirectory)},`,
-      ];
+  const migrations = mysqlMigrationLines(detected);
   const blocked = [
     "DATABASE_URL",
     ...(engine.id === "mariadb"

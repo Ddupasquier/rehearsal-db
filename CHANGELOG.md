@@ -5,6 +5,26 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `setup --target=mysql` and `--target=mariadb` write the Knex or TypeORM settings when
+  `package.json` lists `knex` or `typeorm`, unless it lists another database's driver
+  without `mysql2`: `migrationTool` with mysql2 3.25.0, and `migrationDirectory` set to
+  the first folder of `.cjs` Knex migrations or of built TypeORM migrations, found as for
+  PostgreSQL. The settings are active only when the packages are installed at the exact
+  versions Rehearsal supports; otherwise `migrationTool` stays commented out with a
+  `CHECK` note that says what to change. With more than one of Knex, TypeORM and Prisma
+  or Drizzle files, setup writes none of them and names them all. See
+  [Knex migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#knex-migrations)
+  and [TypeORM migrations](https://ddupasquier.github.io/rehearsal-db/mysql/#typeorm-migrations).
+
+### Fixed
+
+- The setup summary for MySQL and MariaDB reports only the settings it writes. Before, a
+  project with Knex and the pg driver showed "Migration tool: Knex, supported versions
+  installed; settings added" although the MySQL settings name plain SQL files. The
+  summary now also names the Prisma or Drizzle format setup writes.
+
 ## [2.21.0] - 2026-12-29
 
 ### Added

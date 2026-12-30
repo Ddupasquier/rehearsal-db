@@ -10,7 +10,12 @@ import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   TYPEORM_VERSIONS,
+  type KnexMigrationTool,
+  type KnexMysqlMigrationTool,
+  type MysqlMigrationTool,
   type NativeMigrationTool,
+  type TypeormMigrationTool,
+  type TypeormMysqlMigrationTool,
   type TypeormVersion,
 } from "../configuration/configuration_migration_tool.mjs";
 import { missingPackagesAdvice } from "../../runtime/migrations/native/native_install_layout.mjs";
@@ -48,22 +53,31 @@ export interface MigrationToolPackage {
   readonly linked: boolean;
 }
 
-export interface DetectedMigrationTool {
-  readonly kind: MigrationToolKind;
+export interface DetectedMigrationTool<
+  Settings extends { readonly kind: MigrationToolKind } = NativeMigrationTool,
+> {
+  readonly kind: Settings["kind"];
   /** Plain name for people, such as "Prisma 7" or "Drizzle". */
   readonly name: string;
   readonly migrationDirectory: string;
   /** Project-relative files or manifest fields that pointed at this tool. */
   readonly evidence: readonly string[];
   readonly packages: readonly MigrationToolPackage[];
-  /** The settings setup proposes for `postgresql.migrationTool`. */
-  readonly settings: NativeMigrationTool;
+  /**
+   * The settings setup proposes for `postgresql.migrationTool`, or for the
+   * `mysql` or `mariadb` block's `migrationTool`.
+   */
+  readonly settings: Settings;
   /**
    * What to change before the settings work; null when every package is
    * installed at its supported version and the required files exist.
    */
   readonly problem: string | null;
 }
+
+/** Knex or TypeORM through mysql2, for `setup --target=mysql` or `--target=mariadb`. */
+export type DetectedMysqlMigrationTool =
+  DetectedMigrationTool<MysqlMigrationTool>;
 
 /** Facts setup already read from tool configuration text; discovery omits them. */
 export interface MigrationToolHints {
@@ -83,14 +97,10 @@ const MAXIMUM_FOLDER_ENTRIES = 500;
 const PRISMA8_VERSION = "8.0.0-rc.25";
 const PG = { name: "pg", version: "8.23.1" } as const;
 const KNEX_FOLDERS = ["migrations", "database/migrations", "db/migrations"];
-const NON_POSTGRESQL_KNEX_DRIVERS = [
-  "better-sqlite3",
-  "sqlite3",
-  "mysql",
-  "mysql2",
-  "tedious",
-  "oracledb",
-];
+/** Knex drivers for databases other than PostgreSQL and the MySQL family. */
+const OTHER_KNEX_DRIVERS = ["better-sqlite3", "sqlite3", "tedious", "oracledb"];
+const NON_POSTGRESQL_KNEX_DRIVERS = [...OTHER_KNEX_DRIVERS, "mysql", "mysql2"];
+const NON_MYSQL_KNEX_DRIVERS = [...OTHER_KNEX_DRIVERS, "pg"];
 /** Where builds conventionally write compiled TypeORM migrations. */
 const TYPEORM_BUILT_FOLDERS = [
   "dist/migrations",
@@ -109,14 +119,20 @@ const TYPEORM_SOURCE_FOLDERS = [
   "db/migrations",
   "database/migrations",
 ];
-const NON_POSTGRESQL_TYPEORM_DRIVERS = [
-  ...NON_POSTGRESQL_KNEX_DRIVERS,
+const OTHER_TYPEORM_DRIVERS = [
+  ...OTHER_KNEX_DRIVERS,
   "mssql",
   "sql.js",
   "mongodb",
   "@google-cloud/spanner",
   "@sap/hana-client",
 ];
+const NON_POSTGRESQL_TYPEORM_DRIVERS = [
+  ...OTHER_TYPEORM_DRIVERS,
+  "mysql",
+  "mysql2",
+];
+const NON_MYSQL_TYPEORM_DRIVERS = [...OTHER_TYPEORM_DRIVERS, "pg"];
 const TYPEORM_SOURCE_FILE = /^\d{13}-[A-Za-z0-9][A-Za-z0-9_-]*\.(?:c|m)?ts$/u;
 /** Any TypeScript source, not a declaration (`.d.ts`) a build writes. */
 const TYPESCRIPT_SOURCE = /(?<!\.d)\.(?:c|m)?ts$/u;
@@ -451,17 +467,19 @@ const requirementsProblem = async (
   }
 };
 
-const tool = async (
-  kind: MigrationToolKind,
+const tool = async <
+  Settings extends { readonly kind: MigrationToolKind } = NativeMigrationTool,
+>(
+  kind: Settings["kind"],
   name: string,
   migrationDirectory: string,
   evidence: readonly string[],
   found: readonly MigrationToolPackage[],
   layoutProblem: string | null,
-  settings: NativeMigrationTool,
+  settings: Settings,
   plugNPlay: boolean,
   projectRoot: string,
-): Promise<DetectedMigrationTool> => {
+): Promise<DetectedMigrationTool<Settings>> => {
   const problem =
     [
       layoutProblem,
@@ -479,6 +497,92 @@ const tool = async (
     settings,
     problem,
   };
+};
+
+/** Whether the project lists the database's driver, or no driver of another database. */
+const listsDriverOrNoOther = (
+  dependencies: Readonly<Record<string, string>>,
+  driver: string,
+  otherDrivers: readonly string[],
+): boolean =>
+  driver in dependencies || !otherDrivers.some((name) => name in dependencies);
+
+/** Knex with the driver its settings name, from the first folder of `.cjs` migrations. */
+const knexTool = async <
+  Settings extends KnexMigrationTool | KnexMysqlMigrationTool,
+>(
+  root: string,
+  settings: Settings,
+  plugNPlay: boolean,
+): Promise<DetectedMigrationTool<Settings>> => {
+  const folder = await folderWithFiles(root, KNEX_FOLDERS, (names) =>
+    names.some((name) => name.endsWith(".cjs")),
+  );
+  return tool<Settings>(
+    settings.kind,
+    "Knex",
+    folder ?? "migrations",
+    ["package.json#knex", ...(folder ? [folder] : [])],
+    await packages(root, [
+      { name: "knex", version: settings.version },
+      { name: settings.driver, version: settings.driverVersion },
+    ]),
+    folder
+      ? null
+      : `No folder of .cjs Knex migrations was found in ${KNEX_FOLDERS.join(", ")}. Rehearsal runs Knex migrations saved as .cjs files.`,
+    settings,
+    plugNPlay,
+    root,
+  );
+};
+
+/**
+ * TypeORM with the driver its settings name, from the first folder of compiled
+ * migrations, at the release `typeormVersion` proposes.
+ */
+const typeormTool = async <
+  Settings extends TypeormMigrationTool | TypeormMysqlMigrationTool,
+>(
+  root: string,
+  declared: string | undefined,
+  settingsFor: (version: TypeormVersion) => Settings,
+  plugNPlay: boolean,
+): Promise<DetectedMigrationTool<Settings>> => {
+  // A run refuses a folder with TypeScript in it, so only a folder of
+  // compiled modules alone counts as built.
+  const built = await folderWithFiles(
+    root,
+    [...TYPEORM_BUILT_FOLDERS, ...TYPEORM_SOURCE_FOLDERS],
+    (names) =>
+      names.some((name) => TYPEORM_MIGRATION_FILE.test(name)) &&
+      !names.some((name) => TYPESCRIPT_SOURCE.test(name)),
+  );
+  const source = built
+    ? null
+    : await folderWithFiles(root, TYPEORM_SOURCE_FOLDERS, (names) =>
+        names.some((name) => TYPEORM_SOURCE_FILE.test(name)),
+      );
+  const settings = settingsFor(
+    typeormVersion((await installedPackage(root, "typeorm")).version, declared),
+  );
+  return tool<Settings>(
+    settings.kind,
+    "TypeORM",
+    built ?? "dist/migrations",
+    ["package.json#typeorm", ...[built ?? source ?? []].flat()],
+    await packages(root, [
+      { name: "typeorm", version: settings.version },
+      { name: settings.driver, version: settings.driverVersion },
+    ]),
+    built
+      ? null
+      : source
+        ? `The TypeORM migrations in ${source} are TypeScript, and no folder of compiled ones was found, such as dist/migrations. Rehearsal runs the compiled JavaScript from a folder with no .ts files: build your project, then run setup again.`
+        : "No compiled TypeORM migrations named <timestamp>-<Name>.js were found in dist/migrations, build/migrations or the other folders setup checks. Build your project, then set migrationDirectory to the folder your build writes them to.",
+    settings,
+    plugNPlay,
+    root,
+  );
 };
 
 /**
@@ -605,22 +709,11 @@ export const detectMigrationTools = async (
 
   if (
     "knex" in dependencies &&
-    ("pg" in dependencies ||
-      !NON_POSTGRESQL_KNEX_DRIVERS.some((driver) => driver in dependencies))
-  ) {
-    const folder = await folderWithFiles(root, KNEX_FOLDERS, (names) =>
-      names.some((name) => name.endsWith(".cjs")),
-    );
+    listsDriverOrNoOther(dependencies, "pg", NON_POSTGRESQL_KNEX_DRIVERS)
+  )
     found.push(
-      await tool(
-        "knex",
-        "Knex",
-        folder ?? "migrations",
-        ["package.json#knex", ...(folder ? [folder] : [])],
-        await packages(root, [{ name: "knex", version: "3.3.0" }, PG]),
-        folder
-          ? null
-          : `No folder of .cjs Knex migrations was found in ${KNEX_FOLDERS.join(", ")}. Rehearsal runs Knex migrations saved as .cjs files.`,
+      await knexTool(
+        root,
         {
           kind: "knex",
           version: "3.3.0",
@@ -630,58 +723,81 @@ export const detectMigrationTools = async (
           driverPackageDirectory: "node_modules/pg",
         },
         plugNPlay,
-        root,
       ),
     );
-  }
 
   if (
     "typeorm" in dependencies &&
-    ("pg" in dependencies ||
-      !NON_POSTGRESQL_TYPEORM_DRIVERS.some((driver) => driver in dependencies))
-  ) {
-    // A run refuses a folder with TypeScript in it, so only a folder of
-    // compiled modules alone counts as built.
-    const built = await folderWithFiles(
-      root,
-      [...TYPEORM_BUILT_FOLDERS, ...TYPEORM_SOURCE_FOLDERS],
-      (names) =>
-        names.some((name) => TYPEORM_MIGRATION_FILE.test(name)) &&
-        !names.some((name) => TYPESCRIPT_SOURCE.test(name)),
-    );
-    const source = built
-      ? null
-      : await folderWithFiles(root, TYPEORM_SOURCE_FOLDERS, (names) =>
-          names.some((name) => TYPEORM_SOURCE_FILE.test(name)),
-        );
-    const version = typeormVersion(
-      (await installedPackage(root, "typeorm")).version,
-      dependencies.typeorm,
-    );
+    listsDriverOrNoOther(dependencies, "pg", NON_POSTGRESQL_TYPEORM_DRIVERS)
+  )
     found.push(
-      await tool(
-        "typeorm",
-        "TypeORM",
-        built ?? "dist/migrations",
-        ["package.json#typeorm", ...[built ?? source ?? []].flat()],
-        await packages(root, [{ name: "typeorm", version }, PG]),
-        built
-          ? null
-          : source
-            ? `The TypeORM migrations in ${source} are TypeScript, and no folder of compiled ones was found, such as dist/migrations. Rehearsal runs the compiled JavaScript from a folder with no .ts files: build your project, then run setup again.`
-            : "No compiled TypeORM migrations named <timestamp>-<Name>.js were found in dist/migrations, build/migrations or the other folders setup checks. Build your project, then set migrationDirectory to the folder your build writes them to.",
-        {
+      await typeormTool(
+        root,
+        dependencies.typeorm,
+        (version) => ({
           kind: "typeorm",
           version,
           driver: "pg",
           driverVersion: "8.23.1",
           packageDirectory: "node_modules/typeorm",
           driverPackageDirectory: "node_modules/pg",
-        },
+        }),
         plugNPlay,
-        root,
       ),
     );
-  }
+  return found;
+};
+
+/**
+ * Knex and TypeORM on MySQL or MariaDB, both through mysql2, for `setup
+ * --target=mysql` or `--target=mariadb`: each found from `package.json` unless it
+ * lists another database's driver without mysql2. Prisma and Drizzle files there
+ * are formats Rehearsal applies itself, found from their configuration instead.
+ */
+export const detectMysqlMigrationTools = async (
+  projectRoot: string,
+  dependencies: Readonly<Record<string, string>>,
+): Promise<DetectedMysqlMigrationTool[]> => {
+  const found: DetectedMysqlMigrationTool[] = [];
+  if (!("knex" in dependencies) && !("typeorm" in dependencies)) return found;
+  const root = resolve(projectRoot);
+  const plugNPlay = await usesPlugNPlay(root);
+  if (
+    "knex" in dependencies &&
+    listsDriverOrNoOther(dependencies, "mysql2", NON_MYSQL_KNEX_DRIVERS)
+  )
+    found.push(
+      await knexTool(
+        root,
+        {
+          kind: "knex",
+          version: "3.3.0",
+          driver: "mysql2",
+          driverVersion: "3.25.0",
+          packageDirectory: "node_modules/knex",
+          driverPackageDirectory: "node_modules/mysql2",
+        },
+        plugNPlay,
+      ),
+    );
+  if (
+    "typeorm" in dependencies &&
+    listsDriverOrNoOther(dependencies, "mysql2", NON_MYSQL_TYPEORM_DRIVERS)
+  )
+    found.push(
+      await typeormTool(
+        root,
+        dependencies.typeorm,
+        (version) => ({
+          kind: "typeorm",
+          version,
+          driver: "mysql2",
+          driverVersion: "3.25.0",
+          packageDirectory: "node_modules/typeorm",
+          driverPackageDirectory: "node_modules/mysql2",
+        }),
+        plugNPlay,
+      ),
+    );
   return found;
 };

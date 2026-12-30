@@ -957,16 +957,22 @@ is installed at the exact version Rehearsal supports, in a layout a run accepts 
 [package managers](#package-managers)). Otherwise setup leaves `migrationTool`
 commented out with a CHECK note that names the missing, unsupported or mismatched
 packages, and it never chooses between several tools. Supabase
-projects keep `supabase/migrations`. Detection drafts these tools for the PostgreSQL
-target only: on MySQL or MariaDB, write the `migrationTool` block for
-[Knex](#knex-on-mysql-and-mariadb) or [TypeORM](#typeorm-on-mysql-and-mariadb)
-yourself.
+projects keep `supabase/migrations`.
+
+On MySQL and MariaDB, from the first Core release after 2.21.0,
+`setup --target=mysql` and `--target=mariadb` draft [Knex](#knex-on-mysql-and-mariadb)
+and [TypeORM](#typeorm-on-mysql-and-mariadb) the same way, with mysql2 3.25.0 in place
+of pg: each is found from `package.json` unless a driver for another database is listed
+without `mysql2`, and its folder as in the table. Prisma or Drizzle files for MySQL count
+as a tool there too. With more than one, setup writes none of their settings and names
+them in a CHECK note. On Core 2.21.0, write the `migrationTool` block yourself.
 
 Detection reads file and folder names, `package.json`, `prisma/schema.prisma`,
 `prisma/migrations/migration_lock.toml` and `drizzle.config.*` as text, and the `name`
 and `version` fields of each installed package's own `package.json`. It never runs
 project code or tool configuration and never reads `.env` files.
-[`discover`](commands.md#smart-project-discovery) reports the same result.
+[`discover`](commands.md#smart-project-discovery) reports the same result for
+PostgreSQL.
 
 ### Migration format detection
 

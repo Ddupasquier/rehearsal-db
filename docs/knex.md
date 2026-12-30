@@ -169,9 +169,9 @@ different: it runs as an ordinary command in your project.
 - Not included: `down` migrations, automatic unlocking or repair, and risky-SQL warnings
   for JavaScript.
 - Tested on PostgreSQL 17 and Ubuntu 24.04 x64.
-- On MySQL and MariaDB a failed migration isn't rolled back, and setup and baselines
-  work differently. [Knex migrations on MySQL and MariaDB](mysql.md#knex-migrations)
-  lists what changes.
+- On MySQL and MariaDB a failed migration isn't rolled back, setup needs
+  `--target=mysql` or `--target=mariadb`, and baselines work differently.
+  [Knex migrations on MySQL and MariaDB](mysql.md#knex-migrations) lists what changes.
 - The [GitHub Action](ci.md) rehearses Knex pull requests from Core 2.11.0. Pull the
   worker image in your workflow before the Rehearsal step.
 
