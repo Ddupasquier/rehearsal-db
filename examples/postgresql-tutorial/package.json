@@ -7,6 +7,6 @@
     "proof": "node proof.mjs"
   },
   "devDependencies": {
-    "@rehearsal-db/core": "2.20.0"
+    "@rehearsal-db/core": "2.21.0"
   }
 }
