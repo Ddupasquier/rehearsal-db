@@ -4,9 +4,13 @@ import { constants } from "node:fs";
 import { open, readFile, readdir, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, posix, resolve } from "node:path";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
-import { detectMigrationTools } from "./project_migration_tool_detection.mjs";
+import {
+  detectMigrationTools,
+  detectMysqlMigrationTools,
+} from "./project_migration_tool_detection.mjs";
 import type {
   DetectedMigrationTool,
+  DetectedMysqlMigrationTool,
   MigrationToolHints,
 } from "./project_migration_tool_detection.mjs";
 import {
@@ -86,6 +90,12 @@ export interface DetectedProject {
    * `mysql` dialect config, for `setup --target=mysql` or `--target=mariadb`.
    */
   mysqlMigrationFormat?: DetectedMysqlMigrationFormat;
+  /**
+   * Knex or TypeORM through mysql2, with the installed versions, for the same
+   * targets; absent when neither is found. Setup writes `migrationTool` only for
+   * one ready tool and no format.
+   */
+  mysqlMigrationTools?: readonly DetectedMysqlMigrationTool[];
 }
 
 export interface DetectedMysqlMigrationFormat {
@@ -492,6 +502,10 @@ export const inspectDetectedProject = async ({
   const projectName =
     normalizedProjectName.slice(0, 52).replace(/-$/u, "") ||
     "rehearsal-project";
+  const mysqlMigrationTools = await detectMysqlMigrationTools(
+    root,
+    dependencies,
+  );
   return {
     projectName,
     projectIdSeed: normalizedProjectName || projectName,
@@ -551,5 +565,6 @@ export const inspectDetectedProject = async ({
     ...(tools.mysqlMigrationFormat
       ? { mysqlMigrationFormat: tools.mysqlMigrationFormat }
       : {}),
+    ...(mysqlMigrationTools.length ? { mysqlMigrationTools } : {}),
   };
 };

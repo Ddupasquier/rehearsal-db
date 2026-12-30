@@ -11,7 +11,10 @@ import {
   renderDetectedPostgresqlConfig,
 } from "../../../../dist/src/project/configuration.mjs";
 import { discoverProjectProfile } from "../../../../dist/src/project/project_discovery.mjs";
-import { detectMigrationTools } from "../../../../dist/src/project/discovery/project_migration_tool_detection.mjs";
+import {
+  detectMigrationTools,
+  detectMysqlMigrationTools,
+} from "../../../../dist/src/project/discovery/project_migration_tool_detection.mjs";
 import { executePublicCli } from "../../../helpers/public_cli.mjs";
 
 const configurationModuleUrl = pathToFileURL(
@@ -803,6 +806,77 @@ describe("TypeORM detection", () => {
       mismatch.suggested.some(
         ({ configPath }) => configPath === "postgresql.migrationTool",
       ),
+    ).toBe(false);
+  });
+});
+
+describe("MySQL and MariaDB tool detection", () => {
+  it("finds Knex and TypeORM with mysql2, or with no other database's driver", async () => {
+    const root = await project();
+    await file(root, "migrations/20260101000000_init.cjs", "");
+    await file(root, "dist/migrations/1714000000000-CreateUsers.js", "");
+    for (const [dependencies, kinds] of [
+      [{ knex: "3.3.0", mysql2: "3.25.0" }, ["knex"]],
+      [{ knex: "3.3.0", mysql: "2.18.1" }, ["knex"]],
+      [{ knex: "3.3.0" }, ["knex"]],
+      [{ knex: "3.3.0", pg: "8.23.1" }, []],
+      [{ knex: "3.3.0", "better-sqlite3": "12.0.0" }, []],
+      [{ knex: "3.3.0", pg: "8.23.1", mysql2: "3.25.0" }, ["knex"]],
+      [{ typeorm: "1.1.4", mysql2: "3.25.0" }, ["typeorm"]],
+      [{ typeorm: "1.1.4", mongodb: "6.0.0" }, []],
+      [{ typeorm: "1.1.4", mssql: "11.0.0", mysql2: "3.25.0" }, ["typeorm"]],
+      [
+        { knex: "3.3.0", typeorm: "1.1.4", mysql2: "3.25.0" },
+        ["knex", "typeorm"],
+      ],
+      [{ prisma: "7.10.1", mysql2: "3.25.0" }, []],
+    ])
+      expect(
+        (await detectMysqlMigrationTools(root, dependencies)).map(
+          ({ kind }) => kind,
+        ),
+      ).toEqual(kinds);
+  });
+
+  it("proposes the mysql2 settings and names what to install", async () => {
+    const root = await project();
+    await file(root, "migrations/20260101000000_init.cjs", "");
+    const dependencies = { knex: "3.3.0", mysql2: "3.25.0" };
+    const [missing] = await detectMysqlMigrationTools(root, dependencies);
+    expect(missing).toMatchObject({
+      name: "Knex",
+      migrationDirectory: "migrations",
+      evidence: ["package.json#knex", "migrations"],
+      settings: {
+        kind: "knex",
+        version: "3.3.0",
+        driver: "mysql2",
+        driverVersion: "3.25.0",
+        packageDirectory: "node_modules/knex",
+        driverPackageDirectory: "node_modules/mysql2",
+      },
+      problem: "Not installed: knex, mysql2. Install your dependencies.",
+    });
+    await install(root, dependencies);
+    const [ready] = await detectMysqlMigrationTools(root, dependencies);
+    expect(ready.problem).toBeNull();
+  });
+
+  it("keeps the tools apart from PostgreSQL's and never infers MySQL from them", async () => {
+    const root = await project({
+      dependencies: { knex: "3.3.0", mysql2: "3.25.0" },
+    });
+    await file(root, "migrations/20260101000000_init.cjs", "");
+    await install(root, { knex: "3.3.0", mysql2: "3.25.0" });
+    const detected = await inspectDetectedProject({ projectRoot: root });
+    expect(detected.migrationTools).toEqual([]);
+    expect(detected.mysqlMigrationTools).toEqual([
+      expect.objectContaining({ kind: "knex", problem: null }),
+    ]);
+    expect(detectedRuntimeTarget(detected)).toBe("postgresql");
+    expect(
+      "mysqlMigrationTools" in
+        (await inspectDetectedProject({ projectRoot: await project() })),
     ).toBe(false);
   });
 });

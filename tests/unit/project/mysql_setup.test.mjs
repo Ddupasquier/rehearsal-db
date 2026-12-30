@@ -133,6 +133,13 @@ const loadWritten = async (root) => {
   return { written, loaded: await loadRehearsalConfig({ projectRoot: root }) };
 };
 
+/** Setup's summary before anything is written, as people see it. */
+const summary = async (root, target) =>
+  (await cli(root, ["setup", `--target=${target}`, "--plain"])).stdout.replace(
+    /\s+/gu,
+    " ",
+  );
+
 describe.each(["mysql", "mariadb"])(
   "setup --target=%s with tool migrations",
   (target) => {
@@ -152,6 +159,9 @@ describe.each(["mysql", "mariadb"])(
       await writeFile(
         join(root, "prisma/migrations/20260101000000_init/migration.sql"),
         "CREATE TABLE a (id INT);\n",
+      );
+      expect(await summary(root, target)).toContain(
+        "Migration format: Prisma; settings added",
       );
       await applyRehearsalSetup(
         await planRehearsalSetup({ projectRoot: root, target }),
@@ -193,6 +203,9 @@ describe.each(["mysql", "mariadb"])(
         join(root, "drizzle/0000_init.sql"),
         "CREATE TABLE a (id INT);\n",
       );
+      expect(await summary(root, target)).toContain(
+        "Migration format: Drizzle; settings added",
+      );
       await applyRehearsalSetup(
         await planRehearsalSetup({ projectRoot: root, target }),
       );
@@ -204,6 +217,177 @@ describe.each(["mysql", "mariadb"])(
         migrationDirectory: "drizzle",
         migrationFormat: { kind: "drizzle" },
       });
+    });
+  },
+);
+
+/** A project that lists these packages, with their manifests installed. */
+const makeToolProject = async (dependencies, installed = dependencies) => {
+  const root = await makeProject();
+  await writeFile(
+    join(root, "package.json"),
+    `${JSON.stringify({
+      name: "MySQL Fixture",
+      scripts: { dev: "node app.mjs", test: "node --test" },
+      dependencies,
+    })}\n`,
+  );
+  for (const [name, version] of Object.entries(installed)) {
+    await mkdir(join(root, "node_modules", name), { recursive: true });
+    await writeFile(
+      join(root, "node_modules", name, "package.json"),
+      JSON.stringify({ name, version }),
+    );
+  }
+  return root;
+};
+
+const toolFile = async (root, path) => {
+  await mkdir(join(root, path, ".."), { recursive: true });
+  await writeFile(join(root, path), "");
+};
+
+const setUp = async (root, target) => {
+  await applyRehearsalSetup(
+    await planRehearsalSetup({ projectRoot: root, target }),
+  );
+  return loadWritten(root);
+};
+
+const KNEX = {
+  kind: "knex",
+  version: "3.3.0",
+  driver: "mysql2",
+  driverVersion: "3.25.0",
+  packageDirectory: "node_modules/knex",
+  driverPackageDirectory: "node_modules/mysql2",
+};
+
+describe.each(["mysql", "mariadb"])(
+  "setup --target=%s with Knex or TypeORM",
+  (target) => {
+    it("writes ready Knex settings for a folder of .cjs migrations", async () => {
+      const root = await makeToolProject({ knex: "3.3.0", mysql2: "3.25.0" });
+      await toolFile(root, "migrations/20260101000000_create_library.cjs");
+      expect(await summary(root, target)).toContain(
+        "Migration tool: Knex, supported versions installed; settings added",
+      );
+      const { written, loaded } = await setUp(root, target);
+      expect(written).toContain(
+        "// Detected Knex with the supported versions installed.",
+      );
+      expect(written).toContain("docs/mysql.md#knex-migrations");
+      expect(loaded.config.mysql).toMatchObject({
+        engine: target,
+        migrationDirectory: "migrations",
+      });
+      expect(loaded.config.mysql.migrationTool).toEqual(KNEX);
+      expect(loaded.config.mysql.migrationFormat).toBeUndefined();
+    });
+
+    it("writes ready TypeORM settings for the installed release and its built folder", async () => {
+      for (const version of ["1.1.4", "0.3.31"]) {
+        const root = await makeToolProject({
+          typeorm: version,
+          mysql2: "3.25.0",
+        });
+        await toolFile(root, "src/migrations/1767225600000-CreateLibrary.ts");
+        await toolFile(root, "dist/migrations/1767225600000-CreateLibrary.js");
+        expect(await summary(root, target)).toContain(
+          "Migration tool: TypeORM, supported versions installed; settings added",
+        );
+        const { written, loaded } = await setUp(root, target);
+        expect(written).toContain("docs/mysql.md#typeorm-migrations");
+        expect(loaded.config.mysql.migrationDirectory).toBe("dist/migrations");
+        expect(loaded.config.mysql.migrationTool).toEqual({
+          kind: "typeorm",
+          version,
+          driver: "mysql2",
+          driverVersion: "3.25.0",
+          packageDirectory: "node_modules/typeorm",
+          driverPackageDirectory: "node_modules/mysql2",
+        });
+      }
+    });
+
+    it("leaves the settings commented out with a CHECK note until the packages and files are ready", async () => {
+      const knex = await makeToolProject(
+        { knex: "3.3.0", mysql2: "^3" },
+        { knex: "3.3.0", mysql2: "3.24.0" },
+      );
+      await toolFile(knex, "migrations/20260101000000_create_library.cjs");
+      expect(await summary(knex, target)).toContain(
+        "Migration tool: Knex; settings left commented out until this is fixed: This project has mysql2 3.24.0; Rehearsal supports exactly mysql2 3.25.0.",
+      );
+      const knexSetup = await setUp(knex, target);
+      expect(knexSetup.written).toContain(
+        "// CHECK: this project appears to use Knex.",
+      );
+      expect(knexSetup.written).toContain('//   kind: "knex",');
+      expect(knexSetup.loaded.config.mysql.migrationTool).toBeUndefined();
+      expect(knexSetup.loaded.config.mysql.migrationDirectory).toBe(
+        "migrations",
+      );
+
+      const typeorm = await makeToolProject({
+        typeorm: "1.1.4",
+        mysql2: "3.25.0",
+      });
+      await toolFile(typeorm, "src/migrations/1767225600000-CreateLibrary.ts");
+      const typeormSetup = await setUp(typeorm, target);
+      expect(typeormSetup.written).toContain(
+        "// CHECK: this project appears to use TypeORM.",
+      );
+      expect(typeormSetup.written).toContain(
+        "// The TypeORM migrations in src/migrations are TypeScript",
+      );
+      expect(typeormSetup.loaded.config.mysql.migrationTool).toBeUndefined();
+      expect(typeormSetup.loaded.config.mysql.migrationDirectory).toBe(
+        "dist/migrations",
+      );
+    });
+
+    it("guesses nothing when it finds more than one tool", async () => {
+      const root = await makeToolProject({
+        knex: "3.3.0",
+        typeorm: "1.1.4",
+        mysql2: "3.25.0",
+      });
+      await toolFile(root, "migrations/20260101000000_create_library.cjs");
+      await toolFile(root, "dist/migrations/1767225600000-CreateLibrary.js");
+      await mkdir(join(root, "prisma/migrations/20260101000000_init"), {
+        recursive: true,
+      });
+      await writeFile(
+        join(root, "prisma/schema.prisma"),
+        'datasource db {\n  provider = "mysql"\n}\n',
+      );
+      expect(await summary(root, target)).toContain(
+        "Migration tools: Prisma, Knex, TypeORM found; keep one in the configuration",
+      );
+      const { written, loaded } = await setUp(root, target);
+      expect(written).toContain(
+        "// CHECK: found more than one migration tool: Prisma (prisma/migrations), Knex (migrations), TypeORM (dist/migrations).",
+      );
+      expect(loaded.config.mysql.migrationDirectory).toBe(
+        "database/migrations",
+      );
+      expect(loaded.config.mysql.migrationTool).toBeUndefined();
+      expect(loaded.config.mysql.migrationFormat).toBeUndefined();
+    });
+
+    it("leaves Knex with only the pg driver to the PostgreSQL setup", async () => {
+      const root = await makeToolProject({ knex: "3.3.0", pg: "8.23.1" });
+      await toolFile(root, "migrations/20260101000000_create_library.cjs");
+      expect(await summary(root, target)).not.toContain("Migration tool");
+      const { written, loaded } = await setUp(root, target);
+      expect(written).toContain(
+        "// CHECK: plain SQL files named YYYYMMDDHHMMSS_name.sql, applied in order.",
+      );
+      expect(loaded.config.mysql.migrationDirectory).toBe(
+        "database/migrations",
+      );
+      expect(loaded.config.mysql.migrationTool).toBeUndefined();
     });
   },
 );

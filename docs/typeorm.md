@@ -197,8 +197,8 @@ different: it runs as an ordinary command in your project.
   `transaction` property is refused.
 - Not included: `migration:revert`, a custom history table or schema, entity
   `synchronize`, and risky-SQL warnings for JavaScript.
-- On MySQL and MariaDB a failed migration isn't rolled back, and setup and baselines
-  work differently.
+- On MySQL and MariaDB a failed migration isn't rolled back, setup needs
+  `--target=mysql` or `--target=mariadb`, and baselines work differently.
   [TypeORM migrations on MySQL and MariaDB](mysql.md#typeorm-migrations) lists what
   changes.
 - The VS Code dashboard doesn't show TypeORM migrations yet, and the

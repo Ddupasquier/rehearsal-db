@@ -278,8 +278,14 @@ You need Node.js, Docker and the database image [as above](#what-you-need), plus
   Knex's default `knex_migrations` table.
 - **macOS, Linux or WSL 2.**
 
-`setup` doesn't write the Knex settings for MySQL or MariaDB yet. Add `migrationTool`
-to the block yourself, and point `migrationDirectory` at the folder of `.cjs` files:
+From the first Core release after 2.21.0, `setup --target=mysql` or `--target=mariadb`
+writes these settings when `package.json` lists `knex`, unless it lists another
+database's driver without `mysql2`. `migrationDirectory` is the first of `migrations`,
+`database/migrations` and `db/migrations` that holds `.cjs` files. The settings are
+active only when both packages are installed at these exact versions; otherwise setup
+leaves `migrationTool` commented out with a `CHECK` note that says what to change. On
+Core 2.21.0, add `migrationTool` to the block yourself, and point `migrationDirectory`
+at the folder of `.cjs` files:
 
 ```js
 mysql: {
@@ -416,9 +422,15 @@ You need Node.js, Docker and the database image [as above](#what-you-need), plus
 - **TypeORM's default `migrations` table.**
 - **macOS, Linux or WSL 2.**
 
-`setup` doesn't write the TypeORM settings for MySQL or MariaDB yet. Add `migrationTool`
-to the block yourself, set `version` to the TypeORM release you have installed, and
-point `migrationDirectory` at the folder your build writes:
+From the first Core release after 2.21.0, `setup --target=mysql` or `--target=mariadb`
+writes these settings when `package.json` lists `typeorm`, unless it lists another
+database's driver without `mysql2`. It looks for the built migrations in the same
+folders as [for PostgreSQL](configuration.md#migration-tool-detection) and sets
+`version` to the TypeORM release you have installed. If it finds only `.ts` migrations,
+or another TypeORM or mysql2 version, it leaves `migrationTool` commented out with a
+`CHECK` note that says what to change. On Core 2.21.0, add `migrationTool` to the block
+yourself, set `version` to the TypeORM release you have installed, and point
+`migrationDirectory` at the folder your build writes:
 
 ```js
 mysql: {
@@ -598,10 +610,10 @@ MariaDB project.
 
 - The Prisma and Drizzle commands themselves: Rehearsal applies their migration files,
   but `prisma migrate dev`, `db push` and `drizzle-kit push` don't run.
-- For Knex: writing the settings with `setup`, TypeScript or ES module migrations, a
-  custom table name or migration source, and `down` migrations.
-- For TypeORM: writing the settings with `setup`, `.ts` migrations, a custom table
-  name, other transaction modes, `migration:revert` and entity `synchronize`.
+- For Knex: TypeScript or ES module migrations, a custom table name or migration
+  source, and `down` migrations.
+- For TypeORM: `.ts` migrations, a custom table name, other transaction modes,
+  `migration:revert` and entity `synchronize`.
 - `baseline draft`, and preparing a baseline from a production source (`preparation`).
 - Runtime and identity policies, project runtime adapters, the restore cache and
   measured capacity admission.

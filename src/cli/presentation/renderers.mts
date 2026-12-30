@@ -463,28 +463,71 @@ const summarizeSetupReadinessChecks = (
   ];
 };
 
-/** What setup did with a detected migration tool or format, only when it drafts a new PostgreSQL config. */
+/** The detection facts the setup summary reads. */
+interface SetupDetection {
+  readonly sqliteDatabases?: readonly string[];
+  readonly sqliteTools?: readonly string[];
+  readonly migrationTools?: readonly {
+    readonly name: string;
+    readonly problem: string | null;
+  }[];
+  readonly migrationFormats?: readonly {
+    readonly kind?: string;
+    readonly name: string;
+    readonly problem: string | null;
+    readonly sqliteProblem?: string | null;
+    readonly sqliteDriver?: string;
+  }[];
+  /** Prisma or Drizzle files for MySQL and MariaDB. */
+  readonly mysqlMigrationFormat?: { readonly kind: "prisma" | "drizzle" };
+  /** Knex or TypeORM through mysql2. */
+  readonly mysqlMigrationTools?: readonly {
+    readonly name: string;
+    readonly problem: string | null;
+  }[];
+}
+
+/** What setup did with a detected tool or format, from the same choice the MySQL config makes. */
+const mysqlSetupMigrationToolLines = (detected?: SetupDetection): string[] => {
+  const format = detected?.mysqlMigrationFormat;
+  const tools = detected?.mysqlMigrationTools ?? [];
+  const found = [
+    ...(format
+      ? [{ name: format.kind === "prisma" ? "Prisma" : "Drizzle" }]
+      : []),
+    ...tools,
+  ];
+  if (found.length === 0) return [];
+  if (found.length > 1)
+    return [
+      `Migration tools: ${found.map(({ name }) => name).join(", ")} found; keep one in the configuration`,
+    ];
+  if (format) return [`Migration format: ${found[0]!.name}; settings added`];
+  const [tool] = tools;
+  return tool!.problem === null
+    ? [
+        `Migration tool: ${tool!.name}, supported versions installed; settings added`,
+      ]
+    : [
+        `Migration tool: ${tool!.name}; settings left commented out until this is fixed:`,
+        `  ${tool!.problem}`,
+      ];
+};
+
+/** What setup did with a detected migration tool or format, only when it drafts a new config. */
 const setupMigrationToolLines = (result: {
   target: "postgresql" | "supabase" | "sqlite" | "mysql" | "mariadb";
   configurationAction: "create" | "update" | "unchanged";
-  detected?: {
-    readonly migrationTools?: readonly {
-      readonly name: string;
-      readonly problem: string | null;
-    }[];
-    readonly migrationFormats?: readonly {
-      readonly kind?: string;
-      readonly name: string;
-      readonly problem: string | null;
-      readonly sqliteProblem?: string | null;
-      readonly sqliteDriver?: string;
-    }[];
-  };
+  detected?: SetupDetection;
 }): string[] => {
+  if (result.configurationAction !== "create") return [];
+  // MySQL and MariaDB have their own detection; PostgreSQL's tools don't run there.
+  if (result.target === "mysql" || result.target === "mariadb")
+    return mysqlSetupMigrationToolLines(result.detected);
   const tools = result.detected?.migrationTools ?? [];
   const formats = result.detected?.migrationFormats ?? [];
   const found = [...tools, ...formats];
-  if (result.configurationAction !== "create" || found.length === 0) return [];
+  if (found.length === 0) return [];
   const postgresqlOnly = [
     `Migration tool: ${found.map(({ name }) => name).join(", ")} found; it runs only with the PostgreSQL database choice`,
   ];
@@ -556,21 +599,7 @@ export const renderSetup = (result: {
   projectId: string;
   applicationUrl: string;
   ports: Readonly<Record<string, number>>;
-  detected?: {
-    readonly sqliteDatabases?: readonly string[];
-    readonly sqliteTools?: readonly string[];
-    readonly migrationTools?: readonly {
-      readonly name: string;
-      readonly problem: string | null;
-    }[];
-    readonly migrationFormats?: readonly {
-      readonly kind?: string;
-      readonly name: string;
-      readonly problem: string | null;
-      readonly sqliteProblem?: string | null;
-      readonly sqliteDriver?: string;
-    }[];
-  };
+  detected?: SetupDetection;
   files: readonly {
     action: "create" | "update" | "unchanged";
     path: string;
