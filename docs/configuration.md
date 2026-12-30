@@ -959,7 +959,7 @@ commented out with a CHECK note that names the missing, unsupported or mismatche
 packages, and it never chooses between several tools. Supabase
 projects keep `supabase/migrations`.
 
-On MySQL and MariaDB, from the first Core release after 2.21.0,
+On MySQL and MariaDB, from Core 2.22.0,
 `setup --target=mysql` and `--target=mariadb` draft [Knex](#knex-on-mysql-and-mariadb)
 and [TypeORM](#typeorm-on-mysql-and-mariadb) the same way, with mysql2 3.25.0 in place
 of pg: each is found from `package.json` unless a driver for another database is listed

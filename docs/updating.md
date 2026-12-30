@@ -9,6 +9,21 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.22.0
+
+Core 2.22.0 lets `setup --target=mysql` or `--target=mariadb` write the Knex and TypeORM
+settings, as setup does for PostgreSQL. When `package.json` lists `knex` or `typeorm`,
+the draft gets `migrationTool` with mysql2 3.25.0 and a `migrationDirectory` pointing at
+the `.cjs` Knex migrations or the built TypeORM migrations. They are active only when the
+supported versions are installed; otherwise `migrationTool` stays commented out with a
+`CHECK` note that says what to change. With more than one of Knex, TypeORM and Prisma or
+Drizzle files, setup writes none of their settings and names them all. See
+[Knex migrations](mysql.md#knex-migrations) and
+[TypeORM migrations](mysql.md#typeorm-migrations). The setup summary for MySQL and
+MariaDB now reports only the settings setup writes. Existing configuration and baselines
+keep working; setup never rewrites a configuration that exists. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.21.0
 
 Core 2.21.0 rehearses migration tools on MySQL 8.4 and MariaDB 11.8. For Prisma Migrate
