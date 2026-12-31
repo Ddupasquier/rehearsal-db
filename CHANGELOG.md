@@ -5,6 +5,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Capacity admission no longer refuses every run while the engine's running count
+  disagrees with its container list. When the engine's total matches the complete list,
+  Rehearsal measures the containers the list shows as running and counts the higher
+  number against `maximumRunningContainers`; otherwise the refusal names both counts. See
+  [Measured capacity admission](https://ddupasquier.github.io/rehearsal-db/configuration/#measured-capacity-admission).
+
 ## [2.22.1] - 2026-12-31
 
 ### Fixed

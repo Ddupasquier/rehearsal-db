@@ -267,13 +267,14 @@ export const inspectWorkloadCapacity = async ({
   const infoArguments = [
     "info",
     "--format",
-    '{"id":{{json .ID}},"memoryBytes":{{json .MemTotal}},"runningContainers":{{json .ContainersRunning}},"kernel":{{json .KernelVersion}}}',
+    '{"id":{{json .ID}},"memoryBytes":{{json .MemTotal}},"runningContainers":{{json .ContainersRunning}},"containers":{{json .Containers}},"kernel":{{json .KernelVersion}}}',
   ];
   const readInfo = () => {
     let value: {
       id?: unknown;
       memoryBytes?: unknown;
       runningContainers?: unknown;
+      containers?: unknown;
       kernel?: unknown;
     };
     try {
@@ -287,6 +288,8 @@ export const inspectWorkloadCapacity = async ({
       !positiveBytes(value.memoryBytes) ||
       !validBytes(value.runningContainers) ||
       value.runningContainers > maximumContainers ||
+      !validBytes(value.containers) ||
+      value.containers < value.runningContainers ||
       typeof value.kernel !== "string"
     )
       return refuse("Local engine capacity is incomplete or invalid.");
@@ -294,20 +297,53 @@ export const inspectWorkloadCapacity = async ({
       id: value.id,
       totalBytes: value.memoryBytes,
       runningContainers: value.runningContainers,
+      containers: value.containers,
       kernel: value.kernel,
     };
   };
+  // A container created or removed elsewhere during measurement changes only
+  // the total, which admission does not depend on unless the counts disagree.
+  const sameEngine = (
+    first: ReturnType<typeof readInfo>,
+    second: ReturnType<typeof readInfo>,
+  ) =>
+    first.id === second.id &&
+    first.totalBytes === second.totalBytes &&
+    first.runningContainers === second.runningContainers &&
+    first.kernel === second.kernel;
   const before = readInfo();
-  const readIds = () => {
-    const output = docker(["ps", "--quiet", "--no-trunc"]).trim();
+  const listIds = (all: boolean) => {
+    const output = docker([
+      "ps",
+      ...(all ? ["--all"] : []),
+      "--quiet",
+      "--no-trunc",
+    ]).trim();
     const ids = output ? output.split("\n").sort() : [];
     if (
-      ids.length !== before.runningContainers ||
+      // Stopped containers are only counted, so only the running list is bounded.
+      (!all && ids.length > maximumContainers) ||
       new Set(ids).size !== ids.length ||
       ids.some((id) => !/^[a-f0-9]{64}$/u.test(id))
     )
       return refuse(
         "The complete standing-container inventory could not be verified.",
+      );
+    return ids;
+  };
+  // The engine's running count is a tally kept apart from its containers, and
+  // it can drift: an exited container still counted as running, or a paused
+  // one listed as running but counted as paused. The list is what gets
+  // measured, so a disagreement is accepted only when the engine's total
+  // matches the complete list and every listed running container is in it.
+  const readIds = () => {
+    const ids = listIds(false);
+    if (ids.length === before.runningContainers) return ids;
+    const every = listIds(true);
+    const listed = new Set(every);
+    if (every.length !== before.containers || ids.some((id) => !listed.has(id)))
+      return refuse(
+        `The engine's container tally (${before.runningContainers} running, ${before.containers} in all) does not match its container list (${ids.length} running, ${every.length} in all), so not every running container can be measured.`,
       );
     return ids;
   };
@@ -394,7 +430,7 @@ export const inspectWorkloadCapacity = async ({
     inheritedEnvironment,
   });
   if (
-    JSON.stringify(before) !== JSON.stringify(after) ||
+    !sameEngine(before, after) ||
     JSON.stringify(ids) !== JSON.stringify(finalIds) ||
     finalLocal.identity !== local.identity
   )
@@ -416,7 +452,9 @@ export const inspectWorkloadCapacity = async ({
       daemonId: before.id,
       totalBytes: before.totalBytes,
       measuredAvailableBytes: available,
-      runningContainers: before.runningContainers,
+      // When the tally and the list disagree, the container budget takes the
+      // higher number, so a stale tally never admits more than either allows.
+      runningContainers: Math.max(before.runningContainers, ids.length),
       standingContainerMemoryBytes: standing,
       measurement,
     },

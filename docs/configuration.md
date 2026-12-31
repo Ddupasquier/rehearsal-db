@@ -446,7 +446,10 @@ These are example budgets, not measured requirements or safe defaults for your m
 Include startup, restore/COPY working memory and the selected workload's peak when setting
 budgets. Rehearsal measures host available memory, normal macOS pressure where applicable,
 engine available memory and every currently running container before admitting selected
-targets. It rechecks the pinned engine before starting. Unknown, stale, incomplete or
+targets. When the engine's running count disagrees with its container list, Rehearsal
+measures the containers the list shows as running, as long as the engine's total matches
+the complete list, and counts the higher number against `maximumRunningContainers`.
+Otherwise it refuses and names both counts. It rechecks the pinned engine before starting. Unknown, stale, incomplete or
 insufficient observations refuse the new phase; stop/discard remain available. The first
 probe supports an exactly identified local Colima profile with a matching guest daemon
 identity. Native Docker on Linux currently refuses this opt-in check: a matching kernel
