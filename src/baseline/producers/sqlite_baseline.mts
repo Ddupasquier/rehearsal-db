@@ -8,6 +8,7 @@ import { runtimeConfigurationSha256 } from "../../runtime/lifecycle/configuratio
 import { ensureArtifactDirectory } from "../../shared/artifact_directory.mjs";
 import { getOperationCancellationSignal } from "../../shared/cancellation.mjs";
 import { RehearsalError } from "../../shared/diagnostics.mjs";
+import { draftLocation } from "./draft_location.mjs";
 import {
   sqliteError,
   sqliteFileIdentity,
@@ -84,8 +85,14 @@ export interface SqliteBaselineManifest {
   readonly history: readonly SqliteHistoryEntry[];
   readonly historyEvidence: "owner-declared-current-input-checksums";
 }
-/** Synthetic records `baseline draft` writes; `baseline create` accepts them as a source. */
-export const SQLITE_DRAFT_RECORDS = "rehearsal/synthetic.sqlite";
+/**
+ * The files a SQLite draft writes, in its config's draft folder. `baseline
+ * create` accepts that config's drafted records as a source.
+ */
+export const SQLITE_DRAFT_FILES = Object.freeze({
+  records: "synthetic.sqlite",
+  ledger: "sqlite-ledger.json",
+});
 const generationPattern = /^sqlite-[0-9]{13}-[a-f0-9-]{36}$/u;
 const shaPattern = /^[a-f0-9]{64}$/u;
 export const readSqliteMigrations = (
@@ -202,7 +209,7 @@ const sqliteInputPath = (loaded: Loaded, value: string, label: string) => {
       refused: "No baseline was created and the active baseline is unchanged.",
       suggestions: [
         "Check the path; it is relative to the project root and must name a file inside the project.",
-        "`rehearsal baseline draft --through=<migration> --write` creates rehearsal/synthetic.sqlite and rehearsal/sqlite-ledger.json.",
+        "`rehearsal baseline draft --through=<migration> --write` creates both files and prints the baseline create command that uses them.",
       ],
     });
   return sqliteProjectPath(loaded.projectRoot, requested);
@@ -218,8 +225,10 @@ export const createSqliteBaseline = async (
       "SQLite configuration is required.",
     );
   const source = sqliteInputPath(loaded, recordsPath, "Records path");
-  // The configured source, or the synthetic records `baseline draft` wrote.
-  const drafted = resolve(loaded.projectRoot, SQLITE_DRAFT_RECORDS);
+  // The configured source, or the synthetic records `baseline draft` wrote
+  // for this config.
+  const draftedFile = `${(await draftLocation(loaded)).folder}/${SQLITE_DRAFT_FILES.records}`;
+  const drafted = resolve(loaded.projectRoot, draftedFile);
   if (
     source !==
       sqliteProjectPath(
@@ -232,7 +241,7 @@ export const createSqliteBaseline = async (
   )
     throw sqliteError(
       "SQLITE_INPUT_INVALID",
-      "The reviewed source must be config.sqlite.sourceDatabase or the drafted rehearsal/synthetic.sqlite.",
+      `The reviewed source must be config.sqlite.sourceDatabase or the drafted ${draftedFile}.`,
     );
   const files = readSqliteMigrations(loaded);
   const ledger = readSqliteJson<unknown>(

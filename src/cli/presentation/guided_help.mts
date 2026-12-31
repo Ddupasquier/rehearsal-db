@@ -26,7 +26,7 @@ export const renderSqliteBaselineHelp = (): string =>
     "SQLITE BASELINE",
     "Draft the first baseline from your migrations: rehearsal baseline draft --through=<migration>",
     "It previews the ledger, a few synthetic rows per table and, if you have none, a KEEP privacy policy.",
-    "Add --write, review the files, then run: rehearsal baseline create --records=rehearsal/synthetic.sqlite --ledger=rehearsal/sqlite-ledger.json",
+    "Add --write, review the files, then run the baseline create command the draft prints, for the default config: rehearsal baseline create --records=rehearsal/synthetic.sqlite --ledger=rehearsal/sqlite-ledger.json",
     "See the package's docs/sqlite.md for the file format, bounds and recovery instructions.",
     "",
   ].join("\n");

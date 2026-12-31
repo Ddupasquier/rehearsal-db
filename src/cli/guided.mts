@@ -37,6 +37,7 @@ import {
   summarizeBaselinePreparation,
 } from "../baseline/preparation.mjs";
 import { discoverBaselineInputFiles } from "../baseline/input_discovery.mjs";
+import { draftLocation } from "../baseline/producers/draft_location.mjs";
 import {
   applyReviewedPolicy,
   completePolicyDraft,
@@ -595,7 +596,18 @@ const guideBaseline = async ({
       "",
     ].join("\n"),
   );
-  const discovered = await discoverBaselineInputFiles({ projectRoot });
+  // This config's own folder comes first, so a dependent database's session
+  // doesn't start on the primary database's files. Without one, today's order.
+  const folder = await loadRehearsalConfig(planOptions)
+    .then(draftLocation)
+    .then(
+      (location) => location.folder,
+      () => undefined,
+    );
+  const discovered = await discoverBaselineInputFiles({
+    projectRoot,
+    ...(folder === undefined ? {} : { folder }),
+  });
   const detectedLines = [
     discovered.records.length
       ? `Records: ${discovered.records.join(", ")}`
@@ -838,7 +850,10 @@ export const createGuidedHome = ({
         flags,
       });
     if (selected.command === "sqlite-draft-create")
-      return guideSqliteDraftCreate(flags);
+      return guideSqliteDraftCreate({
+        loaded: await loadRehearsalConfig(planOptions),
+        flags,
+      });
     if (["baseline-guide", "baseline-prepare"].includes(selected.command)) {
       return guideBaseline({
         state,

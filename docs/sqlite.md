@@ -181,6 +181,12 @@ The preview shows the ledger, the rows and the privacy policy, and writes nothin
 npx @rehearsal-db/core baseline create --records=rehearsal/synthetic.sqlite --ledger=rehearsal/sqlite-ledger.json
 ```
 
+Those are the default config's paths. A draft with `--config` for another config, such
+as `rehearsal.notes.config.mjs`, writes both files to `rehearsal/notes/` instead, and
+the `baseline create` command it prints names that config. That config's
+`baseline create` accepts its own drafted records, not another config's; see
+[Drafts for another config](baselines.md#drafts-for-another-config).
+
 ## Privacy decisions
 
 The SQLite policy is engine-specific. It must list every ordinary table and column

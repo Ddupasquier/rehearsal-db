@@ -1,13 +1,13 @@
 /** The guide's offer to draft a first baseline from the project's own migrations. */
 import * as prompts from "@clack/prompts";
 import {
-  POSTGRESQL_DRAFT_RECORDS,
+  POSTGRESQL_DRAFT_FILES,
   draftPostgresqlBaseline,
 } from "../baseline/producers/postgresql_draft.mjs";
 import { draftableMigrations } from "../baseline/producers/draft_choices.mjs";
+import { draftLocation } from "../baseline/producers/draft_location.mjs";
 import {
-  SQLITE_DRAFT_LEDGER,
-  SQLITE_DRAFT_RECORDS,
+  SQLITE_DRAFT_FILES,
   draftSqliteBaseline,
 } from "../baseline/producers/sqlite_draft.mjs";
 import type { loadRehearsalConfig } from "../project/configuration.mjs";
@@ -28,11 +28,13 @@ type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
 const MIGRATION_CHOICES = 30;
 
-/** The records file a draft writes, relative to the project. */
-export const draftRecordsPath = (loaded: Loaded) =>
-  loaded.config.runtime.target === "sqlite"
-    ? SQLITE_DRAFT_RECORDS
-    : POSTGRESQL_DRAFT_RECORDS;
+/** The records file a draft writes for this config, relative to the project. */
+export const draftRecordsPath = async (loaded: Loaded) =>
+  `${(await draftLocation(loaded)).folder}/${
+    loaded.config.runtime.target === "sqlite"
+      ? SQLITE_DRAFT_FILES.records
+      : POSTGRESQL_DRAFT_FILES.records
+  }`;
 
 const show = (flags: RehearsalCliFlags, text: string, title: string) => {
   if (useStyledPrompts(flags)) prompts.note(text, title);
@@ -111,19 +113,26 @@ export const guideBaselineDraft = async ({
   }
 };
 
-/** Confirm, then create the baseline from the drafted SQLite files. */
-export const guideSqliteDraftCreate = async (
-  flags: RehearsalCliFlags,
-): Promise<string> => {
+/** Confirm, then create the baseline from this config's drafted SQLite files. */
+export const guideSqliteDraftCreate = async ({
+  loaded,
+  flags,
+}: {
+  loaded: Loaded;
+  flags: RehearsalCliFlags;
+}): Promise<string> => {
+  const { folder } = await draftLocation(loaded);
+  const records = `${folder}/${SQLITE_DRAFT_FILES.records}`;
+  const ledger = `${folder}/${SQLITE_DRAFT_FILES.ledger}`;
   const accepted = await promptForConfirmation(
-    `Create and activate the baseline from ${SQLITE_DRAFT_RECORDS} and ${SQLITE_DRAFT_LEDGER}?`,
+    `Create and activate the baseline from ${records} and ${ledger}?`,
     flags,
   );
   if (!accepted) {
     console.log("No changes made.");
     return "home";
   }
-  flags.recordsPath = SQLITE_DRAFT_RECORDS;
-  flags.ledgerPath = SQLITE_DRAFT_LEDGER;
+  flags.recordsPath = records;
+  flags.ledgerPath = ledger;
   return "baseline create";
 };

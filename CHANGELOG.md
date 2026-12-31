@@ -5,6 +5,20 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- `baseline draft --config=<file>` for a config other than the default, such as a
+  dependent database's, writes its records and ledger to a folder named after that config
+  file: `--config=rehearsal.publication.config.mjs` writes to `rehearsal/publication/`.
+  Before, every config's draft used `rehearsal/synthetic-data.ndjson` and
+  `rehearsal/migration-ledger.json` (`rehearsal/synthetic.sqlite` and
+  `rehearsal/sqlite-ledger.json` for SQLite), so a second database's draft was refused
+  while the first one's files were there. The `baseline create` command the draft prints
+  now names its config, so it runs as printed; before, it acted on the default config.
+  The default config keeps its paths. The guided baseline step lists the session
+  config's own files first. See
+  [Drafts for another config](https://ddupasquier.github.io/rehearsal-db/baselines/#drafts-for-another-config).
+
 ### Maintenance
 
 - The PostgreSQL fixture's application-session check gives `rehearsal open` up to 120

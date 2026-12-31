@@ -36,21 +36,24 @@ type BaselineInputKind = keyof DiscoveredBaselineInputs;
 const projectRelativePath = (projectRoot: string, path: string): string =>
   relative(projectRoot, path).split(sep).join("/");
 
-const preference: Record<BaselineInputKind, string[]> = {
+// The usual names, in the folder of the config being set up. Another config's
+// files are still listed, after these.
+const preference = (folder: string): Record<BaselineInputKind, string[]> => ({
   records: [
-    "rehearsal/sanitized-data.ndjson",
-    "rehearsal/synthetic-data.ndjson",
+    `${folder}/sanitized-data.ndjson`,
+    `${folder}/synthetic-data.ndjson`,
   ],
-  ledgers: ["rehearsal/migration-ledger.json"],
-  assetManifests: ["rehearsal/assets.json"],
-};
+  ledgers: [`${folder}/migration-ledger.json`],
+  assetManifests: [`${folder}/assets.json`],
+});
 
 const sortCandidates = (
   kind: BaselineInputKind,
   candidates: string[],
+  folder: string,
 ): string[] => {
   const preferred = new Map(
-    preference[kind].map((path, index) => [path, index]),
+    preference(folder)[kind].map((path, index) => [path, index]),
   );
   return candidates.sort((left, right) => {
     const leftRank = preferred.get(left) ?? Number.POSITIVE_INFINITY;
@@ -168,8 +171,11 @@ const collectCandidateFiles = async (
 
 export const discoverBaselineInputFiles = async ({
   projectRoot = process.cwd(),
+  folder = "rehearsal",
 }: {
   projectRoot?: string;
+  /** The config's own inputs folder, as `baseline draft` names it; its files come first. */
+  folder?: string;
 } = {}): Promise<DiscoveredBaselineInputs> => {
   const result: DiscoveredBaselineInputs = {
     records: [],
@@ -197,8 +203,12 @@ export const discoverBaselineInputFiles = async ({
     }
   }
   return {
-    records: sortCandidates("records", result.records),
-    ledgers: sortCandidates("ledgers", result.ledgers),
-    assetManifests: sortCandidates("assetManifests", result.assetManifests),
+    records: sortCandidates("records", result.records, folder),
+    ledgers: sortCandidates("ledgers", result.ledgers, folder),
+    assetManifests: sortCandidates(
+      "assetManifests",
+      result.assetManifests,
+      folder,
+    ),
   };
 };

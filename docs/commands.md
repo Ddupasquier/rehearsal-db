@@ -87,7 +87,10 @@ TypeORM, a built migration file; for
 Prisma 8, the graph's newest migration folder) and adds three synthetic rows per table. Tables your migrations already fill keep their rows. With
 `--write` it creates the ledger, the records and, only when none exists, the configured
 privacy policy with every column `KEEP`; it never overwrites a file. Then run the
-`baseline create` command it prints.
+`baseline create` command it prints. The paths below are the default config's; with
+`--config` for another config, the records and ledger go to a folder named after its
+config file, such as `rehearsal/publication/`, and the printed command names that
+config; see [Drafts for another config](baselines.md#drafts-for-another-config).
 
 - SQLite writes `rehearsal/sqlite-ledger.json` and `rehearsal/synthetic.sqlite`; see
   [SQLite rehearsals](sqlite.md#draft-the-first-baseline).
