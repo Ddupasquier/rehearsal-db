@@ -1,4 +1,6 @@
 /** Conservative shared-image policy used by inventory and exact cleanup. */
+import { refuseCleanup } from "./cleanup_refusal.mjs";
+
 export interface DockerImageMetadata {
   readonly Id: string;
   readonly Created?: string;
@@ -95,8 +97,11 @@ export const selectImageCleanupSubset = (
     candidates.map((candidate) => [candidate.id, candidate]),
   );
   if (selectedIds.some((id) => !byId.has(id)))
-    throw new Error(
+    // A preview meets this too, so the next step is a fresh list, not the same selection.
+    throw refuseCleanup(
+      "changed",
       "A selected image is no longer an eligible unused older image. Nothing was removed; refresh and preview again.",
+      "Run rehearsal cleanup --include-images to see which images are still eligible, then select from that preview.",
     );
   return selectedIds
     .map((id) => byId.get(id)!)

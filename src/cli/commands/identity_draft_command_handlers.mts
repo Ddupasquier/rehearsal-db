@@ -10,9 +10,11 @@ import {
 } from "../../identity/draft.mjs";
 import {
   listCopiedAccounts,
+  noLocalSandboxRefusal,
   normalizeLocalSignInUserId,
 } from "../../identity/local_sign_in.mjs";
 import { loadRehearsalConfig } from "../../project/configuration.mjs";
+import { refusedRequest } from "../../shared/diagnostics.mjs";
 import { exactCommands, renderedCommand } from "../command_contract.mjs";
 import type { CommandDefinition } from "../command_contract.mjs";
 import {
@@ -47,9 +49,13 @@ export const createIdentityDraftCommandHandlers =
       ["identity draft"],
       async ({ planOptions, flags }) => {
         if (Boolean(flags.emailVariable) === Boolean(flags.subjectVariable))
-          throw new Error(
-            "Say how the developer is recognized: --email-variable=<NAME> for a verified email, or --subject-variable=<NAME> with --providers=<provider> for a provider account ID. The variable holds the value; only its hash is written.",
-          );
+          throw refusedRequest({
+            code: "IDENTITY_MATCHER_REQUIRED",
+            message:
+              "Say how the developer is recognized: --email-variable=<NAME> for a verified email, or --subject-variable=<NAME> with --providers=<provider> for a provider account ID. The variable holds the value; only its hash is written.",
+            suggestion:
+              "Run identity draft again with one of them: --email-variable=<NAME>, or --subject-variable=<NAME> with --providers=<provider>.",
+          });
         const loaded = await loadRehearsalConfig(planOptions);
         let connectionString: string | undefined;
         try {
@@ -59,10 +65,7 @@ export const createIdentityDraftCommandHandlers =
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }
-        if (!connectionString)
-          throw new Error(
-            "There is no local sandbox yet. Run rehearsal reset, then try again.",
-          );
+        if (!connectionString) throw noLocalSandboxRefusal();
         const providers = (flags.identityProviders ?? "")
           .split(",")
           .filter((value) => value.trim() !== "");

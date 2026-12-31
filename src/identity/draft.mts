@@ -18,6 +18,7 @@ import {
 } from "./claims/claim_identity_lookup.mjs";
 import { validateIdentityPolicy } from "./claims/claim_policy.mjs";
 import { assertLocalSignInTarget } from "./local_sign_in.mjs";
+import { refusedRequest } from "../shared/diagnostics.mjs";
 
 const ENVIRONMENT_KEY = /^[A-Z][A-Z0-9_]*$/u;
 const hash = (value: string): string =>
@@ -59,9 +60,11 @@ export const draftIdentityMatcher = (
     );
   const raw = environment[input.variable]?.trim();
   if (!raw)
-    throw new Error(
-      `${input.variable} is not set. Export it in this shell so the draft can hash it; the value itself is never written or printed.`,
-    );
+    throw refusedRequest({
+      code: "IDENTITY_VARIABLE_UNSET",
+      message: `${input.variable} is not set. Export it in this shell so the draft can hash it; the value itself is never written or printed.`,
+      suggestion: `Export ${input.variable} in this shell, then run identity draft again.`,
+    });
   const providers = providersFor(input);
   if (input.type === "verified-email") {
     if (!raw.includes("@"))
@@ -114,9 +117,11 @@ export const mergeIdentityDraft = ({
   if (existing !== null && existing !== undefined) {
     const declared = validateIdentityPolicy(existing);
     if (declared.identities.some((identity) => identity.name === name))
-      throw new Error(
-        `The identity policy already declares ${name}. Choose another name with --identity=<name> or edit that entry.`,
-      );
+      throw refusedRequest({
+        code: "IDENTITY_NAME_TAKEN",
+        message: `The identity policy already declares ${name}. Choose another name with --identity=<name> or edit that entry.`,
+        suggestion: `Choose another name with --identity=<name>, or edit the ${name} entry in the identity policy.`,
+      });
   }
   const policy = {
     identityVersion: 1,
@@ -139,19 +144,26 @@ export const mergeIdentityDraft = ({
   return { policy, normalized: validateIdentityPolicy(policy) };
 };
 
-/** Foreign keys to the Auth user table, with the chosen account's row counts. */
+type IdentityDraftClient = IdentityDatabaseClient & {
+  connect(): Promise<unknown>;
+  end(): Promise<unknown>;
+};
+
+/**
+ * Foreign keys to the Auth user table, with the chosen account's row counts. Tests pass
+ * `openClient` to answer the queries without a database.
+ */
 export const discoverIdentityDraft = async (
   connectionString: string,
   placeholderUserId: string,
+  openClient: (connectionString: string) => IdentityDraftClient = (value) =>
+    new pg.Client({
+      connectionString: value,
+      application_name: "rehearsal-identity-draft",
+    }) as unknown as IdentityDraftClient,
 ): Promise<DiscoveredIdentityReference[]> => {
   assertLocalSignInTarget(connectionString);
-  const client = new pg.Client({
-    connectionString,
-    application_name: "rehearsal-identity-draft",
-  }) as unknown as IdentityDatabaseClient & {
-    connect(): Promise<unknown>;
-    end(): Promise<unknown>;
-  };
+  const client = openClient(connectionString);
   await client.connect();
   try {
     const available = await client.query<{ present: unknown }>(
@@ -166,9 +178,12 @@ export const discoverIdentityDraft = async (
       [placeholderUserId],
     );
     if (account.rows.length === 0)
-      throw new Error(
-        `${placeholderUserId} is not an Auth user in this sandbox. Run rehearsal identity sign-in to list the copied accounts.`,
-      );
+      throw refusedRequest({
+        code: "IDENTITY_USER_NOT_FOUND",
+        message: `${placeholderUserId} is not an Auth user in this sandbox. Run rehearsal identity sign-in to list the copied accounts.`,
+        suggestion:
+          "Run rehearsal identity sign-in to list the copied accounts, then choose one with --user=<user id>.",
+      });
     const references = await discoverPublicAuthReferences(client);
     const drafted: DiscoveredIdentityReference[] = [];
     for (const reference of references)
