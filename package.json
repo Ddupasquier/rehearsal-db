@@ -127,7 +127,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@fontsource-variable/dm-sans": "^5.3.0",
+    "@fontsource-variable/dm-sans": "^6.0.1",
     "@fontsource-variable/fraunces": "^5.3.0",
     "@lydell/node-pty": "^1.2.0-beta.15",
     "@types/node": "22.20.8",
