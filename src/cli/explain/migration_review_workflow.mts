@@ -62,6 +62,50 @@ const unavailable = (reason: ReviewRefusal): MigrationReviewOutcome => ({
   message: REFUSALS[reason],
 });
 
+/** Reads every pending file, refusing one that is no longer the file `candidates` hashed. */
+export const readPendingMigrations = async ({
+  candidates,
+  migrationDirectoryFor,
+}: {
+  readonly candidates: readonly {
+    readonly target: string;
+    readonly filename: string;
+    readonly sha256: string;
+  }[];
+  readonly migrationDirectoryFor: (target: string) => string | null;
+}): Promise<
+  | { readonly migrations: readonly ReviewedMigration[] }
+  | { readonly refusal: ReviewRefusal }
+> => {
+  if (candidates.length === 0) return { refusal: "no-candidates" };
+  if (candidates.length > MAXIMUM_REVIEWED_FILES)
+    return { refusal: "too-many-files" };
+  const migrations: ReviewedMigration[] = [];
+  let bytes = 0;
+  for (const { target, filename, sha256 } of candidates) {
+    const migrationDirectory = migrationDirectoryFor(target);
+    if (migrationDirectory === null) return { refusal: "file-unreadable" };
+    // Each file must still be the exact one the candidate inspection hashed.
+    const sql = await readFailedMigrationSql({
+      migrationDirectory,
+      filename,
+      sha256,
+    });
+    if (typeof sql !== "string")
+      return {
+        refusal:
+          sql.refusal === "file-too-large"
+            ? "files-too-large"
+            : "file-unreadable",
+      };
+    bytes += Buffer.byteLength(sql);
+    if (bytes > MAXIMUM_REVIEWED_SQL_BYTES)
+      return { refusal: "files-too-large" };
+    migrations.push({ target, filename, sql });
+  }
+  return { migrations };
+};
+
 export const reviewCandidateMigrations = async ({
   candidateSha256,
   candidates,
@@ -82,31 +126,12 @@ export const reviewCandidateMigrations = async ({
   readonly environment?: NodeJS.ProcessEnv;
   readonly send?: SendExplanationRequest;
 }): Promise<MigrationReviewOutcome> => {
-  if (candidates.length === 0) return unavailable("no-candidates");
-  if (candidates.length > MAXIMUM_REVIEWED_FILES)
-    return unavailable("too-many-files");
-  const migrations: ReviewedMigration[] = [];
-  let bytes = 0;
-  for (const { target, filename, sha256 } of candidates) {
-    const migrationDirectory = migrationDirectoryFor(target);
-    if (migrationDirectory === null) return unavailable("file-unreadable");
-    // Each file must still be the exact one the candidate inspection hashed.
-    const sql = await readFailedMigrationSql({
-      migrationDirectory,
-      filename,
-      sha256,
-    });
-    if (typeof sql !== "string")
-      return unavailable(
-        sql.refusal === "file-too-large"
-          ? "files-too-large"
-          : "file-unreadable",
-      );
-    bytes += Buffer.byteLength(sql);
-    if (bytes > MAXIMUM_REVIEWED_SQL_BYTES)
-      return unavailable("files-too-large");
-    migrations.push({ target, filename, sql });
-  }
+  const read = await readPendingMigrations({
+    candidates,
+    migrationDirectoryFor,
+  });
+  if ("refusal" in read) return unavailable(read.refusal);
+  const { migrations } = read;
   let model: string;
   try {
     model = explanationModel(environment);

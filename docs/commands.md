@@ -1251,6 +1251,41 @@ selects another Claude model, as for `result explain`. With `--json`, `data.stat
 and `confirm`) or `reviewed` (with `candidateSha256`, `model`, `answeredBy`,
 `inputTokens`, `outputTokens` and `review`).
 
+### Draft proof checks with Claude
+
+`candidates proofs` is optional and off until you use it. A rehearsal is only as good as
+its proofs, and writing a proof for each schema change is the step that is easiest to
+skip. This command asks Claude, through the Anthropic API and your own API key, to draft
+read-only SQL checks for the pending migrations: queries your proof script can run
+against the rehearsed copy to show that each migration did what it was meant to do.
+
+```bash
+npx @rehearsal-db/core candidates proofs
+npx @rehearsal-db/core candidates proofs --confirm-proofs=<digest>
+```
+
+It follows the same rules as [`candidates review`](#production-risk-review-with-claude).
+The first command sends nothing and prints the destination, the model, the instructions,
+the exact text and a digest of all of them. The text is the pending migrations'
+filenames and full SQL, in the order a run applies them, and the database engine of each
+target, with each file's target named when there is more than one. Table rows, baseline
+data, credentials, environment values, paths, the existing schema and database tool
+output are never included. Connection strings, JWTs, bearer tokens and Supabase keys
+found in the files are masked first; anything else in them is sent as written, so read
+the preview.
+
+The second command sends that text once, only when `ANTHROPIC_API_KEY` is set and the
+digest still matches. Rehearsal prints the draft and the tokens used. It adds nothing to
+your configuration, writes no file and runs no check. Review and edit each check, then
+add the ones you keep to the script your `proofCommand` runs. The model sees only the
+migrations, so a check can name a column or value your schema does not have.
+
+The limits and `REHEARSAL_EXPLAIN_MODEL` work as they do for `candidates review`. With
+`--json`, `data.state` is `unavailable` (with `reason` and `message`), `preview` (with
+`candidateSha256`, `destination`, `model`, `apiKeyPresent`, `digest`, `fileCount`,
+`instructions`, `text` and `confirm`) or `drafted` (with `candidateSha256`, `digest`,
+`model`, `answeredBy`, `inputTokens`, `outputTokens` and `draft`).
+
 ## Native Drizzle review and exact source references
 
 Core 2.2 builds advertising `rehearsalContracts.drizzleMigrations: 1`
