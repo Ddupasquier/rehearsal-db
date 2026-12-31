@@ -278,7 +278,7 @@ You need Node.js, Docker and the database image [as above](#what-you-need), plus
   Knex's default `knex_migrations` table.
 - **macOS, Linux or WSL 2.**
 
-From the first Core release after 2.21.0, `setup --target=mysql` or `--target=mariadb`
+From Core 2.22.0, `setup --target=mysql` or `--target=mariadb`
 writes these settings when `package.json` lists `knex`, unless it lists another
 database's driver without `mysql2`. `migrationDirectory` is the first of `migrations`,
 `database/migrations` and `db/migrations` that holds `.cjs` files. The settings are
@@ -422,7 +422,7 @@ You need Node.js, Docker and the database image [as above](#what-you-need), plus
 - **TypeORM's default `migrations` table.**
 - **macOS, Linux or WSL 2.**
 
-From the first Core release after 2.21.0, `setup --target=mysql` or `--target=mariadb`
+From Core 2.22.0, `setup --target=mysql` or `--target=mariadb`
 writes these settings when `package.json` lists `typeorm`, unless it lists another
 database's driver without `mysql2`. It looks for the built migrations in the same
 folders as [for PostgreSQL](configuration.md#migration-tool-detection) and sets

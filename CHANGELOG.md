@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-12-30
+
 ### Added
 
 - `setup --target=mysql` and `--target=mariadb` write the Knex or TypeORM settings when
