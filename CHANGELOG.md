@@ -5,6 +5,16 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- `status` reports `verifiedRuntimeAvailable: false` while a migration tool's failed or
+  interrupted run keeps the PostgreSQL, MySQL or MariaDB volume and its failure
+  receipt. `start`, `verify` and `migrate` refuse that sandbox until `reset`, but status
+  reported it verified, so an editor could offer to open a sandbox that `start` then
+  refused. The status JSON adds `migrationFailureKept`, `true` in that state, and the
+  text output says to run `rehearsal reset`. See the
+  [machine-readable contract](https://ddupasquier.github.io/rehearsal-db/commands/#machine-readable-contract).
+
 ## [2.22.0] - 2026-12-30
 
 ### Added

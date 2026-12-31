@@ -20,6 +20,7 @@ export const inspectPostgresqlRuntimeStatus = async ({
   databasePort,
   projectId,
   runtimeMarkerPath,
+  migrationFailureKept,
   baselineDataSha256,
   image,
   baselineGenerationId,
@@ -37,24 +38,30 @@ export const inspectPostgresqlRuntimeStatus = async ({
   databasePort: number;
   projectId: string;
   runtimeMarkerPath: string;
+  /** A migration tool's failed run kept its volume; `start` refuses until a reset. */
+  migrationFailureKept: boolean;
   baselineDataSha256: string;
   image: string;
   baselineGenerationId: string;
   candidateSha256: string;
   candidates: readonly string[];
 }): Promise<RuntimeStatusSnapshot> => {
-  const verifiedRuntimeAvailable = await hasMatchingRuntimeMarker({
-    path: runtimeMarkerPath,
-    expected: {
-      target: "postgresql",
-      generationId: baselineGenerationId,
-      dataSha256: baselineDataSha256,
-      image,
-    },
-    validate: (marker) =>
-      typeof marker.databasePassword === "string" &&
-      marker.databasePassword.length >= 32,
-  });
+  // The runtime receipt still matches after a failed migration, but the
+  // sandbox can't be opened again until it is reset.
+  const verifiedRuntimeAvailable =
+    !migrationFailureKept &&
+    (await hasMatchingRuntimeMarker({
+      path: runtimeMarkerPath,
+      expected: {
+        target: "postgresql",
+        generationId: baselineGenerationId,
+        dataSha256: baselineDataSha256,
+        image,
+      },
+      validate: (marker) =>
+        typeof marker.databasePassword === "string" &&
+        marker.databasePassword.length >= 32,
+    }));
   const succeeds = async (
     command: string,
     args: readonly string[],
@@ -139,6 +146,7 @@ export const inspectPostgresqlRuntimeStatus = async ({
     runtimeTarget: "postgresql",
     projectId,
     verifiedRuntimeAvailable,
+    migrationFailureKept,
     endpoint:
       state === "running"
         ? {

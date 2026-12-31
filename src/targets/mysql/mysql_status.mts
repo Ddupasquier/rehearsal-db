@@ -32,6 +32,7 @@ export const inspectMysqlRuntimeStatus = async ({
   serving,
   identity,
   runtimeMarkerPath,
+  migrationFailureKept,
   projectId,
   databasePort,
   database,
@@ -44,17 +45,23 @@ export const inspectMysqlRuntimeStatus = async ({
   serving: () => Promise<boolean>;
   identity: MysqlRuntimeIdentity;
   runtimeMarkerPath: string;
+  /** A migration tool's failed run kept its volume; `start` refuses until a reset. */
+  migrationFailureKept: boolean;
   projectId: string;
   databasePort: number;
   database: string;
   candidateSha256: string;
   candidates: readonly string[];
 }): Promise<RuntimeStatusSnapshot> => {
-  const verifiedRuntimeAvailable = await hasMatchingRuntimeMarker({
-    path: runtimeMarkerPath,
-    expected: { ...identity },
-    validate: hasMysqlApplicationPassword,
-  });
+  // The runtime receipt still matches after a failed migration, but the
+  // sandbox can't be opened again until it is reset.
+  const verifiedRuntimeAvailable =
+    !migrationFailureKept &&
+    (await hasMatchingRuntimeMarker({
+      path: runtimeMarkerPath,
+      expected: { ...identity },
+      validate: hasMysqlApplicationPassword,
+    }));
   const available = await engineAvailable();
   const container = available ? await inspectState() : "absent";
   const state = !available
@@ -78,6 +85,7 @@ export const inspectMysqlRuntimeStatus = async ({
     runtimeTarget: identity.target,
     projectId,
     verifiedRuntimeAvailable,
+    migrationFailureKept,
     endpoint:
       // MariaDB speaks the MySQL protocol, so its endpoint is a MySQL one.
       state === "running"

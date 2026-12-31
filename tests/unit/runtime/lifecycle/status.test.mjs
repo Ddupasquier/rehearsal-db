@@ -13,6 +13,7 @@ const runningSupabase = {
   runtimeTarget: "supabase",
   projectId: "fixture-rehearsal",
   verifiedRuntimeAvailable: true,
+  migrationFailureKept: false,
   endpoint: { kind: "http", url: "http://127.0.0.1:54321" },
   baselineGenerationId: "20261009T120000Z-example",
   candidateSha256: "a".repeat(64),
@@ -117,6 +118,44 @@ describe("structured runtime status", () => {
     expect(() => parseRuntimeStatusSnapshot(missing)).toThrow(
       "verifiedRuntimeAvailable must be a boolean",
     );
+  });
+
+  it("requires an explicit kept-migration-failure signal", () => {
+    const { migrationFailureKept: _omitted, ...missing } = runningSupabase;
+    for (const value of [
+      missing,
+      { ...runningSupabase, migrationFailureKept: "false" },
+    ])
+      expect(() => parseRuntimeStatusSnapshot(value)).toThrow(
+        "migrationFailureKept must be a boolean",
+      );
+  });
+
+  it("tells a client to reset a sandbox that keeps a failed migration, never that it is verified", () => {
+    const kept = {
+      ...runningSupabase,
+      state: "stopped",
+      reason: "runtime_not_running",
+      runtimeTarget: "postgresql",
+      endpoint: null,
+      verifiedRuntimeAvailable: false,
+      migrationFailureKept: true,
+    };
+    const status = parseRuntimeStatusSnapshot(kept);
+    expect(status).toEqual(kept);
+    const text = renderRuntimeStatusSnapshot(status);
+    expect(text).toContain("Verified runtime receipt: not available");
+    expect(text).toContain(
+      "A failed or interrupted migration is kept for review. Run rehearsal reset before you use this sandbox again.",
+    );
+    expect(
+      renderRuntimeStatusSnapshot(
+        parseRuntimeStatusSnapshot({ ...kept, migrationFailureKept: false }),
+      ),
+    ).not.toContain("rehearsal reset");
+    expect(() =>
+      parseRuntimeStatusSnapshot({ ...kept, verifiedRuntimeAvailable: true }),
+    ).toThrow("cannot be reported as verified");
   });
 
   it("requires endpoints only for running runtimes", () => {

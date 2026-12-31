@@ -116,6 +116,7 @@ describe("runtime CLI stage integration", () => {
       runtimeTarget: "postgresql",
       projectId: "fixture-rehearsal",
       verifiedRuntimeAvailable: false,
+      migrationFailureKept: false,
       endpoint: null,
       baselineGenerationId: "20261013T120000Z-example",
       candidateSha256: "b".repeat(64),
