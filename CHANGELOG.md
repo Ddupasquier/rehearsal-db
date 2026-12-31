@@ -7,6 +7,10 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- With `--json`, `result explain`, `doctor explain` and `candidates review` report
+  `apiKeyPresent` as `true` or `false`, and `inputTokens` and `outputTokens` as numbers
+  or `null`, instead of `[REDACTED]`. Every other field whose name holds `key` or
+  `token` stays masked.
 - `status` reports `verifiedRuntimeAvailable: false` while a migration tool's failed or
   interrupted run keeps the PostgreSQL, MySQL or MariaDB volume and its failure
   receipt. `start`, `verify` and `migrate` refuse that sandbox until `reset`, but status
@@ -14,6 +18,14 @@ a Changelog, and published versions follow Semantic Versioning.
   refused. The status JSON adds `migrationFailureKept`, `true` in that state, and the
   text output says to run `rehearsal reset`. See the
   [machine-readable contract](https://ddupasquier.github.io/rehearsal-db/commands/#machine-readable-contract).
+
+### Maintenance
+
+- The PostgreSQL fixture's application-session check gives `rehearsal open` up to 120
+  seconds to start and verify the database runtime before SANDBOX READY, then 30 seconds
+  for the application to answer. On a slow WSL2 runner the runtime steps alone used most
+  of the old single 30-second limit. A failure now says whether SANDBOX READY appeared
+  and how long the check waited. Product behavior is unchanged.
 
 ## [2.22.0] - 2026-12-30
 
