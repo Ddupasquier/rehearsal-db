@@ -5,6 +5,20 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A refused `cleanup --write` reports `configuration_invalid` (exit `2`) with its own
+  code, where it reported an internal failure (exit `10`) or, for a changed Docker
+  endpoint, a runtime dependency failure (exit `9`): `CLEANUP_CONFIRMATION_MISMATCH`
+  for a missing, wrong or outdated `--confirm-cleanup` digest, and
+  `CLEANUP_TARGETS_CHANGED` when what the preview selected changed before or during the
+  cleanup. Six refusals of the identity commands report `configuration_invalid` with
+  their own codes too: `IDENTITY_SANDBOX_MISSING`, `IDENTITY_MATCHER_REQUIRED`,
+  `IDENTITY_VARIABLE_UNSET` (which exited `9`), `IDENTITY_USER_NOT_FOUND`,
+  `IDENTITY_NAME_TAKEN` and `IDENTITY_MATCH_MISMATCH`. Each suggests its next step
+  instead of `rehearsal doctor`, and the sentences are unchanged. See
+  [Clean up disk space](https://ddupasquier.github.io/rehearsal-db/commands/#clean-up-disk-space).
+
 ## [2.22.1] - 2026-12-31
 
 ### Fixed
@@ -31,17 +45,6 @@ a Changelog, and published versions follow Semantic Versioning.
   The default config keeps its paths. The guided baseline step lists the session
   config's own files first. See
   [Drafts for another config](https://ddupasquier.github.io/rehearsal-db/baselines/#drafts-for-another-config).
-- A refused `cleanup --write` reports `configuration_invalid` (exit `2`) with its own
-  code, where it reported an internal failure (exit `10`) or, for a changed Docker
-  endpoint, a runtime dependency failure (exit `9`): `CLEANUP_CONFIRMATION_MISMATCH`
-  for a missing, wrong or outdated `--confirm-cleanup` digest, and
-  `CLEANUP_TARGETS_CHANGED` when what the preview selected changed before or during the
-  cleanup. Six refusals of the identity commands report `configuration_invalid` with
-  their own codes too: `IDENTITY_SANDBOX_MISSING`, `IDENTITY_MATCHER_REQUIRED`,
-  `IDENTITY_VARIABLE_UNSET` (which exited `9`), `IDENTITY_USER_NOT_FOUND`,
-  `IDENTITY_NAME_TAKEN` and `IDENTITY_MATCH_MISMATCH`. Each suggests its next step
-  instead of `rehearsal doctor`, and the sentences are unchanged. See
-  [Clean up disk space](https://ddupasquier.github.io/rehearsal-db/commands/#clean-up-disk-space).
 
 ### Maintenance
 
