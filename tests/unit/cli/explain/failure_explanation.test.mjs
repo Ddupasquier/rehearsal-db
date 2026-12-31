@@ -21,6 +21,7 @@ import {
   ExplanationRequestError,
   requestExplanation,
 } from "../../../../dist/src/cli/explain/anthropic_messages.mjs";
+import { jsonEnvelope } from "../../../helpers/json_envelope.mjs";
 
 const FILENAME = "20261201120000_add_orders.sql";
 const SQL =
@@ -406,6 +407,42 @@ describe("explain workflow", () => {
     expect(renderFailureExplanation(outcome)).toContain(
       "Rehearsal changed nothing.",
     );
+  });
+
+  it("keeps the key's presence and the token counts in --json output, never the key", async () => {
+    const directory = await migrations();
+    const key = "sk-ant-json-canary";
+    const notSet = jsonEnvelope("result explain", await explain({ directory }));
+    expect(notSet.data).toMatchObject({
+      state: "preview",
+      apiKeyPresent: false,
+    });
+    const preview = await explain({
+      directory,
+      environment: { ANTHROPIC_API_KEY: key },
+    });
+    const set = jsonEnvelope("result explain", preview);
+    expect(set.data).toMatchObject({ state: "preview", apiKeyPresent: true });
+    const explained = jsonEnvelope(
+      "result explain",
+      await explain({
+        directory,
+        confirmation: preview.digest,
+        environment: { ANTHROPIC_API_KEY: key },
+        send: async () => ({
+          text: "The column needs a default.",
+          model: "claude-opus-5-5",
+          inputTokens: 300,
+          outputTokens: 40,
+        }),
+      }),
+    );
+    expect(explained.data).toMatchObject({
+      state: "explained",
+      inputTokens: 300,
+      outputTokens: 40,
+    });
+    expect(JSON.stringify([notSet, set, explained])).not.toContain(key);
   });
 
   it("reports API failures without the key", async () => {

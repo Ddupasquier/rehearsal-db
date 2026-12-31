@@ -104,10 +104,19 @@ const redactString = (value: string): string =>
     .replace(BEARER_PATTERN, "Bearer [REDACTED]")
     .replace(SUPABASE_KEY_PATTERN, "[REDACTED_KEY]");
 
+const isTokenCount = (value: unknown): boolean =>
+  value === null || (Number.isSafeInteger(value) && (value as number) >= 0);
+
 export const redactDiagnosticValue = (value: unknown, key = ""): unknown => {
   // A strictly false public privacy attestation contains no credential value.
   // Other values (including true, null, objects, and strings) still fail closed.
   if (key === "credentialsIncluded" && value === false) return false;
+  // Whether the explanation key is set, and an answer's token counts, hold no
+  // secret as a boolean or a whole number (or null). Any other value under
+  // these exact names, and every other key or token field, still fails closed.
+  if (key === "apiKeyPresent" && typeof value === "boolean") return value;
+  if ((key === "inputTokens" || key === "outputTokens") && isTokenCount(value))
+    return value;
   if (SECRET_KEY_PATTERN.test(key)) return "[REDACTED]";
   if (typeof value === "string") return redactString(value);
   if (Array.isArray(value)) {
