@@ -209,6 +209,12 @@ const pathExists = (path: string) =>
     },
   );
 
+// A migration tool's failed or interrupted run keeps the volume and a failure
+// receipt. `start`, `verify` and `migrate` refuse the sandbox, and `status`
+// reports it unverified, until a reset removes the runtime folder.
+const migrationFailureKept = async (): Promise<boolean> =>
+  Boolean(isolated) && (await pathExists(nativeFailurePath));
+
 const engineAvailable = async (): Promise<boolean> => {
   try {
     return (
@@ -428,7 +434,7 @@ const resetRuntime = async (expected?: BaselineManifest) => {
 
 const startRuntime = async (expected?: BaselineManifest) => {
   const { baseline } = await readActive(expected);
-  if (isolated && (await pathExists(nativeFailurePath)))
+  if (await migrationFailureKept())
     throw new Error(
       "The native migration failed or was interrupted. Its volume and failure receipt are preserved. Review the failure, then explicitly reset the disposable target from its immutable baseline; automatic retry is refused.",
     );
@@ -619,6 +625,7 @@ await withIsolatedToolLabel(mysqlConfig.migrationTool, () =>
             serving: () => container.isServing(database),
             identity: runtimeIdentity(baseline),
             runtimeMarkerPath: markerPath,
+            migrationFailureKept: await migrationFailureKept(),
             projectId,
             databasePort,
             database,

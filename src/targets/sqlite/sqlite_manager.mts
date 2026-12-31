@@ -805,6 +805,9 @@ const executeSqliteRuntimeInternal = async (
             ? null
             : "runtime_not_running",
       verifiedRuntimeAvailable: current !== null && current.state !== "dirty",
+      // A dirty receipt also exists while a migration runs, so SQLite reports
+      // it as unhealthy rather than as a kept failure.
+      migrationFailureKept: false,
       endpoint:
         current?.state === "running"
           ? { kind: "embedded-file", bindingSha256 }

@@ -97,6 +97,8 @@ export const inspectSupabaseRuntimeStatus = async ({
     runtimeTarget: "supabase",
     projectId,
     verifiedRuntimeAvailable,
+    // Supabase runs no migration tool, so no failure receipt is ever kept.
+    migrationFailureKept: false,
     endpoint:
       state === "running" && local ? { kind: "http", url: local.apiUrl } : null,
     baselineGenerationId,

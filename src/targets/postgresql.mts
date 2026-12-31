@@ -91,6 +91,13 @@ const runtimeCandidateReceiptPath = join(
   runtimeWorkdir,
   "candidate-receipt.json",
 );
+// A migration tool's failed or interrupted run keeps the volume and writes this
+// receipt. `start`, `verify` and `migrate` refuse the sandbox, and `status`
+// reports it unverified, until a reset removes the runtime folder.
+const nativeMigrationFailurePath = join(
+  runtimeWorkdir,
+  "native-migration-failure.json",
+);
 const environmentPath = configuredPaths.applicationEnvironment;
 const manifestPath = configuredPaths.sanitizationPolicy;
 const projectId = config.runtime.projectId;
@@ -180,6 +187,9 @@ const pathExists = async (path: string): Promise<boolean> =>
         return false;
       throw error;
     });
+const migrationFailureKept = async (): Promise<boolean> =>
+  Boolean(postgresqlConfig.migrationTool) &&
+  (await pathExists(nativeMigrationFailurePath));
 const assertRuntimePath = () => {
   if (resolve(runtimeWorkdir) !== join(resolve(artifactRoot), "runtime")) {
     throw new Error("Refusing an unsafe Rehearsal runtime path.");
@@ -684,10 +694,7 @@ const resetRuntime = async (expectedBaseline?: BaselineManifest) => {
 
 const startRuntime = async (expectedBaseline?: BaselineManifest) => {
   const { baseline } = await readActive(expectedBaseline);
-  if (
-    postgresqlConfig.migrationTool &&
-    (await pathExists(join(runtimeWorkdir, "native-migration-failure.json")))
-  )
+  if (await migrationFailureKept())
     throw new Error(
       "The native migration failed or was interrupted. Its volume and failure receipt are preserved. Review the failure, then explicitly reset the disposable target from its immutable baseline; automatic retry is refused.",
     );
@@ -863,6 +870,7 @@ await withIsolatedToolLabel(postgresqlConfig.migrationTool, () =>
             databasePort,
             projectId,
             runtimeMarkerPath,
+            migrationFailureKept: await migrationFailureKept(),
             baselineDataSha256: baseline.files["sanitized-data.ndjson"]!.sha256,
             image,
             baselineGenerationId: baseline.generationId,
