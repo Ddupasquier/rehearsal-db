@@ -87,18 +87,30 @@ describe("exact installed CLI PTY application lifecycle", () => {
   });
 
   it.each([
-    ["HTTP success alone", "starting\r\n", 200],
-    ["ready text alone", ready, 503],
+    [
+      "HTTP success before SANDBOX READY",
+      "starting\r\n",
+      200,
+      120_000,
+      "SANDBOX READY=no; waited=120.0s",
+    ],
+    [
+      "SANDBOX READY without HTTP success",
+      ready,
+      503,
+      30_000,
+      "SANDBOX READY=yes; waited=30.0s",
+    ],
   ])(
-    "keeps the 30-second readiness deadline for %s",
-    async (_, initial, status) => {
+    "keeps a readiness limit for %s",
+    async (_, initial, status, limit, facts) => {
       const terminal = mockTerminal({ initial });
       fetch.mockReset().mockResolvedValue({ status });
       const pending = openApplicationTerminalSession({ cwd, url });
       const assertion = expect(pending).rejects.toThrow(
-        "Persistent application did not become ready",
+        `Persistent application did not become ready: ${initial}; ${facts}; attempts=`,
       );
-      await vi.advanceTimersByTimeAsync(29_900);
+      await vi.advanceTimersByTimeAsync(limit - 100);
       expect(terminal.kill).not.toHaveBeenCalled();
       expect(terminal.write).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(100);
@@ -106,6 +118,39 @@ describe("exact installed CLI PTY application lifecycle", () => {
       expect(terminal.kill).toHaveBeenCalledOnce();
     },
   );
+
+  it("waits for a slow runtime start, then for the application", async () => {
+    const starting =
+      "REHEARSAL\r\n→ Starting the disposable local runtime. This can take a moment.\r\n";
+    let listening = false;
+    const terminal = mockTerminal({
+      initial: starting,
+      write: (_, { emit, emitExit }) => {
+        listening = false;
+        emit(shutdown);
+        emitExit();
+      },
+    });
+    fetch.mockReset().mockImplementation(async () => {
+      if (listening) return { status: 200 };
+      throw Object.assign(new Error("private diagnostic text"), {
+        cause: { code: "ECONNREFUSED" },
+      });
+    });
+    const pending = openApplicationTerminalSession({ cwd, url });
+    // Longer than the old 30-second limit, inside the 120-second start limit.
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(terminal.kill).not.toHaveBeenCalled();
+    expect(terminal.write).not.toHaveBeenCalled();
+    terminal.onData.mock.calls[0][0](ready);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(terminal.write).not.toHaveBeenCalled();
+    listening = true;
+    await vi.advanceTimersByTimeAsync(200);
+    await expect(pending).resolves.toBe(starting + ready + shutdown);
+    expect(terminal.write).toHaveBeenCalledWith("\u0003");
+    expect(terminal.kill).not.toHaveBeenCalled();
+  });
 
   it("reports bounded connection facts without disclosing raw errors", async () => {
     const terminal = mockTerminal();
