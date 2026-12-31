@@ -63,6 +63,56 @@ describe("baseline input discovery", () => {
     expect(JSON.stringify(result)).not.toContain(".rehearsal");
   });
 
+  it("puts a dependent config's own drafted files first, and still lists the primary's", async () => {
+    const root = await mkdtemp(join(tmpdir(), "rehearsal-discovery-test-"));
+    roots.push(root);
+    await mkdir(join(root, "rehearsal/publication"), { recursive: true });
+    const record = JSON.stringify({ table: "widgets", row: { id: 1 } });
+    const ledger = JSON.stringify([
+      {
+        version: "20261001000000",
+        name: "create_widgets",
+        statements: ["create table widgets(id bigint)"],
+      },
+    ]);
+    await Promise.all(
+      ["rehearsal", "rehearsal/publication"].flatMap((folder) => [
+        writeFile(join(root, folder, "synthetic-data.ndjson"), `${record}\n`),
+        writeFile(join(root, folder, "migration-ledger.json"), ledger),
+      ]),
+    );
+
+    await expect(
+      discoverBaselineInputFiles({
+        projectRoot: root,
+        folder: "rehearsal/publication",
+      }),
+    ).resolves.toEqual({
+      records: [
+        "rehearsal/publication/synthetic-data.ndjson",
+        "rehearsal/synthetic-data.ndjson",
+      ],
+      ledgers: [
+        "rehearsal/publication/migration-ledger.json",
+        "rehearsal/migration-ledger.json",
+      ],
+      assetManifests: [],
+    });
+    // The default config keeps today's order.
+    await expect(
+      discoverBaselineInputFiles({ projectRoot: root }),
+    ).resolves.toMatchObject({
+      records: [
+        "rehearsal/synthetic-data.ndjson",
+        "rehearsal/publication/synthetic-data.ndjson",
+      ],
+      ledgers: [
+        "rehearsal/migration-ledger.json",
+        "rehearsal/publication/migration-ledger.json",
+      ],
+    });
+  });
+
   it("skips malformed and unrelated JSON files", async () => {
     const root = await mkdtemp(join(tmpdir(), "rehearsal-discovery-test-"));
     roots.push(root);

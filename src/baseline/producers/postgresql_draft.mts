@@ -35,6 +35,7 @@ import {
   type DraftFileAction,
   type DraftPolicyReview,
 } from "./draft_common.mjs";
+import { draftLocation } from "./draft_location.mjs";
 import {
   readExecutedDraftHistory,
   type ExecutedDraftHistory,
@@ -48,8 +49,11 @@ import {
 
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
-export const POSTGRESQL_DRAFT_RECORDS = "rehearsal/synthetic-data.ndjson";
-export const POSTGRESQL_DRAFT_LEDGER = "rehearsal/migration-ledger.json";
+/** The files a PostgreSQL or Supabase draft writes, in its config's draft folder. */
+export const POSTGRESQL_DRAFT_FILES = Object.freeze({
+  records: "synthetic-data.ndjson",
+  ledger: "migration-ledger.json",
+});
 
 export interface PostgresqlDraftLedgerEntry {
   readonly version: string;
@@ -291,14 +295,11 @@ export const draftPostgresqlBaseline = async (
           };
         }),
       );
-  const recordsPath = await projectFile(
-    loaded.projectRoot,
-    POSTGRESQL_DRAFT_RECORDS,
-  );
-  const ledgerPath = await projectFile(
-    loaded.projectRoot,
-    POSTGRESQL_DRAFT_LEDGER,
-  );
+  const location = await draftLocation(loaded);
+  const recordsFile = `${location.folder}/${POSTGRESQL_DRAFT_FILES.records}`;
+  const ledgerFile = `${location.folder}/${POSTGRESQL_DRAFT_FILES.ledger}`;
+  const recordsPath = await projectFile(loaded.projectRoot, recordsFile);
+  const ledgerPath = await projectFile(loaded.projectRoot, ledgerFile);
   const policyPath = await projectFile(
     loaded.projectRoot,
     loaded.paths.sanitizationPolicy,
@@ -342,14 +343,14 @@ export const draftPostgresqlBaseline = async (
   };
   // A Supabase ledger is known only after the CLI applies the migrations.
   refuseExisting([
-    [recordsAction, POSTGRESQL_DRAFT_RECORDS],
+    [recordsAction, recordsFile],
     ...(target === "postgresql"
       ? [
           [
             await ledgerActionFor(
               recorded ? holdsNative(recorded) : holdsExactly(fileLedger),
             ),
-            POSTGRESQL_DRAFT_LEDGER,
+            ledgerFile,
           ] as const,
         ]
       : []),
@@ -377,7 +378,7 @@ export const draftPostgresqlBaseline = async (
   const ledgerAction = await ledgerActionFor(
     recorded ? holdsNative(recorded) : holdsExactly(ledger),
   );
-  refuseExisting([[ledgerAction, POSTGRESQL_DRAFT_LEDGER]]);
+  refuseExisting([[ledgerAction, ledgerFile]]);
   const policyRelative = relative(loaded.projectRoot, policyPath);
   const policyTables = database.schema.map((table) => ({
     name:
@@ -436,12 +437,12 @@ export const draftPostgresqlBaseline = async (
     through: names[index]!,
     ledger: names.slice(0, index + 1).map((filename) => ({ filename })),
     laterMigrations: names.slice(index + 1, index + 1 + DRAFT_LIST_LIMIT),
-    records: { path: POSTGRESQL_DRAFT_RECORDS, action: recordsAction },
-    ledgerFile: { path: POSTGRESQL_DRAFT_LEDGER, action: ledgerAction },
+    records: { path: recordsFile, action: recordsAction },
+    ledgerFile: { path: ledgerFile, action: ledgerAction },
     policy,
     tables: database.tables,
     skipped: database.skipped.slice(0, DRAFT_LIST_LIMIT),
     rowCount: database.records.length,
-    nextCommand: `rehearsal baseline create --records=${POSTGRESQL_DRAFT_RECORDS} --ledger=${POSTGRESQL_DRAFT_LEDGER}`,
+    nextCommand: `rehearsal baseline create${location.configFlag} --records=${recordsFile} --ledger=${ledgerFile}`,
   };
 };

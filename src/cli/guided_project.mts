@@ -148,7 +148,7 @@ export const inspectGuidedProject = async ({
     draftable:
       isDraftable(loaded) && (await draftableMigrations(loaded)).length > 0,
     drafted: await pathExists(
-      join(loaded.projectRoot, draftRecordsPath(loaded)),
+      join(loaded.projectRoot, await draftRecordsPath(loaded)),
     ),
     policyPath: relative(projectRoot, loaded.paths.sanitizationPolicy),
     policyAbsolutePath: loaded.paths.sanitizationPolicy,

@@ -246,6 +246,71 @@ describe.skipIf(!qualified)("SQLite baseline draft", () => {
     );
   });
 
+  it("drafts a second config into a folder of its own, and its printed baseline create runs as printed", async () => {
+    const { root, loaded } = await project();
+    await writeFile(
+      join(root, "rehearsal.notes.config.mjs"),
+      `export default {schemaVersion:1,project:{name:'sqlite-notes'},sqlite:{sourceDatabase:'data/notes.sqlite',migrationDirectory:'migrations',runtimeWorkdir:'notes/.rehearsal/runtime'},baseline:{artifactDirectory:'notes/.rehearsal',sanitizationPolicy:'rehearsal/notes/sqlite-policy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs',environmentFile:'notes/.rehearsal/runtime.env'},runtime:{target:'sqlite',projectId:'sqlite-notes-rehearsal'}};`,
+    );
+    const notes = await loadRehearsalConfig({
+      projectRoot: root,
+      configPath: "rehearsal.notes.config.mjs",
+    });
+    const first = await draftSqliteBaseline(loaded, {
+      through: "20260102000000",
+      write: true,
+    });
+    expect(first.nextCommand).toBe(
+      "rehearsal baseline create --records=rehearsal/synthetic.sqlite --ledger=rehearsal/sqlite-ledger.json",
+    );
+    const firstLedger = await readFile(
+      join(root, "rehearsal/sqlite-ledger.json"),
+      "utf8",
+    );
+
+    const second = await draftSqliteBaseline(notes, {
+      through: "20260101000000",
+      write: true,
+    });
+    expect(second).toMatchObject({
+      records: { path: "rehearsal/notes/synthetic.sqlite", action: "create" },
+      ledgerFile: {
+        path: "rehearsal/notes/sqlite-ledger.json",
+        action: "create",
+      },
+      nextCommand:
+        "rehearsal baseline create --config=rehearsal.notes.config.mjs --records=rehearsal/notes/synthetic.sqlite --ledger=rehearsal/notes/sqlite-ledger.json",
+    });
+    expect(
+      await readFile(join(root, "rehearsal/sqlite-ledger.json"), "utf8"),
+    ).toBe(firstLedger);
+    expect(readdirSync(join(root, "rehearsal/notes")).sort()).toEqual([
+      "sqlite-ledger.json",
+      "sqlite-policy.json",
+      "synthetic.sqlite",
+    ]);
+
+    // Each config accepts only its own drafted records as a source.
+    expect(
+      await refusal(
+        createSqliteBaseline(notes, {
+          recordsPath: "rehearsal/synthetic.sqlite",
+          ledgerPath: "rehearsal/notes/sqlite-ledger.json",
+        }),
+      ),
+    ).toMatchObject({
+      code: "SQLITE_INPUT_INVALID",
+      message:
+        "The reviewed source must be config.sqlite.sourceDatabase or the drafted rehearsal/notes/synthetic.sqlite.",
+    });
+    const created = await runCli(root, second.nextCommand.split(" ").slice(1));
+    expect(created.exitCode).toBe(0);
+    expect(created.body.status).toBe("success");
+    expect(
+      sqliteCandidatePlan(notes).candidates.map((entry) => entry.filename),
+    ).toEqual(["20260102000000_add_loans.sql", "20260103000000_add_notes.sql"]);
+  });
+
   it("names a missing records or ledger path and the draft that creates them", async () => {
     const { loaded } = await project();
     const records = await refusal(

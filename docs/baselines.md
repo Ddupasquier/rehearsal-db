@@ -133,6 +133,27 @@ That policy covers the synthetic records only; review it before you use real dat
 existing policy is never changed: the preview lists the columns it is missing. Then
 run the printed `baseline create` command.
 
+### Drafts for another config
+
+Those paths are for the config Rehearsal finds without `--config`. A draft for any other
+config, such as a [dependent database](configuration.md#dependent-databases), writes its
+records and ledger to a folder named after its config file, so it never meets another
+config's drafted files:
+
+```bash
+npx @rehearsal-db/core baseline draft --config=rehearsal.publication.config.mjs --through=20260101000000 --write
+```
+
+This writes `rehearsal/publication/migration-ledger.json` and
+`rehearsal/publication/synthetic-data.ndjson`, and the `baseline create` command it
+prints names the same config. A config file named `rehearsal.config.mjs` in a folder of
+its own takes that folder's name, so
+`infrastructure/rehearsal/publication/rehearsal.config.mjs` drafts into
+`rehearsal/publication/` too. A name that can't be a folder name is refused; rename the
+file `rehearsal.<name>.config.mjs`. The privacy policy still goes to that config's
+`baseline.sanitizationPolicy`, so give each config its own. SQLite drafts put their two
+files in the same folder; see [SQLite](sqlite.md#draft-the-first-baseline).
+
 ## Create a baseline
 
 The guided action is recommended:

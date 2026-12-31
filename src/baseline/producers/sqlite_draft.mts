@@ -32,8 +32,9 @@ import {
   type DraftFileAction,
   type DraftPolicyReview,
 } from "./draft_common.mjs";
+import { draftLocation } from "./draft_location.mjs";
 import {
-  SQLITE_DRAFT_RECORDS,
+  SQLITE_DRAFT_FILES,
   readSqliteMigrations,
   type SqliteHistoryEntry,
   type SqliteMigrationEntry,
@@ -41,8 +42,7 @@ import {
 
 type Loaded = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
-export { SQLITE_DRAFT_RECORDS };
-export const SQLITE_DRAFT_LEDGER = "rehearsal/sqlite-ledger.json";
+export { SQLITE_DRAFT_FILES };
 
 export type SqliteDraftFileAction = DraftFileAction;
 export type SqliteDraftPolicyReview = DraftPolicyReview;
@@ -153,8 +153,11 @@ export const draftSqliteBaseline = async (
   const index = resolveDraftThrough(files, through, migrationDirectory);
   const included = files.slice(0, index + 1);
   const ledger = included.map(({ filename, sha256 }) => ({ filename, sha256 }));
-  const recordsPath = resolve(loaded.projectRoot, SQLITE_DRAFT_RECORDS);
-  const ledgerPath = resolve(loaded.projectRoot, SQLITE_DRAFT_LEDGER);
+  const location = await draftLocation(loaded);
+  const recordsFile = `${location.folder}/${SQLITE_DRAFT_FILES.records}`;
+  const ledgerFile = `${location.folder}/${SQLITE_DRAFT_FILES.ledger}`;
+  const recordsPath = resolve(loaded.projectRoot, recordsFile);
+  const ledgerPath = resolve(loaded.projectRoot, ledgerFile);
   sqliteProjectPath(loaded.projectRoot, recordsPath, true);
   sqliteProjectPath(loaded.projectRoot, ledgerPath, true);
   const recordsAction: SqliteDraftFileAction = sqlitePathExists(recordsPath)
@@ -168,8 +171,8 @@ export const draftSqliteBaseline = async (
       : "exists";
   if (write)
     for (const [action, path] of [
-      [recordsAction, SQLITE_DRAFT_RECORDS],
-      [ledgerAction, SQLITE_DRAFT_LEDGER],
+      [recordsAction, recordsFile],
+      [ledgerAction, ledgerFile],
     ] as const)
       if (action === "exists")
         throw draftError(
@@ -252,12 +255,12 @@ export const draftSqliteBaseline = async (
         .slice(index + 1)
         .map((file) => file.filename)
         .slice(0, DRAFT_LIST_LIMIT),
-      records: { path: SQLITE_DRAFT_RECORDS, action: recordsAction },
-      ledgerFile: { path: SQLITE_DRAFT_LEDGER, action: ledgerAction },
+      records: { path: recordsFile, action: recordsAction },
+      ledgerFile: { path: ledgerFile, action: ledgerAction },
       policy,
       tables,
       rowCount: result.rowCount,
-      nextCommand: `rehearsal baseline create --records=${SQLITE_DRAFT_RECORDS} --ledger=${SQLITE_DRAFT_LEDGER}`,
+      nextCommand: `rehearsal baseline create${location.configFlag} --records=${recordsFile} --ledger=${ledgerFile}`,
     };
   } finally {
     if (directory) removeDraftDirectory(directory);

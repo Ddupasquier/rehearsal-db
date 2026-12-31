@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -143,6 +145,8 @@ const { draftPostgresqlBaseline } =
   await import("../../../../dist/src/baseline/producers/postgresql_draft.mjs");
 const { renderBaselineDraft } =
   await import("../../../../dist/src/cli/presentation/baseline_draft_rendering.mjs");
+const { parseArguments } =
+  await import("../../../../dist/src/cli/arguments.mjs");
 const { draftableMigrations, isDraftable } =
   await import("../../../../dist/src/baseline/producers/draft_choices.mjs");
 const { validateRuntimeSanitizationPolicy } =
@@ -769,6 +773,100 @@ describe("PostgreSQL baseline draft", () => {
       "plain SQL, Prisma Migrate 7, Prisma 8, Drizzle, Knex or TypeORM",
     );
     expect(database.calls).toBe(0);
+  });
+
+  it("drafts a dependent database's config into a folder of its own, beside the first one's files", async () => {
+    const { root, loaded } = await project();
+    await writeFile(
+      join(root, "rehearsal.publication.config.mjs"),
+      `export default {schemaVersion:1,project:{name:'pg-publication'},postgresql:{migrationDirectory:'database/migrations',runtimeWorkdir:'publication/.rehearsal/runtime',image:'postgres:17-alpine',database:'postgres',user:'postgres'},baseline:{artifactDirectory:'publication/.rehearsal',sanitizationPolicy:'rehearsal/publication/sanitization-policy.json'},application:{startCommand:'node app.mjs',proofCommand:'node proof.mjs',environmentFile:'publication/.rehearsal/runtime.env'},runtime:{target:'postgresql',applicationUrl:'http://127.0.0.1:5276',projectId:'pg-publication-rehearsal',databasePort:59423},safety:{hostedAccess:'disabled',outboundNetwork:'deny'}};`,
+    );
+    const publication = await loadRehearsalConfig({
+      projectRoot: root,
+      configPath: "rehearsal.publication.config.mjs",
+    });
+    const first = await draftPostgresqlBaseline(loaded, {
+      through: "20260102000000",
+      write: true,
+    });
+    expect(first.nextCommand).toBe(
+      "rehearsal baseline create --records=rehearsal/synthetic-data.ndjson --ledger=rehearsal/migration-ledger.json",
+    );
+    const firstFiles = await Promise.all(
+      ["synthetic-data.ndjson", "migration-ledger.json"].map((name) =>
+        readFile(join(root, "rehearsal", name), "utf8"),
+      ),
+    );
+
+    // Nothing is moved aside: the second draft writes only its own files.
+    const second = await draftPostgresqlBaseline(publication, {
+      through: "20260101000000",
+      write: true,
+    });
+    expect(second).toMatchObject({
+      mode: "written",
+      records: {
+        path: "rehearsal/publication/synthetic-data.ndjson",
+        action: "create",
+      },
+      ledgerFile: {
+        path: "rehearsal/publication/migration-ledger.json",
+        action: "create",
+      },
+      policy: {
+        path: "rehearsal/publication/sanitization-policy.json",
+        action: "create",
+      },
+      nextCommand:
+        "rehearsal baseline create --config=rehearsal.publication.config.mjs --records=rehearsal/publication/synthetic-data.ndjson --ledger=rehearsal/publication/migration-ledger.json",
+    });
+    expect(
+      await Promise.all(
+        ["synthetic-data.ndjson", "migration-ledger.json"].map((name) =>
+          readFile(join(root, "rehearsal", name), "utf8"),
+        ),
+      ),
+    ).toEqual(firstFiles);
+    expect(
+      JSON.parse(
+        await readFile(
+          join(root, "rehearsal/publication/migration-ledger.json"),
+          "utf8",
+        ),
+      ).map((entry) => entry.version),
+    ).toEqual(["20260101000000"]);
+    // As printed, the command names the dependent's config and its own files.
+    const { flags, positionals } = parseArguments(
+      second.nextCommand.split(" ").slice(1),
+    );
+    expect(positionals).toEqual(["baseline", "create"]);
+    expect(flags).toMatchObject({
+      configPath: "rehearsal.publication.config.mjs",
+      recordsPath: "rehearsal/publication/synthetic-data.ndjson",
+      ledgerPath: "rehearsal/publication/migration-ledger.json",
+    });
+    // baseline create reads only project files, so the printed command runs here
+    // as a user would run it, and activates the dependent's own baseline.
+    const created = await promisify(execFile)(
+      process.execPath,
+      [
+        join(process.cwd(), "dist/src/cli/rehearsal.mjs"),
+        ...second.nextCommand.split(" ").slice(1),
+        "--json",
+      ],
+      { cwd: root, env: { ...process.env, REHEARSAL_UPDATE_CHECK: "off" } },
+    ).then(
+      ({ stdout }) => ({ exitCode: 0, body: JSON.parse(stdout) }),
+      (error) => ({ exitCode: error.code, body: JSON.parse(error.stdout) }),
+    );
+    expect(created.body.error).toBeUndefined();
+    expect(created.exitCode).toBe(0);
+    expect(created.body.data).toMatchObject({
+      migrationCount: 1,
+    });
+    // The baseline lands in the dependent's artifact folder, not the first config's.
+    expect(existsSync(join(root, "publication/.rehearsal/current"))).toBe(true);
+    expect(existsSync(join(root, ".rehearsal/current"))).toBe(false);
   });
 });
 

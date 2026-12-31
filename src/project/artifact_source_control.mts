@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { ARTIFACT_IGNORE_FILENAME } from "../shared/artifact_directory.mjs";
 import { getOperationCancellationSignal } from "../shared/cancellation.mjs";
+import { shellArgument } from "../shared/human_output.mjs";
 import { runOwnedProcess } from "../shared/owned_process.mjs";
 import { withOwnedProcessDeadline } from "../shared/owned_process_deadline.mjs";
 import { createCleanProcessEnvironment } from "../shared/process_environment.mjs";
@@ -32,9 +33,6 @@ export type ArtifactSourceControlInspection =
       readonly state: "checked";
       readonly warnings: readonly ArtifactSourceControlWarning[];
     };
-
-const shellArgument = (value: string): string =>
-  /^[\w./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 
 const trackedWarning = (directory: string): ArtifactSourceControlWarning => ({
   id: "artifact-directory-tracked",

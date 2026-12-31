@@ -615,18 +615,33 @@ dependentTargets: [
 ```
 
 The referenced file is an ordinary complete Rehearsal config. Give it its own runtime
-project ID, ports, application environment file, and artifact folder ending in
-`.rehearsal`, for example `infrastructure/rehearsal/publication/.rehearsal`. Create and
-review its baseline separately:
+project ID, ports, application environment file, privacy policy file, and artifact
+folder ending in `.rehearsal`, for example
+`infrastructure/rehearsal/publication/.rehearsal`. Create and review its baseline
+separately.
 
 The easiest starting point is to copy the generated primary config, then change the
-project name, migration folder, artifact folder, environment file, runtime project ID,
-ports, and proof command. Keep the same fail-closed safety settings. Omit
+project name, migration folder, artifact folder, environment file, privacy policy file,
+runtime project ID, ports, and proof command. Keep the same fail-closed safety settings. Omit
 `prepareCommand` when the dependent baseline is already ready to test. Rehearsal never
 copies rows between databases automatically. A dependent Supabase target also needs its
 own local `rehearsalConfig` file with matching dedicated ports. Preparation must be safe
 to rerun because `run`, `reset`, and `migrate` each invoke it after the databases are
 ready.
+
+When `baseline draft` supports the dependent's target, it can draft that database's
+first baseline from its migrations. Give the draft the dependent's config:
+
+```bash
+npx @rehearsal-db/core baseline draft --config=rehearsal.publication.config.mjs --through=<migration>
+npx @rehearsal-db/core baseline draft --config=rehearsal.publication.config.mjs --through=<migration> --write
+```
+
+Its records and ledger go to `rehearsal/publication/`, a folder named after the config
+file, so they never replace the primary's drafted files in `rehearsal/`; see
+[Drafts for another config](baselines.md#drafts-for-another-config). Then run the
+`baseline create` command the draft prints, which names the same config. For records
+and a ledger you prepared yourself, give their paths:
 
 ```bash
 npx @rehearsal-db/core baseline create \
