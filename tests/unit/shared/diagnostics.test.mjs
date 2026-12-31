@@ -238,6 +238,60 @@ describe("Rehearsal diagnostics", () => {
     }
   });
 
+  it("keeps only a boolean key presence and whole-number token counts, not values under near names", () => {
+    const fields = {
+      preview: { apiKeyPresent: true },
+      notSet: { apiKeyPresent: false },
+      answer: { inputTokens: 1234, outputTokens: 0 },
+      unknownUsage: { inputTokens: null, outputTokens: null },
+    };
+    expect(redactDiagnosticValue(fields)).toEqual(fields);
+    for (const value of [
+      "true",
+      1,
+      null,
+      canaries.password,
+      { password: canaries.password },
+    ]) {
+      expect(redactDiagnosticValue({ apiKeyPresent: value })).toEqual({
+        apiKeyPresent: "[REDACTED]",
+      });
+    }
+    for (const value of [
+      -1,
+      1.5,
+      Number.NaN,
+      "1234",
+      true,
+      canaries.password,
+      [12],
+    ]) {
+      expect(redactDiagnosticValue({ inputTokens: value })).toEqual({
+        inputTokens: "[REDACTED]",
+      });
+      expect(redactDiagnosticValue({ outputTokens: value })).toEqual({
+        outputTokens: "[REDACTED]",
+      });
+    }
+    for (const key of [
+      "apiKey",
+      "ApiKeyPresent",
+      "apiKeyPresentExtra",
+      "inputToken",
+      "InputTokens",
+      "outputTokensUsed",
+      "tokens",
+      "accessToken",
+    ]) {
+      expect(redactDiagnosticValue({ [key]: true })).toEqual({
+        [key]: "[REDACTED]",
+      });
+      expect(redactDiagnosticValue({ [key]: 12 })).toEqual({
+        [key]: "[REDACTED]",
+      });
+    }
+  });
+
   it("keeps baseline and authentication privacy attestations in the public JSON envelope", () => {
     const review = buildBaselineScopeReview({
       provider: "postgresql",

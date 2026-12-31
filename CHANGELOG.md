@@ -5,6 +5,13 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- With `--json`, `result explain`, `doctor explain` and `candidates review` report
+  `apiKeyPresent` as `true` or `false`, and `inputTokens` and `outputTokens` as numbers
+  or `null`, instead of `[REDACTED]`. Every other field whose name holds `key` or
+  `token` stays masked.
+
 ### Maintenance
 
 - The PostgreSQL fixture's application-session check gives `rehearsal open` up to 120
