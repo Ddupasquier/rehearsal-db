@@ -12,6 +12,14 @@ a Changelog, and published versions follow Semantic Versioning.
   or `null`, instead of `[REDACTED]`. Every other field whose name holds `key` or
   `token` stays masked.
 
+### Maintenance
+
+- The PostgreSQL fixture's application-session check gives `rehearsal open` up to 120
+  seconds to start and verify the database runtime before SANDBOX READY, then 30 seconds
+  for the application to answer. On a slow WSL2 runner the runtime steps alone used most
+  of the old single 30-second limit. A failure now says whether SANDBOX READY appeared
+  and how long the check waited. Product behavior is unchanged.
+
 ## [2.22.0] - 2026-12-30
 
 ### Added

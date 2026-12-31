@@ -5,19 +5,39 @@ import { join } from "node:path";
 import { spawn as spawnTerminal } from "@lydell/node-pty";
 import { createCleanProcessEnvironment } from "../../../dist/src/shared/process_environment.mjs";
 
+// `rehearsal open` starts and verifies the database runtime, then starts the
+// application and waits for its own readiness check before it prints SANDBOX
+// READY. On a slow WSL2 runner the two runtime steps alone took 23 to 30
+// seconds, so the time before SANDBOX READY has its own, longer limit.
+const OPEN_START_LIMIT_MS = 120_000;
+// After SANDBOX READY the application has passed Rehearsal's readiness check,
+// so its address must answer within this limit.
+const READY_RESPONSE_LIMIT_MS = 30_000;
+
 const waitForReady = async ({ childExited, output, url }) => {
-  const deadline = Date.now() + 30_000;
+  const started = Date.now();
+  let deadline = started + OPEN_START_LIMIT_MS;
+  let sandboxReady = false;
   let attempts = 0;
   let lastStatus = null;
   let lastError = "none";
+  // The response limit starts when SANDBOX READY first appears.
+  const noteSandboxReady = () => {
+    if (!sandboxReady && output().includes("SANDBOX READY")) {
+      sandboxReady = true;
+      deadline = Date.now() + READY_RESPONSE_LIMIT_MS;
+    }
+    return sandboxReady;
+  };
   while (Date.now() < deadline) {
     if (childExited?.()) break;
+    noteSandboxReady();
     try {
       attempts += 1;
       const response = await fetch(url, { signal: AbortSignal.timeout(500) });
       lastStatus = response.status;
       lastError = "none";
-      if (response.status === 200 && output().includes("SANDBOX READY")) return;
+      if (response.status === 200 && noteSandboxReady()) return;
     } catch (error) {
       const code = error?.cause?.code ?? error?.code;
       lastError = [
@@ -35,7 +55,7 @@ const waitForReady = async ({ childExited, output, url }) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(
-    `Persistent application did not become ready: ${output() || "no output"}; attempts=${attempts}; last HTTP status=${lastStatus ?? "none"}; last error=${lastError}`,
+    `Persistent application did not become ready: ${output() || "no output"}; SANDBOX READY=${sandboxReady ? "yes" : "no"}; waited=${((Date.now() - started) / 1_000).toFixed(1)}s; attempts=${attempts}; last HTTP status=${lastStatus ?? "none"}; last error=${lastError}`,
   );
 };
 
