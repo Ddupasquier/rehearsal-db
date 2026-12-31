@@ -7,6 +7,10 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ### Fixed
 
+- With `--json`, `result explain`, `doctor explain` and `candidates review` report
+  `apiKeyPresent` as `true` or `false`, and `inputTokens` and `outputTokens` as numbers
+  or `null`, instead of `[REDACTED]`. Every other field whose name holds `key` or
+  `token` stays masked.
 - `baseline draft --config=<file>` for a config other than the default, such as a
   dependent database's, writes its records and ledger to a folder named after that config
   file: `--config=rehearsal.publication.config.mjs` writes to `rehearsal/publication/`.

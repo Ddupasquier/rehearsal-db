@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ExplanationRequestError } from "../../../../dist/src/cli/explain/anthropic_messages.mjs";
 import { DEFAULT_EXPLANATION_MODEL } from "../../../../dist/src/cli/explain/failure_explanation.mjs";
+import { jsonEnvelope } from "../../../helpers/json_envelope.mjs";
 import {
   MAXIMUM_REVIEWED_FILES,
   MAXIMUM_REVIEWED_SQL_BYTES,
@@ -211,6 +212,45 @@ describe("migration review workflow", () => {
     await expect(
       review({ directory, confirmation: digest }),
     ).rejects.toMatchObject({ code: "REVIEW_API_KEY_MISSING" });
+  });
+
+  it("keeps the key's presence and the token counts in --json output, never the key", async () => {
+    const directory = await project();
+    const key = "sk-ant-json-canary";
+    const notSet = jsonEnvelope(
+      "candidates review",
+      await review({ directory }),
+    );
+    expect(notSet.data).toMatchObject({
+      state: "preview",
+      apiKeyPresent: false,
+    });
+    const preview = await review({
+      directory,
+      environment: { ANTHROPIC_API_KEY: key },
+    });
+    const set = jsonEnvelope("candidates review", preview);
+    expect(set.data).toMatchObject({ state: "preview", apiKeyPresent: true });
+    const reviewed = jsonEnvelope(
+      "candidates review",
+      await review({
+        directory,
+        confirmation: preview.digest,
+        environment: { ANTHROPIC_API_KEY: key },
+        send: async () => ({
+          text: "The index build blocks writes.",
+          model: "claude-opus-5-5",
+          inputTokens: 400,
+          outputTokens: 30,
+        }),
+      }),
+    );
+    expect(reviewed.data).toMatchObject({
+      state: "reviewed",
+      inputTokens: 400,
+      outputTokens: 30,
+    });
+    expect(JSON.stringify([notSet, set, reviewed])).not.toContain(key);
   });
 
   it("sends the previewed text once confirmed", async () => {

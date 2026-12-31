@@ -7,6 +7,7 @@ import {
   renameEnvironments,
   renderReadinessExplanation,
 } from "../../../../dist/src/cli/explain/readiness_explanation_workflow.mjs";
+import { jsonEnvelope } from "../../../helpers/json_envelope.mjs";
 
 const neverSend = async () => {
   throw new Error("The request must not be sent.");
@@ -181,6 +182,51 @@ describe("doctor explain", () => {
         send: neverSend,
       }),
     ).rejects.toMatchObject({ code: "DOCTOR_EXPLANATION_API_KEY_MISSING" });
+  });
+
+  it("keeps the key's presence and the token counts in --json output, never the key", async () => {
+    const key = "sk-ant-json-canary";
+    const notSet = jsonEnvelope(
+      "doctor explain",
+      await explainReadiness({
+        facts: facts(),
+        confirmation: undefined,
+        environment: {},
+        send: neverSend,
+      }),
+    );
+    expect(notSet.data).toMatchObject({
+      state: "preview",
+      apiKeyPresent: false,
+    });
+    const preview = await explainReadiness({
+      facts: facts(),
+      confirmation: undefined,
+      environment: { ANTHROPIC_API_KEY: key },
+      send: neverSend,
+    });
+    const set = jsonEnvelope("doctor explain", preview);
+    expect(set.data).toMatchObject({ state: "preview", apiKeyPresent: true });
+    const explained = jsonEnvelope(
+      "doctor explain",
+      await explainReadiness({
+        facts: facts(),
+        confirmation: preview.digest,
+        environment: { ANTHROPIC_API_KEY: key },
+        send: async () => ({
+          text: "Install prisma first.",
+          model: DEFAULT_EXPLANATION_MODEL,
+          inputTokens: 300,
+          outputTokens: 40,
+        }),
+      }),
+    );
+    expect(explained.data).toMatchObject({
+      state: "explained",
+      inputTokens: 300,
+      outputTokens: 40,
+    });
+    expect(JSON.stringify([notSet, set, explained])).not.toContain(key);
   });
 
   it("sends the previewed text once when the digest matches", async () => {
