@@ -135,10 +135,11 @@ run the printed `baseline create` command.
 
 ### Drafts for another config
 
-Those paths are for the config Rehearsal finds without `--config`. A draft for any other
-config, such as a [dependent database](configuration.md#dependent-databases), writes its
-records and ledger to a folder named after its config file, so it never meets another
-config's drafted files:
+Those paths are for the config Rehearsal finds without `--config`. From Core 2.22.1, a
+draft for any other config, such as a
+[dependent database](configuration.md#dependent-databases), writes its records and
+ledger to a folder named after its config file, so it never meets another config's
+drafted files:
 
 ```bash
 npx @rehearsal-db/core baseline draft --config=rehearsal.publication.config.mjs --through=20260101000000 --write
