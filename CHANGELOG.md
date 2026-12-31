@@ -5,6 +5,8 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [2.22.1] - 2026-12-31
+
 ### Fixed
 
 - With `--json`, `result explain`, `doctor explain` and `candidates review` report

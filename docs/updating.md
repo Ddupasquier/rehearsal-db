@@ -9,6 +9,22 @@ Read the [CLI release notes](https://github.com/Ddupasquier/rehearsal-db/release
 [extension release notes](https://github.com/Ddupasquier/rehearsal-vscode/releases)
 for the version you plan to install. Each component has its own release history.
 
+### Core 2.22.1
+
+Core 2.22.1 is a fix release. A `baseline draft` for a config other than the default,
+such as a [dependent database's](configuration.md#dependent-databases), writes its
+records and ledger to a folder named after the config file, and the `baseline create`
+command it prints names that config; see
+[Drafts for another config](baselines.md#drafts-for-another-config). The default config
+keeps its paths, and files an earlier draft wrote stay where they are. `status --json`
+reports `verifiedRuntimeAvailable: false` and the new `migrationFailureKept: true` while
+a migration tool's failed run keeps its volume for review; see the
+[machine-readable contract](commands.md#machine-readable-contract). With `--json`,
+`result explain`, `doctor explain` and `candidates review` show `apiKeyPresent`,
+`inputTokens` and `outputTokens` instead of `[REDACTED]`. Existing configuration and
+baselines keep working. Check the
+[published snapshot](capabilities.md#published-release-snapshot) before installing.
+
 ### Core 2.22.0
 
 Core 2.22.0 lets `setup --target=mysql` or `--target=mariadb` write the Knex and TypeORM
