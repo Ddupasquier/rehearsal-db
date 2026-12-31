@@ -25,6 +25,12 @@ export interface RuntimeStatusSnapshot {
   readonly projectId: string;
   /** Whether a current, verified runtime receipt exists for the active baseline. */
   readonly verifiedRuntimeAvailable: boolean;
+  /**
+   * Whether a migration tool's failed or interrupted run kept its volume and
+   * failure receipt for review. Core refuses the sandbox until it is reset, so
+   * it is never verified meanwhile.
+   */
+  readonly migrationFailureKept: boolean;
   readonly endpoint:
     | Readonly<{ kind: "http"; url: string }>
     | Readonly<{
@@ -150,6 +156,14 @@ export const parseRuntimeStatusSnapshot = (
       "Runtime status verifiedRuntimeAvailable must be a boolean.",
     );
   }
+  if (typeof value.migrationFailureKept !== "boolean") {
+    throw new Error("Runtime status migrationFailureKept must be a boolean.");
+  }
+  if (value.migrationFailureKept && value.verifiedRuntimeAvailable) {
+    throw new Error(
+      "A runtime that keeps a failed migration cannot be reported as verified.",
+    );
+  }
   const candidateSha256 = requiredString(value, "candidateSha256");
   if (!SHA256_PATTERN.test(candidateSha256)) {
     throw new Error("Runtime status candidate digest is invalid.");
@@ -201,12 +215,24 @@ export const parseRuntimeStatusSnapshot = (
     runtimeTarget: value.runtimeTarget as RehearsalRuntimeTargetId,
     projectId: requiredString(value, "projectId"),
     verifiedRuntimeAvailable: value.verifiedRuntimeAvailable,
+    migrationFailureKept: value.migrationFailureKept,
     endpoint,
     baselineGenerationId: requiredString(value, "baselineGenerationId"),
     candidateSha256,
     candidates: Object.freeze([...value.candidates] as string[]),
   });
 };
+
+// `start`, `verify` and `migrate` refuse a sandbox that keeps a failed
+// migration, so the text says that only a reset clears it.
+const receiptLines = (status: RuntimeStatusSnapshot): string[] => [
+  `Verified runtime receipt: ${status.verifiedRuntimeAvailable ? "available" : "not available"}`,
+  ...(status.migrationFailureKept
+    ? [
+        "A failed or interrupted migration is kept for review. Run rehearsal reset before you use this sandbox again.",
+      ]
+    : []),
+];
 
 /**
  * The SQLite availability caveat answers "is it running?", so only `status` prints it;
@@ -224,7 +250,7 @@ export const renderRuntimeStatusSnapshot = (
             "File availability is not a database daemon or a count of application connections.",
           ]
         : []),
-      `Verified runtime receipt: ${status.verifiedRuntimeAvailable ? "available" : "not available"}`,
+      ...receiptLines(status),
       `Active sanitized baseline: ${status.baselineGenerationId}`,
       `Candidate migrations (${status.candidateSha256}): ${status.candidates.join(", ") || "none"}`,
     ].join("\n");
@@ -246,7 +272,7 @@ export const renderRuntimeStatusSnapshot = (
           : "stopped";
   return [
     `Local Rehearsal ${label}: ${state}`,
-    `Verified runtime receipt: ${status.verifiedRuntimeAvailable ? "available" : "not available"}`,
+    ...receiptLines(status),
     `Active sanitized baseline: ${status.baselineGenerationId}`,
     `Candidate migrations (${status.candidateSha256}): ${status.candidates.join(", ") || "none"}`,
   ].join("\n");

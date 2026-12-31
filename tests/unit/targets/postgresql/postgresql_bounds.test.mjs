@@ -380,6 +380,7 @@ it.each([
     databasePort: 55432,
     projectId: "fixture-rehearsal",
     runtimeMarkerPath: "/rehearsal-intentionally-missing-marker",
+    migrationFailureKept: false,
     baselineDataSha256: "b".repeat(64),
     image: "postgres:17-alpine",
     baselineGenerationId: "20261009T120000Z-example",

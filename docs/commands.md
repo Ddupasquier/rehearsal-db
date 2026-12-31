@@ -845,6 +845,7 @@ fields and ignore the compatibility-only human `output` string:
   "runtimeTarget": "supabase",
   "projectId": "example-rehearsal",
   "verifiedRuntimeAvailable": true,
+  "migrationFailureKept": false,
   "endpoint": {
     "kind": "http",
     "url": "http://127.0.0.1:54321"
@@ -869,6 +870,13 @@ only `kind`, loopback `host`, `port`, and database name; credentials are never i
 verified baseline. It stays `true` when a prepared runtime is safely stopped, and is
 `false` when a client must create or reset the disposable runtime before opening it.
 Checking this field never starts Docker or repairs runtime state.
+`migrationFailureKept` is `true` while a migration tool's failed or interrupted run
+keeps the PostgreSQL, MySQL or MariaDB volume and its failure receipt for review.
+`start`, `verify` and `migrate` refuse that sandbox until `reset` recreates it, so
+`verifiedRuntimeAvailable` is `false` meanwhile, and the text output says to run
+`rehearsal reset`. The field is always `false` for Supabase and SQLite; SQLite reports
+a dirty sandbox as `unhealthy` instead. Core 2.22.0 and older leave the field out and
+report `verifiedRuntimeAvailable: true` for a kept failure.
 [SQLite in Core 2.3.0](sqlite.md) instead negotiates status schema 2
 and an `embedded-file` endpoint containing only an opaque binding digest. Its
 `running`/`stopped` states describe Rehearsal's file enablement and private path

@@ -11,6 +11,13 @@ a Changelog, and published versions follow Semantic Versioning.
   `apiKeyPresent` as `true` or `false`, and `inputTokens` and `outputTokens` as numbers
   or `null`, instead of `[REDACTED]`. Every other field whose name holds `key` or
   `token` stays masked.
+- `status` reports `verifiedRuntimeAvailable: false` while a migration tool's failed or
+  interrupted run keeps the PostgreSQL, MySQL or MariaDB volume and its failure
+  receipt. `start`, `verify` and `migrate` refuse that sandbox until `reset`, but status
+  reported it verified, so an editor could offer to open a sandbox that `start` then
+  refused. The status JSON adds `migrationFailureKept`, `true` in that state, and the
+  text output says to run `rehearsal reset`. See the
+  [machine-readable contract](https://ddupasquier.github.io/rehearsal-db/commands/#machine-readable-contract).
 - `baseline draft --config=<file>` for a config other than the default, such as a
   dependent database's, writes its records and ledger to a folder named after that config
   file: `--config=rehearsal.publication.config.mjs` writes to `rehearsal/publication/`.
