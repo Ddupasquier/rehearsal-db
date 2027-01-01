@@ -7,6 +7,7 @@ import type {
   IdentityPolicy,
 } from "./claim_contract.mjs";
 import { validateIdentityPolicy } from "./claim_policy.mjs";
+import { refusedRequest } from "../../shared/diagnostics.mjs";
 
 const canonical = (value: unknown): string =>
   `${JSON.stringify(value, null, "\t")}\n`;
@@ -41,11 +42,14 @@ export const createIdentityClaimPlan = ({
       ? matcher.approvedEmailSha256
       : matcher.approvedSubjectSha256;
   if (!matchValue || hash(matchValue) !== approvedSha256) {
-    throw new Error(
-      matcher.type === "verified-email"
+    const email = matcher.type === "verified-email";
+    throw refusedRequest({
+      code: "IDENTITY_MATCH_MISMATCH",
+      message: email
         ? "Local identity email does not match the reviewed receipt."
         : "Local identity provider subject does not match the reviewed receipt.",
-    );
+      suggestion: `Set ${environmentVariable} in this shell to the ${email ? "email" : "provider account ID"} the ${identity.name} identity was drafted for, then run the command again.`,
+    });
   }
   const review: IdentityClaimReview = {
     planVersion: 3,

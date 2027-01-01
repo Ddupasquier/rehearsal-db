@@ -401,8 +401,11 @@ npx @rehearsal-db/core identity claim --identity=approved-owner \
 The first command shows only hashes and declared reference counts. The second updates
 only the reviewed local relational, JSON, Storage-owner, and claim locations in one
 transaction. It rejects hosted database URLs, wrong or unverified people, ambiguity, and
-stale confirmation digests. Reopen the application and sign in again afterward to obtain
-fresh claims. Neither flow bypasses application roles, account blocks, RLS, or MFA.
+stale confirmation digests. When the matcher's variable is unset or holds another email
+or provider account ID, the plan is refused with `IDENTITY_MATCH_MISMATCH`
+(`configuration_invalid`, exit `2`). Reopen the application and sign in again afterward
+to obtain fresh claims. Neither flow bypasses application roles, account blocks, RLS, or
+MFA.
 
 If a runtime-policy seed moves with that identity, declare its `identityAssociation` in
 the runtime policy. Later `verify` calls then require the transferred row instead of the
@@ -429,6 +432,13 @@ Nothing is written until you add `--write`. The policy goes to the configured
 `identityPolicy` file, or to `infrastructure/rehearsal/identity-policy.json` when none is
 configured; the output then tells you the configuration line to add. An existing policy
 keeps its identities and gains the new one; a name that is already declared is refused.
+
+The draft's refusals are `configuration_invalid` (exit `2`) and write nothing:
+`IDENTITY_MATCHER_REQUIRED` when it names neither or both variables,
+`IDENTITY_VARIABLE_UNSET` when the variable is not set, `IDENTITY_USER_NOT_FOUND` for a
+user that is not an Auth user in the sandbox, and `IDENTITY_NAME_TAKEN` for a declared
+name. Before `reset` has created the sandbox, `identity draft` and `identity sign-in`
+refuse with `IDENTITY_SANDBOX_MISSING`.
 
 Review the draft before use. Rehearsal cannot discover user IDs inside JSON columns,
 file paths, Storage assets, role claims, signup-created rows, a token hook, references
@@ -981,6 +991,11 @@ preview:
 | `--write`           | Apply the exact freshly verified preview.                              |
 | `--confirm-cleanup` | Full cleanup digest printed by the preview; required with `--write`.   |
 
+A `--write` whose digest is missing, wrong or from an earlier preview is refused with code
+`CLEANUP_CONFIRMATION_MISMATCH`. When what the preview selected changes before or during
+the cleanup, it stops with `CLEANUP_TARGETS_CHANGED`. Both are `configuration_invalid`
+(exit `2`): preview again and confirm with the new digest.
+
 Image cleanup never removes an image used by any running or stopped container and never
 runs a global Docker prune. Images may be shared by projects and can be downloaded again,
 so they remain excluded unless you explicitly add `--include-images`. Database volumes
@@ -1250,6 +1265,41 @@ selects another Claude model, as for `result explain`. With `--json`, `data.stat
 `destination`, `model`, `apiKeyPresent`, `digest`, `fileCount`, `instructions`, `text`
 and `confirm`) or `reviewed` (with `candidateSha256`, `model`, `answeredBy`,
 `inputTokens`, `outputTokens` and `review`).
+
+### Draft proof checks with Claude
+
+`candidates proofs` is optional and off until you use it. A rehearsal is only as good as
+its proofs, and writing a proof for each schema change is the step that is easiest to
+skip. This command asks Claude, through the Anthropic API and your own API key, to draft
+read-only SQL checks for the pending migrations: queries your proof script can run
+against the rehearsed copy to show that each migration did what it was meant to do.
+
+```bash
+npx @rehearsal-db/core candidates proofs
+npx @rehearsal-db/core candidates proofs --confirm-proofs=<digest>
+```
+
+It follows the same rules as [`candidates review`](#production-risk-review-with-claude).
+The first command sends nothing and prints the destination, the model, the instructions,
+the exact text and a digest of all of them. The text is the pending migrations'
+filenames and full SQL, in the order a run applies them, and the database engine of each
+target, with each file's target named when there is more than one. Table rows, baseline
+data, credentials, environment values, paths, the existing schema and database tool
+output are never included. Connection strings, JWTs, bearer tokens and Supabase keys
+found in the files are masked first; anything else in them is sent as written, so read
+the preview.
+
+The second command sends that text once, only when `ANTHROPIC_API_KEY` is set and the
+digest still matches. Rehearsal prints the draft and the tokens used. It adds nothing to
+your configuration, writes no file and runs no check. Review and edit each check, then
+add the ones you keep to the script your `proofCommand` runs. The model sees only the
+migrations, so a check can name a column or value your schema does not have.
+
+The limits and `REHEARSAL_EXPLAIN_MODEL` work as they do for `candidates review`. With
+`--json`, `data.state` is `unavailable` (with `reason` and `message`), `preview` (with
+`candidateSha256`, `destination`, `model`, `apiKeyPresent`, `digest`, `fileCount`,
+`instructions`, `text` and `confirm`) or `drafted` (with `candidateSha256`, `digest`,
+`model`, `answeredBy`, `inputTokens`, `outputTokens` and `draft`).
 
 ## Native Drizzle review and exact source references
 

@@ -10,8 +10,19 @@ import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import { dirname, join } from "node:path";
 import pg from "pg";
+import { refusedRequest, type RehearsalError } from "../shared/diagnostics.mjs";
 
 export const LOCAL_SIGN_IN_LIMIT = 32;
+
+/** identity sign-in and identity draft need the sandbox that reset creates. */
+export const noLocalSandboxRefusal = (): RehearsalError =>
+  refusedRequest({
+    code: "IDENTITY_SANDBOX_MISSING",
+    message:
+      "There is no local sandbox yet. Run rehearsal reset, then try again.",
+    suggestion:
+      "Run rehearsal reset to create the local sandbox from the baseline, then run this command again.",
+  });
 export const LOCAL_SIGN_IN_FILE = join("secrets", "local-sign-in.json");
 export const LOCAL_SIGN_IN_LIST_LIMIT = 50;
 

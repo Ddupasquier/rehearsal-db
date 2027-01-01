@@ -210,13 +210,19 @@ const probes = ({
   endpoint = "unix:///fixture-home/.colima/default/docker.sock",
   kernel = "fixture-kernel",
   count = 1,
+  // What `docker ps` and `docker ps --all` list, and the engine's own tally.
+  running = count === 0 ? [] : [id],
+  all = running,
+  counted = running.length,
+  total = all.length,
   mutate = () => undefined,
 } = {}) => {
   const calls = [];
   const info = {
     id: "fixture-engine",
     memoryBytes: 16 * GiB,
-    runningContainers: count,
+    runningContainers: counted,
+    containers: total,
     kernel,
   };
   const runner = (command, args) => {
@@ -240,8 +246,14 @@ const probes = ({
         : JSON.stringify(endpoint);
     else if (args.includes("info")) result.stdout = JSON.stringify(info);
     else if (args.includes("stats"))
-      result.stdout = JSON.stringify({ id, memory: "1GiB / 16GiB" });
-    else if (args.includes("ps")) result.stdout = count === 0 ? "" : id + "\n";
+      result.stdout = args
+        .filter((arg) => /^[a-f0-9]{64}$/u.test(arg))
+        .map((each) => JSON.stringify({ id: each, memory: "1GiB / 16GiB" }))
+        .join("\n");
+    else if (args.includes("ps"))
+      result.stdout = (args.includes("--all") ? all : running)
+        .map((each) => each + "\n")
+        .join("");
     else throw new Error("Unexpected probe");
     mutate(command, args, result, calls);
     return result;
@@ -395,6 +407,108 @@ describe("bounded local capacity probes", () => {
       },
     });
     await expect(inspectWorkloadCapacity(p.options)).rejects.toThrow("changed");
+  });
+  const exited = "c".repeat(64);
+  const paused = "d".repeat(64);
+  const listedAll = (calls) =>
+    calls.some(
+      (call) => call.args.includes("ps") && call.args.includes("--all"),
+    );
+  const measured = (calls) =>
+    calls
+      .filter((call) => call.args.includes("stats"))
+      .map((call) => call.args.filter((arg) => /^[a-f0-9]{64}$/u.test(arg)));
+  it("reads only the running list while the engine's tally matches it", async () => {
+    const p = probes();
+    await inspectWorkloadCapacity(p.options);
+    expect(listedAll(p.calls)).toBe(false);
+  });
+  it("measures the listed containers when the tally still counts an exited one as running", async () => {
+    const p = probes({ running: [id], all: [id, exited], counted: 2 });
+    const value = await inspectWorkloadCapacity(p.options);
+    expect(listedAll(p.calls)).toBe(true);
+    expect(measured(p.calls)).toEqual([[id]]);
+    expect(value.engine).toMatchObject({
+      runningContainers: 2,
+      standingContainerMemoryBytes: GiB,
+    });
+    // The budget counts the tally's 2, so 2 + 1 exceeds a budget of 2.
+    expect(() =>
+      evaluateWorkloadCapacity({
+        policy: { ...policy, maximumRunningContainers: 2 },
+        targets: [target()],
+        snapshot: value,
+      }),
+    ).toThrow("exceed the reviewed container budget");
+  });
+  it("measures a listed container the tally counts apart, such as a paused one", async () => {
+    const p = probes({ running: [id, paused], counted: 1 });
+    const value = await inspectWorkloadCapacity(p.options);
+    expect(measured(p.calls)).toEqual([[id, paused]]);
+    expect(value.engine).toMatchObject({
+      runningContainers: 2,
+      standingContainerMemoryBytes: 2 * GiB,
+    });
+  });
+  it("refuses with both sets of counts when the complete list does not account for the tally", async () => {
+    for (const [options, counts] of [
+      [
+        { running: [id], all: [id], counted: 2, total: 2 },
+        "(2 running, 2 in all) does not match its container list (1 running, 1 in all)",
+      ],
+      [
+        { running: [id, paused], counted: 1, total: 3 },
+        "(1 running, 3 in all) does not match its container list (2 running, 2 in all)",
+      ],
+      [
+        { running: [id], all: [exited, paused], counted: 2 },
+        "(2 running, 2 in all) does not match its container list (1 running, 2 in all)",
+      ],
+    ]) {
+      const p = probes(options);
+      const refusal = inspectWorkloadCapacity(p.options);
+      await expect(refusal).rejects.toMatchObject({
+        code: "WORKLOAD_CAPACITY_REFUSED",
+        message: `The engine's container tally ${counts}, so not every running container can be measured.`,
+      });
+      expect(measured(p.calls)).toEqual([]);
+      expect(
+        p.calls.every(
+          (call) =>
+            !call.args.some((arg) =>
+              ["run", "start", "stop", "rm", "exec"].includes(arg),
+            ),
+        ),
+      ).toBe(true);
+    }
+  });
+  it("refuses a full list that changes during measurement after a tally disagreement", async () => {
+    let fullLists = 0;
+    const p = probes({
+      running: [id],
+      all: [id, exited],
+      counted: 2,
+      mutate: (command, args, result) => {
+        if (args.includes("--all") && ++fullLists > 1)
+          result.stdout = [id, exited, paused]
+            .map((each) => each + "\n")
+            .join("");
+      },
+    });
+    await expect(inspectWorkloadCapacity(p.options)).rejects.toThrow(
+      "(1 running, 3 in all)",
+    );
+  });
+  it("still bounds the running list when the tally is below it", async () => {
+    const many = Array.from({ length: 1025 }, (_, index) =>
+      index.toString(16).padStart(64, "0"),
+    );
+    const p = probes({ running: many, counted: 1 });
+    await expect(inspectWorkloadCapacity(p.options)).rejects.toThrow(
+      "The complete standing-container inventory could not be verified.",
+    );
+    expect(listedAll(p.calls)).toBe(false);
+    expect(measured(p.calls)).toEqual([]);
   });
   it("refuses a changed endpoint before any runtime action can start", async () => {
     let inspections = 0;

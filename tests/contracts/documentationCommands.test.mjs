@@ -57,6 +57,7 @@ const documentedCommands = [
   "identity sign-in",
   "identity draft",
   "candidates review",
+  "candidates proofs",
 ];
 
 describe("documented CLI contract", () => {
