@@ -854,6 +854,8 @@ h3:hover .heading-anchor,
   color: var(--brand-strong);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.86em;
+  /* Long paths and digests break rather than widen the page on phones. */
+  overflow-wrap: break-word;
 }
 
 .code-frame {
