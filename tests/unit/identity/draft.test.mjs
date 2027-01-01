@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  discoverIdentityDraft,
   draftIdentityMatcher,
   mergeIdentityDraft,
 } from "../../../dist/src/identity/draft.mjs";
 import { createIdentityClaimPlan } from "../../../dist/src/identity/claims/claim_plan.mjs";
 import { renderIdentityDraft } from "../../../dist/src/cli/presentation/identity_draft_renderer.mjs";
-import { redactDiagnosticValue } from "../../../dist/src/shared/diagnostics.mjs";
+import { normalizeReportedCliFailure } from "../../../dist/src/cli/presentation/failure_output.mjs";
+import {
+  RehearsalError,
+  redactDiagnosticValue,
+} from "../../../dist/src/shared/diagnostics.mjs";
 import {
   commandMutatesProject,
   parseArguments,
@@ -259,5 +264,169 @@ describe("identity draft arguments", () => {
         flags: written.flags,
       }),
     ).toBe(true);
+  });
+});
+
+/** An identity refusal is classified, with its own next step, as the CLI reports it too. */
+const expectIdentityRefusal = (error, { code, message, suggestion }) => {
+  expect(error).toBeInstanceOf(RehearsalError);
+  expect(error.message).toMatch(message);
+  for (const failure of [error, normalizeReportedCliFailure(error)])
+    expect({
+      category: failure.category,
+      code: failure.code,
+      exitCode: failure.exitCode,
+      suggestions: failure.suggestions,
+    }).toEqual({
+      category: "configuration_invalid",
+      code,
+      exitCode: 2,
+      suggestions: [suggestion],
+    });
+};
+const thrown = (attempt) => {
+  try {
+    attempt();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+};
+
+describe("identity refusals", () => {
+  const matcher = draftIdentityMatcher(
+    { type: "verified-email", variable: "OWNER_EMAIL", providers: ["google"] },
+    environment,
+  );
+  const subject = draftIdentityMatcher(
+    {
+      type: "provider-subject",
+      variable: "OWNER_SUBJECT",
+      providers: ["github"],
+    },
+    environment,
+  );
+  const policy = mergeIdentityDraft({
+    existing: mergeIdentityDraft({
+      existing: null,
+      name: "owner",
+      placeholderUserId: userId,
+      matcher,
+      references,
+    }).policy,
+    name: "member",
+    placeholderUserId: userId.replace(/a$/u, "b"),
+    matcher: subject,
+    references,
+  }).policy;
+
+  it("refuses an unset variable as a step to take, not a runtime failure", () => {
+    // "Export" once matched the runtime pattern for ports, so this exited 9.
+    expectIdentityRefusal(
+      thrown(() =>
+        draftIdentityMatcher(
+          { type: "verified-email", variable: "MISSING", providers: [] },
+          environment,
+        ),
+      ),
+      {
+        code: "IDENTITY_VARIABLE_UNSET",
+        message: /^MISSING is not set\. Export it in this shell/u,
+        suggestion:
+          "Export MISSING in this shell, then run identity draft again.",
+      },
+    );
+  });
+
+  it("refuses a name the policy already declares", () => {
+    expectIdentityRefusal(
+      thrown(() =>
+        mergeIdentityDraft({
+          existing: policy,
+          name: "owner",
+          placeholderUserId: userId,
+          matcher,
+          references,
+        }),
+      ),
+      {
+        code: "IDENTITY_NAME_TAKEN",
+        message: /^The identity policy already declares owner\./u,
+        suggestion:
+          "Choose another name with --identity=<name>, or edit the owner entry in the identity policy.",
+      },
+    );
+  });
+
+  it("refuses a plan for another email or provider account, or with the variable unset", () => {
+    for (const value of [{ OWNER_EMAIL: "someone@example.com" }, {}])
+      expectIdentityRefusal(
+        thrown(() =>
+          createIdentityClaimPlan({
+            policy,
+            name: "owner",
+            environment: value,
+          }),
+        ),
+        {
+          code: "IDENTITY_MATCH_MISMATCH",
+          message:
+            /^Local identity email does not match the reviewed receipt\.$/u,
+          suggestion:
+            "Set OWNER_EMAIL in this shell to the email the owner identity was drafted for, then run the command again.",
+        },
+      );
+    expectIdentityRefusal(
+      thrown(() =>
+        createIdentityClaimPlan({
+          policy,
+          name: "member",
+          environment: { OWNER_SUBJECT: "999" },
+        }),
+      ),
+      {
+        code: "IDENTITY_MATCH_MISMATCH",
+        message:
+          /^Local identity provider subject does not match the reviewed receipt\.$/u,
+        suggestion:
+          "Set OWNER_SUBJECT in this shell to the provider account ID the member identity was drafted for, then run the command again.",
+      },
+    );
+  });
+
+  it("refuses a user that is not an Auth user in the sandbox, after asking only for that user", async () => {
+    const asked = [];
+    let ended = false;
+    const openClient = () => ({
+      connect: async () => undefined,
+      end: async () => {
+        ended = true;
+      },
+      query: async (sql, parameters) => {
+        asked.push(parameters ?? []);
+        return sql.includes("to_regclass")
+          ? { rows: [{ present: true }] }
+          : { rows: [] };
+      },
+    });
+    const error = await discoverIdentityDraft(
+      "postgresql://postgres@127.0.0.1:54322/postgres",
+      userId,
+      openClient,
+    ).then(
+      () => undefined,
+      (caught) => caught,
+    );
+    expectIdentityRefusal(error, {
+      code: "IDENTITY_USER_NOT_FOUND",
+      message: new RegExp(
+        `^${userId} is not an Auth user in this sandbox\\.`,
+        "u",
+      ),
+      suggestion:
+        "Run rehearsal identity sign-in to list the copied accounts, then choose one with --user=<user id>.",
+    });
+    expect(asked).toEqual([[], [userId]]);
+    expect(ended).toBe(true);
   });
 });
