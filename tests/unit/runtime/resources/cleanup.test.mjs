@@ -24,8 +24,37 @@ import {
   readRecordedRuntimes,
   recordRuntime,
 } from "../../../../dist/src/runtime/resources/runtime_record.mjs";
+import { normalizeReportedCliFailure } from "../../../../dist/src/cli/presentation/failure_output.mjs";
+import { RehearsalError } from "../../../../dist/src/shared/diagnostics.mjs";
 
 const roots = [];
+const PREVIEW_AGAIN =
+  "Run the same cleanup without --write to preview it again, then confirm with the digest it prints.";
+
+/** A refused cleanup is a classified refusal with its own next step, as the CLI reports it too. */
+const expectCleanupRefusal = async (
+  attempt,
+  { code, message, suggestion = PREVIEW_AGAIN },
+) => {
+  const error = await attempt.then(
+    () => undefined,
+    (caught) => caught,
+  );
+  expect(error).toBeInstanceOf(RehearsalError);
+  expect(error.message).toContain(message);
+  for (const failure of [error, normalizeReportedCliFailure(error)])
+    expect({
+      category: failure.category,
+      code: failure.code,
+      exitCode: failure.exitCode,
+      suggestions: failure.suggestions,
+    }).toEqual({
+      category: "configuration_invalid",
+      code,
+      exitCode: 2,
+      suggestions: [suggestion],
+    });
+};
 const makeTreeWritable = async (path) => {
   await chmod(path, 0o700).catch(() => undefined);
   for (const entry of await readdir(path, { withFileTypes: true }).catch(
@@ -143,14 +172,20 @@ describe("Rehearsal cleanup", () => {
     expect(plan.runtime).toMatchObject({ included: false, detected: false });
     expect(plan.images.candidates.map((i) => i.id)).toEqual([id]);
     candidates = [];
-    await expect(
+    await expectCleanupRefusal(
       applyRehearsalCleanup({
         projectRoot,
         plan,
         confirmation: plan.digest,
         inspection,
       }),
-    ).rejects.toThrow("no longer an eligible");
+      {
+        code: "CLEANUP_TARGETS_CHANGED",
+        message: "no longer an eligible",
+        suggestion:
+          "Run rehearsal cleanup --include-images to see which images are still eligible, then select from that preview.",
+      },
+    );
     expect(
       await readdir(join(projectRoot, ".rehearsal/generations")),
     ).toHaveLength(3);
@@ -276,14 +311,15 @@ describe("Rehearsal cleanup", () => {
       records: [],
     });
 
-    await expect(
+    await expectCleanupRefusal(
       applyRehearsalCleanup({
         plan,
         confirmation: plan.digest,
         projectRoot,
         inspection: isolatedInspection,
       }),
-    ).rejects.toThrow("changed after the preview");
+      { code: "CLEANUP_TARGETS_CHANGED", message: "changed after the preview" },
+    );
     await expect(
       stat(
         join(
@@ -301,21 +337,21 @@ describe("Rehearsal cleanup", () => {
       inspection: isolatedInspection,
     });
 
-    await expect(
-      applyRehearsalCleanup({
-        plan,
-        projectRoot,
-        inspection: isolatedInspection,
-      }),
-    ).rejects.toThrow("exact --confirm-cleanup digest");
-    await expect(
-      applyRehearsalCleanup({
-        plan,
-        confirmation: "not-the-reviewed-plan",
-        projectRoot,
-        inspection: isolatedInspection,
-      }),
-    ).rejects.toThrow("exact --confirm-cleanup digest");
+    // Missing, then wrong.
+    for (const confirmation of [undefined, "not-the-reviewed-plan"])
+      await expectCleanupRefusal(
+        applyRehearsalCleanup({
+          plan,
+          ...(confirmation === undefined ? {} : { confirmation }),
+          projectRoot,
+          inspection: isolatedInspection,
+        }),
+        {
+          code: "CLEANUP_CONFIRMATION_MISMATCH",
+          message:
+            "Cleanup requires the exact --confirm-cleanup digest from a fresh preview. Nothing was removed.",
+        },
+      );
     await expect(
       stat(
         join(

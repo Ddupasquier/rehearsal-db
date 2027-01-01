@@ -22,7 +22,9 @@ import {
 import type { RehearsalSetupPlan } from "../../project/setup.mjs";
 import {
   applyRehearsalCleanup,
+  CLEANUP_CONFIRMATION_REFUSAL,
   planRehearsalCleanup,
+  refuseCleanup,
 } from "../../runtime/resources/cleanup.mjs";
 import type { RehearsalCleanupPlan } from "../../runtime/resources/cleanup.mjs";
 import { runRehearsalDoctor } from "../../runtime/lifecycle/plan.mjs";
@@ -249,9 +251,7 @@ export const createProjectCommands = ({
     if (!flags.write) return { mode: "preview", plan };
     if (isCleanupStackPlan(plan)) {
       if (flags.cleanupConfirmation !== plan.digest) {
-        throw new Error(
-          "Cleanup requires the exact --confirm-cleanup digest from a fresh preview. Nothing was removed.",
-        );
+        throw refuseCleanup("confirmation", CLEANUP_CONFIRMATION_REFUSAL);
       }
       for (const target of plan.targets) {
         const refreshed = await planRehearsalCleanup({
@@ -266,7 +266,8 @@ export const createProjectCommands = ({
             : { selectedImageIds: target.plan.selectedImageIds }),
         });
         if (refreshed.digest !== target.plan.digest) {
-          throw new Error(
+          throw refuseCleanup(
+            "changed",
             `Cleanup targets changed for ${target.name} after the preview. Nothing was removed; preview the cleanup again.`,
           );
         }

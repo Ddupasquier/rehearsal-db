@@ -40,9 +40,14 @@ import {
   forgetRecordedRuntime,
   readRecordedRuntimes,
 } from "./runtime_record.mjs";
+import { refuseCleanup } from "./cleanup_refusal.mjs";
 export { selectOlderUnusedSupabaseImages } from "./resource_images.mjs";
 export { parsePosixDiskUsage } from "./resource_inventory.mjs";
 export type { OrphanedRuntime } from "./orphaned_runtimes.mjs";
+export { refuseCleanup };
+
+export const CLEANUP_CONFIRMATION_REFUSAL =
+  "Cleanup requires the exact --confirm-cleanup digest from a fresh preview. Nothing was removed.";
 
 type LoadedConfiguration = Awaited<ReturnType<typeof loadRehearsalConfig>>;
 
@@ -637,7 +642,8 @@ const removePlannedImages = ({
 }): string[] => {
   if (!candidates.length) return [];
   if (!engineIdentity || !daemonId)
-    throw new Error(
+    throw refuseCleanup(
+      "confirmation",
       "Image cleanup requires a fresh endpoint and daemon-bound preview. Nothing was removed.",
     );
   const session = selectedDocker(projectRoot, runner);
@@ -645,14 +651,16 @@ const removePlannedImages = ({
     session.engine.identity !== engineIdentity ||
     session.daemonId !== daemonId
   )
-    throw new Error(
+    throw refuseCleanup(
+      "changed",
       "The Docker endpoint or daemon changed after preview. Nothing was removed; preview again.",
     );
   const removed: string[] = [];
   for (const candidate of candidates) {
     session.revalidate();
     if (inspectUsedImageIds(projectRoot, session).has(candidate.id))
-      throw new Error(
+      throw refuseCleanup(
+        "changed",
         "A selected image is now used by a container. Cleanup stopped; preview again.",
       );
     for (const tag of candidate.tags) {
@@ -665,13 +673,15 @@ const removePlannedImages = ({
         image.error ||
         image.stdout.trim() !== candidate.id
       )
-        throw new Error(
+        throw refuseCleanup(
+          "changed",
           "A selected image tag changed after preview. Cleanup stopped; preview again.",
         );
       session.revalidate();
       // Recheck use immediately before every mutation; no force or global prune.
       if (inspectUsedImageIds(projectRoot, session).has(candidate.id))
-        throw new Error(
+        throw refuseCleanup(
+          "changed",
           "A container began using the selected image. Cleanup stopped; preview again.",
         );
       session.revalidate();
@@ -699,7 +709,8 @@ const removePlannedOrphanedRuntimes = async ({
 }): Promise<string[]> => {
   if (!runtimes.length) return [];
   if (!engineIdentity || !daemonId)
-    throw new Error(
+    throw refuseCleanup(
+      "confirmation",
       "Earlier-runtime cleanup requires a fresh endpoint and daemon-bound preview. Nothing further was removed.",
     );
   const session = selectedDocker(projectRoot, runner);
@@ -707,7 +718,8 @@ const removePlannedOrphanedRuntimes = async ({
     session.engine.identity !== engineIdentity ||
     session.daemonId !== daemonId
   )
-    throw new Error(
+    throw refuseCleanup(
+      "changed",
       "The Docker endpoint or daemon changed after preview. Nothing further was removed; preview again.",
     );
   const removed: string[] = [];
@@ -743,9 +755,7 @@ export const applyRehearsalCleanup = async ({
   inspection?: CleanupInspection;
 } = {}) => {
   if (!plan || confirmation !== plan.digest) {
-    throw new Error(
-      "Cleanup requires the exact --confirm-cleanup digest from a fresh preview. Nothing was removed.",
-    );
+    throw refuseCleanup("confirmation", CLEANUP_CONFIRMATION_REFUSAL);
   }
   const refreshed = await planRehearsalCleanup({
     projectRoot,
@@ -760,7 +770,8 @@ export const applyRehearsalCleanup = async ({
     ...(inspection ? { inspection } : {}),
   });
   if (refreshed.digest !== plan.digest) {
-    throw new Error(
+    throw refuseCleanup(
+      "changed",
       "Cleanup targets changed after the preview. Nothing was removed; preview the cleanup again.",
     );
   }

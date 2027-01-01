@@ -182,6 +182,28 @@ export class RehearsalError extends Error {
   }
 }
 
+/**
+ * An ordinary refusal: the request cannot go ahead as given, nothing further ran, and the
+ * person has a next step. Its own code keeps it from being classed by the words in its
+ * sentence, which would make most refusals read as internal failures.
+ */
+export const refusedRequest = ({
+  code,
+  message,
+  suggestion,
+}: {
+  code: string;
+  message: string;
+  suggestion: string;
+}): RehearsalError =>
+  new RehearsalError({
+    category: "configuration_invalid",
+    code,
+    message,
+    refused: "No further Rehearsal action was performed.",
+    suggestions: [suggestion],
+  });
+
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
