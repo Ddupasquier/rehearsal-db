@@ -100,11 +100,12 @@ separate action and review. Checks never start infrastructure or change a releas
 
 ## Optional requests to Claude
 
-`result explain`, `doctor explain` and `candidates review` are the only commands that
-can send project content to a third party, and only on request. This paragraph describes
-`result explain`; `candidates review` is covered below. Its preview prints the exact request and sends nothing. Sending
-needs `ANTHROPIC_API_KEY` and `--confirm-explain=` with the digest of that exact text,
-so a changed file or model cannot be sent under an earlier review. The request goes
+`result explain`, `doctor explain`, `candidates review` and `candidates proofs` are the
+only commands that can send project content to a third party, and only on request. This
+paragraph describes `result explain`; the other three are covered below. Its preview
+prints the exact request and sends nothing. Sending needs `ANTHROPIC_API_KEY` and
+`--confirm-explain=` with the digest of that exact text, so a changed file or model
+cannot be sent under an earlier review. The request goes
 only to `https://api.anthropic.com`, without redirects, and holds the saved failure
 summary, the failed migration file's SQL and the database's first error line when one
 was kept, after masking connection strings, JWTs, bearer tokens and Supabase keys. It
@@ -121,6 +122,12 @@ the terms of your own API account. See
 the pending migrations' filenames and SQL after the same masking, and nothing else.
 Its answer is advice: it never blocks, changes or approves a run. See
 [Production-risk review with Claude](commands.md#production-risk-review-with-claude).
+
+`candidates proofs` follows the same rules with `--confirm-proofs=`. Its request holds
+the pending migrations' filenames and SQL after the same masking, and the database
+engine of each target, and nothing else. Its answer is a draft: Rehearsal adds no proof
+to the configuration and runs nothing from it. See
+[Draft proof checks with Claude](commands.md#draft-proof-checks-with-claude).
 
 `doctor explain` follows the same rules with `--confirm-explain=`. Its request holds
 Rehearsal's own findings from `doctor`, the detected database, migration tool, package

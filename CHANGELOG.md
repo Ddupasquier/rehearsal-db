@@ -5,6 +5,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `candidates proofs` asks Claude to draft read-only SQL checks for the pending
+  migrations, with your own API key and only after you confirm the exact text. It sends
+  the migrations' filenames, SQL and database engine, prints the draft, and adds or runs
+  nothing. See
+  [Draft proof checks with Claude](https://ddupasquier.github.io/rehearsal-db/commands/#draft-proof-checks-with-claude).
+
 ### Fixed
 
 - A refused `cleanup --write` reports `configuration_invalid` (exit `2`) with its own
