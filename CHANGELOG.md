@@ -5,6 +5,14 @@ a Changelog, and published versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `candidates proofs` asks Claude to draft read-only SQL checks for the pending
+  migrations, with your own API key and only after you confirm the exact text. It sends
+  the migrations' filenames, SQL and database engine, prints the draft, and adds or runs
+  nothing. See
+  [Draft proof checks with Claude](https://ddupasquier.github.io/rehearsal-db/commands/#draft-proof-checks-with-claude).
+
 ### Fixed
 
 - A refused `cleanup --write` reports `configuration_invalid` (exit `2`) with its own
@@ -18,6 +26,11 @@ a Changelog, and published versions follow Semantic Versioning.
   `IDENTITY_NAME_TAKEN` and `IDENTITY_MATCH_MISMATCH`. Each suggests its next step
   instead of `rehearsal doctor`, and the sentences are unchanged. See
   [Clean up disk space](https://ddupasquier.github.io/rehearsal-db/commands/#clean-up-disk-space).
+- Capacity admission no longer refuses every run while the engine's running count
+  disagrees with its container list. When the engine's total matches the complete list,
+  Rehearsal measures the containers the list shows as running and counts the higher
+  number against `maximumRunningContainers`; otherwise the refusal names both counts. See
+  [Measured capacity admission](https://ddupasquier.github.io/rehearsal-db/configuration/#measured-capacity-admission).
 
 ## [2.22.1] - 2026-12-31
 

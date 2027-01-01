@@ -1,4 +1,4 @@
-/** Opt-in commands that ask Claude about a failure, doctor findings or the pending migrations. */
+/** Opt-in commands that ask Claude about a failure, doctor findings or the pending migrations, or for draft proof checks. */
 
 import { inspectDetectedProject } from "../../project/discovery/project_detection.mjs";
 import { collectRehearsalSupportReport } from "../../project/support_report.mjs";
@@ -13,6 +13,10 @@ import {
   renderMigrationReview,
   reviewCandidateMigrations,
 } from "../explain/migration_review_workflow.mjs";
+import {
+  draftCandidateProofs,
+  renderProofDraft,
+} from "../explain/proof_draft_workflow.mjs";
 import {
   explainReadiness,
   renameEnvironments,
@@ -129,6 +133,27 @@ export const createAssistantCommandHandlers =
         return renderedCommand({
           data,
           render: () => renderMigrationReview(data),
+        });
+      },
+    ),
+    exactCommands(
+      "candidates-proofs",
+      ["candidates proofs"],
+      async ({ planOptions, flags }) => {
+        const summary = await topologyCandidateSummary(planOptions);
+        const targetNamed = (name: string) =>
+          summary.topology.targets.find((target) => target.name === name);
+        const data = await draftCandidateProofs({
+          candidateSha256: summary.candidateSha256,
+          candidates: summary.candidates,
+          migrationDirectoryFor: (name) =>
+            targetNamed(name)?.paths.migrationDirectory ?? null,
+          engineFor: (name) => targetNamed(name)?.config.runtime.target ?? null,
+          confirmation: flags.proofsConfirmation,
+        });
+        return renderedCommand({
+          data,
+          render: () => renderProofDraft(data),
         });
       },
     ),

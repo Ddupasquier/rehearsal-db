@@ -58,6 +58,8 @@ Commands:
   candidates                 Show the exact pending migration digest
   candidates review [--confirm-review=]
                              Preview, then send, a request for Claude to review pending migrations
+  candidates proofs [--confirm-proofs=]
+                             Preview, then send, a request for Claude to draft proof checks for pending migrations
   inspect baseline           Show verified baseline provenance
   inspect sizing             Review baseline size, shape fidelity and COPY cache policy
   inspect migrations         Classify represented, applied, and candidate migrations
@@ -90,7 +92,8 @@ Options: --help, -h --version, -V --json --verbose --debug --plain
          --confirm-candidates=<whole-plan digest for run, migrate, or measure impact>
          --confirm-source-access=<digest> --confirm-source-retirement=<digest>
          --confirm-refresh=<digest> --confirm-engine-stop=<reviewed digest>
-         --confirm-explain=<digest> --confirm-review=<digest of the exact text to send>${
+         --confirm-explain=<digest> --confirm-review=<digest of the exact text to send>
+         --confirm-proofs=<digest of the exact text to send>${
            includePaused ? `\n${PAUSED_COMMANDS}` : ""
          }`;
 
