@@ -401,8 +401,11 @@ npx @rehearsal-db/core identity claim --identity=approved-owner \
 The first command shows only hashes and declared reference counts. The second updates
 only the reviewed local relational, JSON, Storage-owner, and claim locations in one
 transaction. It rejects hosted database URLs, wrong or unverified people, ambiguity, and
-stale confirmation digests. Reopen the application and sign in again afterward to obtain
-fresh claims. Neither flow bypasses application roles, account blocks, RLS, or MFA.
+stale confirmation digests. When the matcher's variable is unset or holds another email
+or provider account ID, the plan is refused with `IDENTITY_MATCH_MISMATCH`
+(`configuration_invalid`, exit `2`). Reopen the application and sign in again afterward
+to obtain fresh claims. Neither flow bypasses application roles, account blocks, RLS, or
+MFA.
 
 If a runtime-policy seed moves with that identity, declare its `identityAssociation` in
 the runtime policy. Later `verify` calls then require the transferred row instead of the
@@ -429,6 +432,13 @@ Nothing is written until you add `--write`. The policy goes to the configured
 `identityPolicy` file, or to `infrastructure/rehearsal/identity-policy.json` when none is
 configured; the output then tells you the configuration line to add. An existing policy
 keeps its identities and gains the new one; a name that is already declared is refused.
+
+The draft's refusals are `configuration_invalid` (exit `2`) and write nothing:
+`IDENTITY_MATCHER_REQUIRED` when it names neither or both variables,
+`IDENTITY_VARIABLE_UNSET` when the variable is not set, `IDENTITY_USER_NOT_FOUND` for a
+user that is not an Auth user in the sandbox, and `IDENTITY_NAME_TAKEN` for a declared
+name. Before `reset` has created the sandbox, `identity draft` and `identity sign-in`
+refuse with `IDENTITY_SANDBOX_MISSING`.
 
 Review the draft before use. Rehearsal cannot discover user IDs inside JSON columns,
 file paths, Storage assets, role claims, signup-created rows, a token hook, references
@@ -980,6 +990,11 @@ preview:
 | `--include-images`  | Older unused Supabase images; the newest image for each service stays. |
 | `--write`           | Apply the exact freshly verified preview.                              |
 | `--confirm-cleanup` | Full cleanup digest printed by the preview; required with `--write`.   |
+
+A `--write` whose digest is missing, wrong or from an earlier preview is refused with code
+`CLEANUP_CONFIRMATION_MISMATCH`. When what the preview selected changes before or during
+the cleanup, it stops with `CLEANUP_TARGETS_CHANGED`. Both are `configuration_invalid`
+(exit `2`): preview again and confirm with the new digest.
 
 Image cleanup never removes an image used by any running or stopped container and never
 runs a global Docker prune. Images may be shared by projects and can be downloaded again,

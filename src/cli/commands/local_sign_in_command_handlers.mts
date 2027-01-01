@@ -7,6 +7,7 @@ import {
   buildLocalSignInSql,
   deriveLocalSignInPassword,
   listCopiedAccounts,
+  noLocalSandboxRefusal,
   normalizeLocalSignInUserId,
   placeholderEmail,
   readLocalSignInUsers,
@@ -46,10 +47,7 @@ export const createLocalSignInCommandHandlers =
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }
-        if (!connectionString)
-          throw new Error(
-            "There is no local sandbox yet. Run rehearsal reset, then try again.",
-          );
+        if (!connectionString) throw noLocalSandboxRefusal();
         const remembered = readLocalSignInUsers(artifactRoot);
 
         if (flags.signInRemove) {
