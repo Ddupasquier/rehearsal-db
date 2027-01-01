@@ -18,6 +18,11 @@ a Changelog, and published versions follow Semantic Versioning.
   `IDENTITY_NAME_TAKEN` and `IDENTITY_MATCH_MISMATCH`. Each suggests its next step
   instead of `rehearsal doctor`, and the sentences are unchanged. See
   [Clean up disk space](https://ddupasquier.github.io/rehearsal-db/commands/#clean-up-disk-space).
+- Capacity admission no longer refuses every run while the engine's running count
+  disagrees with its container list. When the engine's total matches the complete list,
+  Rehearsal measures the containers the list shows as running and counts the higher
+  number against `maximumRunningContainers`; otherwise the refusal names both counts. See
+  [Measured capacity admission](https://ddupasquier.github.io/rehearsal-db/configuration/#measured-capacity-admission).
 
 ## [2.22.1] - 2026-12-31
 
